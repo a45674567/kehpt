@@ -338,6 +338,9 @@ def run_with_progress(folder, genre, target_pct, target_count):
         export_summary_csv(db, csv_path)
     sys.stdout.write(f"\r  {green('OK')} Writing XMP sidecars       {dim('done')}\n")
     sys.stdout.flush()
+    if export_result.get("protected"):
+        hint(f"{export_result['protected']} existing sidecar(s) not written by Fixxer "
+             f"were left untouched (run `fixxer export --overwrite-sidecars` to replace them).")
 
     return pipeline.get_stats(), elapsed
 
@@ -346,7 +349,8 @@ def show_results(stats, elapsed, folder):
     section("Results")
 
     kept      = stats.get("kept", 0)
-    rejected  = stats.get("rejected", 0)
+    maybe     = stats.get("maybe", 0)
+    rejected  = stats.get("rejected", 0) - maybe
     total     = stats.get("total_images", 0)
     groups    = stats.get("total_groups", 0)
     conf      = stats.get("avg_confidence", 0)
@@ -357,6 +361,8 @@ def show_results(stats, elapsed, folder):
     time_str = f"{mins}m {secs}s" if mins else f"{secs}s"
 
     print(f"  {'Kept':<16} {green(bold(str(kept)))}  {dim(f'({keep_pct}%)')}")
+    if maybe:
+        print(f"  {'Maybe':<16} {dim(str(maybe))}  {dim('(yellow label, worth a second look)')}")
     print(f"  {'Rejected':<16} {dim(str(rejected))}")
     print(f"  {'Burst groups':<16} {dim(str(groups))}")
     print(f"  {'AI confidence':<16} {dim(f'{conf:.0%}')}")
@@ -366,6 +372,8 @@ def show_results(stats, elapsed, folder):
     print(f"  {green('OK')} CSV report saved to  {dim('fixxer_selections.csv')}")
     print()
     hint("In Lightroom: import the folder, then filter by 3+ stars or Flagged.")
+    if maybe:
+        hint("Borderline frames carry a yellow label - filter by Yellow to review them.")
     hint("In Capture One: the ratings will load automatically on import.")
 
 

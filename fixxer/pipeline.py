@@ -15,12 +15,12 @@ import logging
 import os
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import List, Optional, Callable
+from typing import Dict, List, Optional, Callable
 
 from . import __version__
 from .db import ProjectDB
 from .ingestion import ingest_directory
-from .clustering import run_clustering
+from .clustering import run_clustering, cluster_settings, offset_report
 from .scoring import run_scoring
 from .selection import run_selection
 
@@ -38,6 +38,8 @@ class PipelineConfig:
     score_workers:    Optional[int] = None
     phash_threshold:  int   = 12
     timestamp_window: float = 3.0
+    maybe_margin:     float = 0.05   # 0 disables the Maybe tier
+    time_offsets:     Dict[str, float] = field(default_factory=dict)  # camera -> seconds, grouping only
 
 
 @dataclass
@@ -149,18 +151,40 @@ class Pipeline:
             return count, skipped
 
         elif stage == "cluster":
+            wanted         = cluster_settings(cfg.phash_threshold,
+                                              cfg.timestamp_window,
+                                              cfg.time_offsets)
             last_clustered = self.db.get_meta("last_clustered_image_count", 0)
+            last_settings  = self.db.get_meta("cluster_settings")
             current_count  = self.db.image_count()
-            if last_clustered == current_count and self.db.get_groups():
-                log.info(f"Cluster: image count unchanged ({current_count}), skipping rebuild")
+            # A rebuild is needed if the photos changed OR any setting that
+            # shapes the groups changed (threshold, window, camera offsets).
+            if (last_clustered == current_count and last_settings == wanted
+                    and self.db.get_groups()):
+                log.info(f"Cluster: nothing changed ({current_count} images, "
+                         f"same settings), skipping rebuild")
                 return 0, current_count
+            if last_settings is not None and last_settings != wanted:
+                log.info("Cluster: settings changed since last run, rebuilding groups")
+            if cfg.time_offsets:
+                applied, unmatched = offset_report(self.db.get_images(),
+                                                   cfg.time_offsets)
+                for key, n in applied.items():
+                    if n:
+                        log.info(f"Cluster: offset for {key!r} "
+                                 f"({cfg.time_offsets[key]:+g}s) shifts {n} frames")
+                for key in unmatched:
+                    log.warning(f"Cluster: --time-offset {key!r} matches no "
+                                f"camera in this shoot")
             count = run_clustering(
                 db=self.db,
                 phash_threshold=cfg.phash_threshold,
                 timestamp_window=cfg.timestamp_window,
+                time_offsets=cfg.time_offsets,
                 progress_callback=lambda c, t: self._progress("cluster", c, t),
             )
             self.db.set_meta("last_clustered_image_count", current_count)
+            self.db.set_meta("cluster_settings", wanted)
             return count, 0
 
         elif stage == "score":
@@ -180,6 +204,7 @@ class Pipeline:
                 genre=cfg.genre,
                 target_pct=cfg.target_pct,
                 target_count=cfg.target_count,
+                maybe_margin=cfg.maybe_margin,
                 progress_callback=lambda c, t: self._progress("select", c, t),
             )
             return result.get("kept", 0), 0
@@ -197,6 +222,7 @@ class Pipeline:
                 "total_groups":    len(groups),
                 "kept":            sel_stats.get("kept", 0),
                 "rejected":        sel_stats.get("rejected", 0),
+                "maybe":           sel_stats.get("maybe", 0),
                 "avg_confidence":  sel_stats.get("avg_conf", 0),
                 "genre":           self.db.get_meta("genre", "general"),
                 "directory":       self.db.get_meta("directory", ""),

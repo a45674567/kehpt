@@ -26,3 +26,5 @@ env/
 .fixxer.db-shm
 fixxer_selections.csv
 fixxer_delivery.json
+fixxer_import_logs/
+*.xmp.fixxer-bak

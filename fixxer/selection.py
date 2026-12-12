@@ -17,6 +17,13 @@ Non-candidates in a group are rejected as "duplicate-inferior". Note that
 this does not guarantee every group has a keeper: with a small target, whole
 groups can fall below the cut.
 
+Maybe tier: a group's best frame that narrowly misses the cut (within
+`maybe_margin` of the threshold composite, and with no hard defect such as a
+blink or a soft/under-exposed frame) is not rejected outright. It gets a
+yellow label and no pick/reject flag, so it surfaces for a second look in
+Lightroom and under the review UI's Maybe filter. At most half as many Maybes
+as keepers are produced. A Maybe is not kept: `selected` stays 0.
+
 Also computes a confidence score per decision.
 """
 
@@ -35,6 +42,12 @@ GENRE_DEFAULT_TARGETS = {
     "documentary": 25,
     "general":     25,
 }
+
+# Maybe tier
+MAYBE_MARGIN       = 0.05   # composite distance below the cut still "borderline"
+MAYBE_MAX_FRACTION = 0.5    # cap: Maybes <= this fraction of the keep target
+MAYBE_LABEL        = "yellow"
+MAYBE_REASON       = "maybe (group best, just below the cut)"
 
 CONFIDENCE_HIGH   = 0.80
 CONFIDENCE_MEDIUM = 0.60
@@ -75,6 +88,41 @@ def _elect_group_candidates(scored_images: list, groups: dict,
     return elected
 
 
+def is_maybe(row) -> bool:
+    """True for an AI-assigned Maybe: not kept, yellow, unflagged, no human call."""
+    try:
+        return (not row["selected"]
+                and (row["colour_label"] or "") == MAYBE_LABEL
+                and not (row["pick_flag"] or "")
+                and not row["human_override"])
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def _has_hard_defect(row) -> bool:
+    return bool(row["blink_flag"]
+                or (row["sharpness"] or 0) < 0.25
+                or (row["exposure"] or 0) < 0.25)
+
+
+def _pick_maybes(candidates_sorted, ai_keep_n, keep_n, threshold_score,
+                 maybe_margin) -> set:
+    """Choose borderline group-bests just below the cut."""
+    if not maybe_margin or maybe_margin <= 0 or ai_keep_n <= 0:
+        return set()
+    cap = max(1, int(round(keep_n * MAYBE_MAX_FRACTION)))
+    maybes = set()
+    for row in candidates_sorted[ai_keep_n:]:
+        if len(maybes) >= cap:
+            break
+        if (row["composite"] or 0.0) < threshold_score - maybe_margin:
+            break  # sorted descending: nothing further can qualify
+        if _has_hard_defect(row):
+            continue
+        maybes.add(row["id"])
+    return maybes
+
+
 def _star_for(score: float) -> int:
     if score >= 0.85:
         return 5
@@ -91,12 +139,13 @@ def run_selection(
     target_pct: Optional[float] = None,
     target_count: Optional[int] = None,
     progress_callback=None,
+    maybe_margin: float = MAYBE_MARGIN,
 ) -> dict:
     """Run selection over all scored images."""
     scored = db.get_scores()
     if not scored:
         log.warning("No scored images — run scoring first")
-        return {"kept": 0, "rejected": 0, "threshold_score": 0.0}
+        return {"kept": 0, "rejected": 0, "maybe": 0, "threshold_score": 0.0}
 
     # Capture the photographer's manual decisions BEFORE clearing, so a
     # re-cull never throws them away.
@@ -147,9 +196,12 @@ def run_selection(
     )
 
     selected_ids = {row["id"] for row in selected_candidates}
+    maybe_ids = _pick_maybes(candidates_sorted, ai_keep_n, keep_n,
+                             threshold_score, maybe_margin)
 
     kept = 0
     rejected = 0
+    maybes = 0
 
     for row in scored:
         img_id = row["id"]
@@ -176,6 +228,23 @@ def run_selection(
         score     = row["composite"] or 0.0
         is_cand   = img_id in elected
         is_sel    = img_id in selected_ids
+
+        if img_id in maybe_ids:
+            db.upsert_selection(img_id, {
+                "selected":       0,
+                "star":           0,
+                "colour_label":   MAYBE_LABEL,
+                "pick_flag":      "",
+                "reason":         MAYBE_REASON,
+                "ai_confidence":  _confidence_from_score(
+                    score, threshold_score or 0.25),
+                "human_override": 0,
+            })
+            rejected += 1   # "rejected" counts every non-kept frame
+            maybes += 1
+            if progress_callback:
+                progress_callback(kept + rejected, total)
+            continue
 
         confidence = _confidence_from_score(score, threshold_score or 0.25)
 
@@ -223,10 +292,12 @@ def run_selection(
     log.info(
         f"Selection complete: {kept} kept / {rejected} rejected "
         f"(threshold composite: {threshold_score:.3f}, "
+        f"{maybes} maybe, "
         f"{len(overrides)} human overrides preserved)"
     )
     return {
         "kept": kept,
-        "rejected": rejected,
+        "rejected": rejected,      # every non-kept frame, Maybes included
+        "maybe": maybes,
         "threshold_score": threshold_score,
     }

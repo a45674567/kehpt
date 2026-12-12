@@ -5,7 +5,9 @@ sharpness scoring, eye-state detection, XMP export.
 Phase 2: MediaPipe FaceLandmarker, model management.
 v0.2: human overrides survive re-culls, `fixxer eval`, burst filmstrip in
 the review UI, fail-soft face detection.
+v0.3: `fixxer import`, sidecar protection, Maybe tier, scene/rename delivery,
+per-camera clock offsets for burst grouping.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __author__ = "Andre De Jager"

@@ -24,6 +24,7 @@ def create_app(directory: Path):
     """Create and configure the Flask app for a given project directory."""
     from ..db import ProjectDB
     from ..export import export_selections
+    from ..selection import is_maybe
     from ..scoring import GENRE_WEIGHTS
 
     app = Flask(__name__, static_folder=None)
@@ -48,7 +49,8 @@ def create_app(directory: Path):
                 "total_images": db.image_count(),
                 "total_groups": len(groups),
                 "kept": stats.get("kept") or 0,
-                "rejected": stats.get("rejected") or 0,
+                "rejected": (stats.get("rejected") or 0) - (stats.get("maybe") or 0),
+                "maybe": stats.get("maybe") or 0,
                 "avg_confidence": stats.get("avg_conf") or 0,
                 "genres": list(GENRE_WEIGHTS.keys()),
             })
@@ -67,9 +69,12 @@ def create_app(directory: Path):
                 sel = dict(row)
                 conf = sel.get("ai_confidence") or 0.0
                 is_uncertain = conf < 0.65
+                maybe = is_maybe(sel)
                 if filter_type == "kept" and not sel["selected"]:
                     continue
-                if filter_type == "rejected" and sel["selected"]:
+                if filter_type == "rejected" and (sel["selected"] or maybe):
+                    continue
+                if filter_type == "maybe" and not maybe:
                     continue
                 if filter_type == "uncertain" and not is_uncertain:
                     continue
@@ -78,6 +83,7 @@ def create_app(directory: Path):
                     "filename": sel["filename"],
                     "capture_ts": sel["capture_ts"],
                     "selected": bool(sel["selected"]),
+                    "maybe": maybe,
                     "star": sel["star"],
                     "colour_label": sel["colour_label"],
                     "pick_flag": sel["pick_flag"],
@@ -213,6 +219,7 @@ def _render_ui() -> str:
                text-transform: uppercase; margin-top: 2px; }
   .stat.kept .val { color: var(--green); }
   .stat.rejected .val { color: var(--red); }
+  .stat.maybe .val { color: #f1c40f; }
 
   .toolbar { background: var(--surface); border-bottom: 1px solid var(--border);
              padding: 0.6rem 1.5rem; display: flex; gap: 0.75rem;
@@ -247,6 +254,7 @@ def _render_ui() -> str:
   .card:hover { border-color: var(--border2); transform: translateY(-1px); }
   .card.kept { border-color: rgba(46,204,113,0.35); }
   .card.rejected { border-color: rgba(231,76,60,0.15); }
+  .card.maybe { border-color: rgba(241,196,15,0.45); }
 
   .card-img-wrap { position: relative; aspect-ratio: 3/2; background: #111;
                    overflow: hidden; }
@@ -273,6 +281,7 @@ def _render_ui() -> str:
            letter-spacing: 0.05em; }
   .badge-keep { background: rgba(46,204,113,0.9); color: #fff; }
   .badge-reject { background: rgba(231,76,60,0.7); color: #fff; }
+  .badge-maybe { background: rgba(241,196,15,0.92); color: #3a3000; }
   .badge-override { background: rgba(243,156,18,0.9); color: #fff; }
 
   .card-blink { position: absolute; bottom: 6px; left: 6px;
@@ -359,6 +368,7 @@ def _render_ui() -> str:
   <div id="project-path" style="color:var(--text3);font-size:12px;"></div>
   <div class="stats">
     <div class="stat kept"><div class="val" id="stat-kept">-</div><div class="lbl">Kept</div></div>
+    <div class="stat maybe"><div class="val" id="stat-maybe">-</div><div class="lbl">Maybe</div></div>
     <div class="stat rejected"><div class="val" id="stat-rejected">-</div><div class="lbl">Rejected</div></div>
     <div class="stat"><div class="val" id="stat-total">-</div><div class="lbl">Total</div></div>
     <div class="stat"><div class="val" id="stat-groups">-</div><div class="lbl">Groups</div></div>
@@ -368,6 +378,7 @@ def _render_ui() -> str:
 <div class="toolbar">
   <button class="filter-btn active" onclick="setFilter('all')">All</button>
   <button class="filter-btn" onclick="setFilter('kept')">Kept</button>
+  <button class="filter-btn" onclick="setFilter('maybe')">Maybe</button>
   <button class="filter-btn" onclick="setFilter('rejected')">Rejected</button>
   <button class="filter-btn" onclick="setFilter('uncertain')">Uncertain</button>
   <select class="sort-select" onchange="setSort(this.value)">
@@ -435,6 +446,7 @@ async function loadProject() {
     ]);
     document.getElementById('stat-kept').textContent = proj.kept;
     document.getElementById('stat-rejected').textContent = proj.rejected;
+    document.getElementById('stat-maybe').textContent = proj.maybe || 0;
     document.getElementById('stat-total').textContent = proj.total_images;
     document.getElementById('stat-groups').textContent = proj.total_groups;
     document.getElementById('project-path').textContent =
@@ -464,7 +476,8 @@ function applyFilterAndSort() {
   let imgs = [...allImages];
 
   if (currentFilter === 'kept')     imgs = imgs.filter(i => i.selected);
-  if (currentFilter === 'rejected') imgs = imgs.filter(i => !i.selected);
+  if (currentFilter === 'rejected') imgs = imgs.filter(i => !i.selected && !i.maybe);
+  if (currentFilter === 'maybe')    imgs = imgs.filter(i => i.maybe);
   if (currentFilter === 'uncertain') imgs = imgs.filter(i => (i.ai_confidence || 0) < 0.65);
 
   const [key, dir] = currentSort.split('-');
@@ -488,9 +501,11 @@ function renderGrid(imgs) {
   grid.innerHTML = imgs.map((img, idx) => {
     const q = img.composite || 0;
     const qClass = q >= 0.7 ? 'good' : q >= 0.45 ? 'mid' : 'bad';
-    const cardClass = img.selected ? 'kept' : 'rejected';
-    const badgeClass = img.human_override ? 'badge-override' : (img.selected ? 'badge-keep' : 'badge-reject');
-    const badgeText  = img.human_override ? 'Override' : (img.selected ? 'Keep' : 'Reject');
+    const cardClass = img.selected ? 'kept' : (img.maybe ? 'maybe' : 'rejected');
+    const badgeClass = img.human_override ? 'badge-override'
+      : (img.selected ? 'badge-keep' : (img.maybe ? 'badge-maybe' : 'badge-reject'));
+    const badgeText  = img.human_override ? 'Override'
+      : (img.selected ? 'Keep' : (img.maybe ? 'Maybe' : 'Reject'));
     const stars = img.star ? '*'.repeat(img.star) : '';
 
     const expQ = (img.exposure||0) >= 0.65 ? 'good' : (img.exposure||0) >= 0.4 ? 'mid' : 'bad';
@@ -610,13 +625,16 @@ async function doOverride(imageId, selected) {
     const img = allImages.find(i => i.id === imageId);
     if (img) {
       img.selected = selected;
+      img.maybe = false;
       img.human_override = true;
       img.pick_flag = selected ? 'pick' : 'reject';
     }
 
     const kept = allImages.filter(i => i.selected).length;
     document.getElementById('stat-kept').textContent = kept;
-    document.getElementById('stat-rejected').textContent = allImages.length - kept;
+    const maybes = allImages.filter(i => i.maybe).length;
+    document.getElementById('stat-maybe').textContent = maybes;
+    document.getElementById('stat-rejected').textContent = allImages.length - kept - maybes;
 
     applyFilterAndSort();
     showToast(selected ? 'Marked as keep' : 'Marked as reject', 'success');
@@ -630,7 +648,10 @@ async function exportXMP() {
   try {
     const r = await fetch('/api/export', {method: 'POST'});
     const data = await r.json();
-    showToast(`${data.written} XMP files written`, 'success');
+    const kept = data.protected
+      ? `, ${data.protected} existing sidecar${data.protected === 1 ? '' : 's'} left untouched`
+      : '';
+    showToast(`${data.written} XMP files written${kept}`, 'success');
   } catch(e) {
     showToast('Export failed', 'error');
   }

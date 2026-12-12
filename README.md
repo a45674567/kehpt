@@ -68,7 +68,7 @@ Downloads MediaPipe's FaceLandmarker model (~3 MB). Run once while online. If sk
 
 ```bash
 fixxer --version
-# fixxer, version 0.2.0
+# fixxer, version 0.3.0
 ```
 
 ### Updating
@@ -95,6 +95,14 @@ Walks you through folder selection, genre, and target count interactively.
 fixxer cull ~/Desktop/MyShoot --genre wedding --target 20
 ```
 
+Shot with two bodies whose clocks disagree? Tell Fixxer how far one is off so a burst taken on both is grouped together:
+
+```bash
+fixxer cull ~/Desktop/MyShoot --time-offset "R6=-20"
+```
+
+The offset is in seconds, can be repeated for more cameras, and is used for grouping only; your files' capture times are never changed. See [Two cameras, two clocks](#two-cameras-two-clocks).
+
 **Available genres:** `general` `wedding` `portrait` `event` `sport` `landscape` `documentary`
 
 ### Browser review UI
@@ -112,7 +120,8 @@ Open any frame and a filmstrip of the other shots from the same burst appears un
 | Command | What it does |
 |---|---|
 | `fixxer status ~/Desktop/MyShoot` | Show project stats and scoring summary |
-| `fixxer export ~/Desktop/MyShoot` | Re-write XMP files after making review changes |
+| `fixxer export ~/Desktop/MyShoot` | Re-write XMP files after making review changes (leaves sidecars Fixxer didn't write alone) |
+| `fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library` | Copy a card into date folders, verified, with an audit log |
 | `fixxer eval ~/Desktop/MyShoot ~/Desktop/Delivered` | Score Fixxer's picks against the frames you actually kept |
 | `fixxer copy-picks ~/Desktop/MyShoot /Volumes/Drive/Picks` | Copy keepers elsewhere, verified by SHA-256 |
 | `fixxer stats ~/Desktop/MyShoot` | Cameras, lenses, focal lengths and ISO, with keep rates |
@@ -134,6 +143,46 @@ The second argument can be a folder of your exported picks (matched by filename,
 
 You get precision (of Fixxer's keeps, how many you also kept), recall (of your keeps, how many Fixxer kept) and a burst-aware recall that doesn't count a miss if Fixxer kept a different frame from the same burst. It also lists the frames it got most wrong, which is the fastest way to see what to tune. Add `--json` for machine-readable output.
 
+## Importing from a card
+
+```bash
+fixxer import --list-cards
+fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
+fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
+```
+
+Files each photo into a folder named for its capture date (`Library/2024-03-05/IMG_0001.CR3`; use `--folder-format '%Y/%Y-%m-%d'` for nested folders). Every file is copied to a temporary name, hashed with SHA-256 and compared with the source before it is put in place, and a mismatch stops the run. Anything already in the library (same content, wherever it's filed) is skipped, so importing the same card twice is safe. A file that would land on an existing name with different content gets a numeric suffix; nothing is overwritten. XMP sidecars come along with their photos.
+
+Every run writes `fixxer_import_logs/<run>/` in the library with a scan manifest, a copy log and a summary.
+
+**Fixxer never deletes, moves or changes anything on the card, and there is no option to.** Check the audit log, then clear the card in your camera.
+
+RAW capture dates are read with `exiftool` when it is installed; without it Fixxer falls back to the file's modified time.
+
+## Your Lightroom edits are safe
+
+If a photo already has an `.xmp` sidecar that Fixxer didn't write (Lightroom keeps your develop settings there), `fixxer export` and `fixxer cull` leave it alone and tell you how many were skipped. To replace them anyway:
+
+```bash
+fixxer export ~/Desktop/MyShoot --overwrite-sidecars
+```
+
+Each replaced sidecar is first backed up to `<name>.xmp.fixxer-bak`, and the backup is verified before the original is touched.
+
+## Maybe frames
+
+Frames that only just miss the cut are labelled yellow (Maybe) instead of rejected, so the near misses are easy to find in Lightroom and in the review UI's Maybe filter. `--maybe-margin` sets how close counts as "just misses" (default `0.05`); `0` turns the tier off. `fixxer copy-picks --maybes` copies them into a separate `Maybe/` folder.
+
+## Two cameras, two clocks
+
+Burst grouping depends on timestamps, and two bodies on one shoot rarely agree. If the second camera's clock runs 20 seconds fast:
+
+```bash
+fixxer cull ~/Shoots/Wedding --time-offset "R6=-20"
+```
+
+`CAMERA` matches the camera name case-insensitively, either whole or in part (`R6` matches `Canon EOS R6`). Use it more than once for more cameras. A name that matches no camera in the shoot is reported as a warning; a name that matches one camera ambiguously is an error. Offsets are for grouping only: stored capture times, XMP files, renaming and scene folders keep each camera's own clock. Changing an offset, or the pHash/time-window settings, rebuilds the groups on the next run.
+
 ## Delivering your picks safely
 
 ```bash
@@ -143,6 +192,9 @@ fixxer copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
 Copies each kept frame (and its XMP sidecar) to the destination. Originals are never moved or changed. Every file is hashed with SHA-256 before and after copying, and a mismatch stops the run immediately. A `fixxer_delivery.json` manifest records each file and its hash. Re-running is safe: files already delivered are skipped, and an existing file with different content is never overwritten.
 
 - `--tiers` sorts copies into `Tier_A` (4–5 stars), `Tier_B` (3 stars) and `Tier_C` folders
+- `--by-scene` sorts copies into `Scene_001`, `Scene_002`… folders; a new scene starts after a gap of `--scene-gap` seconds (default 300)
+- `--rename "{date}_{seq}_{name}"` renames the copies (tokens: `{name} {seq} {scene} {date} {time} {camera} {star} {tier}`); originals keep their names and sidecars follow
+- `--maybes` also copies Maybe frames, into a separate `Maybe/` folder
 - `--dry-run` shows what would be copied without copying anything
 
 ## Config file
@@ -153,7 +205,7 @@ Set your usual defaults once in `~/.fixxer/config.json`:
 { "genre": "wedding", "target": 20, "workers": 8 }
 ```
 
-Supported keys: `genre`, `target`, `count`, `workers`, `score_workers`, `phash_threshold`, `timestamp_window`. Environment variables (`FIXXER_GENRE`, `FIXXER_TARGET`, …) override the file, and command-line flags override both. Run `fixxer config` to see what's active.
+Supported keys: `genre`, `target`, `count`, `workers`, `score_workers`, `phash_threshold`, `timestamp_window`, `maybe_margin`. Environment variables (`FIXXER_GENRE`, `FIXXER_TARGET`, …) override the file, and command-line flags override both. Run `fixxer config` to see what's active.
 
 ---
 
@@ -190,15 +242,15 @@ XMP sidecars are read automatically for DNG files. For other RAW formats, use **
 ---
 
 ## What Fixxer writes to your folder
+
+```
 MyShoot/
-
 ├── IMG_0001.CR3
-
 ├── IMG_0001.xmp          ← star rating + pick flag
-
 ├── fixxer_selections.csv ← full scoring report
-
 └── .fixxer.db            ← project database (delete to reset)
+```
+
 Fixxer never modifies your original image files.
 
 ---
@@ -236,6 +288,19 @@ Just run `fixxer cull` again with the new options. Any keep/reject decisions you
 ## Privacy
 
 Fixxer runs entirely on your machine. No images, metadata, or previews leave your computer. The review UI is a local web server — not accessible outside your device.
+
+---
+
+## Development
+
+```bash
+git clone https://github.com/a45674567/fixxer.git
+cd fixxer
+pip install -e ".[dev]"
+FIXXER_FACE_BACKEND=opencv pytest -q
+```
+
+`FIXXER_FACE_BACKEND=opencv` stops the tests trying to download the MediaPipe model.
 
 ---
 

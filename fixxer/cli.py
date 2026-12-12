@@ -99,6 +99,25 @@ def setup(force):
     click.echo()
 
 
+def _report_export(result, indent="", label="XMP: "):
+    """Print an export summary, including protected / backed-up sidecars."""
+    backed = result.get("backed_up", 0)
+    replaced = f" ({backed} replaced, originals backed up)" if backed else ""
+    click.echo(
+        f"{indent}{label}{result['written']} written{replaced}"
+        + (f"  |  {result['failed']} failed"   if result["failed"]  else "")
+        + (f"  |  {result['skipped']} skipped"  if result["skipped"] else "")
+        + (f"  |  {result['protected']} left untouched"
+           if result.get("protected") else "")
+    )
+    if result.get("protected"):
+        click.echo(
+            f"{indent}      {result['protected']} existing sidecar(s) not written "
+            f"by Fixxer were left untouched. Use --overwrite-sidecars to "
+            f"replace them (originals are backed up first)."
+        )
+
+
 # ── cull ───────────────────────────────────────────────────────────────────────
 
 @cli.command()
@@ -124,14 +143,29 @@ def setup(force):
               help="Parallel workers for scoring. Defaults to CPU count.")
 @click.option("--phash-threshold", type=int, default=12, show_default=True)
 @click.option("--timestamp-window", type=float, default=3.0, show_default=True)
+@click.option("--maybe-margin", type=float, default=0.05, show_default=True,
+              help="Borderline group-best frames within this composite distance "
+                   "of the cut get a yellow Maybe label instead of a reject. "
+                   "0 turns the Maybe tier off.")
+@click.option("--time-offset", "time_offsets", multiple=True, metavar="CAMERA=SECONDS",
+              help="Correct one camera's clock when grouping bursts, e.g. "
+                   "--time-offset R5=+2.5 (repeatable). CAMERA matches the "
+                   "camera name case-insensitively, whole or in part. Affects "
+                   "grouping only: stored capture times are not changed.")
 @click.option("--export/--no-export", "do_export", default=True, show_default=True)
+@click.option("--overwrite-sidecars", is_flag=True, default=False,
+              help="Replace existing .xmp sidecars that Fixxer did not write "
+                   "(e.g. Lightroom's). Each is backed up to "
+                   "<name>.xmp.fixxer-bak first. Off by default: such "
+                   "sidecars are left untouched.")
 @click.option("--dry-run", is_flag=True, default=False)
 @click.option("--stages", type=str, default=None,
               metavar="STAGES",
               help="Run only specific stages, comma-separated. E.g. --stages score,select")
 @click.option("--verbose", "-v", is_flag=True, default=False)
 def cull(directory, genre, target, count, recursive, workers, score_workers,
-         phash_threshold, timestamp_window, do_export, dry_run, stages, verbose):
+         phash_threshold, timestamp_window, maybe_margin, time_offsets,
+         do_export, overwrite_sidecars, dry_run, stages, verbose):
     """Cull a directory of RAW or JPEG photos.
 
     \b
@@ -144,8 +178,14 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
     from .pipeline import Pipeline, PipelineConfig
     from .db import ProjectDB
     from .export import export_selections, export_summary_csv
+    from .clustering import parse_time_offsets
 
     directory = Path(directory)
+
+    try:
+        offsets = parse_time_offsets(time_offsets)
+    except ValueError as e:
+        raise click.BadParameter(str(e), param_hint="--time-offset")
 
     click.echo(f"\n{'-'*52}")
     click.echo(f"  Fixxer {__version__} — photo culling engine")
@@ -158,6 +198,8 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         click.echo(f"  Target    : top {target}%")
     else:
         click.echo(f"  Target    : genre default")
+    for cam, secs in offsets.items():
+        click.echo(f"  Clock     : {cam} {secs:+g}s (grouping only)")
     if dry_run:
         click.echo(f"  DRY RUN — no files will be written")
     click.echo(f"{'-'*52}\n")
@@ -191,6 +233,8 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         score_workers    = score_workers,
         phash_threshold  = phash_threshold,
         timestamp_window = timestamp_window,
+        maybe_margin     = maybe_margin,
+        time_offsets     = offsets,
     )
 
     pipeline = Pipeline(config, on_progress=on_progress)
@@ -209,15 +253,13 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
             export_result = export_selections(
                 db=db,
                 dry_run=dry_run,
+                overwrite_sidecars=overwrite_sidecars,
                 progress_callback=lambda c, t: click.echo(
                     f"\r  Writing XMP: {c}/{t}", nl=False
                 ),
             )
-            click.echo(
-                f"\n  XMP : {export_result['written']} written"
-                + (f"  |  {export_result['failed']} failed" if export_result['failed'] else "")
-                + (f"  |  {export_result['skipped']} skipped" if export_result['skipped'] else "")
-            )
+            click.echo("")
+            _report_export(export_result, indent="  ", label="XMP : ")
             csv_path = directory / "fixxer_selections.csv"
             if export_summary_csv(db, csv_path):
                 click.echo(f"  CSV : {csv_path.name}")
@@ -225,7 +267,12 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
     stats = pipeline.get_stats()
     keep_pct = (stats['kept'] / max(stats['total_images'], 1) * 100)
     click.echo(f"\n{'-'*52}")
-    click.echo(f"  {stats['kept']} kept  ({keep_pct:.0f}%)  |  {stats['rejected']} rejected")
+    maybe_n = stats.get("maybe") or 0
+    click.echo(
+        f"  {stats['kept']} kept  ({keep_pct:.0f}%)"
+        + (f"  |  {maybe_n} maybe" if maybe_n else "")
+        + f"  |  {stats['rejected'] - maybe_n} rejected"
+    )
     click.echo(f"  {stats['total_groups']} groups from {stats['total_images']} images")
     if stats.get("avg_confidence"):
         click.echo(f"  Avg AI confidence: {stats['avg_confidence']:.0%}")
@@ -242,11 +289,22 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
                     readable=True, resolve_path=True),
 )
 @click.option("--output-dir", type=click.Path(), default=None)
+@click.option("--overwrite-sidecars", is_flag=True, default=False,
+              help="Replace existing .xmp sidecars that Fixxer did not write "
+                   "(e.g. Lightroom's). Each is backed up to "
+                   "<name>.xmp.fixxer-bak first. Off by default: such "
+                   "sidecars are left untouched.")
 @click.option("--dry-run", is_flag=True, default=False)
 @click.option("--csv/--no-csv", "write_csv", default=True, show_default=True)
 @click.option("--verbose", "-v", is_flag=True, default=False)
-def export(directory, output_dir, dry_run, write_csv, verbose):
-    """Write XMP sidecar files from an existing project database."""
+def export(directory, output_dir, overwrite_sidecars, dry_run, write_csv, verbose):
+    """Write XMP sidecar files from an existing project database.
+
+    \b
+    Existing sidecars that Fixxer did not write (such as Lightroom's, which
+    hold your develop settings) are left untouched. Use --overwrite-sidecars
+    to replace them; each one is backed up first.
+    """
     setup_logging(verbose)
     from .db import ProjectDB
     from .export import export_selections, export_summary_csv
@@ -260,12 +318,9 @@ def export(directory, output_dir, dry_run, write_csv, verbose):
             sys.exit(1)
 
         out_dir = Path(output_dir) if output_dir else None
-        result  = export_selections(db=db, output_dir=out_dir, dry_run=dry_run)
-        click.echo(
-            f"XMP: {result['written']} written"
-            + (f"  |  {result['failed']} failed"   if result['failed']  else "")
-            + (f"  |  {result['skipped']} skipped"  if result['skipped'] else "")
-        )
+        result  = export_selections(db=db, output_dir=out_dir, dry_run=dry_run,
+                                    overwrite_sidecars=overwrite_sidecars)
+        _report_export(result)
 
         if write_csv and not dry_run:
             csv_path = (out_dir or directory) / "fixxer_selections.csv"
@@ -304,7 +359,8 @@ def status(directory):
                      if last_run else "never")
         total     = db.image_count()
         kept      = stats.get("kept") or 0
-        rejected  = stats.get("rejected") or 0
+        maybe     = stats.get("maybe") or 0
+        rejected  = (stats.get("rejected") or 0) - maybe
         keep_pct  = kept / max(total, 1) * 100
 
         click.echo(f"\n  Project  : {directory}")
@@ -314,6 +370,8 @@ def status(directory):
         click.echo(f"  Total images : {total}")
         click.echo(f"  Groups       : {len(groups)}")
         click.echo(f"  Kept         : {kept}  ({keep_pct:.0f}%)")
+        if maybe:
+            click.echo(f"  Maybe        : {maybe}  (borderline - see yellow label)")
         click.echo(f"  Rejected     : {rejected}")
         if stats.get("avg_conf"):
             click.echo(f"  Avg confidence : {stats['avg_conf']:.0%}")
@@ -454,12 +512,25 @@ def eval_cmd(directory, truth, as_json):
 @click.argument("destination", metavar="DESTINATION", type=click.Path(resolve_path=True))
 @click.option("--tiers/--no-tiers", default=False, show_default=True,
               help="Sort copies into Tier_A / Tier_B / Tier_C folders by star rating.")
+@click.option("--by-scene", is_flag=True, default=False,
+              help="Sort copies into Scene_001, Scene_002 ... folders. A new "
+                   "scene starts after a long gap between frames.")
+@click.option("--scene-gap", type=float, default=300.0, show_default=True,
+              metavar="SECONDS",
+              help="Gap between frames that starts a new scene.")
+@click.option("--rename", "rename_template", default=None, metavar="TEMPLATE",
+              help="Rename the COPIES using a template, e.g. "
+                   "'{date}_{seq}_{name}'. Tokens: {name} {seq} {scene} {date} "
+                   "{time} {camera} {star} {tier}. Originals keep their names.")
+@click.option("--maybes", "include_maybes", is_flag=True, default=False,
+              help="Also copy borderline Maybe frames, into a separate Maybe/ folder.")
 @click.option("--xmp/--no-xmp", "include_xmp", default=True, show_default=True,
-              help="Also copy each keeper's XMP sidecar.")
+              help="Also copy each keeper's XMP sidecar (it follows any rename).")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Show what would be copied without copying anything.")
 @click.option("--verbose", "-v", is_flag=True, default=False)
-def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
+def copy_picks(directory, destination, tiers, by_scene, scene_gap,
+               rename_template, include_maybes, include_xmp, dry_run, verbose):
     """Copy kept frames to another folder, verifying every file by SHA-256.
 
     \b
@@ -468,12 +539,22 @@ def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
     A fixxer_delivery.json manifest records every file and its hash.
 
     \b
-    Example:
+    Examples:
       fixxer copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
+      fixxer copy-picks ~/Shoots/Wedding ~/Picks --by-scene --maybes \\
+          --rename "{date}_{seq}_{name}"
     """
     setup_logging(verbose)
     from .db import ProjectDB
-    from .delivery import deliver_picks, IntegrityError
+    from .delivery import deliver_picks, validate_template, IntegrityError
+
+    if rename_template is not None:
+        try:
+            validate_template(rename_template)
+        except ValueError as e:
+            raise click.UsageError(f"--rename: {e}")
+    if scene_gap <= 0:
+        raise click.UsageError("--scene-gap must be greater than 0")
 
     db = ProjectDB(Path(directory))
     with db.connect():
@@ -483,7 +564,8 @@ def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
         try:
             result = deliver_picks(
                 db, destination, tiers=tiers, include_xmp=include_xmp,
-                dry_run=dry_run,
+                dry_run=dry_run, by_scene=by_scene, scene_gap=scene_gap,
+                rename=rename_template, include_maybes=include_maybes,
                 progress_callback=lambda c, t: click.echo(
                     f"\r  Copying {c}/{t}", nl=False),
             )
@@ -494,6 +576,8 @@ def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
 
     if dry_run:
         click.echo(f"\n  DRY RUN — {result['planned']} files would be copied to {destination}")
+        if result.get("maybes"):
+            click.echo(f"  Includes {result['maybes']} Maybe frame(s)")
         for e in result["entries"][:10]:
             click.echo(f"    {Path(e['source']).name}  ->  {e['dest']}")
         if len(result["entries"]) > 10:
@@ -509,6 +593,149 @@ def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
         + f"  ({result['bytes'] / 1e6:.1f} MB)"
     )
     click.echo(f"  Manifest: {Path(destination) / 'fixxer_delivery.json'}\n")
+
+
+# ── import ─────────────────────────────────────────────────────────────────────
+
+@cli.command("import")
+@click.argument("source", metavar="SOURCE", required=False,
+                type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                                readable=True, resolve_path=True))
+@click.argument("destination", metavar="DESTINATION", required=False,
+                type=click.Path(resolve_path=True))
+@click.option("--folder-format", default="%Y-%m-%d", show_default=True,
+              metavar="FORMAT",
+              help="Date folder name, strftime style. Use / for levels, "
+                   "e.g. '%Y/%Y-%m-%d'.")
+@click.option("--xmp/--no-xmp", "include_xmp", default=True, show_default=True,
+              help="Also copy each photo's XMP sidecar.")
+@click.option("--backup", "backup_dir", type=click.Path(resolve_path=True),
+              default=None, metavar="DIR",
+              help="Also write a verified copy that keeps the source's own "
+                   "folder structure (e.g. DCIM/100CANON/...).")
+@click.option("--dry-run", is_flag=True, default=False,
+              help="Show the plan and write nothing.")
+@click.option("--yes", "-y", is_flag=True, default=False,
+              help="Don't ask for confirmation before copying.")
+@click.option("--list-cards", is_flag=True, default=False,
+              help="List mounted camera cards (volumes with a DCIM folder) and exit.")
+@click.option("--verbose", "-v", is_flag=True, default=False)
+def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
+               dry_run, yes, list_cards, verbose):
+    """Copy photos from a card or folder into dated folders, verified.
+
+    \b
+    Every file is copied to a temporary name, hashed with SHA-256 and compared
+    with the source before it is put in place. Files already in the library
+    (same content, wherever filed) are skipped. XMP sidecars travel with
+    their photos. An audit folder (scan manifest, copy log, summary) is
+    written to DESTINATION/fixxer_import_logs/ for every run.
+
+    \b
+    Fixxer never deletes, moves or changes anything on the source. There is
+    no option for it: check the audit log, then clear the card yourself.
+
+    \b
+    Examples:
+      fixxer import --list-cards
+      fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
+      fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
+    """
+    setup_logging(verbose)
+    from .importer import (
+        ImportUsageError, LibraryIndex, execute_import, find_cards,
+        plan_import, summarize_plan,
+    )
+    from .delivery import IntegrityError
+
+    if list_cards:
+        cards = find_cards()
+        if not cards:
+            click.echo("No camera cards found (no mounted volume has a DCIM folder).")
+            return
+        click.echo("\n  Camera cards:")
+        for c in cards:
+            click.echo(f"    {c}")
+        click.echo()
+        return
+
+    if not source or not destination:
+        raise click.UsageError(
+            "SOURCE and DESTINATION are required. "
+            "Use --list-cards to find a mounted card.")
+
+    dest = Path(destination)
+    lib = LibraryIndex(dest).refresh() if dest.exists() else LibraryIndex(dest)
+
+    click.echo(f"\n  Scanning {source} ...")
+    try:
+        plan = plan_import(
+            source, dest, folder_format=folder_format, include_xmp=include_xmp,
+            library=lib,
+            progress_callback=lambda c, t: click.echo(
+                f"\r  Hashing {c}/{t}", nl=False))
+    except (ImportUsageError, ValueError) as e:
+        raise click.UsageError(str(e))
+    click.echo()
+
+    info = summarize_plan(plan)
+    if info["images"] == 0:
+        click.echo("  No supported photos found on the source.")
+        sys.exit(1)
+
+    click.echo(
+        f"\n  {info['images']} photos found  |  {info['new']} new  |  "
+        f"{info['duplicates'] + info['duplicates_in_source']} already imported / duplicate"
+        f"  |  {info['sidecars']} sidecars"
+        f"  ({info['bytes'] / 1e6:.1f} MB to copy)")
+    if info["dates"]:
+        shown = ", ".join(info["dates"][:6]) + (" ..." if len(info["dates"]) > 6 else "")
+        click.echo(f"  Date folders: {shown}")
+
+    click.echo(f"\n  {'Source':<34} {'Size':>9}  {'Status':<20} Destination")
+    rows = [i for i in plan if i["kind"] == "image"]
+    for i in rows[:12]:
+        where = (str(i["dest"].relative_to(dest)) if i["dest"]
+                 else "-")
+        click.echo(f"  {i['rel'][-34:]:<34} {i['size'] / 1e6:>7.1f}MB  "
+                   f"{i['status']:<20} {where}")
+    if len(rows) > 12:
+        click.echo(f"  ... and {len(rows) - 12} more")
+
+    if dry_run:
+        click.echo("\n  DRY RUN - nothing was written.\n")
+        return
+    if info["new"] == 0:
+        click.echo("\n  Nothing new to import.\n")
+        return
+    if not yes and not click.confirm(
+            f"\n  Copy {info['new']} photos to {dest}?", default=False):
+        click.echo("  Cancelled - nothing was written.\n")
+        return
+
+    try:
+        result = execute_import(
+            plan, source, dest, backup=backup_dir, folder_format=folder_format,
+            library=lib,
+            progress_callback=lambda c, t: click.echo(
+                f"\r  Copying {c}/{t}", nl=False))
+    except ImportUsageError as e:
+        raise click.UsageError(str(e))
+    except IntegrityError as e:
+        click.echo(f"\n  STOPPED: {e}", err=True)
+        click.echo("  The audit log in the destination records what was copied "
+                   "before the stop. Nothing was deleted from the source.", err=True)
+        sys.exit(2)
+
+    click.echo(
+        f"\n\n  {result['copied']} photos copied"
+        + (f"  |  {result['sidecars_copied']} sidecars" if result["sidecars_copied"] else "")
+        + f"  |  {result['skipped_duplicates']} skipped (already imported)"
+        + (f"  |  {result['already_present']} already there" if result["already_present"] else "")
+        + (f"  |  {result['backed_up']} backed up" if backup_dir else "")
+        + f"  ({result['bytes'] / 1e6:.1f} MB, all verified)")
+    click.echo(f"  Audit log: {result['log_dir']}")
+    click.echo("  Nothing was deleted from the source.\n")
 
 
 # ── stats ──────────────────────────────────────────────────────────────────────

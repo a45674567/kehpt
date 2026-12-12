@@ -9,7 +9,8 @@ Defaults for `fixxer cull` can be stored in ~/.fixxer/config.json:
       "workers": 8,
       "score_workers": 8,
       "phash_threshold": 12,
-      "timestamp_window": 3.0
+      "timestamp_window": 3.0,
+      "maybe_margin": 0.05
     }
 
 Precedence (highest first):  command-line flag  >  environment variable
@@ -37,6 +38,7 @@ SCHEMA = {
     "score_workers":    (int,   None),
     "phash_threshold":  (int,   None),
     "timestamp_window": (float, None),
+    "maybe_margin":     (float, None),
 }
 
 
@@ -96,7 +98,7 @@ def cull_default_map() -> Dict[str, Any]:
     cfg = load_config()
     mapping = {}
     for key in ("genre", "target", "count", "workers", "score_workers",
-                "phash_threshold", "timestamp_window"):
+                "phash_threshold", "timestamp_window", "maybe_margin"):
         if key in cfg:
             mapping[key] = cfg[key]
     return mapping

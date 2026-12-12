@@ -268,7 +268,7 @@ class ProjectDB:
 
     def get_selections(self):
         return self.conn.execute("""
-            SELECT i.id, i.path, i.filename, i.capture_ts, i.preview_path,
+            SELECT i.id, i.path, i.filename, i.capture_ts, i.preview_path, i.camera,
                    sel.selected, sel.star, sel.colour_label, sel.pick_flag,
                    sel.reason, sel.ai_confidence, sel.human_override,
                    s.sharpness, s.exposure, s.blink_flag, s.face_count,
@@ -298,6 +298,10 @@ class ProjectDB:
                 COUNT(*) as total,
                 SUM(selected) as kept,
                 COUNT(*) - SUM(selected) as rejected,
+                COALESCE(SUM(CASE WHEN selected=0 AND colour_label='yellow'
+                                   AND COALESCE(pick_flag,'')=''
+                                   AND COALESCE(human_override,0)=0
+                                  THEN 1 ELSE 0 END), 0) as maybe,
                 ROUND(AVG(CASE WHEN selected=1 THEN ai_confidence END), 3) as avg_conf
             FROM selections
         """).fetchone()
