@@ -1,7 +1,7 @@
 """
-models.py — Model file management for Fixxer.
+models.py — Model file management for Kehpt.
 
-Downloads and caches ML model files to ~/.fixxer/models/ on first use.
+Downloads and caches ML model files to ~/.kehpt/models/ on first use.
 All models are fetched once and reused across sessions.
 
 Current models:
@@ -22,10 +22,10 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-log = logging.getLogger("fixxer.models")
+log = logging.getLogger("kehpt.models")
 
 # ── Model directory ───────────────────────────────────────────────────────────
-MODEL_DIR = Path.home() / ".fixxer" / "models"
+MODEL_DIR = Path.home() / ".kehpt" / "models"
 
 # ── Model registry ────────────────────────────────────────────────────────────
 MODELS = {
@@ -143,4 +143,4 @@ def print_model_status():
             f"{'cached' if status['downloaded'] else 'not downloaded'}"
         )
         if not status["downloaded"]:
-            print(f"     Run: fixxer setup")
+            print(f"     Run: kehpt setup")

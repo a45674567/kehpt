@@ -8,8 +8,8 @@ is never "kept".
 
 from click.testing import CliRunner
 
-from fixxer.cli import cli
-from fixxer.selection import (
+from kehpt.cli import cli
+from kehpt.selection import (
     MAYBE_LABEL, MAYBE_REASON, is_maybe, run_selection,
 )
 
@@ -148,7 +148,7 @@ class TestIsMaybe:
 class TestHumanDecisions:
     def test_a_human_keep_removes_the_maybe_and_survives_a_recull(
             self, make_project):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, folder = make_project(_ladder_specs())
         run_selection(db, target_count=4)
@@ -175,7 +175,7 @@ class TestStats:
         assert stats["rejected"] == 4           # includes the maybes
 
     def test_a_decided_frame_stops_counting_as_a_maybe(self, make_project):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, folder = make_project(_ladder_specs())
         run_selection(db, target_count=4)
@@ -187,7 +187,7 @@ class TestStats:
 
 class TestExportOfMaybes:
     def test_xmp_gets_yellow_label_and_no_pick_flag(self, make_project):
-        from fixxer.export import export_selections
+        from kehpt.export import export_selections
 
         db, folder = make_project(_ladder_specs())
         run_selection(db, target_count=4)
@@ -199,7 +199,7 @@ class TestExportOfMaybes:
 
     def test_csv_says_maybe(self, make_project, tmp_path):
         import csv
-        from fixxer.export import export_summary_csv
+        from kehpt.export import export_summary_csv
 
         db, _ = make_project(_ladder_specs())
         run_selection(db, target_count=4)
@@ -214,7 +214,7 @@ class TestExportOfMaybes:
 
 class TestReviewApi:
     def _client(self, make_project):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, folder = make_project(_ladder_specs())
         run_selection(db, target_count=4)

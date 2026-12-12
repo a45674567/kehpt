@@ -16,8 +16,8 @@ Improvements:
     assigned synthetic timestamps so burst clustering still works.
   - Re-runs skip the exiftool call for already-ingested files,
     reusing EXIF from the DB.
-  - Excludes Fixxer's own working directories from scanning
-    (.fixxer_previews etc.) to prevent re-ingesting cached previews.
+  - Excludes Kehpt's own working directories from scanning
+    (.kehpt_previews etc.) to prevent re-ingesting cached previews.
 """
 
 import rawpy
@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 import io
 
-log = logging.getLogger("fixxer.ingestion")
+log = logging.getLogger("kehpt.ingestion")
 
 RAW_EXTENSIONS = {
     ".cr2", ".cr3",
@@ -53,15 +53,15 @@ RAW_EXTENSIONS = {
 }
 JPEG_EXTENSIONS      = {".jpg", ".jpeg"}
 SUPPORTED_EXTENSIONS = RAW_EXTENSIONS | JPEG_EXTENSIONS
-PREVIEW_DIR          = ".fixxer_previews"
-EXCLUDED_DIRS        = {PREVIEW_DIR, ".fixxer_cache", "__pycache__", ".git"}
+PREVIEW_DIR          = ".kehpt_previews"
+EXCLUDED_DIRS        = {PREVIEW_DIR, ".kehpt_cache", "__pycache__", ".git"}
 
 # Regex to extract a sequence number from typical camera filenames
 _SEQ_RE = re.compile(r"(\d{4,})")
 
 
 def scan_directory(directory: Path, recursive: bool = True) -> List[Path]:
-    """Walk directory, skip Fixxer's own working dirs and dot-dirs."""
+    """Walk directory, skip Kehpt's own working dirs and dot-dirs."""
     directory = Path(directory)
     files     = []
 

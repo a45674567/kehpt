@@ -31,7 +31,7 @@ import logging
 import math
 from typing import Optional
 
-log = logging.getLogger("fixxer.selection")
+log = logging.getLogger("kehpt.selection")
 
 GENRE_DEFAULT_TARGETS = {
     "wedding":     20,

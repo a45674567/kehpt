@@ -1,23 +1,23 @@
 """
-tests/test_sidecars.py — Sidecar protection in `fixxer export`.
+tests/test_sidecars.py — Sidecar protection in `kehpt export`.
 
-A .xmp that Fixxer did not write (e.g. a Lightroom sidecar holding develop
+A .xmp that Kehpt did not write (e.g. a Lightroom sidecar holding develop
 settings) must never be overwritten by default. With --overwrite-sidecars it
 is replaced, but only after a verified backup exists.
 """
 
 from click.testing import CliRunner
 
-from fixxer.cli import cli
-from fixxer.export import (
+from kehpt.cli import cli
+from kehpt.export import (
     export_selections,
-    is_fixxer_sidecar,
+    is_kehpt_sidecar,
     write_sidecar,
     write_xmp_sidecar,
     WRITTEN,
     PROTECTED,
 )
-from fixxer.selection import run_selection
+from kehpt.selection import run_selection
 
 LIGHTROOM_XMP = (
     '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
@@ -40,23 +40,23 @@ def _project(make_project, n=3):
 
 
 class TestDetection:
-    def test_fixxer_written_sidecar_is_recognised(self, tmp_path):
+    def test_kehpt_written_sidecar_is_recognised(self, tmp_path):
         img = tmp_path / "a.jpg"
         img.write_bytes(b"x")
         status, path = write_sidecar(str(img), 4, "green", "pick")
         assert status == WRITTEN
-        assert is_fixxer_sidecar(path)
+        assert is_kehpt_sidecar(path)
 
     def test_lightroom_sidecar_is_foreign(self, tmp_path):
         xmp = tmp_path / "a.xmp"
         xmp.write_text(LIGHTROOM_XMP, encoding="utf-8")
-        assert not is_fixxer_sidecar(xmp)
+        assert not is_kehpt_sidecar(xmp)
 
     def test_unreadable_or_garbage_counts_as_foreign(self, tmp_path):
         garbage = tmp_path / "b.xmp"
         garbage.write_bytes(b"\xff\xfe\x00not xml at all")
-        assert not is_fixxer_sidecar(garbage)
-        assert not is_fixxer_sidecar(tmp_path / "missing.xmp")
+        assert not is_kehpt_sidecar(garbage)
+        assert not is_kehpt_sidecar(tmp_path / "missing.xmp")
 
 
 class TestProtectionByDefault:
@@ -73,14 +73,14 @@ class TestProtectionByDefault:
         assert result["written"] == 2
         assert result["failed"] == 0
         assert result["backed_up"] == 0
-        assert not list(folder.glob("*.fixxer-bak*"))
+        assert not list(folder.glob("*.kehpt-bak*"))
 
     def test_other_images_still_get_sidecars(self, make_project):
         db, folder = _project(make_project)
         (folder / "IMG_0.xmp").write_text(LIGHTROOM_XMP, encoding="utf-8")
         export_selections(db)
-        assert is_fixxer_sidecar(folder / "IMG_1.xmp")
-        assert is_fixxer_sidecar(folder / "IMG_2.xmp")
+        assert is_kehpt_sidecar(folder / "IMG_1.xmp")
+        assert is_kehpt_sidecar(folder / "IMG_2.xmp")
 
     def test_rerunning_export_refreshes_our_own_sidecars(self, make_project):
         db, folder = _project(make_project)
@@ -127,8 +127,8 @@ class TestOverwriteWithBackup:
         assert result["protected"] == 0
         assert result["backed_up"] == 1
         assert result["written"] == 3
-        assert is_fixxer_sidecar(target)
-        backup = folder / "IMG_0.xmp.fixxer-bak"
+        assert is_kehpt_sidecar(target)
+        backup = folder / "IMG_0.xmp.kehpt-bak"
         assert backup.read_bytes() == original
 
     def test_backups_are_never_overwritten(self, make_project):
@@ -142,8 +142,8 @@ class TestOverwriteWithBackup:
         target.write_text(second, encoding="utf-8")
         export_selections(db, overwrite_sidecars=True)
 
-        first_bak = folder / "IMG_0.xmp.fixxer-bak"
-        second_bak = folder / "IMG_0.xmp.fixxer-bak.1"
+        first_bak = folder / "IMG_0.xmp.kehpt-bak"
+        second_bak = folder / "IMG_0.xmp.kehpt-bak.1"
         assert "+0.85" in first_bak.read_text(encoding="utf-8")
         assert "-1.20" in second_bak.read_text(encoding="utf-8")
 
@@ -152,13 +152,13 @@ class TestOverwriteWithBackup:
         export_selections(db)
         result = export_selections(db, overwrite_sidecars=True)
         assert result["backed_up"] == 0
-        assert not list(folder.glob("*.fixxer-bak*"))
+        assert not list(folder.glob("*.kehpt-bak*"))
 
 
 class TestSafeWrites:
     def test_failed_validation_never_replaces_existing_sidecar(
             self, tmp_path, monkeypatch):
-        from fixxer import export
+        from kehpt import export
 
         img = tmp_path / "a.jpg"
         img.write_bytes(b"x")
@@ -217,5 +217,5 @@ class TestCli:
             cli, ["export", str(folder), "--no-csv", "--overwrite-sidecars"])
 
         assert out.exit_code == 0, out.output
-        assert (folder / "IMG_0.xmp.fixxer-bak").read_bytes() == original
+        assert (folder / "IMG_0.xmp.kehpt-bak").read_bytes() == original
         assert "replaced" in out.output

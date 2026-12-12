@@ -1,5 +1,5 @@
 """
-tests/test_pipeline.py — Test suite for the Fixxer pipeline.
+tests/test_pipeline.py — Test suite for the Kehpt pipeline.
 
 Tests run against synthetic test data (generated JPEG images).
 """
@@ -59,14 +59,14 @@ def test_dir():
 
 @pytest.fixture
 def db(test_dir):
-    from fixxer.db import ProjectDB
+    from kehpt.db import ProjectDB
     db = ProjectDB(test_dir)
     return db.connect()
 
 
 class TestSharpnessScoring:
     def test_sharp_image_scores_higher_than_blurry(self, test_dir):
-        from fixxer.scoring import score_sharpness
+        from kehpt.scoring import score_sharpness
 
         sharp_img = Image.open(test_dir / "sharp_001.jpg").convert("L")
         blurry_img = Image.open(test_dir / "blurry_001.jpg").convert("L")
@@ -79,7 +79,7 @@ class TestSharpnessScoring:
         )
 
     def test_sharpness_score_range(self, test_dir):
-        from fixxer.scoring import score_sharpness
+        from kehpt.scoring import score_sharpness
 
         for name in ["sharp_001.jpg", "blurry_001.jpg"]:
             img = Image.open(test_dir / name).convert("L")
@@ -90,7 +90,7 @@ class TestSharpnessScoring:
 
 class TestExposureScoring:
     def test_dark_image_scores_lower_than_normal(self, test_dir):
-        from fixxer.scoring import score_exposure
+        from kehpt.scoring import score_exposure
 
         normal_img = Image.open(test_dir / "sharp_001.jpg").convert("L")
         dark_img   = Image.open(test_dir / "dark_001.jpg").convert("L")
@@ -101,7 +101,7 @@ class TestExposureScoring:
         assert normal_score > dark_score
 
     def test_dark_image_has_low_mean_luminance(self, test_dir):
-        from fixxer.scoring import score_exposure
+        from kehpt.scoring import score_exposure
 
         dark_img = Image.open(test_dir / "dark_001.jpg").convert("L")
         _, mean_lum, _, _ = score_exposure(np.array(dark_img))
@@ -110,7 +110,7 @@ class TestExposureScoring:
 
 class TestCompositeScoring:
     def test_composite_range(self, test_dir):
-        from fixxer.scoring import score_image
+        from kehpt.scoring import score_image
 
         for img_file in test_dir.glob("*.jpg"):
             result = score_image(str(img_file))
@@ -120,7 +120,7 @@ class TestCompositeScoring:
             assert 0.0 <= result["exposure"] <= 1.0
 
     def test_sharp_image_composite_higher_than_blurry(self, test_dir):
-        from fixxer.scoring import score_image
+        from kehpt.scoring import score_image
 
         sharp  = score_image(str(test_dir / "sharp_001.jpg"))
         blurry = score_image(str(test_dir / "blurry_001.jpg"))
@@ -128,7 +128,7 @@ class TestCompositeScoring:
         assert sharp["composite"] > blurry["composite"]
 
     def test_genre_weights_affect_score(self, test_dir):
-        from fixxer.scoring import score_image
+        from kehpt.scoring import score_image
 
         sharp_general  = score_image(str(test_dir / "sharp_001.jpg"), genre="general")
         sharp_landscape = score_image(str(test_dir / "sharp_001.jpg"), genre="landscape")
@@ -142,13 +142,13 @@ class TestFaceDetectionBackend:
     """Test the MediaPipe/OpenCV backend resolution logic."""
 
     def test_backend_resolves_to_valid_value(self, test_dir):
-        from fixxer.scoring import _resolve_backend, reset_backend_cache
+        from kehpt.scoring import _resolve_backend, reset_backend_cache
         reset_backend_cache()
         backend = _resolve_backend()
         assert backend in ("mediapipe", "opencv")
 
     def test_score_faces_returns_valid_schema(self, test_dir):
-        from fixxer.scoring import score_faces
+        from kehpt.scoring import score_faces
         import cv2
 
         img_pil = Image.open(test_dir / "sharp_001.jpg").convert("RGB")
@@ -165,8 +165,8 @@ class TestFaceDetectionBackend:
 
 class TestClustering:
     def test_cluster_returns_groups(self, test_dir, db):
-        from fixxer.ingestion import ingest_directory
-        from fixxer.clustering import run_clustering
+        from kehpt.ingestion import ingest_directory
+        from kehpt.clustering import run_clustering
 
         ingest_directory(test_dir, db, workers=1)
         n_groups = run_clustering(db)
@@ -175,8 +175,8 @@ class TestClustering:
         assert n_groups <= db.image_count()
 
     def test_each_group_has_exactly_one_candidate(self, db, test_dir):
-        from fixxer.ingestion import ingest_directory
-        from fixxer.clustering import run_clustering
+        from kehpt.ingestion import ingest_directory
+        from kehpt.clustering import run_clustering
 
         ingest_directory(test_dir, db, workers=1)
         run_clustering(db)
@@ -191,7 +191,7 @@ class TestClustering:
 
 class TestPipeline:
     def test_full_pipeline_runs_end_to_end(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
+        from kehpt.pipeline import Pipeline, PipelineConfig
 
         config = PipelineConfig(
             directory=test_dir,
@@ -210,7 +210,7 @@ class TestPipeline:
         assert stats["kept"] + stats["rejected"] == stats["total_images"]
 
     def test_pipeline_is_idempotent(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
+        from kehpt.pipeline import Pipeline, PipelineConfig
 
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
         p = Pipeline(config)
@@ -227,9 +227,9 @@ class TestPipeline:
 
 class TestExport:
     def test_xmp_write_creates_files(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
-        from fixxer.db import ProjectDB
-        from fixxer.export import export_selections
+        from kehpt.pipeline import Pipeline, PipelineConfig
+        from kehpt.db import ProjectDB
+        from kehpt.export import export_selections
 
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
         Pipeline(config).run()
@@ -244,9 +244,9 @@ class TestExport:
         assert len(xmp_files) > 0
 
     def test_xmp_content_is_valid(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
-        from fixxer.db import ProjectDB
-        from fixxer.export import export_selections
+        from kehpt.pipeline import Pipeline, PipelineConfig
+        from kehpt.db import ProjectDB
+        from kehpt.export import export_selections
 
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
         Pipeline(config).run()
@@ -261,9 +261,9 @@ class TestExport:
             assert 'xmpDM:pick=' in content
 
     def test_csv_export(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
-        from fixxer.db import ProjectDB
-        from fixxer.export import export_summary_csv
+        from kehpt.pipeline import Pipeline, PipelineConfig
+        from kehpt.db import ProjectDB
+        from kehpt.export import export_summary_csv
         import csv
 
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
@@ -304,8 +304,8 @@ class TestDB:
         assert cfg["target"] == 20.0
 
     def test_selection_stats(self, test_dir):
-        from fixxer.pipeline import Pipeline, PipelineConfig
-        from fixxer.db import ProjectDB
+        from kehpt.pipeline import Pipeline, PipelineConfig
+        from kehpt.db import ProjectDB
 
         config = PipelineConfig(directory=test_dir, target_pct=40.0)
         Pipeline(config).run()
@@ -321,17 +321,17 @@ class TestModelManager:
     """Test the model download/cache manager (without network calls)."""
 
     def test_model_path_resolves(self):
-        from fixxer.models import model_path
+        from kehpt.models import model_path
         p = model_path("face_landmarker")
         assert p.name == "face_landmarker.task"
 
     def test_model_status_returns_all_models(self):
-        from fixxer.models import model_status
+        from kehpt.models import model_status
         status = model_status()
         assert "face_landmarker" in status
         assert "downloaded" in status["face_landmarker"]
 
     def test_is_downloaded_false_for_missing_model(self, tmp_path, monkeypatch):
-        from fixxer import models
+        from kehpt import models
         monkeypatch.setattr(models, "MODEL_DIR", tmp_path / "nonexistent")
         assert models.is_downloaded("face_landmarker") is False

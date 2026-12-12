@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from PIL import Image
 
-log = logging.getLogger("fixxer.clustering")
+log = logging.getLogger("kehpt.clustering")
 
 TIMESTAMP_WINDOW = 3.0
 PHASH_THRESHOLD  = 12

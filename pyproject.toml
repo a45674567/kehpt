@@ -3,7 +3,7 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fixxer"
+name = "kehpt"
 dynamic = ["version"]
 description = "Open-source AI photo culling engine - rebuilt from first principles"
 authors = [{ name = "Andre De Jager", email = "andre@andredejager.com.au" }]
@@ -47,19 +47,19 @@ phase2 = [
 ]
 
 [project.scripts]
-fixxer = "fixxer.cli:main"
+kehpt = "kehpt.cli:main"
 
 [project.urls]
-Repository = "https://github.com/a45674567/fixxer"
-Issues = "https://github.com/a45674567/fixxer/issues"
-Changelog = "https://github.com/a45674567/fixxer/blob/main/CHANGELOG.md"
+Repository = "https://github.com/a45674567/kehpt"
+Issues = "https://github.com/a45674567/kehpt/issues"
+Changelog = "https://github.com/a45674567/kehpt/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-packages = ["fixxer", "fixxer.ui"]
+packages = ["kehpt", "kehpt.ui"]
 
-# Single source of truth for the version: fixxer/__init__.py
+# Single source of truth for the version: kehpt/__init__.py
 [tool.setuptools.dynamic]
-version = { attr = "fixxer.__version__" }
+version = { attr = "kehpt.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

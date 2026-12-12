@@ -9,11 +9,11 @@ Shared test setup.
 
 import os
 
-os.environ.setdefault("FIXXER_FACE_BACKEND", "opencv")
+os.environ.setdefault("KEHPT_FACE_BACKEND", "opencv")
 
 import pytest
 
-from fixxer.db import ProjectDB
+from kehpt.db import ProjectDB
 
 
 @pytest.fixture

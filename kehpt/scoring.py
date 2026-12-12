@@ -10,7 +10,7 @@ disable blink detection.
 
 Detector priority:
   1. MediaPipe FaceLandmarker (468 landmarks + blendshapes) — used if
-     the model file is downloaded (~2.9MB, fetched via `fixxer setup`
+     the model file is downloaded (~2.9MB, fetched via `kehpt setup`
      or auto-downloaded on first use).
   2. OpenCV Haar cascades — automatic fallback if the model is
      unavailable (offline, blocked network, etc). Always works,
@@ -31,7 +31,7 @@ from typing import List, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 
-log = logging.getLogger("fixxer.scoring")
+log = logging.getLogger("kehpt.scoring")
 
 SCORE_SIZE = 512
 
@@ -69,12 +69,12 @@ def _resolve_backend() -> str:
         if _detector_backend is not None:
             return _detector_backend
 
-        # Explicit override: FIXXER_FACE_BACKEND=opencv|mediapipe. Useful for
+        # Explicit override: KEHPT_FACE_BACKEND=opencv|mediapipe. Useful for
         # CI and offline machines where the model download must not be tried.
-        forced = os.environ.get("FIXXER_FACE_BACKEND", "").strip().lower()
+        forced = os.environ.get("KEHPT_FACE_BACKEND", "").strip().lower()
         if forced in ("opencv", "mediapipe"):
             _detector_backend = forced
-            log.info(f"Face detection backend forced to {forced} via FIXXER_FACE_BACKEND")
+            log.info(f"Face detection backend forced to {forced} via KEHPT_FACE_BACKEND")
             return _detector_backend
 
         try:
@@ -93,7 +93,7 @@ def _resolve_backend() -> str:
                         "MediaPipe model unavailable — falling back to OpenCV Haar "
                         "cascades. Face detection accuracy will be reduced, "
                         "particularly for angled or partially occluded faces. "
-                        "Run 'fixxer setup' to download the model when online."
+                        "Run 'kehpt setup' to download the model when online."
                     )
         except Exception as e:
             _detector_backend = "opencv"
@@ -103,7 +103,7 @@ def _resolve_backend() -> str:
 
 
 def reset_backend_cache():
-    """Force re-resolution of the detector backend on next call. Used after `fixxer setup`."""
+    """Force re-resolution of the detector backend on next call. Used after `kehpt setup`."""
     global _detector_backend
     with _backend_lock:
         _detector_backend = None
@@ -464,7 +464,7 @@ def run_scoring(db, genre: str = "general", workers: int = None,
             f"No faces detected across {scored} images (genre='{genre}'). "
             f"Backend used: {backend}. If this is unexpected, check that "
             f"images contain visible faces and consider running "
-            f"'fixxer setup' to ensure the MediaPipe model is downloaded."
+            f"'kehpt setup' to ensure the MediaPipe model is downloaded."
         )
 
     return scored

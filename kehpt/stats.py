@@ -1,9 +1,9 @@
 """
-stats.py — Shoot summary from the EXIF data Fixxer already stored.
+stats.py — Shoot summary from the EXIF data Kehpt already stored.
 
 Answers "what did I shoot this with, and where did my keepers come from?":
 camera / lens / focal-length / ISO breakdowns, each with the share of frames
-Fixxer kept, so a photographer can spot e.g. that most keepers were shot on
+Kehpt kept, so a photographer can spot e.g. that most keepers were shot on
 the 70-200 at ISO 1600.
 """
 

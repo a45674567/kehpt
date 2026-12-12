@@ -1,9 +1,9 @@
 """
-evaluate.py — Measure how well Fixxer's picks match a photographer's own.
+evaluate.py — Measure how well Kehpt's picks match a photographer's own.
 
 Given a culled project and a "ground truth" of the frames the photographer
 actually kept, report precision / recall / F1, plus a burst-aware recall
-(a miss does not count if Fixxer kept another frame from the same burst,
+(a miss does not count if Kehpt kept another frame from the same burst,
 since near-duplicates are often interchangeable).
 
 Ground truth can be any of:
@@ -72,10 +72,10 @@ def load_truth(path) -> Set[str]:
 
 
 def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
-    """Compare Fixxer's current selections against the ground-truth stems."""
+    """Compare Kehpt's current selections against the ground-truth stems."""
     rows = [dict(r) for r in db.get_selections()]
     if not rows:
-        raise ValueError("No selections in project — run `fixxer cull` first.")
+        raise ValueError("No selections in project — run `kehpt cull` first.")
 
     by_stem: Dict[str, List[dict]] = {}
     for r in rows:
@@ -95,7 +95,7 @@ def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
     recall = len(tp) / len(matched_truth) if matched_truth else 0.0
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
 
-    # Burst-aware recall: a truth frame counts as covered if Fixxer kept it,
+    # Burst-aware recall: a truth frame counts as covered if Kehpt kept it,
     # or kept ANY frame from the same duplicate group.
     kept_groups = {r["group_id"] for r in rows
                    if r["selected"] and r["group_id"] is not None}
@@ -124,7 +124,7 @@ def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
 
     return {
         "project_images": len(project_stems),
-        "fixxer_kept": len(kept_stems),
+        "kehpt_kept": len(kept_stems),
         "truth_total": len(truth),
         "truth_matched": len(matched_truth),
         "truth_unmatched": len(unmatched_truth),

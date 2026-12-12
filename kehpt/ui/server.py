@@ -17,7 +17,7 @@ import logging
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, abort
 
-log = logging.getLogger("fixxer.ui.server")
+log = logging.getLogger("kehpt.ui.server")
 
 
 def create_app(directory: Path):
@@ -191,7 +191,7 @@ def _render_ui() -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fixxer — Review</title>
+<title>Kehpt — Review</title>
 <style>
   :root {
     --bg: #0f0f0e; --surface: #1a1a18; --surface2: #242422;

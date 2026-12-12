@@ -1,7 +1,7 @@
 """
 delivery.py — Copy a project's kept frames into a delivery folder, safely.
 
-Fixxer never moves or modifies originals. This module COPIES the keepers
+Kehpt never moves or modifies originals. This module COPIES the keepers
 (and their XMP sidecars) to a destination such as a "Picks" folder or an
 external drive, and proves each copy is bit-identical:
 
@@ -37,9 +37,9 @@ from typing import Dict, List, Optional, Tuple
 
 from . import __version__
 
-log = logging.getLogger("fixxer.delivery")
+log = logging.getLogger("kehpt.delivery")
 
-MANIFEST_NAME = "fixxer_delivery.json"
+MANIFEST_NAME = "kehpt_delivery.json"
 _CHUNK = 1024 * 1024
 
 
@@ -376,7 +376,7 @@ def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
             progress_callback(n + 1, len(plan))
 
     manifest = {
-        "fixxer_version": __version__,
+        "kehpt_version": __version__,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "algorithm": "sha256",
         "tiers": tiers,

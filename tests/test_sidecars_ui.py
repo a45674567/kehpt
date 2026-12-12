@@ -1,12 +1,12 @@
 """tests/test_sidecars_ui.py — the review UI honours sidecar protection."""
 
-from fixxer.selection import run_selection
+from kehpt.selection import run_selection
 
 FOREIGN = '<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core"/>'
 
 
 def test_ui_export_leaves_foreign_sidecars_alone_and_says_so(make_project):
-    from fixxer.ui.server import create_app
+    from kehpt.ui.server import create_app
 
     specs = [{"name": f"IMG_{i}.jpg", "composite": 0.9 - i * 0.1, "group": i}
              for i in range(3)]
@@ -22,7 +22,7 @@ def test_ui_export_leaves_foreign_sidecars_alone_and_says_so(make_project):
 
 
 def test_ui_script_reports_protected_count(make_project):
-    from fixxer.ui.server import create_app
+    from kehpt.ui.server import create_app
 
     db, folder = make_project([{"name": "a.jpg", "composite": 0.9, "group": 0}])
     html = create_app(folder).test_client().get("/").get_data(as_text=True)

@@ -24,7 +24,7 @@ from .clustering import run_clustering, cluster_settings, offset_report
 from .scoring import run_scoring
 from .selection import run_selection
 
-log = logging.getLogger("fixxer.pipeline")
+log = logging.getLogger("kehpt.pipeline")
 
 
 @dataclass
@@ -62,7 +62,7 @@ class PipelineResult:
         return all(s.success for s in self.stages)
 
     def summary(self) -> str:
-        lines = [f"-- Fixxer {__version__} Pipeline Results ---------------------"]
+        lines = [f"-- Kehpt {__version__} Pipeline Results ---------------------"]
         for s in self.stages:
             status  = "OK" if s.success else "FAIL"
             skipped = f"  ({s.skipped} already done)" if s.skipped else ""
@@ -77,7 +77,7 @@ class PipelineResult:
 
 
 class Pipeline:
-    """Main Fixxer pipeline."""
+    """Main Kehpt pipeline."""
 
     def __init__(self, config: PipelineConfig,
                  on_progress: Optional[Callable] = None):
@@ -98,7 +98,7 @@ class Pipeline:
         t_total_start = time.time()
 
         with self.db.connect():
-            self.db.set_meta("fixxer_version", __version__)
+            self.db.set_meta("kehpt_version", __version__)
             self.db.set_meta("genre",          self.config.genre)
             self.db.set_meta("directory",      str(self.config.directory))
             self.db.set_meta("last_run",       time.time())
@@ -226,5 +226,5 @@ class Pipeline:
                 "avg_confidence":  sel_stats.get("avg_conf", 0),
                 "genre":           self.db.get_meta("genre", "general"),
                 "directory":       self.db.get_meta("directory", ""),
-                "fixxer_version":  self.db.get_meta("fixxer_version", "unknown"),
+                "kehpt_version":  self.db.get_meta("kehpt_version", "unknown"),
             }

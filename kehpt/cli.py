@@ -1,13 +1,13 @@
 """
-cli.py — Fixxer command-line interface.
+cli.py — Kehpt command-line interface.
 
 Commands:
-  fixxer            — Launch interactive guided TUI (no args)
-  fixxer cull       — Run full pipeline on a directory
-  fixxer export     — Write XMP sidecars from existing project
-  fixxer status     — Show project stats
-  fixxer review     — Launch local web review UI
-  fixxer setup       — Download ML models (MediaPipe FaceLandmarker)
+  kehpt            — Launch interactive guided TUI (no args)
+  kehpt cull       — Run full pipeline on a directory
+  kehpt export     — Write XMP sidecars from existing project
+  kehpt status     — Show project stats
+  kehpt review     — Launch local web review UI
+  kehpt setup       — Download ML models (MediaPipe FaceLandmarker)
 """
 
 import click
@@ -38,21 +38,21 @@ GENRE_CHOICES = [
 
 
 @click.group(invoke_without_command=True)
-@click.version_option(__version__, prog_name="fixxer")
+@click.version_option(__version__, prog_name="kehpt")
 @click.pass_context
 def cli(ctx):
-    """Fixxer — Open-source AI photo culling engine.
+    """Kehpt — Open-source AI photo culling engine.
 
     \b
     Typical workflow:
-      fixxer cull ~/Shoots/Wedding2024 --genre wedding --target 20
-      fixxer review ~/Shoots/Wedding2024
-      fixxer export ~/Shoots/Wedding2024
+      kehpt cull ~/Shoots/Wedding2024 --genre wedding --target 20
+      kehpt review ~/Shoots/Wedding2024
+      kehpt export ~/Shoots/Wedding2024
 
     \b
     Run with no arguments for the guided interactive mode.
     """
-    # Defaults from ~/.fixxer/config.json / FIXXER_* env vars. Explicit
+    # Defaults from ~/.kehpt/config.json / KEHPT_* env vars. Explicit
     # command-line flags always win over these.
     from .config import cull_default_map
     ctx.default_map = {"cull": cull_default_map()}
@@ -71,9 +71,9 @@ def setup(force):
     """Download ML models required for accurate face/eye detection.
 
     \b
-    Fixxer uses MediaPipe FaceLandmarker for face and blink detection.
+    Kehpt uses MediaPipe FaceLandmarker for face and blink detection.
     This is a ~2.9MB model downloaded once and cached at
-    ~/.fixxer/models/. Without it, Fixxer automatically falls back to
+    ~/.kehpt/models/. Without it, Kehpt automatically falls back to
     a lower-accuracy OpenCV detector — culling still works, but blink
     detection on angled or partially occluded faces is less reliable.
 
@@ -82,7 +82,7 @@ def setup(force):
     """
     from .models import is_downloaded, download_model, model_status, MODELS
 
-    click.echo("\n  Fixxer model setup\n")
+    click.echo("\n  Kehpt model setup\n")
 
     for name, info in MODELS.items():
         if is_downloaded(name) and not force:
@@ -94,7 +94,7 @@ def setup(force):
         if path:
             click.echo(f"  [done] {name} -> {path}")
         else:
-            click.echo(f"  [failed] {name} — Fixxer will use the OpenCV fallback instead.")
+            click.echo(f"  [failed] {name} — Kehpt will use the OpenCV fallback instead.")
 
     click.echo()
 
@@ -113,7 +113,7 @@ def _report_export(result, indent="", label="XMP: "):
     if result.get("protected"):
         click.echo(
             f"{indent}      {result['protected']} existing sidecar(s) not written "
-            f"by Fixxer were left untouched. Use --overwrite-sidecars to "
+            f"by Kehpt were left untouched. Use --overwrite-sidecars to "
             f"replace them (originals are backed up first)."
         )
 
@@ -154,9 +154,9 @@ def _report_export(result, indent="", label="XMP: "):
                    "grouping only: stored capture times are not changed.")
 @click.option("--export/--no-export", "do_export", default=True, show_default=True)
 @click.option("--overwrite-sidecars", is_flag=True, default=False,
-              help="Replace existing .xmp sidecars that Fixxer did not write "
+              help="Replace existing .xmp sidecars that Kehpt did not write "
                    "(e.g. Lightroom's). Each is backed up to "
-                   "<name>.xmp.fixxer-bak first. Off by default: such "
+                   "<name>.xmp.kehpt-bak first. Off by default: such "
                    "sidecars are left untouched.")
 @click.option("--dry-run", is_flag=True, default=False)
 @click.option("--stages", type=str, default=None,
@@ -170,8 +170,8 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
 
     \b
     DIRECTORY is the folder containing your shoot files. Examples:
-      fixxer cull ~/Desktop/Wedding2024
-      fixxer cull /Volumes/SanDisk/Shoot --genre portrait --target 30
+      kehpt cull ~/Desktop/Wedding2024
+      kehpt cull /Volumes/SanDisk/Shoot --genre portrait --target 30
     """
     setup_logging(verbose)
 
@@ -188,7 +188,7 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         raise click.BadParameter(str(e), param_hint="--time-offset")
 
     click.echo(f"\n{'-'*52}")
-    click.echo(f"  Fixxer {__version__} — photo culling engine")
+    click.echo(f"  Kehpt {__version__} — photo culling engine")
     click.echo(f"{'-'*52}")
     click.echo(f"  Directory : {directory}")
     click.echo(f"  Genre     : {genre}")
@@ -260,7 +260,7 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
             )
             click.echo("")
             _report_export(export_result, indent="  ", label="XMP : ")
-            csv_path = directory / "fixxer_selections.csv"
+            csv_path = directory / "kehpt_selections.csv"
             if export_summary_csv(db, csv_path):
                 click.echo(f"  CSV : {csv_path.name}")
 
@@ -290,9 +290,9 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
 )
 @click.option("--output-dir", type=click.Path(), default=None)
 @click.option("--overwrite-sidecars", is_flag=True, default=False,
-              help="Replace existing .xmp sidecars that Fixxer did not write "
+              help="Replace existing .xmp sidecars that Kehpt did not write "
                    "(e.g. Lightroom's). Each is backed up to "
-                   "<name>.xmp.fixxer-bak first. Off by default: such "
+                   "<name>.xmp.kehpt-bak first. Off by default: such "
                    "sidecars are left untouched.")
 @click.option("--dry-run", is_flag=True, default=False)
 @click.option("--csv/--no-csv", "write_csv", default=True, show_default=True)
@@ -301,7 +301,7 @@ def export(directory, output_dir, overwrite_sidecars, dry_run, write_csv, verbos
     """Write XMP sidecar files from an existing project database.
 
     \b
-    Existing sidecars that Fixxer did not write (such as Lightroom's, which
+    Existing sidecars that Kehpt did not write (such as Lightroom's, which
     hold your develop settings) are left untouched. Use --overwrite-sidecars
     to replace them; each one is backed up first.
     """
@@ -314,7 +314,7 @@ def export(directory, output_dir, overwrite_sidecars, dry_run, write_csv, verbos
 
     with db.connect():
         if db.image_count() == 0:
-            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
             sys.exit(1)
 
         out_dir = Path(output_dir) if output_dir else None
@@ -323,7 +323,7 @@ def export(directory, output_dir, overwrite_sidecars, dry_run, write_csv, verbos
         _report_export(result)
 
         if write_csv and not dry_run:
-            csv_path = (out_dir or directory) / "fixxer_selections.csv"
+            csv_path = (out_dir or directory) / "kehpt_selections.csv"
             if export_summary_csv(db, csv_path):
                 click.echo(f"CSV: {csv_path}")
 
@@ -347,13 +347,13 @@ def status(directory):
 
     with db.connect():
         if db.image_count() == 0:
-            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
             sys.exit(1)
 
         stats     = db.selection_stats()
         groups    = db.get_groups()
         genre     = db.get_meta("genre", "general")
-        version   = db.get_meta("fixxer_version", "unknown")
+        version   = db.get_meta("kehpt_version", "unknown")
         last_run  = db.get_meta("last_run")
         lr        = (datetime.datetime.fromtimestamp(last_run).strftime("%Y-%m-%d %H:%M")
                      if last_run else "never")
@@ -365,7 +365,7 @@ def status(directory):
 
         click.echo(f"\n  Project  : {directory}")
         click.echo(f"  Genre    : {genre}")
-        click.echo(f"  Version  : Fixxer {version}")
+        click.echo(f"  Version  : Kehpt {version}")
         click.echo(f"  Last run : {lr}\n")
         click.echo(f"  Total images : {total}")
         click.echo(f"  Groups       : {len(groups)}")
@@ -409,7 +409,7 @@ def review(directory, port, host, no_browser, verbose):
     directory = Path(directory)
     url       = f"http://{host}:{port}"
 
-    click.echo(f"\n  Fixxer Review UI")
+    click.echo(f"\n  Kehpt Review UI")
     click.echo(f"  Project : {directory}")
     click.echo(f"  URL     : {url}")
     click.echo(f"  Press Ctrl+C to stop\n")
@@ -443,7 +443,7 @@ def review(directory, port, host, no_browser, verbose):
 @click.option("--json", "as_json", is_flag=True, default=False,
               help="Print the full result as JSON.")
 def eval_cmd(directory, truth, as_json):
-    """Score Fixxer's picks against the frames you actually kept.
+    """Score Kehpt's picks against the frames you actually kept.
 
     \b
     TRUTH is one of:
@@ -454,8 +454,8 @@ def eval_cmd(directory, truth, as_json):
 
     \b
     Example:
-      fixxer cull ~/Shoots/Wedding --genre wedding
-      fixxer eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered
+      kehpt cull ~/Shoots/Wedding --genre wedding
+      kehpt eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered
     """
     import json as _json
     from .db import ProjectDB
@@ -464,7 +464,7 @@ def eval_cmd(directory, truth, as_json):
     db = ProjectDB(Path(directory))
     with db.connect():
         if db.image_count() == 0:
-            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
             sys.exit(1)
         try:
             truth_set = load_truth(truth)
@@ -477,12 +477,12 @@ def eval_cmd(directory, truth, as_json):
         click.echo(_json.dumps(result, indent=2))
         return
 
-    click.echo(f"\n  Fixxer kept        : {result['fixxer_kept']} of {result['project_images']}")
+    click.echo(f"\n  Kehpt kept        : {result['kehpt_kept']} of {result['project_images']}")
     click.echo(f"  Your picks         : {result['truth_matched']} found in project"
                + (f"  ({result['truth_unmatched']} not found)" if result['truth_unmatched'] else ""))
-    click.echo(f"  Precision          : {result['precision']:.0%}   (of Fixxer's keeps, how many you also kept)")
-    click.echo(f"  Recall             : {result['recall']:.0%}   (of your keeps, how many Fixxer kept)")
-    click.echo(f"  Burst-aware recall : {result['group_recall']:.0%}   (counts a miss as covered if Fixxer kept another frame of the same burst)")
+    click.echo(f"  Precision          : {result['precision']:.0%}   (of Kehpt's keeps, how many you also kept)")
+    click.echo(f"  Recall             : {result['recall']:.0%}   (of your keeps, how many Kehpt kept)")
+    click.echo(f"  Burst-aware recall : {result['group_recall']:.0%}   (counts a miss as covered if Kehpt kept another frame of the same burst)")
     click.echo(f"  F1                 : {result['f1']:.2f}")
 
     if result["unmatched_examples"]:
@@ -490,11 +490,11 @@ def eval_cmd(directory, truth, as_json):
         for name in result["unmatched_examples"][:5]:
             click.echo(f"    {name}")
     if result["missed"]:
-        click.echo("\n  Frames you kept that Fixxer rejected (highest score first):")
+        click.echo("\n  Frames you kept that Kehpt rejected (highest score first):")
         for m in result["missed"][:5]:
             click.echo(f"    {m['filename']:<24} score {(m['composite'] or 0):.2f}  {m['reason']}")
     if result["extra"]:
-        click.echo("\n  Frames Fixxer kept that you did not (highest score first):")
+        click.echo("\n  Frames Kehpt kept that you did not (highest score first):")
         for m in result["extra"][:5]:
             click.echo(f"    {m['filename']:<24} score {(m['composite'] or 0):.2f}  {m['reason']}")
     click.echo()
@@ -536,12 +536,12 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
     \b
     Originals are never moved or changed. Each copy is hashed and compared
     with its source before it is put in place; a mismatch stops the run.
-    A fixxer_delivery.json manifest records every file and its hash.
+    A kehpt_delivery.json manifest records every file and its hash.
 
     \b
     Examples:
-      fixxer copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
-      fixxer copy-picks ~/Shoots/Wedding ~/Picks --by-scene --maybes \\
+      kehpt copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
+      kehpt copy-picks ~/Shoots/Wedding ~/Picks --by-scene --maybes \\
           --rename "{date}_{seq}_{name}"
     """
     setup_logging(verbose)
@@ -559,7 +559,7 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
     db = ProjectDB(Path(directory))
     with db.connect():
         if db.image_count() == 0:
-            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
             sys.exit(1)
         try:
             result = deliver_picks(
@@ -592,7 +592,7 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
         + (f"  |  {result['missing']} missing" if result["missing"] else "")
         + f"  ({result['bytes'] / 1e6:.1f} MB)"
     )
-    click.echo(f"  Manifest: {Path(destination) / 'fixxer_delivery.json'}\n")
+    click.echo(f"  Manifest: {Path(destination) / 'kehpt_delivery.json'}\n")
 
 
 # ── import ─────────────────────────────────────────────────────────────────────
@@ -629,17 +629,17 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
     with the source before it is put in place. Files already in the library
     (same content, wherever filed) are skipped. XMP sidecars travel with
     their photos. An audit folder (scan manifest, copy log, summary) is
-    written to DESTINATION/fixxer_import_logs/ for every run.
+    written to DESTINATION/kehpt_import_logs/ for every run.
 
     \b
-    Fixxer never deletes, moves or changes anything on the source. There is
+    Kehpt never deletes, moves or changes anything on the source. There is
     no option for it: check the audit log, then clear the card yourself.
 
     \b
     Examples:
-      fixxer import --list-cards
-      fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
-      fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
+      kehpt import --list-cards
+      kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
+      kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
     """
     setup_logging(verbose)
     from .importer import (
@@ -757,7 +757,7 @@ def stats(directory, as_json):
     db = ProjectDB(Path(directory))
     with db.connect():
         if db.image_count() == 0:
-            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
             sys.exit(1)
         result = exif_stats(db)
 
@@ -790,7 +790,7 @@ def config_cmd():
     cfg = load_config()
     click.echo(f"\n  Config file : {path}" + ("" if path.exists() else "  (not created)"))
     if cfg:
-        click.echo("  Active defaults for `fixxer cull` (file + FIXXER_* env vars):")
+        click.echo("  Active defaults for `kehpt cull` (file + KEHPT_* env vars):")
         for key, value in cfg.items():
             click.echo(f"    {key:<18} {value}")
     else:

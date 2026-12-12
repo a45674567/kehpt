@@ -1,7 +1,7 @@
 """
 config.py — Optional user config with environment-variable overrides.
 
-Defaults for `fixxer cull` can be stored in ~/.fixxer/config.json:
+Defaults for `kehpt cull` can be stored in ~/.kehpt/config.json:
 
     {
       "genre": "wedding",
@@ -16,8 +16,8 @@ Defaults for `fixxer cull` can be stored in ~/.fixxer/config.json:
 Precedence (highest first):  command-line flag  >  environment variable
 >  config file  >  built-in default.
 
-Environment variables use the FIXXER_ prefix, e.g. FIXXER_GENRE=portrait,
-FIXXER_TARGET=30. FIXXER_CONFIG points at an alternative config file.
+Environment variables use the KEHPT_ prefix, e.g. KEHPT_GENRE=portrait,
+KEHPT_TARGET=30. KEHPT_CONFIG points at an alternative config file.
 """
 
 import json
@@ -26,7 +26,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
-log = logging.getLogger("fixxer.config")
+log = logging.getLogger("kehpt.config")
 
 # key -> (python type, valid choices or None)
 SCHEMA = {
@@ -43,8 +43,8 @@ SCHEMA = {
 
 
 def config_path() -> Path:
-    override = os.environ.get("FIXXER_CONFIG")
-    return Path(override) if override else Path.home() / ".fixxer" / "config.json"
+    override = os.environ.get("KEHPT_CONFIG")
+    return Path(override) if override else Path.home() / ".kehpt" / "config.json"
 
 
 def _coerce(key: str, value: Any):
@@ -82,13 +82,13 @@ def load_config() -> Dict[str, Any]:
                 log.warning(f"Bad config value for {key}: {e}")
 
     for key in SCHEMA:
-        raw = os.environ.get(f"FIXXER_{key.upper()}")
+        raw = os.environ.get(f"KEHPT_{key.upper()}")
         if raw is None or raw == "":
             continue
         try:
             merged[key] = _coerce(key, raw)
         except (TypeError, ValueError) as e:
-            log.warning(f"Bad FIXXER_{key.upper()} value ignored: {e}")
+            log.warning(f"Bad KEHPT_{key.upper()} value ignored: {e}")
 
     return merged
 

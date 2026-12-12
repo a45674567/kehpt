@@ -11,12 +11,12 @@ import time
 import pytest
 from click.testing import CliRunner
 
-from fixxer.cli import cli
-from fixxer.delivery import (
+from kehpt.cli import cli
+from kehpt.delivery import (
     MANIFEST_NAME, assign_scenes, deliver_picks, plan_delivery,
     render_name, validate_template,
 )
-from fixxer.selection import run_selection
+from kehpt.selection import run_selection
 
 BASE_TS = 1_700_000_000.0   # arbitrary fixed instant
 
@@ -290,7 +290,7 @@ class TestMaybes:
         assert (dest / "Scene_001" / "A_f0.jpg").exists()
 
     def test_human_rejected_maybe_is_not_delivered(self, make_project, tmp_path):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, directory = _ladder_project(make_project)
         image_id = next(r["id"] for r in db.get_selections()

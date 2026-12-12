@@ -2,7 +2,7 @@
 tests/test_v02.py — Tests for the v0.2 additions.
 
 Covers: fail-soft face detection, backend override, human overrides
-surviving a re-cull, burst group ids in the review API, `fixxer eval`,
+surviving a re-cull, burst group ids in the review API, `kehpt eval`,
 SHA-256 verified delivery, EXIF stats and the config file.
 """
 
@@ -13,15 +13,15 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from fixxer.cli import cli
-from fixxer.selection import run_selection
+from kehpt.cli import cli
+from kehpt.selection import run_selection
 
 
 # ── Scoring robustness ────────────────────────────────────────────────────────
 
 class TestScoringRobustness:
     def test_face_detector_failure_does_not_drop_image(self, tmp_path, monkeypatch):
-        from fixxer import scoring
+        from kehpt import scoring
 
         img = tmp_path / "a.jpg"
         Image.fromarray(
@@ -40,20 +40,20 @@ class TestScoringRobustness:
         assert 0.0 <= result["composite"] <= 1.0
 
     def test_backend_env_override(self, monkeypatch):
-        from fixxer import scoring
+        from kehpt import scoring
 
-        monkeypatch.setenv("FIXXER_FACE_BACKEND", "opencv")
+        monkeypatch.setenv("KEHPT_FACE_BACKEND", "opencv")
         scoring.reset_backend_cache()
         assert scoring._resolve_backend() == "opencv"
 
     def test_invalid_backend_env_is_ignored(self, monkeypatch):
-        from fixxer import scoring
+        from kehpt import scoring
 
-        monkeypatch.setenv("FIXXER_FACE_BACKEND", "nonsense")
+        monkeypatch.setenv("KEHPT_FACE_BACKEND", "nonsense")
         monkeypatch.setattr(
-            "fixxer.models.is_downloaded", lambda name: False)
+            "kehpt.models.is_downloaded", lambda name: False)
         monkeypatch.setattr(
-            "fixxer.models.ensure_model", lambda name, auto_download=True: None)
+            "kehpt.models.ensure_model", lambda name, auto_download=True: None)
         scoring.reset_backend_cache()
         assert scoring._resolve_backend() == "opencv"
         scoring.reset_backend_cache()
@@ -151,7 +151,7 @@ class TestOverridesSurviveReselection:
 
 class TestReviewApi:
     def test_selections_include_group_id(self, make_project):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, directory = make_project(_specs())
         run_selection(db, target_count=3)
@@ -163,7 +163,7 @@ class TestReviewApi:
         assert by_name["a1.jpg"]["group_id"] != by_name["b.jpg"]["group_id"]
 
     def test_override_reason_not_duplicated(self, make_project):
-        from fixxer.ui.server import create_app
+        from kehpt.ui.server import create_app
 
         db, directory = make_project(_specs())
         run_selection(db, target_count=3)
@@ -180,7 +180,7 @@ class TestReviewApi:
         assert reason.count("[human-override]") == 1
 
 
-# ── fixxer eval ───────────────────────────────────────────────────────────────
+# ── kehpt eval ───────────────────────────────────────────────────────────────
 
 class TestEvaluate:
     def _project(self, make_project):
@@ -189,7 +189,7 @@ class TestEvaluate:
         return db, directory
 
     def test_truth_from_folder_matches_by_stem(self, make_project, tmp_path):
-        from fixxer.evaluate import load_truth
+        from kehpt.evaluate import load_truth
 
         folder = tmp_path / "delivered"
         folder.mkdir()
@@ -201,14 +201,14 @@ class TestEvaluate:
         assert load_truth(folder) == {"a1", "b"}
 
     def test_truth_from_csv_with_keep_column(self, tmp_path):
-        from fixxer.evaluate import load_truth
+        from kehpt.evaluate import load_truth
 
         f = tmp_path / "t.csv"
         f.write_text("filename,keep\na1.jpg,yes\nb.jpg,no\nc.jpg,1\n")
         assert load_truth(f) == {"a1", "c"}
 
     def test_truth_csv_without_filename_column_errors(self, tmp_path):
-        from fixxer.evaluate import load_truth
+        from kehpt.evaluate import load_truth
 
         f = tmp_path / "t.csv"
         f.write_text("foo,bar\n1,2\n")
@@ -216,20 +216,20 @@ class TestEvaluate:
             load_truth(f)
 
     def test_truth_from_text_file_skips_comments(self, tmp_path):
-        from fixxer.evaluate import load_truth
+        from kehpt.evaluate import load_truth
 
         f = tmp_path / "t.txt"
         f.write_text("# my picks\nA1.jpg\n\nb.jpg\n")
         assert load_truth(f) == {"a1", "b"}
 
     def test_metrics(self, make_project):
-        from fixxer.evaluate import evaluate
+        from kehpt.evaluate import evaluate
 
         db, _ = self._project(make_project)
-        # Photographer kept a1, c (both also kept by Fixxer) and d (missed).
+        # Photographer kept a1, c (both also kept by Kehpt) and d (missed).
         result = evaluate(db, {"a1", "c", "d"})
 
-        assert result["fixxer_kept"] == 3
+        assert result["kehpt_kept"] == 3
         assert result["true_positives"] == 2
         assert result["false_negatives"] == 1
         assert result["false_positives"] == 1  # b
@@ -238,10 +238,10 @@ class TestEvaluate:
         assert result["missed"][0]["filename"] == "d.jpg"
 
     def test_burst_aware_recall_forgives_swapped_frame(self, make_project):
-        from fixxer.evaluate import evaluate
+        from kehpt.evaluate import evaluate
 
         db, _ = self._project(make_project)
-        # Photographer picked a2 from the burst; Fixxer kept a1 from the
+        # Photographer picked a2 from the burst; Kehpt kept a1 from the
         # same burst. Strict recall misses it, burst-aware recall does not.
         result = evaluate(db, {"a2"})
 
@@ -249,7 +249,7 @@ class TestEvaluate:
         assert result["group_recall"] == 1.0
 
     def test_unmatched_truth_reported(self, make_project):
-        from fixxer.evaluate import evaluate
+        from kehpt.evaluate import evaluate
 
         db, _ = self._project(make_project)
         result = evaluate(db, {"a1", "does_not_exist"})
@@ -278,7 +278,7 @@ class TestDelivery:
         return db, directory
 
     def test_copies_are_identical_and_manifest_written(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks, sha256_file, MANIFEST_NAME
+        from kehpt.delivery import deliver_picks, sha256_file, MANIFEST_NAME
 
         db, directory = self._kept_project(make_project)
         dest = tmp_path / "out"
@@ -296,7 +296,7 @@ class TestDelivery:
         assert all(e["status"] == "copied" for e in manifest["entries"])
 
     def test_originals_untouched(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks, sha256_file
+        from kehpt.delivery import deliver_picks, sha256_file
 
         db, directory = self._kept_project(make_project)
         before = {p.name: sha256_file(p) for p in directory.glob("*.jpg")}
@@ -305,7 +305,7 @@ class TestDelivery:
         assert before == after
 
     def test_dry_run_copies_nothing(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks
+        from kehpt.delivery import deliver_picks
 
         db, _ = self._kept_project(make_project)
         dest = tmp_path / "out"
@@ -315,7 +315,7 @@ class TestDelivery:
         assert not dest.exists()
 
     def test_rerun_is_idempotent(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks
+        from kehpt.delivery import deliver_picks
 
         db, _ = self._kept_project(make_project)
         dest = tmp_path / "out"
@@ -326,7 +326,7 @@ class TestDelivery:
         assert second["already_present"] == 3
 
     def test_never_overwrites_different_file(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks
+        from kehpt.delivery import deliver_picks
 
         db, _ = self._kept_project(make_project)
         dest = tmp_path / "out"
@@ -339,7 +339,7 @@ class TestDelivery:
         assert (dest / "a1_1.jpg").exists()
 
     def test_tiers_use_star_rating(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks, tier_for_star
+        from kehpt.delivery import deliver_picks, tier_for_star
 
         assert [tier_for_star(s) for s in (5, 4, 3, 2, 0, None)] == \
             ["A", "A", "B", "C", "C", "C"]
@@ -353,7 +353,7 @@ class TestDelivery:
         assert all(p.parent.name.startswith("Tier_") for p in copied)
 
     def test_sidecar_copied_alongside(self, make_project, tmp_path):
-        from fixxer.delivery import deliver_picks
+        from kehpt.delivery import deliver_picks
 
         db, directory = self._kept_project(make_project)
         (directory / "a1.xmp").write_text("<xmp/>")
@@ -364,7 +364,7 @@ class TestDelivery:
 
     def test_hash_mismatch_aborts_and_leaves_no_partial(self, make_project, tmp_path,
                                                         monkeypatch):
-        from fixxer import delivery
+        from kehpt import delivery
 
         db, _ = self._kept_project(make_project)
         dest = tmp_path / "out"
@@ -402,7 +402,7 @@ class TestDelivery:
 
 class TestStats:
     def test_breakdowns_and_keep_rates(self, make_project):
-        from fixxer.stats import exif_stats
+        from kehpt.stats import exif_stats
 
         specs = [
             {"name": "1.jpg", "composite": 0.9, "group": 0, "camera": "Canon R7",
@@ -441,15 +441,15 @@ class TestConfig:
     def _clean_env(self, monkeypatch, tmp_path):
         for key in ("GENRE", "TARGET", "COUNT", "WORKERS", "SCORE_WORKERS",
                     "PHASH_THRESHOLD", "TIMESTAMP_WINDOW"):
-            monkeypatch.delenv(f"FIXXER_{key}", raising=False)
-        monkeypatch.setenv("FIXXER_CONFIG", str(tmp_path / "config.json"))
+            monkeypatch.delenv(f"KEHPT_{key}", raising=False)
+        monkeypatch.setenv("KEHPT_CONFIG", str(tmp_path / "config.json"))
 
     def test_no_file_gives_no_defaults(self):
-        from fixxer.config import load_config
+        from kehpt.config import load_config
         assert load_config() == {}
 
     def test_file_values_loaded_and_typed(self, tmp_path):
-        from fixxer.config import load_config
+        from kehpt.config import load_config
 
         (tmp_path / "config.json").write_text(
             json.dumps({"genre": "wedding", "target": 20, "workers": "8"}))
@@ -457,14 +457,14 @@ class TestConfig:
         assert cfg == {"genre": "wedding", "target": 20.0, "workers": 8}
 
     def test_env_overrides_file(self, tmp_path, monkeypatch):
-        from fixxer.config import load_config
+        from kehpt.config import load_config
 
         (tmp_path / "config.json").write_text(json.dumps({"genre": "wedding"}))
-        monkeypatch.setenv("FIXXER_GENRE", "sport")
+        monkeypatch.setenv("KEHPT_GENRE", "sport")
         assert load_config()["genre"] == "sport"
 
     def test_bad_values_and_unknown_keys_ignored(self, tmp_path):
-        from fixxer.config import load_config
+        from kehpt.config import load_config
 
         (tmp_path / "config.json").write_text(json.dumps(
             {"genre": "astrophotography", "target": "lots", "bogus": 1,
@@ -472,7 +472,7 @@ class TestConfig:
         assert load_config() == {"workers": 4}
 
     def test_corrupt_file_ignored(self, tmp_path):
-        from fixxer.config import load_config
+        from kehpt.config import load_config
 
         (tmp_path / "config.json").write_text("{not json")
         assert load_config() == {}
@@ -493,7 +493,7 @@ class TestConfig:
             def run(self, stages=None):
                 raise SystemExit(0)
 
-        monkeypatch.setattr("fixxer.pipeline.Pipeline", FakePipeline)
+        monkeypatch.setattr("kehpt.pipeline.Pipeline", FakePipeline)
 
         runner = CliRunner()
         runner.invoke(cli, ["cull", str(shoot)])

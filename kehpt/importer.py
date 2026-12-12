@@ -1,7 +1,7 @@
 """
 importer.py — Verified ingest from a memory card or folder into dated folders.
 
-    fixxer import /Volumes/EOS_DIGITAL ~/Photos/Library
+    kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library
 
 What it does
   * Finds photos (RAW and JPEG) on the source, with their XMP sidecars.
@@ -16,7 +16,7 @@ What it does
     gets a numeric suffix.
   * Optionally also writes a verified backup that keeps the source's own
     folder structure.
-  * Writes an audit folder for every run under `fixxer_import_logs/`:
+  * Writes an audit folder for every run under `kehpt_import_logs/`:
     scan_manifest.csv, copy_log.csv and summary.json.
 
 What it deliberately does NOT do: delete, move or modify anything on the
@@ -36,9 +36,9 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from . import __version__
 from .delivery import IntegrityError, _copy_verified, _unique_target, sha256_file
 
-log = logging.getLogger("fixxer.importer")
+log = logging.getLogger("kehpt.importer")
 
-IMPORT_LOG_DIR = "fixxer_import_logs"
+IMPORT_LOG_DIR = "kehpt_import_logs"
 INDEX_NAME = "hash_index.json"
 DEFAULT_FOLDER_FORMAT = "%Y-%m-%d"
 
@@ -192,7 +192,7 @@ class LibraryIndex:
 
     The library is whatever media files currently sit under the destination
     folder, so a file you moved or deleted no longer counts. Hashes are
-    cached in fixxer_import_logs/hash_index.json (keyed by path, size and
+    cached in kehpt_import_logs/hash_index.json (keyed by path, size and
     modified time) so later runs only hash new files.
     """
 
@@ -460,7 +460,7 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
     _write_scan_manifest(run_dir, plan)
 
     summary = {
-        "fixxer_version": __version__,
+        "kehpt_version": __version__,
         "run": run_dir.name,
         "started": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started)),
         "source": str(source), "destination": str(dest),

@@ -8,10 +8,10 @@ Non-destructive: never modifies the original RAW file.
 Every write is validated as well-formed XML before being reported
 as successful.
 
-Existing sidecars are protected. An .xmp that Fixxer did not write (for
+Existing sidecars are protected. An .xmp that Kehpt did not write (for
 example a Lightroom sidecar holding develop settings) is left byte-for-byte
 untouched unless `overwrite_sidecars` is set, and even then the original is
-first copied to `<name>.xmp.fixxer-bak` (never overwriting an earlier backup)
+first copied to `<name>.xmp.kehpt-bak` (never overwriting an earlier backup)
 and the copy is verified before the new sidecar replaces it. New sidecars are
 written to a temporary file, validated, and only then moved into place, so a
 failed write can never damage an existing file.
@@ -27,7 +27,7 @@ from typing import Optional, Tuple
 
 from . import __version__
 
-log = logging.getLogger("fixxer.export")
+log = logging.getLogger("kehpt.export")
 
 # write_sidecar() outcomes
 WRITTEN   = "written"     # new sidecar, or refreshed one of ours
@@ -35,8 +35,8 @@ REPLACED  = "replaced"    # a foreign sidecar was backed up, then replaced
 PROTECTED = "protected"   # a foreign sidecar exists; left untouched
 FAILED    = "failed"
 
-_FIXXER_MARKERS = (b'x:xmptk="Fixxer', b'xmlns:fixxer="http://fixxer.app/')
-BACKUP_SUFFIX = ".fixxer-bak"
+_KEHPT_MARKERS = (b'x:xmptk="Kehpt', b'xmlns:kehpt="http://kehpt.app/')
+BACKUP_SUFFIX = ".kehpt-bak"
 
 COLOR_MAP = {
     "red": "Red", "yellow": "Yellow", "green": "Green",
@@ -53,16 +53,16 @@ def _build_xmp_content(rating: int, label: str, pick: str,
 
     conf_attr = ""
     if confidence is not None:
-        conf_attr = f'\n   fixxer:AiConfidence="{confidence:.3f}"'
+        conf_attr = f'\n   kehpt:AiConfidence="{confidence:.3f}"'
 
     return f'''<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>
-<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Fixxer {__version__}">
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Kehpt {__version__}">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about=""
    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
    xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/"
    xmlns:dc="http://purl.org/dc/elements/1.1/"
-   xmlns:fixxer="http://fixxer.app/xmp/1.0/"
+   xmlns:kehpt="http://kehpt.app/xmp/1.0/"
    xmp:Rating="{xmp_rating}"
    xmp:Label="{xmp_label}"
    xmpDM:pick="{xmp_pick}"{conf_attr}>
@@ -127,8 +127,8 @@ def _validate_xmp(xmp_path: Path) -> Tuple[bool, str]:
         return False, f"Validation error: {e}"
 
 
-def is_fixxer_sidecar(xmp_path) -> bool:
-    """True only if the file is recognisably one Fixxer wrote.
+def is_kehpt_sidecar(xmp_path) -> bool:
+    """True only if the file is recognisably one Kehpt wrote.
 
     Anything else counts as foreign: another program's sidecar, a corrupt
     file, or one we cannot read. Being wrong in that direction is safe.
@@ -138,7 +138,7 @@ def is_fixxer_sidecar(xmp_path) -> bool:
             head = f.read(65536)
     except OSError:
         return False
-    return any(marker in head for marker in _FIXXER_MARKERS)
+    return any(marker in head for marker in _KEHPT_MARKERS)
 
 
 def _backup_path(xmp_path: Path) -> Path:
@@ -151,7 +151,7 @@ def _backup_path(xmp_path: Path) -> Path:
 
 
 def _make_backup(xmp_path: Path) -> Optional[Path]:
-    """Copy xmp_path to a fresh .fixxer-bak file and verify it. None on failure."""
+    """Copy xmp_path to a fresh .kehpt-bak file and verify it. None on failure."""
     try:
         data = xmp_path.read_bytes()
     except OSError as e:
@@ -197,7 +197,7 @@ def write_sidecar(image_path: str, rating: int, label: str, pick: str,
     xmp_path = img_path.with_suffix(".xmp")
     tmp_path = xmp_path.with_name(xmp_path.name + ".part")
 
-    foreign = xmp_path.exists() and not is_fixxer_sidecar(xmp_path)
+    foreign = xmp_path.exists() and not is_kehpt_sidecar(xmp_path)
     if foreign and not overwrite_sidecars:
         log.info(f"Existing sidecar left untouched: {xmp_path.name}")
         return PROTECTED, None
@@ -262,7 +262,7 @@ def export_selections(db, output_dir: Optional[Path] = None,
     """Write XMP sidecars for all selections.
 
     Returns {written, failed, skipped, protected, backed_up}. `protected`
-    counts existing non-Fixxer sidecars that were left untouched;
+    counts existing non-Kehpt sidecars that were left untouched;
     `backed_up` counts foreign sidecars that were backed up and replaced
     (they are also included in `written`).
     """
@@ -289,7 +289,7 @@ def export_selections(db, output_dir: Optional[Path] = None,
 
         if dry_run:
             xmp = img_path.with_suffix(".xmp")
-            foreign = xmp.exists() and not is_fixxer_sidecar(xmp)
+            foreign = xmp.exists() and not is_kehpt_sidecar(xmp)
             conf = f"{confidence:.2f}" if confidence is not None else "n/a"
             action = _decision_word(sel)
             if foreign and not overwrite_sidecars:

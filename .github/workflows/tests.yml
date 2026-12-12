@@ -29,5 +29,5 @@ jobs:
       - name: Run tests
         env:
           # Never try to download the MediaPipe model in CI.
-          FIXXER_FACE_BACKEND: opencv
+          KEHPT_FACE_BACKEND: opencv
         run: pytest -q

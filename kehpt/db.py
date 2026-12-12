@@ -3,7 +3,7 @@ db.py — SQLite project state store.
 
 Stores everything: file manifest, EXIF metadata, quality scores,
 duplicate groups, personalisation corrections, and final selections.
-One .fixxer.db file per project directory.
+One .kehpt.db file per project directory.
 """
 
 import sqlite3
@@ -93,7 +93,7 @@ class ProjectDB:
 
     def __init__(self, project_dir: Path):
         self.project_dir = Path(project_dir)
-        self.db_path = self.project_dir / ".fixxer.db"
+        self.db_path = self.project_dir / ".kehpt.db"
         self._conn: Optional[sqlite3.Connection] = None
 
     def connect(self) -> "ProjectDB":

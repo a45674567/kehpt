@@ -1,5 +1,5 @@
 """
-tests/test_import.py — `fixxer import`: verified card ingest into date folders.
+tests/test_import.py — `kehpt import`: verified card ingest into date folders.
 
 The source (a card) is never written to, moved or deleted from. Every copy is
 hash-verified, duplicates are skipped by content, and each run leaves an audit
@@ -16,10 +16,10 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from fixxer import importer
-from fixxer.cli import cli
-from fixxer.delivery import IntegrityError
-from fixxer.importer import (
+from kehpt import importer
+from kehpt.cli import cli
+from kehpt.delivery import IntegrityError
+from kehpt.importer import (
     DUPLICATE, DUPLICATE_IN_SOURCE, IMPORT_LOG_DIR, LibraryIndex, NEW,
     capture_datetime, find_cards, import_media, plan_import,
     validate_folder_format,
@@ -297,7 +297,7 @@ class TestDryRun:
 class TestIntegrity:
     @pytest.fixture
     def corrupting(self, monkeypatch):
-        from fixxer import delivery
+        from kehpt import delivery
         real = delivery.shutil.copy2
 
         def corrupt(src, dst, *a, **k):
@@ -445,7 +445,7 @@ class TestBackup:
 
     def test_a_corrupt_backup_copy_also_stops_the_run(self, card, library, tmp_path,
                                                       monkeypatch):
-        from fixxer import delivery
+        from kehpt import delivery
         real = delivery.shutil.copy2
 
         def corrupt(src, dst, *a, **k):
@@ -547,7 +547,7 @@ class TestCli:
 
     def test_integrity_failure_exits_2_and_leaves_the_card_alone(
             self, card, library, monkeypatch):
-        from fixxer import delivery
+        from kehpt import delivery
         real = delivery.shutil.copy2
 
         def corrupt(src, dst, *a, **k):

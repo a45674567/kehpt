@@ -19,12 +19,12 @@ env/
 .idea/
 .vscode/
 
-# Fixxer project data created inside shoot folders (if a shoot is ever
+# Kehpt project data created inside shoot folders (if a shoot is ever
 # placed inside the repo while testing)
-.fixxer.db
-.fixxer.db-wal
-.fixxer.db-shm
-fixxer_selections.csv
-fixxer_delivery.json
-fixxer_import_logs/
-*.xmp.fixxer-bak
+.kehpt.db
+.kehpt.db-wal
+.kehpt.db-shm
+kehpt_selections.csv
+kehpt_delivery.json
+kehpt_import_logs/
+*.xmp.kehpt-bak

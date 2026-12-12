@@ -1,7 +1,7 @@
 """
-tui.py — Interactive terminal UI for Fixxer.
+tui.py — Interactive terminal UI for Kehpt.
 
-Run with: fixxer
+Run with: kehpt
 No arguments needed. Walks the user through folder selection, genre,
 target count, live progress, results, and an optional review UI launch.
 """
@@ -140,7 +140,7 @@ def pick_folder():
         }
         files = [f for f in path.rglob("*")
                  if f.suffix.lower() in exts
-                 and ".fixxer_previews" not in str(f)]
+                 and ".kehpt_previews" not in str(f)]
 
         if not files:
             error(f"No RAW or JPEG files found in: {path.name}")
@@ -164,7 +164,7 @@ GENRES = [
 
 def pick_genre():
     section("Select shoot genre")
-    hint("This adjusts how Fixxer weights sharpness, blink detection, and expression.")
+    hint("This adjusts how Kehpt weights sharpness, blink detection, and expression.")
     print()
 
     labels = [f"{bold(g[1]):<22} {dim(g[2])}" for g in GENRES]
@@ -251,9 +251,9 @@ _stage_labels = {
 
 def run_with_progress(folder, genre, target_pct, target_count):
     """Run the pipeline with a live progress display."""
-    from fixxer.pipeline import Pipeline, PipelineConfig
-    from fixxer.db import ProjectDB
-    from fixxer.export import export_selections, export_summary_csv
+    from kehpt.pipeline import Pipeline, PipelineConfig
+    from kehpt.db import ProjectDB
+    from kehpt.export import export_selections, export_summary_csv
 
     section("Culling in progress")
 
@@ -334,13 +334,13 @@ def run_with_progress(folder, genre, target_pct, target_count):
     db = ProjectDB(folder)
     with db.connect():
         export_result = export_selections(db=db)
-        csv_path = folder / "fixxer_selections.csv"
+        csv_path = folder / "kehpt_selections.csv"
         export_summary_csv(db, csv_path)
     sys.stdout.write(f"\r  {green('OK')} Writing XMP sidecars       {dim('done')}\n")
     sys.stdout.flush()
     if export_result.get("protected"):
-        hint(f"{export_result['protected']} existing sidecar(s) not written by Fixxer "
-             f"were left untouched (run `fixxer export --overwrite-sidecars` to replace them).")
+        hint(f"{export_result['protected']} existing sidecar(s) not written by Kehpt "
+             f"were left untouched (run `kehpt export --overwrite-sidecars` to replace them).")
 
     return pipeline.get_stats(), elapsed
 
@@ -369,7 +369,7 @@ def show_results(stats, elapsed, folder):
     print(f"  {'Time taken':<16} {dim(time_str)}")
     print()
     print(f"  {green('OK')} XMP files written next to each image")
-    print(f"  {green('OK')} CSV report saved to  {dim('fixxer_selections.csv')}")
+    print(f"  {green('OK')} CSV report saved to  {dim('kehpt_selections.csv')}")
     print()
     hint("In Lightroom: import the folder, then filter by 3+ stars or Flagged.")
     if maybe:
@@ -404,7 +404,7 @@ def launch_review(folder):
     print(f"  {cyan('..')} Starting review server...")
 
     proc = subprocess.Popen(
-        [sys.executable, "-m", "fixxer.cli", "review", str(folder),
+        [sys.executable, "-m", "kehpt.cli", "review", str(folder),
          "--no-browser"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

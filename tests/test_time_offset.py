@@ -4,12 +4,12 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from fixxer.clustering import (
+from kehpt.clustering import (
     cluster_images, cluster_settings, offset_report,
     parse_time_offsets, resolve_offset,
 )
-from fixxer.cli import cli
-from fixxer.pipeline import Pipeline, PipelineConfig
+from kehpt.cli import cli
+from kehpt.pipeline import Pipeline, PipelineConfig
 
 
 # ── Parsing ───────────────────────────────────────────────────────────────────
@@ -233,7 +233,7 @@ class TestClusterStage:
 
     def test_an_unmatched_offset_warns_instead_of_failing(self, pipe, caplog):
         p = pipe(time_offsets={"Fuji": 5.0})
-        with caplog.at_level("WARNING", logger="fixxer.pipeline"):
+        with caplog.at_level("WARNING", logger="kehpt.pipeline"):
             p._run_stage("cluster")
         assert "Fuji" in caplog.text and n_groups(p) == 2
 
@@ -257,4 +257,4 @@ class TestCli:
     def test_a_bad_value_is_a_usage_error_before_any_work_starts(self, tmp_path, bad):
         res = CliRunner().invoke(cli, ["cull", str(tmp_path), "--time-offset", bad])
         assert res.exit_code == 2 and "--time-offset" in res.output
-        assert not (tmp_path / ".fixxer").exists()
+        assert not (tmp_path / ".kehpt").exists()
