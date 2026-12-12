@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Optional, Tuple
 
+from . import __version__
+
 log = logging.getLogger("fixxer.export")
 
 COLOR_MAP = {
@@ -36,7 +38,7 @@ def _build_xmp_content(rating: int, label: str, pick: str,
         conf_attr = f'\n   fixxer:AiConfidence="{confidence:.3f}"'
 
     return f'''<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>
-<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Fixxer 0.1.1">
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Fixxer {__version__}">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about=""
    xmlns:xmp="http://ns.adobe.com/xap/1.0/"

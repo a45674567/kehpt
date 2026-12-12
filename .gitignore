@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Fixxer project data created inside shoot folders (if a shoot is ever
+# placed inside the repo while testing)
+.fixxer.db
+.fixxer.db-wal
+.fixxer.db-shm
+fixxer_selections.csv
+fixxer_delivery.json

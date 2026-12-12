@@ -13,6 +13,8 @@ import threading
 import subprocess
 from pathlib import Path
 
+from .. import __version__
+
 
 class C:
     RESET  = "\033[0m"
@@ -49,7 +51,7 @@ def rule(char="-"):
 def header():
     clear()
     print()
-    print(f"  {bold(white('fix') + cyan('xer'))}  {dim('photo culling engine')}  {dim('v0.1.1')}")
+    print(f"  {bold(white('fix') + cyan('xer'))}  {dim('photo culling engine')}  {dim('v' + __version__)}")
     print(f"  {rule()}")
     print()
 

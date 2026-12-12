@@ -272,12 +272,25 @@ class ProjectDB:
                    sel.selected, sel.star, sel.colour_label, sel.pick_flag,
                    sel.reason, sel.ai_confidence, sel.human_override,
                    s.sharpness, s.exposure, s.blink_flag, s.face_count,
-                   s.composite, s.expression
+                   s.composite, s.expression,
+                   g.group_id
             FROM images i
             JOIN selections sel ON sel.image_id = i.id
             JOIN scores s ON s.image_id = i.id
+            LEFT JOIN groups g ON g.image_id = i.id
             ORDER BY sel.selected DESC, s.composite DESC
         """).fetchall()
+
+    def get_human_overrides(self) -> dict:
+        """Return {image_id: selection row as dict} for every human-overridden image.
+
+        Used by the selection engine so a re-cull never throws away the
+        photographer's manual keep/reject decisions.
+        """
+        rows = self.conn.execute(
+            "SELECT * FROM selections WHERE human_override = 1"
+        ).fetchall()
+        return {r["image_id"]: dict(r) for r in rows}
 
     def selection_stats(self) -> dict:
         row = self.conn.execute("""

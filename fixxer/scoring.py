@@ -69,6 +69,14 @@ def _resolve_backend() -> str:
         if _detector_backend is not None:
             return _detector_backend
 
+        # Explicit override: FIXXER_FACE_BACKEND=opencv|mediapipe. Useful for
+        # CI and offline machines where the model download must not be tried.
+        forced = os.environ.get("FIXXER_FACE_BACKEND", "").strip().lower()
+        if forced in ("opencv", "mediapipe"):
+            _detector_backend = forced
+            log.info(f"Face detection backend forced to {forced} via FIXXER_FACE_BACKEND")
+            return _detector_backend
+
         try:
             from .models import is_downloaded, ensure_model
             if is_downloaded("face_landmarker"):
@@ -371,7 +379,19 @@ def score_image(preview_path: str, genre: str = "general") -> Optional[dict]:
 
         sharpness, lap_var                 = score_sharpness(img_grey)
         exposure, mean_lum, h_clip, s_clip = score_exposure(img_grey)
-        face_data                          = score_faces(img_grey, img_rgb)
+
+        # Fail-soft: a face-detector failure (missing cascade file, corrupt
+        # model, etc.) must never drop the whole image from the cull. Treat
+        # it as "no faces found" and keep the sharpness/exposure scores.
+        try:
+            face_data = score_faces(img_grey, img_rgb)
+        except Exception as e:
+            log.warning(
+                f"Face detection failed for {path.name} ({e}); "
+                f"scoring on sharpness and exposure only"
+            )
+            face_data = {"face_count": 0, "blink_flag": 0,
+                         "min_ear": None, "expression": 0.0}
 
         composite = compute_composite(
             sharpness  = sharpness,

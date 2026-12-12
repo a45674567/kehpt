@@ -16,6 +16,8 @@ import sys
 import time
 from pathlib import Path
 
+from . import __version__
+
 
 def setup_logging(verbose: bool):
     level = logging.DEBUG if verbose else logging.INFO
@@ -36,7 +38,7 @@ GENRE_CHOICES = [
 
 
 @click.group(invoke_without_command=True)
-@click.version_option("0.1.1", prog_name="fixxer")
+@click.version_option(__version__, prog_name="fixxer")
 @click.pass_context
 def cli(ctx):
     """Fixxer — Open-source AI photo culling engine.
@@ -50,6 +52,11 @@ def cli(ctx):
     \b
     Run with no arguments for the guided interactive mode.
     """
+    # Defaults from ~/.fixxer/config.json / FIXXER_* env vars. Explicit
+    # command-line flags always win over these.
+    from .config import cull_default_map
+    ctx.default_map = {"cull": cull_default_map()}
+
     if ctx.invoked_subcommand is None:
         from .ui.tui import run_tui
         run_tui()
@@ -137,7 +144,6 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
     from .pipeline import Pipeline, PipelineConfig
     from .db import ProjectDB
     from .export import export_selections, export_summary_csv
-    from . import __version__
 
     directory = Path(directory)
 
@@ -360,6 +366,210 @@ def review(directory, port, host, no_browser, verbose):
         start_server(directory=directory, host=host, port=port)
     except KeyboardInterrupt:
         click.echo("\n  Server stopped.")
+
+
+# ── eval ───────────────────────────────────────────────────────────────────────
+
+@cli.command("eval")
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.argument(
+    "truth",
+    metavar="TRUTH",
+    type=click.Path(exists=True, readable=True, resolve_path=True),
+)
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print the full result as JSON.")
+def eval_cmd(directory, truth, as_json):
+    """Score Fixxer's picks against the frames you actually kept.
+
+    \b
+    TRUTH is one of:
+      a folder of your exported picks (matched by filename, so a delivered
+      IMG_0042.jpg matches the original IMG_0042.CR3),
+      a CSV with a `filename` column (and optional keep/selected column),
+      or a text file with one filename per line.
+
+    \b
+    Example:
+      fixxer cull ~/Shoots/Wedding --genre wedding
+      fixxer eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered
+    """
+    import json as _json
+    from .db import ProjectDB
+    from .evaluate import load_truth, evaluate
+
+    db = ProjectDB(Path(directory))
+    with db.connect():
+        if db.image_count() == 0:
+            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            sys.exit(1)
+        try:
+            truth_set = load_truth(truth)
+            result = evaluate(db, truth_set)
+        except (ValueError, FileNotFoundError) as e:
+            click.echo(f"Error: {e}", err=True)
+            sys.exit(1)
+
+    if as_json:
+        click.echo(_json.dumps(result, indent=2))
+        return
+
+    click.echo(f"\n  Fixxer kept        : {result['fixxer_kept']} of {result['project_images']}")
+    click.echo(f"  Your picks         : {result['truth_matched']} found in project"
+               + (f"  ({result['truth_unmatched']} not found)" if result['truth_unmatched'] else ""))
+    click.echo(f"  Precision          : {result['precision']:.0%}   (of Fixxer's keeps, how many you also kept)")
+    click.echo(f"  Recall             : {result['recall']:.0%}   (of your keeps, how many Fixxer kept)")
+    click.echo(f"  Burst-aware recall : {result['group_recall']:.0%}   (counts a miss as covered if Fixxer kept another frame of the same burst)")
+    click.echo(f"  F1                 : {result['f1']:.2f}")
+
+    if result["unmatched_examples"]:
+        click.echo("\n  Not found in project (check filenames):")
+        for name in result["unmatched_examples"][:5]:
+            click.echo(f"    {name}")
+    if result["missed"]:
+        click.echo("\n  Frames you kept that Fixxer rejected (highest score first):")
+        for m in result["missed"][:5]:
+            click.echo(f"    {m['filename']:<24} score {(m['composite'] or 0):.2f}  {m['reason']}")
+    if result["extra"]:
+        click.echo("\n  Frames Fixxer kept that you did not (highest score first):")
+        for m in result["extra"][:5]:
+            click.echo(f"    {m['filename']:<24} score {(m['composite'] or 0):.2f}  {m['reason']}")
+    click.echo()
+
+
+# ── copy-picks ─────────────────────────────────────────────────────────────────
+
+@cli.command("copy-picks")
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.argument("destination", metavar="DESTINATION", type=click.Path(resolve_path=True))
+@click.option("--tiers/--no-tiers", default=False, show_default=True,
+              help="Sort copies into Tier_A / Tier_B / Tier_C folders by star rating.")
+@click.option("--xmp/--no-xmp", "include_xmp", default=True, show_default=True,
+              help="Also copy each keeper's XMP sidecar.")
+@click.option("--dry-run", is_flag=True, default=False,
+              help="Show what would be copied without copying anything.")
+@click.option("--verbose", "-v", is_flag=True, default=False)
+def copy_picks(directory, destination, tiers, include_xmp, dry_run, verbose):
+    """Copy kept frames to another folder, verifying every file by SHA-256.
+
+    \b
+    Originals are never moved or changed. Each copy is hashed and compared
+    with its source before it is put in place; a mismatch stops the run.
+    A fixxer_delivery.json manifest records every file and its hash.
+
+    \b
+    Example:
+      fixxer copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
+    """
+    setup_logging(verbose)
+    from .db import ProjectDB
+    from .delivery import deliver_picks, IntegrityError
+
+    db = ProjectDB(Path(directory))
+    with db.connect():
+        if db.image_count() == 0:
+            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            sys.exit(1)
+        try:
+            result = deliver_picks(
+                db, destination, tiers=tiers, include_xmp=include_xmp,
+                dry_run=dry_run,
+                progress_callback=lambda c, t: click.echo(
+                    f"\r  Copying {c}/{t}", nl=False),
+            )
+        except IntegrityError as e:
+            click.echo(f"\n  STOPPED: {e}", err=True)
+            click.echo("  A partial manifest was written to the destination.", err=True)
+            sys.exit(2)
+
+    if dry_run:
+        click.echo(f"\n  DRY RUN — {result['planned']} files would be copied to {destination}")
+        for e in result["entries"][:10]:
+            click.echo(f"    {Path(e['source']).name}  ->  {e['dest']}")
+        if len(result["entries"]) > 10:
+            click.echo(f"    ... and {len(result['entries']) - 10} more")
+        if result["missing"]:
+            click.echo(f"  {result['missing']} source files are missing")
+        click.echo()
+        return
+
+    click.echo(
+        f"\n  {result['copied']} copied  |  {result['already_present']} already there"
+        + (f"  |  {result['missing']} missing" if result["missing"] else "")
+        + f"  ({result['bytes'] / 1e6:.1f} MB)"
+    )
+    click.echo(f"  Manifest: {Path(destination) / 'fixxer_delivery.json'}\n")
+
+
+# ── stats ──────────────────────────────────────────────────────────────────────
+
+@cli.command()
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--json", "as_json", is_flag=True, default=False)
+def stats(directory, as_json):
+    """Summarise cameras, lenses, focal lengths and ISO, with keep rates."""
+    import json as _json
+    from .db import ProjectDB
+    from .stats import exif_stats
+
+    db = ProjectDB(Path(directory))
+    with db.connect():
+        if db.image_count() == 0:
+            click.echo("No Fixxer project found. Run `fixxer cull` first.")
+            sys.exit(1)
+        result = exif_stats(db)
+
+    if as_json:
+        click.echo(_json.dumps(result, indent=2))
+        return
+
+    click.echo(f"\n  {result['total']} images, {result['kept']} kept")
+    for title, key in (("Cameras", "cameras"), ("Lenses", "lenses"),
+                       ("Focal length", "focal_lengths"), ("ISO", "iso")):
+        section = result[key]
+        if not section:
+            continue
+        click.echo(f"\n  {title}")
+        for name, s in section.items():
+            click.echo(f"    {name[:34]:<34} {s['count']:>5} frames   {s['keep_rate']:>4.0%} kept")
+    if result["no_exif"]:
+        click.echo(f"\n  {result['no_exif']} images had no readable EXIF")
+    click.echo()
+
+
+# ── config ─────────────────────────────────────────────────────────────────────
+
+@cli.command("config")
+def config_cmd():
+    """Show the config file path and the defaults currently in effect."""
+    from .config import config_path, load_config
+
+    path = config_path()
+    cfg = load_config()
+    click.echo(f"\n  Config file : {path}" + ("" if path.exists() else "  (not created)"))
+    if cfg:
+        click.echo("  Active defaults for `fixxer cull` (file + FIXXER_* env vars):")
+        for key, value in cfg.items():
+            click.echo(f"    {key:<18} {value}")
+    else:
+        click.echo("  No defaults set. Create the file as JSON, e.g.:")
+        click.echo('    {"genre": "wedding", "target": 20, "workers": 8}')
+    click.echo("  Command-line flags always override these.\n")
 
 
 def main():

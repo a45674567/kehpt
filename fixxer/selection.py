@@ -4,11 +4,18 @@ selection.py — Selection engine.
 Translates per-image quality scores into a binary keep/reject set.
 
 Algorithm:
-  1. Within each duplicate group, elect the highest-scoring image
-     as the group candidate.
-  2. Across all group candidates, rank by composite score.
-  3. Apply target: top N% or top K images are selected.
-  4. Constraint: always select at least one image per group.
+  1. Human overrides (from the review UI) are authoritative. They are
+     carried over unchanged and count toward the keep target.
+  2. Within each duplicate group, elect the highest-scoring image as the
+     group candidate. A group that already contains a human-kept image is
+     skipped, and human-rejected images are never elected.
+  3. Across all group candidates, rank by composite score.
+  4. Apply target: top N% or top K images are selected (minus the images
+     the human already kept).
+
+Non-candidates in a group are rejected as "duplicate-inferior". Note that
+this does not guarantee every group has a keeper: with a small target, whole
+groups can fall below the cut.
 
 Also computes a confidence score per decision.
 """
@@ -41,8 +48,15 @@ def _confidence_from_score(score: float, threshold: float) -> float:
     return round(min(0.99, max(0.50, confidence)), 3)
 
 
-def _elect_group_candidates(scored_images: list, groups: dict) -> set:
-    """Within each group, elect the image with the highest composite score."""
+def _elect_group_candidates(scored_images: list, groups: dict,
+                            forced_keep=frozenset(),
+                            forced_reject=frozenset()) -> set:
+    """Within each group, elect the image with the highest composite score.
+
+    forced_keep / forced_reject are image ids with a human decision. A group
+    holding a forced keep needs no AI candidate; forced rejects are never
+    elected.
+    """
     score_map = {row["id"]: row["composite"] or 0.0 for row in scored_images}
     elected = set()
 
@@ -50,10 +64,25 @@ def _elect_group_candidates(scored_images: list, groups: dict) -> set:
         member_ids = [m["image_id"] for m in members]
         if not member_ids:
             continue
-        best_id = max(member_ids, key=lambda iid: score_map.get(iid, 0.0))
+        if any(iid in forced_keep for iid in member_ids):
+            continue
+        eligible = [iid for iid in member_ids if iid not in forced_reject]
+        if not eligible:
+            continue
+        best_id = max(eligible, key=lambda iid: score_map.get(iid, 0.0))
         elected.add(best_id)
 
     return elected
+
+
+def _star_for(score: float) -> int:
+    if score >= 0.85:
+        return 5
+    if score >= 0.70:
+        return 4
+    if score >= 0.55:
+        return 3
+    return 2
 
 
 def run_selection(
@@ -69,6 +98,16 @@ def run_selection(
         log.warning("No scored images — run scoring first")
         return {"kept": 0, "rejected": 0, "threshold_score": 0.0}
 
+    # Capture the photographer's manual decisions BEFORE clearing, so a
+    # re-cull never throws them away.
+    scored_ids = {row["id"] for row in scored}
+    overrides = {
+        iid: o for iid, o in db.get_human_overrides().items()
+        if iid in scored_ids
+    }
+    forced_keep   = {iid for iid, o in overrides.items() if o["selected"]}
+    forced_reject = {iid for iid, o in overrides.items() if not o["selected"]}
+
     # Clear existing selections for idempotent re-runs
     db.clear_selections()
 
@@ -80,7 +119,9 @@ def run_selection(
 
     total = len(scored)
 
-    elected = _elect_group_candidates(scored, groups)
+    elected = _elect_group_candidates(
+        scored, groups, forced_keep=forced_keep, forced_reject=forced_reject
+    )
 
     if target_count is not None:
         keep_n = int(target_count)
@@ -91,13 +132,15 @@ def run_selection(
         keep_n = max(1, int(total * default_pct / 100))
 
     keep_n = min(keep_n, total)
+    # Images the human already kept use up part of the quota.
+    ai_keep_n = max(0, keep_n - len(forced_keep))
 
     candidates = [row for row in scored if row["id"] in elected]
     candidates_sorted = sorted(
         candidates, key=lambda r: r["composite"] or 0.0, reverse=True
     )
 
-    selected_candidates = candidates_sorted[:keep_n]
+    selected_candidates = candidates_sorted[:ai_keep_n]
     threshold_score = (
         selected_candidates[-1]["composite"]
         if selected_candidates else 0.0
@@ -109,24 +152,34 @@ def run_selection(
     rejected = 0
 
     for row in scored:
-        img_id    = row["id"]
+        img_id = row["id"]
+
+        if img_id in overrides:
+            o = overrides[img_id]
+            db.upsert_selection(img_id, {
+                "selected":       1 if o["selected"] else 0,
+                "star":           o["star"],
+                "colour_label":   o["colour_label"],
+                "pick_flag":      o["pick_flag"],
+                "reason":         o["reason"],
+                "ai_confidence":  o["ai_confidence"],
+                "human_override": 1,
+            })
+            if o["selected"]:
+                kept += 1
+            else:
+                rejected += 1
+            if progress_callback:
+                progress_callback(kept + rejected, total)
+            continue
+
         score     = row["composite"] or 0.0
         is_cand   = img_id in elected
         is_sel    = img_id in selected_ids
 
         confidence = _confidence_from_score(score, threshold_score or 0.25)
 
-        if is_sel:
-            if score >= 0.85:
-                star = 5
-            elif score >= 0.70:
-                star = 4
-            elif score >= 0.55:
-                star = 3
-            else:
-                star = 2
-        else:
-            star = 0
+        star = _star_for(score) if is_sel else 0
 
         if is_sel:
             reasons = []
@@ -169,7 +222,8 @@ def run_selection(
 
     log.info(
         f"Selection complete: {kept} kept / {rejected} rejected "
-        f"(threshold composite: {threshold_score:.3f})"
+        f"(threshold composite: {threshold_score:.3f}, "
+        f"{len(overrides)} human overrides preserved)"
     )
     return {
         "kept": kept,

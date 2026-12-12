@@ -89,6 +89,7 @@ def create_app(directory: Path):
                     "blink_flag": bool(sel["blink_flag"]),
                     "face_count": sel["face_count"],
                     "composite": sel["composite"],
+                    "group_id": sel["group_id"],
                     "has_preview": bool(sel.get("preview_path")),
                 })
         return jsonify(result)
@@ -134,13 +135,17 @@ def create_app(directory: Path):
             else:
                 star = 0
 
+            reason = current["reason"] or ""
+            if "[human-override]" not in reason:
+                reason = (reason + " [human-override]").strip()
+
             db.upsert_selection(image_id, {
                 "selected": 1 if new_decision else 0,
                 "star": star,
                 "colour_label": "green" if new_decision else "",
                 "pick_flag": "pick" if new_decision else "reject",
                 "human_override": 1,
-                "reason": (current["reason"] or "") + " [human-override]",
+                "reason": reason,
                 "ai_confidence": ai_conf,
             })
 
@@ -306,6 +311,17 @@ def _render_ui() -> str:
   .lb-keep { background: var(--green); color: #fff; }
   .lb-reject { background: var(--red); color: #fff; }
   .lb-close { background: var(--surface2); color: var(--text2); }
+  .lb-strip { display: flex; gap: 6px; padding: 6px 1rem; overflow-x: auto;
+              width: 100%; justify-content: center; background: var(--surface);
+              border-top: 1px solid var(--border); }
+  .lb-strip:empty { display: none; }
+  .lb-thumb { height: 64px; width: 96px; object-fit: cover; border-radius: 4px;
+              border: 2px solid transparent; cursor: pointer; opacity: 0.7;
+              flex: 0 0 auto; }
+  .lb-thumb:hover { opacity: 1; }
+  .lb-thumb.current { border-color: var(--accent); opacity: 1; }
+  .lb-thumb.is-kept { box-shadow: 0 0 0 1px var(--green); }
+  .lb-thumb.is-rejected { box-shadow: 0 0 0 1px var(--red); }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%);
             background: rgba(255,255,255,0.08); border: none; color: #fff;
             width: 44px; height: 44px; border-radius: 50%; font-size: 20px;
@@ -387,6 +403,7 @@ def _render_ui() -> str:
   <div class="lb-img-wrap">
     <img class="lb-img" id="lb-img" src="" alt="">
   </div>
+  <div class="lb-strip" id="lb-strip" title="Other frames from this burst"></div>
   <div class="lb-info">
     <div>
       <div class="lb-name" id="lb-name"></div>
@@ -533,6 +550,7 @@ function renderLightbox() {
   document.getElementById('lb-name').textContent = img.filename;
   document.getElementById('lb-reason').textContent =
     `${img.reason || ''} - Confidence: ${((img.ai_confidence||0)*100).toFixed(0)}%`;
+  renderFilmstrip(img);
   document.getElementById('lb-scores').innerHTML = `
     <div class="lb-score"><div class="v">${((img.composite||0)*100).toFixed(0)}%</div><div class="l">Quality</div></div>
     <div class="lb-score"><div class="v">${((img.sharpness||0)*100).toFixed(0)}%</div><div class="l">Sharp</div></div>
@@ -541,6 +559,36 @@ function renderLightbox() {
     <div class="lb-score"><div class="v" style="color:${img.blink_flag?'var(--red)':'var(--green)'}">
       ${img.blink_flag?'YES':'NO'}</div><div class="l">Blink</div></div>
   `;
+}
+
+// Other frames from the same burst/duplicate group, so the photographer can
+// compare them side by side without leaving the lightbox.
+function renderFilmstrip(img) {
+  const strip = document.getElementById('lb-strip');
+  if (img.group_id === null || img.group_id === undefined) { strip.innerHTML = ''; return; }
+  const members = allImages
+    .filter(i => i.group_id === img.group_id)
+    .sort((a, b) => (a.capture_ts || 0) - (b.capture_ts || 0));
+  if (members.length < 2) { strip.innerHTML = ''; return; }
+  strip.innerHTML = members.map(m => {
+    const cls = ['lb-thumb', m.selected ? 'is-kept' : 'is-rejected',
+                 m.id === img.id ? 'current' : ''].join(' ');
+    return `<img class="${cls}" src="/api/preview/${m.id}" alt="${m.filename}"
+      title="${m.filename} - Q ${((m.composite||0)*100).toFixed(0)}%${m.selected ? ' (kept)' : ''}"
+      onclick="lbJump(${m.id})">`;
+  }).join('');
+}
+
+function lbJump(imageId) {
+  let idx = filteredImages.findIndex(i => i.id === imageId);
+  if (idx < 0) {
+    // The frame is hidden by the current filter, so widen to All.
+    currentFilter = 'all';
+    document.querySelectorAll('.filter-btn').forEach((b, n) => b.classList.toggle('active', n === 0));
+    applyFilterAndSort();
+    idx = filteredImages.findIndex(i => i.id === imageId);
+  }
+  if (idx >= 0) { lbIndex = idx; renderLightbox(); }
 }
 
 async function lbOverride(selected) {
