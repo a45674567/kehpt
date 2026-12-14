@@ -71,12 +71,14 @@ def cli(ctx):
 @cli.command()
 @click.option("--force", is_flag=True, default=False,
               help="Re-download models even if already cached.")
-def setup(force):
-    """Download ML models required for accurate face/eye detection.
+@click.option("--search", is_flag=True, help="Install local photo search models (156 MB).")
+@click.option("--speech", is_flag=True, help="Install multilingual speech recognition (78 MB).")
+def setup(force, search, speech):
+    """Download verified models for face detection, photo search or speech.
 
     \b
     Kehpt uses MediaPipe FaceLandmarker for face and blink detection.
-    This is a ~2.9MB model downloaded once and cached at
+    This is a ~3.8MB model downloaded once and cached at
     ~/.kehpt/models/. Without it, Kehpt automatically falls back to
     a lower-accuracy OpenCV detector — culling still works, but blink
     detection on angled or partially occluded faces is less reliable.
@@ -84,12 +86,14 @@ def setup(force):
     \b
     Run this once after installing, while you have an internet connection.
     """
-    from .models import is_downloaded, download_model, MODELS
+    from .models import is_downloaded, download_model, MODELS, SEARCH_MODELS, SPEECH_MODELS
 
     click.echo("\n  Kehpt model setup\n")
 
     failed = False
-    for name, info in MODELS.items():
+    requested = (SEARCH_MODELS if search else ()) + (SPEECH_MODELS if speech else ())
+    for name in requested or ("face_landmarker",):
+        info = MODELS[name]
         if is_downloaded(name) and not force:
             click.echo(f"  [cached] {name} ({info['size_mb']:.1f} MB)")
             continue
@@ -100,7 +104,7 @@ def setup(force):
             click.echo(f"  [done] {name} -> {path}")
         else:
             failed = True
-            click.echo(f"  [failed] {name} — Kehpt will use the OpenCV fallback instead.")
+            click.echo(f"  [failed] {name}")
 
     if failed:
         raise click.ClickException("Model setup did not complete.")

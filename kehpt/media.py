@@ -6,8 +6,8 @@ import shutil
 import subprocess
 from fractions import Fraction
 
-PLAYABLE = {".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a"}
-AV_FORMATS = PLAYABLE | {".flac", ".avi", ".mkv", ".mxf", ".m4v", ".mpg", ".mpeg"}
+PLAYABLE = {".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a", ".flac"}
+AV_FORMATS = PLAYABLE | {".avi", ".mkv", ".mxf", ".m4v", ".mpg", ".mpeg"}
 
 
 def probe(path):

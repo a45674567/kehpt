@@ -48,7 +48,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
 | PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
-| PLAT-03 | Fully offline operation | SHIPPED | OpenCV fallback & `kehpt taste` (`scipy` solver) run offline; MediaPipe needs one-time `kehpt setup` while online |
+| PLAT-03 | Fully offline operation | SHIPPED | OpenCV fallback & `kehpt taste` (`scipy` solver) run offline; MediaPipe, CLIP search and Whisper use separate one-time online setup options |
 
 ### 3b. Diem parity
 
@@ -59,12 +59,12 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
 | CAT-04 | Browse and play cloud files without downloading | PLANNED | |
-| SRCH-01 | Natural-language search by content, objects and mood | PLANNED | Local embedding model |
-| SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash and colour. No video matching. |
-| SRCH-03 | Search by what is said (transcription) | PARTIAL | Offline SRT and WebVTT caption search. Local speech-to-text pending. |
+| SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
+| SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash, colour or indexed CLIP content. No video matching. |
+| SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
 | SRCH-04 | Face detection and grouping into people | PLANNED | Check model licences |
 | SRCH-05 | Places view on a world map from GPS | PLANNED | |
-| SRCH-06 | Saved searches that update themselves (smart bins) | RC | Saved text searches reflect rescans. |
+| SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo description searches rerun against current indexes. |
 | SRCH-07 | Custom tags | RC | Local tags via CLI and browser. |
 | ALB-01 | Albums | RC | Local albums across indexed sources. |
 | ALB-02 | Gather: say which drives to plug in, then collect the files | RC | Missing-drive preflight and verified gathering. |

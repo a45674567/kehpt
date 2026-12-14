@@ -31,7 +31,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
 2. Add interactive RAW adjustments, richer masks, profile import and calibrated style evaluation.
-3. Evaluate licensed local semantic search, transcription and opt-in people grouping on consented fixtures.
+3. Measure photo search relevance and transcription accuracy on consented fixtures. Evaluate opt-in people grouping.
 4. Extend metadata and location browsing, authenticated remote storage, streaming and professional video support after codec and SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 

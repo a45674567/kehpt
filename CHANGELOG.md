@@ -2,6 +2,8 @@
 
 ## 0.5.0rc1 (unreleased)
 
+- Added opt-in local CLIP photo indexing, description and subject search, and saved searches that remember the search mode.
+- Added local Whisper transcription, offline speech search and timestamp playback for supported audio and video.
 - Fixed Windows verified transfers and test database cleanup. Added offline folder navigation, optional FFprobe metadata and caption text search.
 - Added multi-drive indexing, offline photo previews, local media playback, tags, albums, saved text searches, perceptual similarity and SHA-256 verified album gathering.
 - Added a transactional rating brush, optional local ONNX burst grouping, TIFF ingest and previews, and a configured editor hand-off.

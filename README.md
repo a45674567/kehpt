@@ -20,7 +20,7 @@ Use Python 3.10–3.12 and ExifTool for RAW capture dates. The example uses macO
 
    Open a new Terminal after `pipx ensurepath` so `kehpt` is on your `PATH`. Upgrade later with `pipx upgrade kehpt`.
 
-2. Download MediaPipe's FaceLandmarker model (~3 MB) once while online and verify the install:
+2. Download MediaPipe's FaceLandmarker model (~3.8 MB) once while online and verify the install:
 
    ```bash
    kehpt setup
@@ -235,9 +235,35 @@ Replace the example file IDs with those returned by `find`. Use the same name, p
 | light | Metadata plus camera information when available, a 320 px photo preview and similarity features |
 | deep | Light data with a 768 px preview and a SHA-256 for each file |
 
-The catalogue and cached previews stay under `~/.kehpt/catalog`. Change this with `KEHPT_CATALOG` or `kehpt library --store PATH ...`. Keep that folder outside scanned sources. Cached previews persist even after disconnection or a lower-depth scan. Protect this folder like your originals. Choose a drive in the browser to navigate its cached folders, including while unplugged. Deep scans also read up to 2 MiB of matching UTF-8 SRT or WebVTT captions per audio or video file. Search matches the caption text. This does not generate transcripts. If `ffprobe` is installed, deep scans cache available codec, bitrate, frame rate, frame size, timecode and audio details. Local browser playback depends on the installed browser codecs and an attached drive.
+The catalogue and cached previews stay under `~/.kehpt/catalog`. Change this with `KEHPT_CATALOG` or `kehpt library --store PATH ...`. Keep that folder outside scanned sources. Cached previews persist even after disconnection or a lower-depth scan. Protect this folder like your originals. Choose a drive in the browser to navigate its cached folders, including while unplugged. Deep scans also read up to 2 MiB of matching UTF-8 SRT or WebVTT captions per audio or video file. Search matches the caption text. Speech recognition is a separate opt-in step. If `ffprobe` is installed, deep scans cache available codec, bitrate, frame rate, frame size, timecode and audio details. Local browser playback depends on the installed browser codecs and an attached drive.
 
 Gather checks the full album for missing files before copying. Reconnect missing drives at their original paths. Gather uses per-drive subdirectories and preserves relative paths. Include sidecars explicitly in the album if needed. Every copy is SHA-256 verified and logged. A deep scan also lets gather compare the source with its indexed hash. If content changed, investigate and rescan before retrying. Files with unchanged sizes and modification times reuse the index.
+
+### Search photo content and speech locally
+
+Install either extra or both from a checkout in your virtual environment. The two setup switches explicitly download SHA-256 checked models to `~/.kehpt/models`. Photo search uses about 156 MB and speech uses about 78 MB. Run plain `kehpt setup` separately if you want the face model.
+
+```sh
+python -m pip install ".[search,speech]"
+kehpt setup --search --speech
+kehpt library scan /Volumes/Archive --name Archive --depth light --semantic
+kehpt library find "a couple dancing at sunset" --semantic --save Dancing
+kehpt library find --bin Dancing --limit 20
+kehpt library find --similar 12 --semantic
+```
+
+For an existing light or deep scan, run `kehpt library index-photos` even if the drive is disconnected. Add `--drive Archive` to limit the work. Repeat after a rescan to index new and changed previews. Finished batches survive interruption. In the browser choose **Photo content** to search by description or **Similar subjects** under a photo to use it as the reference. These searches rank all indexed photos by similarity. Use short English phrases and check the results. The local CLIP model sees a square centre crop, can miss small details and can reflect training biases. Each vector uses 2 KiB plus database overhead. Saved searches preserve the search mode.
+
+```sh
+kehpt library transcribe Archive 22 31 --language en
+kehpt library find "first dance"
+kehpt library transcript 22
+kehpt library browse
+```
+
+Replace the numbers with audio or video IDs. Omit IDs to process all supported media on that drive. Omit `--language` for automatic detection. Connect the originals for transcription. Kehpt processes the first audio stream on the CPU in two-minute windows with local voice detection. Repeating the command skips completed files with the same model and language setting. Use `--force` to retry them. Rescan after changing originals. Search with **Text & speech** and open **View transcript** even offline. With a compatible browser and the original connected, select a timestamp to play from there.
+
+Transcripts are approximate. Music, overlapping speech, a change of language and window boundaries can cause mistakes. Verify quotes against the recording. Use only media you have permission to process. Text, times and photo vectors are stored unencrypted in the catalogue. Disconnecting a drive leaves its index available. No media or queries are sent to a hosted model.
 
 ## Develop and proof
 

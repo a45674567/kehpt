@@ -22,7 +22,7 @@ jobs:
         include:
           - os: ubuntu-latest
             python-version: "3.12"
-            extras: "dev,phase2"
+            extras: "dev,phase2,search,speech"
     env:
       KEHPT_FACE_BACKEND: opencv
       PYTHONUTF8: "1"
@@ -39,6 +39,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[${{ matrix.extras }}]"
           python -m pip check
+      - name: Check optional native libraries
+        if: contains(matrix.extras, 'speech')
+        run: python -c "import av, onnxruntime, tokenizers, sklearn; from faster_whisper import WhisperModel"
       - name: Run offline tests
         run: python -m pytest -q
       - name: Smoke test installed package outside the checkout
@@ -46,4 +49,4 @@ jobs:
         run: |
           kehpt --version
           kehpt library --help
-          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html'])"
+          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html', 'transcript.html'])"

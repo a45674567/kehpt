@@ -15,7 +15,14 @@ python -m build
 python -m twine check --strict dist/*
 ```
 
-Repeat in a separate environment with `.[dev,phase2]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect both HTML templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
+Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect the library, transcript and proof templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
+
+## Optional model checks
+
+1. Install the extras above. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.
+2. Run `kehpt library scan SOURCE --name Test --depth light --semantic`. Repeat with `kehpt library index-photos` and verify zero additions. Search by description with `kehpt library find "a cup of coffee" --semantic --save Coffee` and rerun with `kehpt library find --bin Coffee`. Record top results and incorrect matches against known subjects.
+3. Run `kehpt library transcribe Test` twice. Verify speech and silence counts and cache reuse. Search for a known phrase. Open the corresponding transcript in the browser and check playback from a timestamp. Review word errors, alignment, memory use and processing time for long clips in the intended languages.
+4. Disconnect the source and repeat both searches. Verify transcripts and cached previews work offline. Reconnect, change a test file and rescan. Confirm its old result disappears before reindexing. Check interrupted indexing, a damaged model, a file without audio and a missing decoder.
 
 ## Before general availability
 

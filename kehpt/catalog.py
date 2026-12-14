@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS assets (
  rgb TEXT, digest TEXT, camera TEXT, captured REAL, present INTEGER,
  UNIQUE(drive,path));
 CREATE INDEX IF NOT EXISTS by_drive ON assets(drive,present);
+CREATE TABLE IF NOT EXISTS speech (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ version TEXT NOT NULL, requested TEXT, language TEXT, body TEXT NOT NULL, segments TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS media (
  asset INTEGER PRIMARY KEY REFERENCES assets(id), info TEXT, transcript TEXT);
 CREATE TABLE IF NOT EXISTS labels (
@@ -33,6 +36,13 @@ CREATE TABLE IF NOT EXISTS labels (
  PRIMARY KEY(asset,kind,name));
 CREATE INDEX IF NOT EXISTS by_label ON labels(kind,name,asset);
 CREATE TABLE IF NOT EXISTS searches (name TEXT PRIMARY KEY COLLATE NOCASE, query TEXT);
+CREATE TABLE IF NOT EXISTS search_modes (
+ name TEXT PRIMARY KEY COLLATE NOCASE REFERENCES searches(name) ON DELETE CASCADE,
+ mode TEXT NOT NULL CHECK (mode='semantic'));
+CREATE TABLE IF NOT EXISTS photo_vectors (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ preview TEXT NOT NULL, version TEXT NOT NULL,
+ vector BLOB NOT NULL CHECK (length(vector)=2048));
 """
 DEPTHS = ("metadata", "light", "deep")
 
@@ -178,6 +188,17 @@ def scan(folder, root, name, depth="metadata"):
             asset = db.execute(
                 "SELECT id FROM assets WHERE drive=? AND path=?", (drive, rel)
             ).fetchone()[0]
+            if old:
+                if (
+                    old["size"] != st.st_size
+                    or old["mtime"] != st.st_mtime_ns
+                    or (digest and old["digest"] and digest != old["digest"])
+                ):
+                    db.execute("DELETE FROM speech WHERE asset=?", (asset,))
+                db.execute(
+                    "DELETE FROM photo_vectors WHERE asset=? AND preview IS NOT ?",
+                    (asset, preview),
+                )
             if av:
                 db.execute(
                     "INSERT OR REPLACE INTO media VALUES (?,?,?)",
@@ -229,8 +250,44 @@ def subfolders(db, drive, prefix=""):
     ).fetchall()
 
 
+def save_search(db, name, query, semantic=False):
+    name, query = name.strip(), query.strip()
+    if (
+        not name
+        or len(name) > 100
+        or not query
+        or len(query) > 500
+        or len(query.split()) > 30
+    ):
+        raise ValueError("Supply a name and a short description or text query")
+    db.execute(
+        "INSERT OR REPLACE INTO searches(name,query) VALUES (?,?)", (name, query)
+    )
+    if semantic:
+        db.execute("INSERT INTO search_modes VALUES (?, 'semantic')", (name,))
+
+
+def saved_searches(db, name=None):
+    return db.execute(
+        """
+        SELECT s.name, s.query, m.mode FROM searches s
+        LEFT JOIN search_modes m ON m.name=s.name
+        WHERE (? IS NULL OR s.name=?) ORDER BY s.name
+    """,
+        (name, name),
+    ).fetchall()
+
+
 def search(
-    db, query="", album=None, similar=None, limit=100, offset=0, drive=None, prefix=""
+    db,
+    query="",
+    album=None,
+    similar=None,
+    limit=100,
+    offset=0,
+    drive=None,
+    prefix="",
+    semantic=False,
 ):
     """Match literal terms across path, drive, camera and labels, even offline."""
     where = []
@@ -248,13 +305,27 @@ def search(
     if prefix:
         where.append("substr(a.path,1,length(?))=?")
         params.extend([prefix, prefix])
-    for word in query.split():
+    for word in [] if semantic else query.split():
         where.append("""(instr(lower(a.path || ' ' || d.name || ' ' || coalesce(a.camera,'')),lower(?))
-                      OR instr(lower(m.transcript),lower(?)) OR instr(lower(m.info),lower(?))
+                      OR instr(t.body,?) OR instr(lower(m.transcript),lower(?)) OR instr(lower(m.info),lower(?))
                       OR EXISTS(SELECT 1 FROM labels WHERE asset=a.id AND instr(lower(name),lower(?))))""")
-        params.extend([word, word, word, word])
+        params.extend([word, word.casefold(), word, word, word])
     order = "d.name, a.path"
-    if similar is not None:
+    joined = ""
+    rank = "NULL"
+    if semantic:
+        from .semantic import prepare_ranking, INDEX_VERSION
+
+        prepare_ranking(db, query, similar)
+        joined = " JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview "
+        where.extend(["v.version=?", "a.present=1"])
+        params.append(INDEX_VERSION)
+        if similar is not None:
+            where.append("a.id<>?")
+            params.append(similar)
+        rank = "photo_similarity(v.vector)"
+        order = "relevance DESC, " + order
+    elif similar is not None:
         ref = db.execute(
             "SELECT phash,rgb FROM assets WHERE id=?", (similar,)
         ).fetchone()
@@ -275,9 +346,9 @@ def search(
         where.append("a.phash IS NOT NULL AND a.id<>?")
         params.append(similar)
         order = "distance(a.phash, a.rgb), " + order
-    sql = """SELECT a.*, d.name AS source, d.root, m.info,
+    sql = f"""SELECT a.*, d.name AS source, d.root, m.info, {rank} AS relevance, t.asset AS transcribed,
              (SELECT group_concat(name, ', ') FROM labels WHERE asset=a.id AND kind='tag') AS tags
-             FROM assets a JOIN drives d ON d.id=a.drive LEFT JOIN media m ON m.asset=a.id WHERE """
+             FROM assets a JOIN drives d ON d.id=a.drive LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id {joined} WHERE """
     return db.execute(
         sql + " AND ".join(where) + " ORDER BY " + order + " LIMIT ? OFFSET ?",
         [*params, limit, offset],

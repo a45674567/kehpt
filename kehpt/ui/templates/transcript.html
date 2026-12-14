@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcript · {{ name }} · Kehpt</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#b9e8cc;--muted:#a7adb4}
+body{background:#141516;color:#f2f3ef;font:16px/1.55 system-ui,sans-serif;margin:0}
+main{max-width:850px;margin:auto;padding:30px clamp(16px,4vw,42px)}
+header{position:sticky;top:0;background:#141516;padding:14px 0;border-bottom:1px solid #37393c}
+a,button{color:var(--accent)}
+a{text-decoration:none;font-size:14px}
+a:hover{text-decoration:underline}
+h1{font-size:25px;letter-spacing:-.6px;margin:15px 0 4px;overflow-wrap:anywhere}
+p,small{color:var(--muted)}
+video,audio{display:block;width:100%;max-height:36vh;border-radius:10px;margin:0 0 14px}
+video{background:#090a0b}
+input{display:block;width:100%;background:#222528;color:inherit;border:1px solid #424549;padding:10px 12px;border-radius:6px;font:inherit;margin:8px 0}
+ol{padding:0;list-style:none}
+li{display:grid;grid-template-columns:96px 1fr;align-items:start;gap:14px;padding:15px 0;border-bottom:1px solid #26282b;overflow-wrap:anywhere}
+[hidden]{display:none}
+button,time{font:14px/1.6 monospace;padding:3px 6px;border:1px solid transparent;text-align:center}
+button{background:#232e2a;cursor:pointer;border-radius:5px}
+button:hover,button[aria-current]{border-color:var(--accent)}
+time{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<a href="{{ url_for('index',q=query or None) }}">← Library</a>
+<h1>{{ name }}</h1>
+<small>Transcript · {{ language or 'Unknown language' }} · Approximate times</small>
+<header>
+{% if playable %}
+{% if audio %}<audio id="player" controls preload="metadata" src="/play/{{ asset }}"></audio>
+{% else %}<video id="player" controls preload="metadata" src="/play/{{ asset }}"></video>{% endif %}
+{% endif %}
+<small id="status" role="status">{% if changed %}The original changed. Rescan and transcribe it again.{% elif not playable %}Playback unavailable. Reconnect the original drive or open the file in a compatible player.{% elif segments %}Select a time to play from that point.{% endif %}</small>
+{% if segments %}<input type="search" aria-label="Search transcript" placeholder="Find words in this transcript" maxlength="500" value="{{ query }}">{% endif %}
+</header>
+<ol>
+{% for start,text in segments %}
+<li>{% if playable %}<button data-seconds="{{ start }}" aria-label="Play from {{ timestamp(start) }}">{{ timestamp(start) }}</button>{% else %}<time>{{ timestamp(start) }}</time>{% endif %}<span>{{ text }}</span></li>
+{% endfor %}
+</ol>
+<p id="empty" {{ 'hidden' if segments }}> {% if segments %}No matching passages. Clear the search to read the full transcript.{% else %}No speech detected.{% endif %}</p>
+</main>
+<script>
+const player = document.querySelector('#player');
+const field = document.querySelector('input');
+const rows = Array.from(document.querySelectorAll('li'));
+if (field) {
+  function filter(){
+    const words = field.value.toLowerCase().split(/\s+/);
+    for (const row of rows) {
+      const text = row.lastElementChild.textContent.toLowerCase();
+      row.hidden = !words.some(word => word && text.includes(word)) && !!field.value.trim();
+    }
+    document.querySelector('#empty').hidden = rows.some(row => !row.hidden);
+  }
+  field.addEventListener('input',filter);
+  filter();
+}
+if (player) {
+  function failed(){
+    document.querySelector('#status').textContent = 'Unable to play this file. Check the drive and browser codec support.';
+  }
+  player.addEventListener('error',failed);
+  if (player.error) failed();
+  for (const button of document.querySelectorAll('button')) {
+    button.addEventListener('click',()=>{
+      document.querySelector('button[aria-current]')?.removeAttribute('aria-current');
+      button.setAttribute('aria-current','true');
+      player.currentTime = Number(button.dataset.seconds);
+      player.play().catch(failed);
+    });
+  }
+}
+</script>
+</body>
+</html>

@@ -44,6 +44,14 @@ dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
 ]
+speech = [
+    "av>=14",
+    "faster-whisper>=1.1,<2",
+]
+search = [
+    "onnxruntime>=1.17",
+    "tokenizers>=0.20,<1",
+]
 phase2 = [
     "onnxruntime>=1.15",
     "scikit-learn>=1.3",

@@ -26,7 +26,13 @@ input,button,select,.action{border-radius:6px;background:#222528;color:inherit;b
 button,.action{cursor:pointer}
 .primary{background:var(--accent);color:#122419;font-weight:650;border-color:transparent}
 button:hover,.action:hover,input:focus{border-color:var(--accent)}
-#query{width:min(40vw,420px)}
+header form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1;justify-content:flex-end}
+#query{width:min(32vw,380px);min-width:140px}
+.hint{font-size:13px;color:var(--muted);margin:0 0 18px}
+.hint a,.hint code{color:var(--accent)}
+.info a+a{margin-left:12px}
+button:disabled{opacity:.55;cursor:default}
+@media(max-width:900px){header form{flex-basis:100%;justify-content:flex-start}#query{flex:1}}
 .tools{padding:12px 0;border-block:1px solid var(--line);margin-bottom:20px}
 #count{margin-right:auto;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:16px}
@@ -41,7 +47,7 @@ article input{position:absolute;top:9px;left:9px;width:18px;height:18px;accent-c
 .info label{cursor:pointer}
 .folders{display:flex;gap:8px;overflow:auto;padding:0 0 16px}.folders a{white-space:nowrap}summary{cursor:pointer;color:var(--accent);font-size:12px}details{margin-top:6px}.empty{color:var(--muted);padding:12vh 8px;text-align:center}
 footer{justify-content:center;margin-top:22px}
-@media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2,.brand{margin:0}#query{width:60vw}.tools input{max-width:44vw}}
+@media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2,.brand{margin:0}header form select{width:100%}#query{width:55vw}.tools input{max-width:44vw}}
 </style>
 </head>
 <body>
@@ -58,17 +64,27 @@ footer{justify-content:center;margin-top:22px}
 <h2>Albums</h2>
 {% for a in albums %}<a class="{{ 'active' if filters.album==a.name }}" href="{{ url_for('index',album=a.name) }}">{{ a.name }} <small>{{ a.total }}</small></a>{% endfor %}
 <h2>Saved searches</h2>
-{% for s in saved %}<a href="{{ url_for('index',q=s.query) }}">{{ s.name }}</a>{% endfor %}
+{% for s in saved %}<a href="{{ url_for('index',q=s.query,mode=s.mode) }}">{{ s.name }}</a>{% endfor %}
 </aside>
 <section>
 <header>
 <h1>{{ 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
 <form method="get">
-{% for k,v in filters.items() if v and k!='q' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<input id="query" type="search" name="q" value="{{ filters.q }}" placeholder="Search files, folders, cameras or tags" aria-label="Search library" maxlength="500">
+{% for k,v in filters.items() if v and k not in ('q','mode','similar') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<select id="mode" name="mode" aria-label="Search mode">
+<option value="text">Text &amp; speech</option>
+<option value="semantic" {{ 'selected' if filters.mode }}>Photo content</option>
+</select>
+<input id="query" type="search" name="q" value="{{ filters.q }}" placeholder="Search files, tags, cameras or speech" aria-label="Search library" maxlength="500">
 <button type="submit">Search</button>
 </form>
 </header>
+{% if filters.mode %}
+<p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
+{% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached photos indexed{{ ' on this drive' if filters.drive else '' }}.
+{% if coverage.indexed < coverage.photos %}Run <code>kehpt library index-photos</code> to include new photos.{% endif %}
+{% endif %}</p>
+{% endif %}
 {% if filters.drive and (folders or filters.folder) %}
 <nav class="folders" aria-label="Folders">
 {% if filters.folder %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=parent) }}">↑ {{ filters.folder }}</a>{% endif %}
@@ -80,7 +96,7 @@ footer{justify-content:center;margin-top:22px}
 <input type="hidden" name="offset" value="{{ offset }}">
 <div class="tools">
 <span id="count" aria-live="polite">0 selected</span>
-<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q %}<option value="search">Save text search</option>{% endif %}</select>
+<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar) %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
 <button class="primary">Add</button><button name="remove">Remove</button>
@@ -101,14 +117,15 @@ footer{justify-content:center;margin-top:22px}
 <small title="{{ row.path }}">{{ row.path }}</small>
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
 {% if row.tags %}<small>{{ row.tags }}</small>{% endif %}</label>
-{% if row.preview %}<a href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% endif %}
+{% if row.preview %}<a href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% if row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>{% endif %}{% endif %}
+{% if row.transcribed %}<a href="{{ url_for('transcript',asset=row.id,q=filters.q or None) }}">View transcript</a>{% endif %}
 {% if info.get(row.id) %}<details><summary>Media details</summary>
 {% for key,value in info[row.id].items() %}<small>{{ key }} · {{ value }}</small>{% endfor %}
 </details>{% endif %}
 </div></article>
 {% endfor %}
 </div>
-{% if not rows %}<div class="empty">{% if not drives %}Index your first drive with <code>kehpt library scan FOLDER --name NAME --depth light</code>{% else %}No matching files. <a href="/">Clear filters</a>{% endif %}</div>{% endif %}
+{% if not rows and not error %}<div class="empty">{% if not drives %}Index your first drive with <code>kehpt library scan FOLDER --name NAME --depth light</code>{% else %}No matching files. <a href="/">Clear filters</a>{% endif %}</div>{% endif %}
 </form>
 <footer>
 {% if offset %}<a class="action" href="{{ url_for('index',offset=offset-page,**filters) }}">Previous</a>{% endif %}
@@ -118,6 +135,15 @@ footer{justify-content:center;margin-top:22px}
 </section>
 </main>
 <script>
+const mode = document.getElementById('mode');
+const query = document.getElementById('query');
+function searchMode(){
+  const byContent = mode.value === 'semantic';
+  query.placeholder = byContent ? 'Describe a photo, e.g. a sunset at the beach' : 'Search files, tags, cameras or speech';
+  query.required = byContent;
+}
+mode.addEventListener('change',searchMode);
+searchMode();
 const form = document.querySelector('#organize');
 function update() {
   const n = form.querySelectorAll('input:checked').length;
