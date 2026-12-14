@@ -34,6 +34,43 @@ def create_app(directory: Path):
         """Fresh ProjectDB connection per request — avoids cross-thread SQLite errors."""
         return ProjectDB(directory)
 
+    def _record_human_call(db, current, selected: bool, star=None) -> int:
+        """Store the photographer's keep/reject call for one frame.
+
+        Marks it as a human override (so a re-cull preserves it) and returns
+        the star rating written. With no explicit `star`, a keep gets a
+        rating from the composite score and a reject gets 0.
+        """
+        composite = current["composite"] or 0.0
+        if star is None:
+            if selected:
+                star = 3 if composite < 0.5 else (4 if composite < 0.75 else 5)
+            else:
+                star = 0
+
+        reason = current["reason"] or ""
+        if "[human-override]" not in reason:
+            reason = (reason + " [human-override]").strip()
+
+        db.upsert_selection(current["id"], {
+            "selected": 1 if selected else 0,
+            "star": star,
+            "colour_label": "green" if selected else "",
+            "pick_flag": "pick" if selected else "reject",
+            "human_override": 1,
+            "reason": reason,
+            "ai_confidence": current["ai_confidence"] or 0.0,
+        })
+        return star
+
+    def _safe_embedding(db, image_id: int):
+        try:
+            from ..taste import extract_features_for_image
+            return extract_features_for_image(db, image_id)
+        except Exception as e:
+            log.debug(f"Could not extract embedding for image {image_id}: {e}")
+            return None
+
     # ── API: Project stats ────────────────────────────────────────────────
 
     @app.route("/api/project")
@@ -61,6 +98,10 @@ def create_app(directory: Path):
     def api_selections():
         db = get_db()
         filter_type = request.args.get("filter", "all")
+        try:
+            min_stars = max(0, min(5, int(request.args.get("min_stars", 0))))
+        except (TypeError, ValueError):
+            return jsonify({"error": "'min_stars' must be an integer from 0 to 5"}), 400
 
         with db.connect():
             rows = db.get_selections()
@@ -77,6 +118,8 @@ def create_app(directory: Path):
                 if filter_type == "maybe" and not maybe:
                     continue
                 if filter_type == "uncertain" and not is_uncertain:
+                    continue
+                if min_stars and (sel["star"] or 0) < min_stars:
                     continue
                 result.append({
                     "id": sel["id"],
@@ -95,6 +138,7 @@ def create_app(directory: Path):
                     "blink_flag": bool(sel["blink_flag"]),
                     "face_count": sel["face_count"],
                     "composite": sel["composite"],
+                    "taste_score": sel.get("taste_score"),
                     "group_id": sel["group_id"],
                     "has_preview": bool(sel.get("preview_path")),
                 })
@@ -134,36 +178,60 @@ def create_app(directory: Path):
 
             ai_decision = current["selected"]
             composite = current["composite"] or 0.0
-            ai_conf = current["ai_confidence"] or 0.0
-
-            if new_decision:
-                star = 3 if composite < 0.5 else (4 if composite < 0.75 else 5)
-            else:
-                star = 0
-
-            reason = current["reason"] or ""
-            if "[human-override]" not in reason:
-                reason = (reason + " [human-override]").strip()
-
-            db.upsert_selection(image_id, {
-                "selected": 1 if new_decision else 0,
-                "star": star,
-                "colour_label": "green" if new_decision else "",
-                "pick_flag": "pick" if new_decision else "reject",
-                "human_override": 1,
-                "reason": reason,
-                "ai_confidence": ai_conf,
-            })
+            star = _record_human_call(db, current, bool(new_decision))
 
             db.add_correction(
                 image_id=image_id,
                 ai_decision=1 if ai_decision else 0,
                 human_decision=1 if new_decision else 0,
                 composite=composite,
+                embedding=_safe_embedding(db, image_id),
             )
 
         return jsonify({"success": True, "image_id": image_id,
-                        "selected": new_decision})
+                        "selected": new_decision, "star": star})
+
+    # ── API: Star rating (CULL-07) ────────────────────────────────────────
+
+    @app.route("/api/rate/<int:image_id>", methods=["POST"])
+    def api_rate(image_id):
+        """Set a 0-5 star rating as a human call.
+
+        1-5 stars keep the frame at that rating (it counts as a correction
+        when it overturns the AI's own reject or Maybe). 0 clears the
+        stars of a kept frame and never changes keep/reject; on a frame
+        that isn't kept there is nothing to clear, so nothing changes.
+        """
+        data = request.get_json(silent=True) or {}
+        star = data.get("star")
+        if isinstance(star, bool) or not isinstance(star, int) or not 0 <= star <= 5:
+            return jsonify({"error": "'star' must be an integer from 0 to 5"}), 400
+
+        db = get_db()
+        with db.connect():
+            rows = db.get_selections()
+            current = next((r for r in rows if r["id"] == image_id), None)
+            if not current:
+                return jsonify({"error": "image not found"}), 404
+
+            was_kept = bool(current["selected"])
+            if star == 0 and not was_kept:
+                return jsonify({"success": True, "image_id": image_id,
+                                "selected": False, "maybe": is_maybe(current),
+                                "star": current["star"] or 0, "changed": False})
+
+            _record_human_call(db, current, True, star=star)
+            if not was_kept and not current["human_override"]:
+                # Only the AI's own call is a correction; if the photographer
+                # already decided this frame, the AI's view is no longer known.
+                db.add_correction(image_id=image_id, ai_decision=0,
+                                  human_decision=1,
+                                  composite=current["composite"] or 0.0,
+                                  embedding=_safe_embedding(db, image_id))
+
+        return jsonify({"success": True, "image_id": image_id,
+                        "selected": True, "maybe": False,
+                        "star": star, "changed": True})
 
     # ── API: Re-export XMP ────────────────────────────────────────────────
 
@@ -339,6 +407,32 @@ def _render_ui() -> str:
   .lb-prev { left: 1rem; }
   .lb-next { right: 1rem; }
   .lb-nav:hover { background: rgba(255,255,255,0.18); }
+  .lb-stars { color: #f1c40f; font-size: 14px; letter-spacing: 2px; margin-top: 2px; }
+  .stars .off, .lb-stars .off { color: var(--text3); }
+
+  .survey { position: fixed; inset: 0; background: rgba(0,0,0,0.97);
+            z-index: 250; display: none; flex-direction: column; }
+  .survey.open { display: flex; }
+  .survey-head { display: flex; align-items: center; gap: 1.5rem;
+                 padding: 0.75rem 1.5rem; background: var(--surface);
+                 border-bottom: 1px solid var(--border); font-size: 13px; }
+  .survey-head .hint { color: var(--text3); font-size: 11px; margin-left: auto; }
+  .survey-grid { flex: 1; display: grid; gap: 10px; padding: 10px;
+                 grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+                 overflow: auto; align-content: center; }
+  .sv-tile { background: var(--surface); border: 2px solid transparent;
+             border-radius: 6px; cursor: pointer; display: flex;
+             flex-direction: column; overflow: hidden; }
+  .sv-tile.kept { box-shadow: 0 0 0 1px var(--green); }
+  .sv-tile.rejected { box-shadow: 0 0 0 1px var(--red); opacity: 0.8; }
+  .sv-tile.maybe { box-shadow: 0 0 0 1px var(--amber); }
+  .sv-tile.focus { border-color: var(--accent); opacity: 1; }
+  .sv-img { width: 100%; height: 52vh; object-fit: contain; background: #000; }
+  .sv-meta { padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 10px;
+             align-items: center; font-size: 11px; color: var(--text2); }
+  .sv-name { color: var(--text); font-size: 12px; }
+  .sv-top { color: var(--accent); font-size: 10px; text-transform: uppercase;
+            letter-spacing: 0.06em; }
 
   .empty { text-align: center; padding: 4rem 2rem; color: var(--text3); }
   .empty h3 { font-size: 1.2rem; margin-bottom: 0.5rem; color: var(--text2); }
@@ -364,7 +458,7 @@ def _render_ui() -> str:
 <body>
 
 <div class="header">
-  <div class="logo">fix<span>xer</span></div>
+  <div class="logo">keh<span>pt</span></div>
   <div id="project-path" style="color:var(--text3);font-size:12px;"></div>
   <div class="stats">
     <div class="stat kept"><div class="val" id="stat-kept">-</div><div class="lbl">Kept</div></div>
@@ -381,6 +475,15 @@ def _render_ui() -> str:
   <button class="filter-btn" onclick="setFilter('maybe')">Maybe</button>
   <button class="filter-btn" onclick="setFilter('rejected')">Rejected</button>
   <button class="filter-btn" onclick="setFilter('uncertain')">Uncertain</button>
+  <select class="sort-select" id="star-filter" title="Minimum star rating"
+          onchange="setMinStars(this.value)">
+    <option value="0">Any rating</option>
+    <option value="1">1+ stars</option>
+    <option value="2">2+ stars</option>
+    <option value="3">3+ stars</option>
+    <option value="4">4+ stars</option>
+    <option value="5">5 stars</option>
+  </select>
   <select class="sort-select" onchange="setSort(this.value)">
     <option value="composite-desc">Quality desc</option>
     <option value="composite-asc">Quality asc</option>
@@ -391,6 +494,8 @@ def _render_ui() -> str:
   <div class="kbd-guide" title="Keyboard shortcuts">
     <span class="kbd">K</span> Keep
     <span class="kbd">R</span> Reject
+    <span class="kbd">0-5</span> Rate
+    <span class="kbd">S</span> Survey
     <span class="kbd">&larr;&rarr;</span> Navigate
     <span class="kbd">Esc</span> Close
   </div>
@@ -418,15 +523,26 @@ def _render_ui() -> str:
   <div class="lb-info">
     <div>
       <div class="lb-name" id="lb-name"></div>
+      <div class="lb-stars" id="lb-stars"></div>
       <div id="lb-reason" style="font-size:11px;color:var(--text3);margin-top:2px;"></div>
     </div>
     <div class="lb-scores" id="lb-scores"></div>
     <div class="lb-actions">
       <button class="btn lb-keep" onclick="lbOverride(true)">Keep</button>
       <button class="btn lb-reject" onclick="lbOverride(false)">Reject</button>
+      <button class="btn lb-close" onclick="surveyOpen()" title="Compare this burst side by side (S)">Survey</button>
       <button class="btn lb-close" onclick="closeLightbox()">Close</button>
     </div>
   </div>
+</div>
+
+<div class="survey" id="survey">
+  <div class="survey-head">
+    <strong id="sv-title">Survey</strong>
+    <span id="sv-count"></span>
+    <span class="hint">&larr;&rarr; move &middot; K keep &middot; R reject &middot; 0-5 rate &middot; Enter/S/Esc back</span>
+  </div>
+  <div class="survey-grid" id="sv-grid"></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -435,6 +551,7 @@ def _render_ui() -> str:
 let allImages = [];
 let filteredImages = [];
 let currentFilter = 'all';
+let minStars = 0;
 let currentSort = 'composite-desc';
 let lbIndex = -1;
 
@@ -467,6 +584,11 @@ function setFilter(f) {
   applyFilterAndSort();
 }
 
+function setMinStars(v) {
+  minStars = parseInt(v, 10) || 0;
+  applyFilterAndSort();
+}
+
 function setSort(s) {
   currentSort = s;
   applyFilterAndSort();
@@ -479,6 +601,7 @@ function applyFilterAndSort() {
   if (currentFilter === 'rejected') imgs = imgs.filter(i => !i.selected && !i.maybe);
   if (currentFilter === 'maybe')    imgs = imgs.filter(i => i.maybe);
   if (currentFilter === 'uncertain') imgs = imgs.filter(i => (i.ai_confidence || 0) < 0.65);
+  if (minStars > 0) imgs = imgs.filter(i => (i.star || 0) >= minStars);
 
   const [key, dir] = currentSort.split('-');
   const mult = dir === 'asc' ? 1 : -1;
@@ -563,6 +686,7 @@ function renderLightbox() {
   if (!img) return;
   document.getElementById('lb-img').src = '/api/preview/' + img.id;
   document.getElementById('lb-name').textContent = img.filename;
+  document.getElementById('lb-stars').innerHTML = starsHtml(img.star);
   document.getElementById('lb-reason').textContent =
     `${img.reason || ''} - Confidence: ${((img.ai_confidence||0)*100).toFixed(0)}%`;
   renderFilmstrip(img);
@@ -597,8 +721,10 @@ function renderFilmstrip(img) {
 function lbJump(imageId) {
   let idx = filteredImages.findIndex(i => i.id === imageId);
   if (idx < 0) {
-    // The frame is hidden by the current filter, so widen to All.
+    // The frame is hidden by the current filters, so widen to All.
     currentFilter = 'all';
+    minStars = 0;
+    document.getElementById('star-filter').value = '0';
     document.querySelectorAll('.filter-btn').forEach((b, n) => b.classList.toggle('active', n === 0));
     applyFilterAndSort();
     idx = filteredImages.findIndex(i => i.id === imageId);
@@ -621,26 +747,152 @@ async function doOverride(imageId, selected) {
       body: JSON.stringify({selected}),
     });
     if (!r.ok) throw new Error('Override failed');
+    const data = await r.json();
 
-    const img = allImages.find(i => i.id === imageId);
-    if (img) {
-      img.selected = selected;
-      img.maybe = false;
-      img.human_override = true;
-      img.pick_flag = selected ? 'pick' : 'reject';
-    }
-
-    const kept = allImages.filter(i => i.selected).length;
-    document.getElementById('stat-kept').textContent = kept;
-    const maybes = allImages.filter(i => i.maybe).length;
-    document.getElementById('stat-maybe').textContent = maybes;
-    document.getElementById('stat-rejected').textContent = allImages.length - kept - maybes;
-
+    applyDecision(imageId, selected, data.star);
+    refreshStats();
     applyFilterAndSort();
     showToast(selected ? 'Marked as keep' : 'Marked as reject', 'success');
   } catch(e) {
     showToast('Override failed', 'error');
   }
+}
+
+// Mirror a saved human call into the in-memory list.
+function applyDecision(imageId, selected, star) {
+  const img = allImages.find(i => i.id === imageId);
+  if (!img) return;
+  img.selected = selected;
+  img.maybe = false;
+  img.human_override = true;
+  img.pick_flag = selected ? 'pick' : 'reject';
+  if (star !== undefined && star !== null) img.star = star;
+}
+
+function refreshStats() {
+  const kept = allImages.filter(i => i.selected).length;
+  const maybes = allImages.filter(i => i.maybe).length;
+  document.getElementById('stat-kept').textContent = kept;
+  document.getElementById('stat-maybe').textContent = maybes;
+  document.getElementById('stat-rejected').textContent = allImages.length - kept - maybes;
+}
+
+function starsHtml(n) {
+  n = n || 0;
+  return '&#9733;'.repeat(n) + '<span class="off">' + '&#9733;'.repeat(5 - n) + '</span>';
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+// 1-5 stars keep the frame at that rating; 0 clears the stars of a kept frame.
+async function doRate(imageId, star) {
+  try {
+    const r = await fetch(`/api/rate/${imageId}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({star}),
+    });
+    if (!r.ok) throw new Error('Rating failed');
+    const data = await r.json();
+    if (!data.changed) {
+      showToast('Nothing to clear: frame is not kept', '');
+      return;
+    }
+    const img = allImages.find(i => i.id === imageId);
+    const wasKept = img ? img.selected : true;
+    applyDecision(imageId, true, data.star);
+    refreshStats();
+    applyFilterAndSort();
+    showToast(data.star === 0 ? 'Rating cleared'
+      : `${data.star} star${data.star === 1 ? '' : 's'}${wasKept ? '' : ' (kept)'}`, 'success');
+  } catch(e) {
+    showToast('Rating failed', 'error');
+  }
+}
+
+async function lbRate(star) {
+  const img = filteredImages[lbIndex];
+  if (!img) return;
+  const id = img.id;
+  await doRate(id, star);
+  // The list is re-sorted and re-filtered after a change; find the frame again.
+  const idx = filteredImages.findIndex(i => i.id === id);
+  if (idx >= 0) { lbIndex = idx; renderLightbox(); return; }
+  if (!filteredImages.length) { closeLightbox(); return; }
+  lbIndex = Math.min(lbIndex, filteredImages.length - 1);
+  renderLightbox();
+}
+
+// ── Survey: every frame of the current burst group, side by side ─────────
+let svIds = [];
+let svFocus = 0;
+
+function surveyIsOpen() {
+  return document.getElementById('survey').classList.contains('open');
+}
+
+function surveyOpen() {
+  const cur = filteredImages[lbIndex];
+  if (!cur) return;
+  const members = (cur.group_id === null || cur.group_id === undefined) ? [] :
+    allImages.filter(i => i.group_id === cur.group_id)
+             .sort((a, b) => (a.capture_ts || 0) - (b.capture_ts || 0));
+  if (members.length < 2) { showToast('No other frames in this group', ''); return; }
+  svIds = members.map(m => m.id);
+  svFocus = Math.max(0, svIds.indexOf(cur.id));
+  document.getElementById('survey').classList.add('open');
+  renderSurvey();
+}
+
+function surveyClose() {
+  document.getElementById('survey').classList.remove('open');
+  lbJump(svIds[svFocus]);
+}
+
+function renderSurvey() {
+  const members = svIds.map(id => allImages.find(i => i.id === id)).filter(Boolean);
+  if (!members.length) return;
+  const top = members.reduce((b, m) => (m.composite || 0) > (b.composite || 0) ? m : b, members[0]);
+  document.getElementById('sv-count').textContent =
+    `${members.length} frames, ${members.filter(m => m.selected).length} kept`;
+  document.getElementById('sv-grid').innerHTML = members.map((m, n) => {
+    const state = m.selected ? 'kept' : (m.maybe ? 'maybe' : 'rejected');
+    const label = m.selected ? 'Keep' : (m.maybe ? 'Maybe' : 'Reject');
+    return `
+    <div class="sv-tile ${state}${n === svFocus ? ' focus' : ''}" onclick="svSetFocus(${n})">
+      <img class="sv-img" src="/api/preview/${m.id}" alt="${esc(m.filename)}">
+      <div class="sv-meta">
+        <span class="sv-name">${esc(m.filename)}</span>
+        <span>${label}</span>
+        <span class="stars">${starsHtml(m.star)}</span>
+        <span>Q ${((m.composite||0)*100).toFixed(0)}%</span>
+        <span>Shp ${((m.sharpness||0)*100).toFixed(0)}%</span>
+        ${m.blink_flag ? '<span style="color:var(--red)">Blink</span>' : ''}
+        ${m.id === top.id ? '<span class="sv-top">Top score</span>' : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function svSetFocus(n) {
+  svFocus = Math.max(0, Math.min(svIds.length - 1, n));
+  renderSurvey();
+}
+
+async function surveyKey(e) {
+  const id = svIds[svFocus];
+  if (e.key === 'Escape' || e.key === 'Enter' || e.key === 's' || e.key === 'S') {
+    e.preventDefault(); surveyClose(); return;
+  }
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); svSetFocus(svFocus - 1); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); svSetFocus(svFocus + 1); return; }
+  if (e.key === 'k' || e.key === 'K') await doOverride(id, true);
+  else if (e.key === 'r' || e.key === 'R') await doOverride(id, false);
+  else if (e.key.length === 1 && e.key >= '0' && e.key <= '5') await doRate(id, Number(e.key));
+  else return;
+  renderSurvey();
 }
 
 async function exportXMP() {
@@ -667,6 +919,9 @@ function showToast(msg, type='') {
 }
 
 document.addEventListener('keydown', e => {
+  // Leave browser shortcuts alone (Cmd+R reloads, it must not reject a frame).
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (surveyIsOpen()) { surveyKey(e); return; }
   const lb = document.getElementById('lightbox');
   if (lb.classList.contains('open')) {
     if (e.key === 'Escape') closeLightbox();
@@ -674,6 +929,8 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowRight') lbNav(1);
     if (e.key === 'k' || e.key === 'K') lbOverride(true);
     if (e.key === 'r' || e.key === 'R') lbOverride(false);
+    if (e.key === 's' || e.key === 'S') surveyOpen();
+    if (e.key.length === 1 && e.key >= '0' && e.key <= '5') lbRate(Number(e.key));
   }
 });
 

@@ -14,6 +14,9 @@ What it does
     wherever it is filed, and any duplicate within the source itself.
   * Never overwrites: a different file that would land on an existing name
     gets a numeric suffix.
+  * Optionally renames the COPIES from a template (`--rename`), e.g.
+    "{date}_{seq}_{camera}". The card's own files keep their names, and each
+    sidecar takes its photo's new name.
   * Optionally also writes a verified backup that keeps the source's own
     folder structure.
   * Writes an audit folder for every run under `kehpt_import_logs/`:
@@ -34,7 +37,10 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import __version__
-from .delivery import IntegrityError, _copy_verified, _unique_target, sha256_file
+from .delivery import (
+    IntegrityError, RENAME_TOKENS, _copy_verified, _unique_target,
+    render_name, sha256_file, validate_template,
+)
 
 log = logging.getLogger("kehpt.importer")
 
@@ -185,6 +191,62 @@ def _folder_for(dt: datetime, fmt: str) -> Path:
     return Path(*[p.strip() for p in dt.strftime(fmt).split("/")])
 
 
+# Rename tokens that make sense at import time (a photo has not been culled
+# yet, so star / tier / scene do not exist).
+IMPORT_RENAME_TOKENS = {
+    "name":   RENAME_TOKENS["name"],
+    "seq":    "running number within its date folder (0001, 0002 ...), "
+              "carrying on after the photos already filed there",
+    "date":   RENAME_TOKENS["date"],
+    "time":   RENAME_TOKENS["time"],
+    "camera": RENAME_TOKENS["camera"],
+}
+
+
+def validate_import_template(template: str) -> None:
+    """Raise ValueError if a rename template is unusable for an import."""
+    validate_template(template)
+    import re
+    unknown = sorted({t for t in re.findall(r"\{([^{}]*)\}", template)
+                      if t not in IMPORT_RENAME_TOKENS})
+    if unknown:
+        raise ValueError(
+            f"rename token(s) {', '.join('{' + t + '}' for t in unknown)} "
+            f"are not available at import. Available: "
+            f"{', '.join('{' + t + '}' for t in IMPORT_RENAME_TOKENS)}")
+
+
+def camera_model(path) -> str:
+    """Camera make and model from EXIF, or "Unknown"."""
+    path = Path(path)
+    if path.suffix.lower() in JPEG_EXTENSIONS:
+        try:
+            from PIL import Image
+            with Image.open(path) as img:
+                exif = img.getexif()
+                text = f"{exif.get(0x010F, '')} {exif.get(0x0110, '')}".strip()
+                if text:
+                    return text
+        except Exception as e:
+            log.debug(f"Pillow camera lookup failed for {path.name}: {e}")
+    try:
+        from .ingestion import extract_exif_exiftool
+        text = extract_exif_exiftool(path).get("camera")
+        if text:
+            return text
+    except Exception as e:
+        log.debug(f"exiftool camera lookup failed for {path.name}: {e}")
+    return "Unknown"
+
+
+def _media_count(folder: Path) -> int:
+    """How many photos are already filed in a folder (0 if it is absent)."""
+    if not folder.is_dir():
+        return 0
+    return sum(1 for f in folder.iterdir()
+               if f.is_file() and f.suffix.lower() in MEDIA_EXTENSIONS)
+
+
 # ── Library hash index ───────────────────────────────────────────────────────
 
 class LibraryIndex:
@@ -309,8 +371,12 @@ def _free_name(path: Path, taken: set) -> Path:
 def plan_import(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
                 include_xmp: bool = True,
                 progress_callback: Optional[Callable] = None,
-                library: Optional[LibraryIndex] = None) -> List[Dict]:
+                library: Optional[LibraryIndex] = None,
+                rename: Optional[str] = None) -> List[Dict]:
     """Work out what an import would do. Writes nothing.
+
+    With `rename` (a template using IMPORT_RENAME_TOKENS) the copies get new
+    names; the extension is kept and the source is never touched.
 
     Returns plan items in capture order. Image items have kind "image" and a
     status of NEW, DUPLICATE or DUPLICATE_IN_SOURCE; their sidecars follow as
@@ -322,6 +388,8 @@ def plan_import(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
     if source.resolve() == dest.resolve() or _inside(dest, source):
         raise ImportUsageError("the destination must not be the source or inside it")
     validate_folder_format(folder_format)
+    if rename is not None:
+        validate_import_template(rename)
 
     images = list(_walk_media(source))
     if library is None:
@@ -339,6 +407,7 @@ def plan_import(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
     plan: List[Dict] = []
     seen_in_source: Dict[str, Path] = {}
     taken: set = set()
+    seq_next: Dict[Path, int] = {}      # next {seq} per destination folder
 
     for dt, _, img, digest, how in scanned:
         rel = img.relative_to(source)
@@ -356,7 +425,22 @@ def plan_import(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
             item.update(status=DUPLICATE_IN_SOURCE,
                         duplicate_of=str(seen_in_source[digest]))
         else:
-            target = _free_name(folder / img.name, taken)
+            filename = img.name
+            if rename:
+                if folder not in seq_next:
+                    seq_next[folder] = _media_count(folder) + 1
+                seq = seq_next[folder]
+                seq_next[folder] += 1
+                stem = render_name(rename, {
+                    "name": img.stem, "seq": f"{seq:04d}",
+                    "date": dt.strftime("%Y%m%d"),
+                    "time": dt.strftime("%H%M%S"),
+                    "camera": (camera_model(img) if "{camera}" in rename
+                               else ""),
+                })
+                filename = stem + img.suffix
+            item["renamed"] = bool(rename)
+            target = _free_name(folder / filename, taken)
             taken.add(str(target).lower())
             item["dest"] = target
             seen_in_source[digest] = target
@@ -439,7 +523,8 @@ def _backup_target(backup: Path, rel: str) -> Path:
 def execute_import(plan: List[Dict], source, dest, backup=None,
                    folder_format: str = DEFAULT_FOLDER_FORMAT,
                    progress_callback: Optional[Callable] = None,
-                   library: Optional[LibraryIndex] = None) -> Dict:
+                   library: Optional[LibraryIndex] = None,
+                   rename: Optional[str] = None) -> Dict:
     """Carry out a plan. Returns a summary dict.
 
     Raises IntegrityError on a hash mismatch or I/O error, after writing the
@@ -466,6 +551,7 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
         "source": str(source), "destination": str(dest),
         "backup": str(backup) if backup else None,
         "folder_format": folder_format,
+        "rename": rename,
         "algorithm": "sha256",
         "planned_images": sum(1 for i in plan if i["kind"] == "image"),
         "copied": 0, "sidecars_copied": 0, "skipped_duplicates": 0,
@@ -567,7 +653,8 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
 
 def import_media(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
                  include_xmp: bool = True, backup=None, dry_run: bool = False,
-                 progress_callback: Optional[Callable] = None) -> Dict:
+                 progress_callback: Optional[Callable] = None,
+                 rename: Optional[str] = None) -> Dict:
     """Plan and run an import in one call.
 
     With dry_run=True nothing is written anywhere (the destination is not even
@@ -576,13 +663,14 @@ def import_media(source, dest, folder_format: str = DEFAULT_FOLDER_FORMAT,
     dest_p = Path(dest)
     library = LibraryIndex(dest_p).refresh() if dest_p.exists() else LibraryIndex(dest_p)
     plan = plan_import(source, dest, folder_format=folder_format,
-                       include_xmp=include_xmp, library=library)
+                       include_xmp=include_xmp, library=library,
+                       rename=rename)
     summary = summarize_plan(plan)
     if dry_run:
         return {"dry_run": True, "plan": plan, **summary}
     result = execute_import(plan, source, dest, backup=backup,
                             folder_format=folder_format,
                             progress_callback=progress_callback,
-                            library=library)
+                            library=library, rename=rename)
     result.update(dry_run=False, plan=plan)
     return result

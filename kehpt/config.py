@@ -39,6 +39,7 @@ SCHEMA = {
     "phash_threshold":  (int,   None),
     "timestamp_window": (float, None),
     "maybe_margin":     (float, None),
+    "taste_weight":     (float, None),
 }
 
 
@@ -98,7 +99,8 @@ def cull_default_map() -> Dict[str, Any]:
     cfg = load_config()
     mapping = {}
     for key in ("genre", "target", "count", "workers", "score_workers",
-                "phash_threshold", "timestamp_window", "maybe_margin"):
+                "phash_threshold", "timestamp_window", "maybe_margin",
+                "taste_weight"):
         if key in cfg:
             mapping[key] = cfg[key]
     return mapping

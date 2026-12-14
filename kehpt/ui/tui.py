@@ -51,7 +51,7 @@ def rule(char="-"):
 def header():
     clear()
     print()
-    print(f"  {bold(white('fix') + cyan('xer'))}  {dim('photo culling engine')}  {dim('v' + __version__)}")
+    print(f"  {bold(white('keh') + cyan('pt'))}  {dim('photo culling engine')}  {dim('v' + __version__)}")
     print(f"  {rule()}")
     print()
 

@@ -7,7 +7,9 @@ v0.2: human overrides survive re-culls, `kehpt eval`, burst filmstrip in
 the review UI, fail-soft face detection.
 v0.3: `kehpt import`, sidecar protection, Maybe tier, scene/rename delivery,
 per-camera clock offsets for burst grouping.
+v0.4: star ratings & survey mode, `import --rename`/`--cull`, `--min-stars`,
+`kehpt insights` & weight overrides, genre re-scoring, and learned taste model.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __author__ = "Andre De Jager"

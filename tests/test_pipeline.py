@@ -335,3 +335,43 @@ class TestModelManager:
         from kehpt import models
         monkeypatch.setattr(models, "MODEL_DIR", tmp_path / "nonexistent")
         assert models.is_downloaded("face_landmarker") is False
+
+
+class TestOpenCVFallback:
+    """The Haar cascade fallback must work, or switch itself off cleanly."""
+
+    @pytest.fixture(autouse=True)
+    def fresh_cascade_state(self, monkeypatch):
+        import threading
+        from kehpt import scoring
+        monkeypatch.setattr(scoring, "_cv_thread_local", threading.local())
+        monkeypatch.setattr(scoring, "_cv_warned", False)
+
+    def test_installed_opencv_provides_cascades(self):
+        from kehpt import scoring
+        assert scoring._get_cv_cascades() is not None
+
+    @pytest.mark.parametrize("failure", ["empty", "missing_class"])
+    def test_unusable_cascades_warn_once(self, monkeypatch, caplog, failure):
+        import cv2
+        from kehpt import scoring
+
+        class EmptyCascade:
+            def __init__(self, path):
+                pass
+
+            def empty(self):
+                return True
+
+        if failure == "empty":
+            monkeypatch.setattr(cv2, "CascadeClassifier", EmptyCascade, raising=False)
+        else:
+            monkeypatch.delattr(cv2, "CascadeClassifier", raising=False)
+
+        grey = np.zeros((64, 64), dtype=np.uint8)
+        for _ in range(3):
+            result = scoring._score_faces_opencv(grey)
+
+        assert result == {"face_count": 0, "blink_flag": 0,
+                          "min_ear": None, "expression": 0.0}
+        assert sum("Haar cascades" in r.getMessage() for r in caplog.records) == 1

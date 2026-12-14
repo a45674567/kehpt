@@ -71,8 +71,16 @@ def load_truth(path) -> Set[str]:
     }
 
 
-def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
-    """Compare Kehpt's current selections against the ground-truth stems."""
+def evaluate(db, truth: Set[str], min_stars: int = 0,
+             max_listed: int = 10) -> Dict:
+    """Compare Kehpt's current selections against the ground-truth stems.
+
+    min_stars (0-5, inclusive) restricts Kehpt's side of the comparison to
+    picks rated at least that many stars, the same filter `copy-picks`
+    uses. Unrated frames count as 0 stars.
+    """
+    if not 0 <= min_stars <= 5:
+        raise ValueError("min_stars must be between 0 and 5")
     rows = [dict(r) for r in db.get_selections()]
     if not rows:
         raise ValueError("No selections in project — run `kehpt cull` first.")
@@ -85,7 +93,10 @@ def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
     matched_truth = truth & project_stems
     unmatched_truth = sorted(truth - project_stems)
 
-    kept_stems = {s for s, rs in by_stem.items() if any(r["selected"] for r in rs)}
+    kept_stems = {
+        s for s, rs in by_stem.items()
+        if any(r["selected"] and (r["star"] or 0) >= min_stars for r in rs)
+    }
 
     tp = matched_truth & kept_stems
     fn = matched_truth - kept_stems
@@ -124,6 +135,7 @@ def evaluate(db, truth: Set[str], max_listed: int = 10) -> Dict:
 
     return {
         "project_images": len(project_stems),
+        "min_stars": min_stars,
         "kehpt_kept": len(kept_stems),
         "truth_total": len(truth),
         "truth_matched": len(matched_truth),

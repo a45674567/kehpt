@@ -23,7 +23,7 @@ Requires macOS (Apple Silicon or Intel), Python 3.10+ (`pyproject.toml` declares
    ```bash
    kehpt setup
    kehpt --version
-   # kehpt, version 0.3.0
+   # kehpt, version 0.4.0
    ```
 
    Skipping `kehpt setup` falls back to OpenCV face detection, so culling still runs offline.
@@ -44,12 +44,14 @@ Run `kehpt` with no arguments to launch the interactive guided mode (folder, gen
 | :--- | :--- |
 | `kehpt` | Launch interactive guided mode |
 | `kehpt cull <shoot>` | Group bursts, score frames, select keepers, and write XMP sidecars |
-| `kehpt review <shoot>` | Open the local review UI at `http://localhost:7842` (`K` keep, `R` reject) |
+| `kehpt review <shoot>` | Open the local review UI at `http://localhost:7842` (`K` keep, `R` reject, `0`-`5` rate, `S` survey a burst side by side; a toolbar menu filters by minimum star rating) |
 | `kehpt export <shoot>` | Re-write XMP sidecars after review edits while leaving foreign sidecars untouched |
 | `kehpt status <shoot>` | Print project stats and scoring summary |
 | `kehpt import <card> <library>` | Copy a card into date folders with SHA-256 verification and audit logs |
 | `kehpt eval <shoot> <delivered>` | Measure precision, recall, and burst-aware recall against your own picks |
 | `kehpt copy-picks <shoot> <dest>` | Copy keepers (and sidecars) with SHA-256 verification and JSON manifest |
+| `kehpt insights <shoot>` | Compare your review calls with Kehpt's, suggest which scoring weight to change, and optionally apply it (`--apply`, `--reset`) |
+| `kehpt taste <subcommand>` | Train a learned taste model from your review calls (`train`, `apply`, `status`, `predict`, `reset`) |
 | `kehpt stats <shoot>` | Break down cameras, lenses, focal lengths, and ISO with keep rates |
 | `kehpt config` | Show the active config file and merged defaults |
 | `kehpt setup` | Download or refresh local ML models under `~/.kehpt/models/` |
@@ -88,9 +90,15 @@ Borderline group-best frames within `--maybe-margin` (default `0.05`; `0` disabl
 kehpt import --list-cards
 kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
 kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
+kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --rename "{date}_{seq}_{camera}"
+kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --cull --genre wedding --count 40
 ```
 
-Files land in date folders (`Library/2024-03-05/IMG_0001.CR3`, customizable with `--folder-format '%Y/%Y-%m-%d'`). Each file is copied to a temporary name, verified by SHA-256 against the source before placement (halting on mismatch), deduplicated by content across the library, and logged under `kehpt_import_logs/<run>/` (`scan_manifest.csv`, `copy_log.csv`, `summary.json`). XMP sidecars travel with their photos. Kehpt never deletes, moves, or modifies files on the source card.
+Files land in date folders (`Library/2024-03-05/IMG_0001.CR3`, customizable with `--folder-format '%Y/%Y-%m-%d'`).
+
+`--rename TEMPLATE` renames the copies as they land (the card's own files are never renamed). Tokens: `{name}` (original name), `{seq}` (0001, 0002 ... within each date folder, carrying on after the photos already filed there), `{date}` (YYYYMMDD), `{time}` (HHMMSS) and `{camera}` (make and model from EXIF). The extension is kept, XMP sidecars take their photo's new name, and a name that would clash gets a numeric suffix instead of overwriting anything. Each file is copied to a temporary name, verified by SHA-256 against the source before placement (halting on mismatch), deduplicated by content across the library, and logged under `kehpt_import_logs/<run>/` (`scan_manifest.csv`, `copy_log.csv`, `summary.json`). XMP sidecars travel with their photos. Kehpt never deletes, moves, or modifies files on the source card.
+
+`--cull` then culls every date folder that received new photos, exactly as `kehpt cull` would (add `--genre`, and `--target` or `--count` per folder; your config file supplies defaults). Folders that got nothing new are left alone, `--dry-run` lists the folders it would cull, and a failed cull is reported at the end without stopping the others. Review a folder afterwards with `kehpt review ~/Photos/Library/2024-03-05`.
 
 ### Verified Pick Delivery
 
@@ -105,6 +113,7 @@ Copies keepers without moving or altering originals, verifies SHA-256 before and
 - `--by-scene`: sort into `Scene_001`, `Scene_002`, ... using `--scene-gap` seconds (default `300`)
 - `--rename TEMPLATE`: rename copies with `{name}`, `{seq}`, `{scene}`, `{date}`, `{time}`, `{camera}`, `{star}`, and `{tier}` (originals keep their names; sidecars follow)
 - `--maybes`: copy Maybe frames into `Maybe/`
+- `--min-stars N`: only copy frames rated `N` stars or more (0-5; default 0 copies every keeper). Because it applies to Maybe frames too, an unrated Maybe is left out when `N` is above 0
 - `--dry-run`: preview copies without writing files
 
 ### Evaluating Against Your Own Edits
@@ -112,9 +121,50 @@ Copies keepers without moving or altering originals, verifies SHA-256 before and
 ```bash
 kehpt eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered
 kehpt eval ~/Shoots/Wedding ~/Shoots/picks.csv --json
+kehpt eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered --min-stars 4
 ```
 
-Accepts a delivered export folder (matched by stem, so `IMG_0042.jpg` matches `IMG_0042.CR3`), a CSV with `filename` (and optional `keep`), or a one-filename-per-line text file. Reports precision, recall, burst-aware recall, and highest-scoring disagreements.
+Accepts a delivered export folder (matched by stem, so `IMG_0042.jpg` matches `IMG_0042.CR3`), a CSV with `filename` (and optional `keep`), or a one-filename-per-line text file. Reports precision, recall, burst-aware recall, and highest-scoring disagreements. `--min-stars N` (0-5, default 0) counts only Kehpt's picks rated at least `N` stars, the same filter `copy-picks` uses — unrated frames count as 0, so you can measure how well Kehpt's top-rated picks match your delivered set.
+
+### Learning From Your Review Calls
+
+```bash
+kehpt insights ~/Shoots/Wedding
+kehpt insights ~/Shoots/Wedding --json
+```
+
+Every keep or reject you make in `kehpt review` is recorded. `kehpt insights` compares the frames you **rescued** (Kehpt rejected, you kept) and **overruled** (Kehpt kept, you rejected) with the frames Kehpt kept untouched, on sharpness, exposure, expression and blink rate, and reports how often you agree with it. With at least 5 disagreements (and 3 or more frames in the group being judged) it adds plain-English suggestions such as "consider lowering the sharpness weight (now 0.35 for wedding)". A score that pulls both ways is reported as a mixed signal with no change suggested. Without a flag it only reads: nothing is changed.
+
+To act on the advice:
+
+```bash
+kehpt insights ~/Shoots/Wedding --apply   # move each suggested weight one step (0.05)
+kehpt cull ~/Shoots/Wedding               # re-score from the stored sub-scores (instant) and re-select
+kehpt insights ~/Shoots/Wedding --reset   # back to the genre's defaults
+```
+
+`--apply` saves the weights now in force to `.kehpt_weights.json` in the shoot folder. Your keep/reject calls and ratings are never touched, and the next `kehpt cull` recalculates every frame's score from its stored sharpness, exposure, expression and blink flag without reopening a single image, then re-selects while keeping your own calls. A second `--apply` is refused until you have made at least 5 more review calls, so each change gets a fair test. You can also edit the file by hand; every key is optional and a missing one keeps the genre's value:
+
+```json
+{ "sharpness": 0.30, "exposure": 0.30, "expression": 0.10, "blink_penalty": 0.20 }
+```
+
+Each value is 0 to 1, and sharpness, exposure and expression can't all be 0. `kehpt status` shows when a project has custom weights.
+
+### Learned Taste Model (Phase 2 ML)
+
+While `kehpt insights --apply` tunes the four genre weights for a single shoot, `kehpt taste` learns your broader visual and technical preferences (centre-vs-edge sharpness, warmth, contrast, tonal range, saturation, EXIF, and IQA signals) from your `kehpt review` calls and applies them across shoots:
+
+```bash
+kehpt taste train ~/Shoots/Wedding1            # learns from your review calls -> ~/.kehpt/taste_model.json
+kehpt taste status                              # inspect accuracy and strongest learned preferences
+kehpt cull ~/Shoots/Wedding2 --taste            # blend learned taste (default weight 0.30) into scoring
+kehpt taste apply ~/Shoots/Wedding2             # or attach .kehpt_taste.json to auto-enable for a shoot
+kehpt taste predict ~/Shoots/Wedding2           # preview score shifts without changing the project
+kehpt taste reset ~/Shoots/Wedding2             # remove .kehpt_taste.json (or --global for global model)
+```
+
+Every keep/reject override and rescue rating in `kehpt review` records a feature vector in `corrections.embedding_json`. Training uses `scikit-learn` when installed (`pip install -e ".[phase2]"`, with a built-in `scipy` solver fallback otherwise) and optionally appends L2-normalised visual embeddings from a local ONNX embedder (`--onnx PATH` or `KEHPT_EMBEDDER_ONNX` / `~/.kehpt/models/visual_embedder.onnx`) via `onnxruntime`. Use `--taste-weight W` (`0`–`1`) to control how strongly your taste model steers the score, or `--no-taste` to disable `.kehpt_taste.json` for one run.
 
 ## Sidecar Safety and Output Files
 
@@ -125,6 +175,8 @@ MyShoot/
 ├── IMG_0001.CR3
 ├── IMG_0001.xmp           # star rating + pick flag
 ├── kehpt_selections.csv   # full scoring report
+├── .kehpt_weights.json    # only if you ran `kehpt insights --apply` (or wrote it)
+├── .kehpt_taste.json      # only if you ran `kehpt taste apply` or `--project`
 └── .kehpt.db              # project database (delete to reset)
 ```
 
@@ -138,13 +190,14 @@ Store defaults in `~/.kehpt/config.json` (override path with `KEHPT_CONFIG`):
 { "genre": "wedding", "target": 20, "workers": 8 }
 ```
 
-Supported keys: `genre`, `target`, `count`, `workers`, `score_workers`, `phash_threshold`, `timestamp_window`, and `maybe_margin`. Precedence is CLI flags > `KEHPT_*` environment variables (such as `KEHPT_GENRE`, `KEHPT_TARGET`, and `KEHPT_FACE_BACKEND=opencv|mediapipe`) > config file.
+Supported keys: `genre`, `target`, `count`, `workers`, `score_workers`, `phash_threshold`, `timestamp_window`, `maybe_margin`, and `taste_weight`. Precedence is CLI flags > `KEHPT_*` environment variables (such as `KEHPT_GENRE`, `KEHPT_TARGET`, `KEHPT_TASTE_WEIGHT`, and `KEHPT_FACE_BACKEND=opencv|mediapipe`) > config file.
 
 ## Troubleshooting and Privacy
 
 - **Command not found**: run `pipx ensurepath` and open a new Terminal session.
 - **No supported files or cloud I/O errors**: ensure iCloud, OneDrive, or Google Drive folders are downloaded locally (**Always Keep on This Device** in Finder).
 - **Missing faces on shoots with people**: run `kehpt setup` so MediaPipe's model is installed instead of the OpenCV fallback.
+- **Changed genre**: re-running `kehpt cull --genre <other>` re-scores existing frames with that genre's weights (instant, nothing is reopened) and keeps your review calls. Running `kehpt cull` without `--genre` means your config file's genre, or `general`, so set `genre` in `~/.kehpt/config.json` if you always shoot one kind.
 - **Fresh re-cull**: re-running `kehpt cull` keeps manual review decisions; delete `.kehpt.db` inside the shoot folder to reset completely.
 
 All scoring, database state, and the local review server stay on your machine; no photos, previews, or metadata leave your device.

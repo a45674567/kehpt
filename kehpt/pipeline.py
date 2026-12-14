@@ -40,6 +40,9 @@ class PipelineConfig:
     timestamp_window: float = 3.0
     maybe_margin:     float = 0.05   # 0 disables the Maybe tier
     time_offsets:     Dict[str, float] = field(default_factory=dict)  # camera -> seconds, grouping only
+    use_taste:        Optional[bool]  = None
+    taste_weight:     Optional[float] = None
+    taste_model_path: Optional[Path]  = None
 
 
 @dataclass
@@ -84,6 +87,7 @@ class Pipeline:
         self.config      = config
         self.on_progress = on_progress
         self.db          = ProjectDB(config.directory)
+        self._prev_genre = None   # genre the project was last run with
 
     def _progress(self, stage: str, current: int, total: int, detail: str = ""):
         if self.on_progress:
@@ -98,6 +102,7 @@ class Pipeline:
         t_total_start = time.time()
 
         with self.db.connect():
+            self._prev_genre = self.db.get_meta("genre")
             self.db.set_meta("kehpt_version", __version__)
             self.db.set_meta("genre",          self.config.genre)
             self.db.set_meta("directory",      str(self.config.directory))
@@ -188,13 +193,65 @@ class Pipeline:
             return count, 0
 
         elif stage == "score":
+            from .weights import (load_overrides, effective_weights, signature,
+                                  recompute_composites)
+            from .taste import (resolve_taste_model, taste_signature,
+                                apply_taste_to_db)
+            overrides, _ = load_overrides(self.db.project_dir, cfg.genre)
+            if overrides:
+                log.info(f"Using weight overrides from .kehpt_weights.json: {overrides}")
+            taste_model, eff_taste_w, taste_src = resolve_taste_model(
+                self.db.project_dir,
+                use_taste=cfg.use_taste,
+                taste_weight=cfg.taste_weight,
+                model_path=cfg.taste_model_path,
+            )
+            if taste_model is not None and eff_taste_w > 0:
+                log.info(f"Using learned taste model ({taste_src}, weight={eff_taste_w:.2f})")
+
             unscored_before = len(self.db.unscored_images())
             count = run_scoring(
                 db=self.db,
                 genre=cfg.genre,
                 workers=cfg.score_workers,
                 progress_callback=lambda c, t, n: self._progress("score", c, t, n),
+                weights=effective_weights(cfg.genre, overrides),
             )
+            # Scored frames keep the composite they were given, so when the
+            # genre, weight overrides, or taste model change recalculate them
+            # from the stored sub-scores (no image is reopened unless preview
+            # features are extracted for taste scoring). Projects scored before
+            # `scoring_genre` existed fall back to the genre of the last run.
+            wanted = signature(overrides)
+            wanted_taste = taste_signature(taste_model, eff_taste_w)
+            old_taste = self.db.get_meta("taste_signature", "")
+            scored_with = self.db.get_meta("scoring_genre", self._prev_genre)
+            genre_changed = scored_with is not None and scored_with != cfg.genre
+            weights_changed = wanted != self.db.get_meta("weights_signature", "")
+            taste_changed = wanted_taste != old_taste
+
+            if taste_model is not None and eff_taste_w > 0:
+                if count > 0 or genre_changed or weights_changed or taste_changed:
+                    changed = apply_taste_to_db(
+                        self.db, taste_model, cfg.genre, overrides, eff_taste_w
+                    )
+                    self.db.set_meta("weights_signature", wanted)
+                    self.db.set_meta("taste_signature", wanted_taste)
+                    log.info(f"Applied taste model: {changed} score(s) updated")
+            elif old_taste:
+                changed = apply_taste_to_db(
+                    self.db, None, cfg.genre, overrides, 0.0
+                )
+                self.db.set_meta("weights_signature", wanted)
+                self.db.set_meta("taste_signature", "")
+                log.info(f"Cleared taste model: {changed} composite(s) restored")
+            elif genre_changed or weights_changed:
+                changed = recompute_composites(self.db, cfg.genre, overrides)
+                self.db.set_meta("weights_signature", wanted)
+                why = (f"genre changed from {scored_with} to {cfg.genre}"
+                       if genre_changed else "weights changed")
+                log.info(f"Re-scored ({why}): {changed} composite(s) recalculated")
+            self.db.set_meta("scoring_genre", cfg.genre)
             skipped = unscored_before - count
             return count, max(0, self.db.image_count() - unscored_before)
 

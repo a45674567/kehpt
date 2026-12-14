@@ -7,6 +7,8 @@ Commands:
   kehpt export     — Write XMP sidecars from existing project
   kehpt status     — Show project stats
   kehpt review     — Launch local web review UI
+  kehpt insights   — Compare your review calls with the AI's
+  kehpt taste      — Train and apply a learned taste model from review calls
   kehpt setup       — Download ML models (MediaPipe FaceLandmarker)
 """
 
@@ -159,13 +161,21 @@ def _report_export(result, indent="", label="XMP: "):
                    "<name>.xmp.kehpt-bak first. Off by default: such "
                    "sidecars are left untouched.")
 @click.option("--dry-run", is_flag=True, default=False)
+@click.option("--taste/--no-taste", "use_taste", default=None,
+              help="Blend your learned taste model into scoring (auto-enabled "
+                   "when .kehpt_taste.json exists; --no-taste disables it).")
+@click.option("--taste-weight", type=click.FloatRange(0.0, 1.0), default=None,
+              metavar="W",
+              help="How strongly the learned taste model steers scores (0-1, "
+                   "default 0.30 when active).")
 @click.option("--stages", type=str, default=None,
               metavar="STAGES",
               help="Run only specific stages, comma-separated. E.g. --stages score,select")
 @click.option("--verbose", "-v", is_flag=True, default=False)
 def cull(directory, genre, target, count, recursive, workers, score_workers,
          phash_threshold, timestamp_window, maybe_margin, time_offsets,
-         do_export, overwrite_sidecars, dry_run, stages, verbose):
+         do_export, overwrite_sidecars, dry_run, use_taste, taste_weight,
+         stages, verbose):
     """Cull a directory of RAW or JPEG photos.
 
     \b
@@ -186,6 +196,8 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         offsets = parse_time_offsets(time_offsets)
     except ValueError as e:
         raise click.BadParameter(str(e), param_hint="--time-offset")
+    if use_taste is False and taste_weight is not None and taste_weight > 0:
+        raise click.UsageError("--no-taste and --taste-weight > 0 can't be used together.")
 
     click.echo(f"\n{'-'*52}")
     click.echo(f"  Kehpt {__version__} — photo culling engine")
@@ -200,6 +212,15 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         click.echo(f"  Target    : genre default")
     for cam, secs in offsets.items():
         click.echo(f"  Clock     : {cam} {secs:+g}s (grouping only)")
+    from .taste import PROJECT_TASTE_FILE, DEFAULT_TASTE_WEIGHT
+    has_proj_taste = (directory / PROJECT_TASTE_FILE).exists()
+    if use_taste is False or taste_weight == 0:
+        if has_proj_taste:
+            click.echo("  Taste     : disabled for this run (--no-taste)")
+    elif has_proj_taste or use_taste or (taste_weight is not None and taste_weight > 0):
+        src = PROJECT_TASTE_FILE if has_proj_taste else "global model"
+        w_show = taste_weight if taste_weight is not None else DEFAULT_TASTE_WEIGHT
+        click.echo(f"  Taste     : {src} (weight {w_show:.2f})")
     if dry_run:
         click.echo(f"  DRY RUN — no files will be written")
     click.echo(f"{'-'*52}\n")
@@ -235,6 +256,8 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         timestamp_window = timestamp_window,
         maybe_margin     = maybe_margin,
         time_offsets     = offsets,
+        use_taste        = use_taste,
+        taste_weight     = taste_weight,
     )
 
     pipeline = Pipeline(config, on_progress=on_progress)
@@ -365,6 +388,17 @@ def status(directory):
 
         click.echo(f"\n  Project  : {directory}")
         click.echo(f"  Genre    : {genre}")
+        from .weights import OVERRIDE_FILE
+        if (directory / OVERRIDE_FILE).exists():
+            click.echo(f"  Weights  : custom ({OVERRIDE_FILE}; "
+                       f"`kehpt insights --reset` removes it)")
+        from .taste import PROJECT_TASTE_FILE
+        taste_sig = db.get_meta("taste_signature", "")
+        if (directory / PROJECT_TASTE_FILE).exists() or taste_sig:
+            src = (PROJECT_TASTE_FILE if (directory / PROJECT_TASTE_FILE).exists()
+                   else "global model")
+            click.echo(f"  Taste    : active ({src}; "
+                       f"`kehpt taste reset` removes project copy)")
         click.echo(f"  Version  : Kehpt {version}")
         click.echo(f"  Last run : {lr}\n")
         click.echo(f"  Total images : {total}")
@@ -440,9 +474,13 @@ def review(directory, port, host, no_browser, verbose):
     metavar="TRUTH",
     type=click.Path(exists=True, readable=True, resolve_path=True),
 )
+@click.option("--min-stars", type=click.IntRange(0, 5), default=0,
+              show_default=True, metavar="N",
+              help="Count only picks rated at least N stars (0 counts every "
+                   "keeper; unrated frames count as 0).")
 @click.option("--json", "as_json", is_flag=True, default=False,
               help="Print the full result as JSON.")
-def eval_cmd(directory, truth, as_json):
+def eval_cmd(directory, truth, min_stars, as_json):
     """Score Kehpt's picks against the frames you actually kept.
 
     \b
@@ -456,6 +494,7 @@ def eval_cmd(directory, truth, as_json):
     Example:
       kehpt cull ~/Shoots/Wedding --genre wedding
       kehpt eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered
+      kehpt eval ~/Shoots/Wedding ~/Shoots/Wedding_Delivered --min-stars 4
     """
     import json as _json
     from .db import ProjectDB
@@ -468,7 +507,7 @@ def eval_cmd(directory, truth, as_json):
             sys.exit(1)
         try:
             truth_set = load_truth(truth)
-            result = evaluate(db, truth_set)
+            result = evaluate(db, truth_set, min_stars=min_stars)
         except (ValueError, FileNotFoundError) as e:
             click.echo(f"Error: {e}", err=True)
             sys.exit(1)
@@ -477,7 +516,9 @@ def eval_cmd(directory, truth, as_json):
         click.echo(_json.dumps(result, indent=2))
         return
 
-    click.echo(f"\n  Kehpt kept        : {result['kehpt_kept']} of {result['project_images']}")
+    star_note = (f" rated >= {min_stars} stars"
+                 if min_stars else "")
+    click.echo(f"\n  Kehpt kept        : {result['kehpt_kept']} of {result['project_images']}{star_note}")
     click.echo(f"  Your picks         : {result['truth_matched']} found in project"
                + (f"  ({result['truth_unmatched']} not found)" if result['truth_unmatched'] else ""))
     click.echo(f"  Precision          : {result['precision']:.0%}   (of Kehpt's keeps, how many you also kept)")
@@ -497,6 +538,156 @@ def eval_cmd(directory, truth, as_json):
         click.echo("\n  Frames Kehpt kept that you did not (highest score first):")
         for m in result["extra"][:5]:
             click.echo(f"    {m['filename']:<24} score {(m['composite'] or 0):.2f}  {m['reason']}")
+    click.echo()
+
+
+# ── insights ───────────────────────────────────────────────────────────────────
+
+@cli.command()
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print the analysis as JSON.")
+@click.option("--apply", "apply_", is_flag=True, default=False,
+              help="Apply the suggested weight changes to this project "
+                   "(writes .kehpt_weights.json; run `kehpt cull` afterwards).")
+@click.option("--reset", is_flag=True, default=False,
+              help="Remove this project's weight overrides and go back to "
+                   "the genre's defaults.")
+def insights(directory, as_json, apply_, reset):
+    """Show where your review calls differ from Kehpt's, and why.
+
+    \b
+    Reads the keep/reject calls you made in `kehpt review` and compares the
+    frames you rescued (AI rejected, you kept) and overruled (AI kept, you
+    rejected) with the frames the AI kept untouched. Without --apply it only
+    reads: nothing is changed.
+
+    \b
+    --apply moves each suggested weight one step (0.05) and saves the result
+    to .kehpt_weights.json in the shoot folder. Your keep/reject calls and
+    ratings are never touched. Run `kehpt cull` afterwards to re-score; your
+    own calls are kept. --reset deletes the file.
+
+    \b
+    Examples:
+      kehpt insights ~/Desktop/MyShoot
+      kehpt insights ~/Desktop/MyShoot --apply
+      kehpt insights ~/Desktop/MyShoot --reset
+    """
+    import json as _json
+    from .db import ProjectDB
+    from .insights import (analyse, suggest, adjustments, calls_since,
+                           MIN_DISAGREEMENTS)
+    from . import weights as W
+
+    if apply_ and reset:
+        raise click.UsageError("--apply and --reset can't be used together")
+
+    db = ProjectDB(Path(directory))
+    with db.connect():
+        if db.image_count() == 0:
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
+            sys.exit(1)
+        genre = db.get_meta("genre", "general")
+
+        if reset:
+            if W.clear_overrides(directory):
+                click.echo("\n  Weight overrides removed. Run `kehpt cull "
+                           f"{directory}` to re-score with the {genre} defaults.\n")
+            else:
+                click.echo("\n  This project has no weight overrides.\n")
+            return
+
+        try:
+            overrides, applied_at = W.load_overrides(directory, genre)
+        except W.WeightsError as e:
+            click.echo(f"  {e}", err=True)
+            sys.exit(1)
+        current = W.effective_weights(genre, overrides)
+        result = analyse(db)
+        notes = suggest(result, genre, current)
+        changes = adjustments(result, genre, current)
+        new_calls = calls_since(db, applied_at)
+
+        if apply_:
+            if not changes:
+                click.echo("\n  Nothing to apply: no clear suggestion yet.\n")
+                return
+            if applied_at is not None and new_calls < MIN_DISAGREEMENTS:
+                click.echo(
+                    f"\n  Not applying again yet: only {new_calls} review "
+                    f"call(s) since the last change (need "
+                    f"{MIN_DISAGREEMENTS}). Review more frames first so the "
+                    f"new weights get a fair test.\n", err=True)
+                sys.exit(1)
+            proposed = dict(current)
+            for c in changes:
+                proposed[c["weight"]] = c["proposed"]
+            try:
+                W.save_overrides(directory, proposed, genre)
+            except W.WeightsError as e:
+                click.echo(f"\n  Can't apply: {e}\n", err=True)
+                sys.exit(1)
+            click.echo("\n  Weights updated (.kehpt_weights.json):")
+            for c in changes:
+                click.echo(f"    {c['weight']:<14} {c['current']:.2f} -> "
+                           f"{c['proposed']:.2f}")
+            click.echo(f"\n  Run `kehpt cull {directory}` to re-score. Your own "
+                       f"keep/reject calls and ratings are kept.\n")
+            return
+
+    if as_json:
+        click.echo(_json.dumps({**result, "genre": genre, "suggestions": notes,
+                                "adjustments": changes,
+                                "weights": current,
+                                "has_overrides": bool(overrides)}, indent=2))
+        return
+
+    c = result["counts"]
+    click.echo(f"\n  Project : {directory}")
+    click.echo(f"  Genre   : {genre}")
+    click.echo(f"  Weights : " + ("custom overrides in .kehpt_weights.json"
+                                  if overrides else "genre defaults") + "\n")
+    if not result["decided"]:
+        click.echo("  You haven't made any calls in `kehpt review` yet, so there "
+                   "is nothing to learn from.\n")
+        return
+    click.echo(f"  Frames you decided : {result['decided']} of {result['total']}")
+    click.echo(f"  Agreed with the AI : {result['agreement_rate']:.0%}")
+    click.echo(f"    rescued  (AI rejected, you kept)  : {c['rescued']}")
+    click.echo(f"    overruled (AI kept, you rejected) : {c['overruled']}")
+    click.echo(f"    changed your mind / rated a keep  : "
+               f"{c['reverted'] + c['confirmed']}\n")
+
+    click.echo(f"  {'':<10}{'frames':>7}{'sharp':>8}{'expos':>8}{'expr':>8}"
+               f"{'blink':>8}")
+    fmt = lambda v: "   -   " if v is None else f"{v:>7.2f} "
+    for label, key in (("AI kept", "ai_kept"), ("Rescued", "rescued"),
+                       ("Overruled", "overruled")):
+        p = result["profiles"][key]
+        click.echo(f"  {label:<10}{p['count']:>7}{fmt(p['sharpness'])}"
+                   f"{fmt(p['exposure'])}{fmt(p['expression'])}"
+                   f"{fmt(p['blink_share'])}")
+    click.echo()
+    if notes:
+        click.echo("  Suggestions (nothing has been changed):")
+        for n in notes:
+            click.echo(f"   - {n}")
+        if changes:
+            click.echo(f"\n  To apply the {len(changes)} change(s) above: "
+                       f"kehpt insights {directory} --apply")
+    elif result["disagreements"] < MIN_DISAGREEMENTS:
+        click.echo(f"  Too few disagreements to suggest anything yet "
+                   f"(need {MIN_DISAGREEMENTS}, you have "
+                   f"{result['disagreements']}).")
+    else:
+        click.echo("  No clear pattern: your calls don't differ from the AI's "
+                   "in any one score.")
     click.echo()
 
 
@@ -524,13 +715,19 @@ def eval_cmd(directory, truth, as_json):
                    "{time} {camera} {star} {tier}. Originals keep their names.")
 @click.option("--maybes", "include_maybes", is_flag=True, default=False,
               help="Also copy borderline Maybe frames, into a separate Maybe/ folder.")
+@click.option("--min-stars", type=click.IntRange(0, 5), default=0, show_default=True,
+              metavar="N",
+              help="Only copy frames rated at least N stars (0 copies every "
+                   "keeper). Applies to Maybe frames too, so with N above 0 "
+                   "an unrated Maybe is left out.")
 @click.option("--xmp/--no-xmp", "include_xmp", default=True, show_default=True,
               help="Also copy each keeper's XMP sidecar (it follows any rename).")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Show what would be copied without copying anything.")
 @click.option("--verbose", "-v", is_flag=True, default=False)
 def copy_picks(directory, destination, tiers, by_scene, scene_gap,
-               rename_template, include_maybes, include_xmp, dry_run, verbose):
+               rename_template, include_maybes, min_stars, include_xmp, dry_run,
+               verbose):
     """Copy kept frames to another folder, verifying every file by SHA-256.
 
     \b
@@ -543,6 +740,7 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
       kehpt copy-picks ~/Shoots/Wedding /Volumes/Drive/Wedding_Picks --tiers
       kehpt copy-picks ~/Shoots/Wedding ~/Picks --by-scene --maybes \\
           --rename "{date}_{seq}_{name}"
+      kehpt copy-picks ~/Shoots/Wedding ~/Best --min-stars 4
     """
     setup_logging(verbose)
     from .db import ProjectDB
@@ -566,6 +764,7 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
                 db, destination, tiers=tiers, include_xmp=include_xmp,
                 dry_run=dry_run, by_scene=by_scene, scene_gap=scene_gap,
                 rename=rename_template, include_maybes=include_maybes,
+                min_stars=min_stars,
                 progress_callback=lambda c, t: click.echo(
                     f"\r  Copying {c}/{t}", nl=False),
             )
@@ -607,6 +806,10 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
               metavar="FORMAT",
               help="Date folder name, strftime style. Use / for levels, "
                    "e.g. '%Y/%Y-%m-%d'.")
+@click.option("--rename", "rename", default=None, metavar="TEMPLATE",
+              help="Rename the copies, e.g. '{date}_{seq}_{camera}'. Tokens: "
+                   "{name} {seq} {date} {time} {camera}. The card's files keep "
+                   "their names; sidecars follow their photo.")
 @click.option("--xmp/--no-xmp", "include_xmp", default=True, show_default=True,
               help="Also copy each photo's XMP sidecar.")
 @click.option("--backup", "backup_dir", type=click.Path(resolve_path=True),
@@ -619,9 +822,20 @@ def copy_picks(directory, destination, tiers, by_scene, scene_gap,
               help="Don't ask for confirmation before copying.")
 @click.option("--list-cards", is_flag=True, default=False,
               help="List mounted camera cards (volumes with a DCIM folder) and exit.")
+@click.option("--cull", "cull_after", is_flag=True, default=False,
+              help="After importing, cull each date folder that received new "
+                   "photos (the same as running `kehpt cull` on it).")
+@click.option("--genre", type=click.Choice(GENRE_CHOICES), default=None,
+              help="Genre for --cull. Defaults to your config, then 'general'.")
+@click.option("--target", type=float, default=None, metavar="PCT",
+              help="For --cull: keep the top PCT%% of each folder.")
+@click.option("--count", type=int, default=None, metavar="N",
+              help="For --cull: keep exactly N images per folder.")
 @click.option("--verbose", "-v", is_flag=True, default=False)
-def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
-               dry_run, yes, list_cards, verbose):
+@click.pass_context
+def import_cmd(ctx, source, destination, folder_format, rename, include_xmp,
+               backup_dir, dry_run, yes, list_cards, cull_after, genre, target,
+               count, verbose):
     """Copy photos from a card or folder into dated folders, verified.
 
     \b
@@ -640,6 +854,13 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
       kehpt import --list-cards
       kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --dry-run
       kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --backup /Volumes/Backup/Cards
+      kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --rename "{date}_{seq}_{camera}"
+      kehpt import /Volumes/EOS_DIGITAL ~/Photos/Library --cull --genre wedding --count 40
+
+    \b
+    With --cull, every date folder that received new photos is then culled
+    exactly as `kehpt cull` would (bursts, scores, XMP sidecars). Review the
+    result afterwards with `kehpt review <folder>`.
     """
     setup_logging(verbose)
     from .importer import (
@@ -663,6 +884,14 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
         raise click.UsageError(
             "SOURCE and DESTINATION are required. "
             "Use --list-cards to find a mounted card.")
+    if not cull_after and (genre or target is not None or count is not None):
+        raise click.UsageError("--genre, --target and --count only apply with --cull.")
+    if cull_after:
+        from .config import cull_default_map
+        defaults = cull_default_map()
+        genre = genre or defaults.get("genre") or "general"
+        if target is None and count is None:
+            target, count = defaults.get("target"), defaults.get("count")
 
     dest = Path(destination)
     lib = LibraryIndex(dest).refresh() if dest.exists() else LibraryIndex(dest)
@@ -671,7 +900,7 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
     try:
         plan = plan_import(
             source, dest, folder_format=folder_format, include_xmp=include_xmp,
-            library=lib,
+            library=lib, rename=rename,
             progress_callback=lambda c, t: click.echo(
                 f"\r  Hashing {c}/{t}", nl=False))
     except (ImportUsageError, ValueError) as e:
@@ -703,6 +932,9 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
         click.echo(f"  ... and {len(rows) - 12} more")
 
     if dry_run:
+        if cull_after and info["new"]:
+            click.echo(f"\n  Would then cull {len(info['dates'])} folder(s) "
+                       f"as '{genre}': {', '.join(info['dates'][:6])}")
         click.echo("\n  DRY RUN - nothing was written.\n")
         return
     if info["new"] == 0:
@@ -716,7 +948,7 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
     try:
         result = execute_import(
             plan, source, dest, backup=backup_dir, folder_format=folder_format,
-            library=lib,
+            library=lib, rename=rename,
             progress_callback=lambda c, t: click.echo(
                 f"\r  Copying {c}/{t}", nl=False))
     except ImportUsageError as e:
@@ -736,6 +968,32 @@ def import_cmd(source, destination, folder_format, include_xmp, backup_dir,
         + f"  ({result['bytes'] / 1e6:.1f} MB, all verified)")
     click.echo(f"  Audit log: {result['log_dir']}")
     click.echo("  Nothing was deleted from the source.\n")
+
+    if cull_after:
+        from .importer import NEW
+        folders = sorted({i["dest"].parent for i in plan
+                          if i["kind"] == "image" and i["status"] == NEW})
+        failed = []
+        for n, folder in enumerate(folders, 1):
+            click.echo(f"  Culling {folder.relative_to(dest)}  ({n}/{len(folders)})")
+            try:
+                ctx.invoke(cull, directory=str(folder), genre=genre,
+                           target=target, count=count)
+            except SystemExit as e:
+                if e.code not in (0, None):
+                    failed.append(folder)
+            except Exception as e:
+                # One bad folder (a corrupt file, a database error) must not
+                # stop the others. Ctrl+C is not an Exception and still aborts.
+                click.echo(f"  Culling {folder.name} failed: {e}", err=True)
+                failed.append(folder)
+        if failed:
+            click.echo("  Import finished, but culling failed for: "
+                       + ", ".join(str(f.relative_to(dest)) for f in failed),
+                       err=True)
+            sys.exit(1)
+        click.echo(f"  Culled {len(folders)} folder(s). Review with: "
+                   f"kehpt review <folder>\n")
 
 
 # ── stats ──────────────────────────────────────────────────────────────────────
@@ -797,6 +1055,290 @@ def config_cmd():
         click.echo("  No defaults set. Create the file as JSON, e.g.:")
         click.echo('    {"genre": "wedding", "target": 20, "workers": 8}')
     click.echo("  Command-line flags always override these.\n")
+
+
+# ── taste ──────────────────────────────────────────────────────────────────────
+
+@cli.group()
+def taste():
+    """Train, inspect, and apply a learned taste model from review calls.
+
+    \b
+    Typical workflow:
+      kehpt taste train ~/Shoots/Wedding1
+      kehpt taste status
+      kehpt cull ~/Shoots/Wedding2 --taste
+    """
+
+
+@taste.command("train")
+@click.argument(
+    "directories",
+    nargs=-1,
+    required=True,
+    metavar="SHOOT...",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--project", "project_local", is_flag=True, default=False,
+              help="Save as .kehpt_taste.json inside the shoot folder instead of "
+                   "the global taste model.")
+@click.option("--fresh", is_flag=True, default=False,
+              help="Train from scratch instead of merging with previously saved samples.")
+@click.option("--out", "out_path", type=click.Path(dir_okay=False, resolve_path=True),
+              default=None, help="Write the trained model to a custom path.")
+@click.option("--onnx", "onnx_path",
+              type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+              default=None, help="Optional ONNX visual embedder model file.")
+@click.option("--weight", type=click.FloatRange(0.0, 1.0), default=None,
+              metavar="W", help="Default blend weight to store in the model (0-1).")
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print training summary as JSON.")
+def taste_train(directories, project_local, fresh, out_path, onnx_path, weight, as_json):
+    """Learn your culling taste from review calls in one or more shoots."""
+    import json as _json
+    from .taste import TasteError, explain_model, train_from_directories
+
+    try:
+        model, target = train_from_directories(
+            [Path(d) for d in directories],
+            fresh=fresh,
+            project_local=project_local,
+            out_path=Path(out_path) if out_path else None,
+            onnx_path=Path(onnx_path) if onnx_path else None,
+            taste_weight=weight,
+        )
+    except TasteError as e:
+        click.echo(f"\n  {e}\n", err=True)
+        sys.exit(1)
+
+    signals = explain_model(model, top_n=5)
+    stats = model["stats"]
+    if as_json:
+        click.echo(_json.dumps({
+            "path": str(target),
+            "backend": model["backend"],
+            "onnx_dim": model.get("onnx_dim", 0),
+            "stats": stats,
+            "top_signals": signals,
+        }, indent=2))
+        return
+
+    click.echo(f"\n  Taste model saved : {target}")
+    click.echo(f"  Backend           : {model['backend']}"
+               + (f" + ONNX ({model['onnx_dim']}d)" if model.get("onnx_dim") else ""))
+    click.echo(f"  Training set      : {stats['samples']} samples "
+               f"({stats['positives']} kept, {stats['negatives']} rejected; "
+               f"{stats['shoots']} shoot(s))")
+    acc = f"{stats['train_accuracy']:.0%}"
+    if stats.get("cv_accuracy") is not None:
+        acc += f"  |  CV accuracy: {stats['cv_accuracy']:.0%}"
+    click.echo(f"  Train accuracy    : {acc}")
+    if signals:
+        click.echo("\n  Strongest learned signals:")
+        for s in signals:
+            arrow = "+" if s["direction"] == "keep" else "-"
+            click.echo(f"    {arrow} {s['summary']} ({s['feature']}: {s['coef']:+.2f})")
+    hint = f"kehpt cull {directories[0]}" if project_local else f"kehpt cull <shoot> --taste"
+    click.echo(f"\n  Next: run `{hint}` to score with your learned taste.\n")
+
+
+@taste.command("apply")
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--model", "model_path",
+              type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+              default=None, help="Use a specific taste model file instead of the global one.")
+@click.option("--weight", type=click.FloatRange(0.0, 1.0), default=None,
+              metavar="W", help="Default blend weight for this project (0-1).")
+def taste_apply(directory, model_path, weight):
+    """Attach the trained taste model to DIRECTORY (.kehpt_taste.json)."""
+    from .taste import (TasteError, load_model, project_taste_path,
+                        save_model, taste_model_path, validate_taste_weight)
+
+    src = Path(model_path) if model_path else taste_model_path()
+    try:
+        model = load_model(src)
+        if weight is not None:
+            model["taste_weight"] = validate_taste_weight(weight)
+        dest = save_model(model, project_taste_path(directory))
+    except TasteError as e:
+        click.echo(f"\n  {e}\n", err=True)
+        sys.exit(1)
+
+    click.echo(f"\n  Applied taste model -> {dest}")
+    click.echo(f"  Run `kehpt cull {directory}` to re-score with your learned taste "
+               f"(your keep/reject calls and ratings are preserved).\n")
+
+
+@taste.command("status")
+@click.argument(
+    "directory",
+    required=False,
+    metavar="[DIRECTORY]",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--model", "model_path",
+              type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+              default=None, help="Inspect a specific taste model file.")
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print model status as JSON.")
+def taste_status(directory, model_path, as_json):
+    """Show the active learned taste model, accuracy, and top drivers."""
+    import datetime
+    import json as _json
+    from .taste import (TasteError, explain_model, load_model,
+                        project_taste_path, taste_model_path)
+
+    if model_path:
+        path = Path(model_path)
+    elif directory and project_taste_path(directory).exists():
+        path = project_taste_path(directory)
+    else:
+        path = taste_model_path()
+
+    try:
+        model = load_model(path)
+    except TasteError as e:
+        if as_json:
+            click.echo(_json.dumps({"exists": False, "path": str(path), "error": str(e)}, indent=2))
+            sys.exit(1)
+        click.echo(f"\n  No taste model at {path}.")
+        click.echo("  Review frames in `kehpt review` and run `kehpt taste train <shoot>`.\n")
+        return
+
+    signals = explain_model(model, top_n=6)
+    stats = model.get("stats", {})
+    if as_json:
+        click.echo(_json.dumps({
+            "exists": True,
+            "path": str(path),
+            "backend": model["backend"],
+            "onnx_dim": model.get("onnx_dim", 0),
+            "trained_at": model.get("trained_at"),
+            "stats": stats,
+            "top_signals": signals,
+        }, indent=2))
+        return
+
+    ts = model.get("trained_at")
+    when = (datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+            if ts else "unknown")
+    click.echo(f"\n  Taste model : {path}")
+    click.echo(f"  Trained     : {when}  (backend: {model['backend']}"
+               + (f", ONNX {model['onnx_dim']}d" if model.get("onnx_dim") else "") + ")")
+    click.echo(f"  Samples     : {stats.get('samples', 0)} "
+               f"({stats.get('positives', 0)} kept, {stats.get('negatives', 0)} rejected, "
+               f"{stats.get('shoots', 0)} shoot(s))")
+    if stats.get("train_accuracy") is not None:
+        acc = f"{stats['train_accuracy']:.0%}"
+        if stats.get("cv_accuracy") is not None:
+            acc += f"  |  CV: {stats['cv_accuracy']:.0%}"
+        click.echo(f"  Accuracy    : {acc}")
+    if signals:
+        click.echo("\n  Learned preferences:")
+        for s in signals:
+            arrow = "+" if s["direction"] == "keep" else "-"
+            click.echo(f"    {arrow} {s['summary']} ({s['feature']}: {s['coef']:+.2f})")
+    click.echo()
+
+
+@taste.command("predict")
+@click.argument(
+    "directory",
+    metavar="DIRECTORY",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--model", "model_path",
+              type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+              default=None, help="Use a specific taste model file.")
+@click.option("--weight", type=click.FloatRange(0.0, 1.0), default=None,
+              metavar="W", help="Preview blend weight (0-1, default 0.30).")
+@click.option("--top", "top_n", type=int, default=5, show_default=True,
+              help="How many top/shifted frames to show.")
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print full per-frame predictions as JSON.")
+def taste_predict(directory, model_path, weight, top_n, as_json):
+    """Preview how the learned taste model scores frames in DIRECTORY."""
+    import json as _json
+    from .db import ProjectDB
+    from .taste import (DEFAULT_TASTE_WEIGHT, TasteError, load_model,
+                        preview_predictions, project_taste_path, taste_model_path)
+
+    if model_path:
+        m_path = Path(model_path)
+    elif project_taste_path(directory).exists():
+        m_path = project_taste_path(directory)
+    else:
+        m_path = taste_model_path()
+
+    db = ProjectDB(Path(directory))
+    with db.connect():
+        if db.image_count() == 0:
+            click.echo("No Kehpt project found. Run `kehpt cull` first.")
+            sys.exit(1)
+        try:
+            model = load_model(m_path)
+            eff_w = weight if weight is not None else float(model.get("taste_weight", DEFAULT_TASTE_WEIGHT))
+            result = preview_predictions(db, model, taste_weight=eff_w, top_n=top_n)
+        except TasteError as e:
+            click.echo(f"\n  {e}\n", err=True)
+            sys.exit(1)
+
+    if as_json:
+        click.echo(_json.dumps(result, indent=2))
+        return
+
+    click.echo(f"\n  Project : {directory}")
+    click.echo(f"  Model   : {m_path}  (preview weight {result['taste_weight']:.2f})")
+    click.echo(f"  Frames  : {result['total']}  (mean taste score: {result['mean_taste']:.2f})\n")
+    click.echo("  Top taste matches:")
+    for f in result["top_preferred"]:
+        click.echo(f"    {f['filename']:<24} taste {f['taste_score']:.2f}  "
+                   f"IQA {f['composite']:.2f} -> {f['blended']:.2f}")
+    click.echo("\n  Biggest upward shifts:")
+    for f in result["biggest_lifts"]:
+        click.echo(f"    {f['filename']:<24} {f['delta']:+.2f}  "
+                   f"({f['composite']:.2f} -> {f['blended']:.2f}, taste {f['taste_score']:.2f})")
+    click.echo()
+
+
+@taste.command("reset")
+@click.argument(
+    "directory",
+    required=False,
+    metavar="[DIRECTORY]",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True,
+                    readable=True, resolve_path=True),
+)
+@click.option("--global", "remove_global", is_flag=True, default=False,
+              help="Remove the global taste model (~/.kehpt/taste_model.json).")
+def taste_reset(directory, remove_global):
+    """Remove a project's .kehpt_taste.json (or the global model with --global)."""
+    from .taste import project_taste_path, remove_model, taste_model_path
+
+    if remove_global:
+        path = taste_model_path()
+        if remove_model(path):
+            click.echo(f"\n  Global taste model removed ({path}).\n")
+        else:
+            click.echo("\n  No global taste model found.\n")
+        return
+
+    if not directory:
+        raise click.UsageError("Provide DIRECTORY or pass --global.")
+    path = project_taste_path(directory)
+    if remove_model(path):
+        click.echo(f"\n  Project taste model removed. Run `kehpt cull {directory}` "
+                   f"to restore rule-based scores.\n")
+    else:
+        click.echo("\n  This project has no .kehpt_taste.json file.\n")
 
 
 def main():

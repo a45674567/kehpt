@@ -16,6 +16,7 @@ manifest written to the destination.
 
 Layout options (all apply to the COPIES only; originals are never renamed):
   tiers          Tier_A / Tier_B / Tier_C folders by star rating
+  min_stars      only copy frames rated at least this many stars (0-5)
   by_scene       Scene_001, Scene_002 ... folders; a new scene starts when the
                  gap between consecutive frames exceeds `scene_gap` seconds
   rename         filename template, e.g. "{date}_{seq}_{name}"
@@ -176,7 +177,8 @@ def _unique_target(target: Path, src_hash: str) -> Tuple[Path, bool]:
 def plan_delivery(db, dest, tiers: bool = False, include_xmp: bool = True,
                   by_scene: bool = False, scene_gap: float = DEFAULT_SCENE_GAP,
                   rename: Optional[str] = None,
-                  include_maybes: bool = False) -> List[Dict]:
+                  include_maybes: bool = False,
+                  min_stars: int = 0) -> List[Dict]:
     """List the files a delivery would copy, without touching anything.
 
     Each image item has "kind": "image"; its XMP sidecar (if any) follows as
@@ -186,12 +188,16 @@ def plan_delivery(db, dest, tiers: bool = False, include_xmp: bool = True,
 
     if rename is not None:
         validate_template(rename)
+    if not 0 <= min_stars <= 5:
+        raise ValueError("min_stars must be between 0 and 5")
     dest = Path(dest)
 
     frames = []
     for sel in db.get_selections():
         maybe = (not sel["selected"]) and include_maybes and is_maybe(sel)
         if not sel["selected"] and not maybe:
+            continue
+        if (sel["star"] or 0) < min_stars:
             continue
         keys = sel.keys()
         frames.append({
@@ -285,7 +291,8 @@ def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
                   dry_run: bool = False, progress_callback=None,
                   by_scene: bool = False, scene_gap: float = DEFAULT_SCENE_GAP,
                   rename: Optional[str] = None,
-                  include_maybes: bool = False) -> Dict:
+                  include_maybes: bool = False,
+                  min_stars: int = 0) -> Dict:
     """Copy kept frames to `dest` with SHA-256 verification.
 
     Returns a summary dict. Raises IntegrityError on a hash mismatch (after
@@ -295,7 +302,8 @@ def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
     dest = Path(dest)
     plan = plan_delivery(db, dest, tiers=tiers, include_xmp=include_xmp,
                          by_scene=by_scene, scene_gap=scene_gap,
-                         rename=rename, include_maybes=include_maybes)
+                         rename=rename, include_maybes=include_maybes,
+                         min_stars=min_stars)
 
     maybe_n = sum(1 for i in plan if i["kind"] == "image" and i["tier"] == MAYBE_FOLDER)
     summary = {"planned": len(plan), "copied": 0, "already_present": 0,

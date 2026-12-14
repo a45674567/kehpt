@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS scores (
     min_ear         REAL,
     expression      REAL,
     composite       REAL,
+    taste_score     REAL,
     scored_at       REAL DEFAULT (unixepoch())
 );
 
@@ -106,6 +107,11 @@ class ProjectDB:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        cols = {
+            r[1] for r in self._conn.execute("PRAGMA table_info(scores)").fetchall()
+        }
+        if "taste_score" not in cols:
+            self._conn.execute("ALTER TABLE scores ADD COLUMN taste_score REAL")
         self._conn.commit()
         return self
 
@@ -198,7 +204,7 @@ class ProjectDB:
         return self.conn.execute("""
             SELECT i.id, i.path, i.filename, i.capture_ts,
                    s.sharpness, s.exposure, s.face_count, s.blink_flag,
-                   s.min_ear, s.expression, s.composite,
+                   s.min_ear, s.expression, s.composite, s.taste_score,
                    s.mean_luminance, s.highlight_clip, s.lap_variance
             FROM images i
             JOIN scores s ON s.image_id = i.id
@@ -272,7 +278,7 @@ class ProjectDB:
                    sel.selected, sel.star, sel.colour_label, sel.pick_flag,
                    sel.reason, sel.ai_confidence, sel.human_override,
                    s.sharpness, s.exposure, s.blink_flag, s.face_count,
-                   s.composite, s.expression,
+                   s.composite, s.taste_score, s.expression,
                    g.group_id
             FROM images i
             JOIN selections sel ON sel.image_id = i.id

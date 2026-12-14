@@ -28,7 +28,11 @@ dependencies = [
     "imagehash>=4.3",
     "numpy>=1.23",
     "scipy>=1.9",
-    "opencv-python-headless>=4.6",
+    # Both OpenCV packages install the same `cv2` module. OpenCV 5 drops the
+    # Haar cascades the face fallback needs. mediapipe pulls in the contrib
+    # package unpinned, so it has to be capped here too.
+    "opencv-python-headless>=4.6,<5",
+    "opencv-contrib-python>=4.6,<5",
     "click>=8.0",
     "tqdm>=4.60",
     "piexif>=1.1",

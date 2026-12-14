@@ -24,6 +24,8 @@ env/
 .kehpt.db
 .kehpt.db-wal
 .kehpt.db-shm
+.kehpt_weights.json
+.kehpt_taste.json
 kehpt_selections.csv
 kehpt_delivery.json
 kehpt_import_logs/

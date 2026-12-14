@@ -222,26 +222,56 @@ def _score_faces_mediapipe(img_rgb: np.ndarray) -> dict:
 
 # ── OpenCV fallback (thread-local cascades) ───────────────────────────────────
 _cv_thread_local = threading.local()
+_cv_warn_lock = threading.Lock()
+_cv_warned = False
+
+_CASCADE_FILES = (
+    "haarcascade_frontalface_default.xml",
+    "haarcascade_eye.xml",
+    "haarcascade_smile.xml",
+)
+
+
+def _load_cv_cascades():
+    """Return (face, eye, smile) classifiers, or None if this OpenCV build
+    can't provide them (OpenCV 5 wheels may lack the class or the XML files)."""
+    global _cv_warned
+    try:
+        cascades = tuple(
+            cv2.CascadeClassifier(cv2.data.haarcascades + name)
+            for name in _CASCADE_FILES
+        )
+        if not any(c.empty() for c in cascades):
+            return cascades
+    except (AttributeError, cv2.error):
+        pass
+
+    with _cv_warn_lock:
+        if not _cv_warned:
+            _cv_warned = True
+            log.warning(
+                f"OpenCV {cv2.__version__} has no usable Haar cascades, so OpenCV "
+                f"face and blink detection is off. Run 'kehpt setup' to use "
+                f"MediaPipe, or install OpenCV 4.x."
+            )
+    return None
+
 
 def _get_cv_cascades():
-    if not hasattr(_cv_thread_local, "face_casc"):
-        _cv_thread_local.face_casc = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        )
-        _cv_thread_local.eye_casc = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_eye.xml"
-        )
-        _cv_thread_local.smile_casc = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_smile.xml"
-        )
-    return _cv_thread_local.face_casc, _cv_thread_local.eye_casc, _cv_thread_local.smile_casc
+    if not hasattr(_cv_thread_local, "cascades"):
+        _cv_thread_local.cascades = _load_cv_cascades()
+    return _cv_thread_local.cascades
 
 
 def _score_faces_opencv(img_grey: np.ndarray) -> dict:
     """Fallback face/eye/expression scoring via OpenCV Haar cascades."""
     result = {"face_count": 0, "blink_flag": 0, "min_ear": None, "expression": 0.0}
 
-    face_casc, eye_casc, smile_casc = _get_cv_cascades()
+    cascades = _get_cv_cascades()
+    if cascades is None:
+        return result
+
+    face_casc, eye_casc, smile_casc = cascades
     eq   = cv2.equalizeHist(img_grey)
     h, w = eq.shape
 
@@ -345,8 +375,11 @@ def score_exposure(img_grey: np.ndarray) -> Tuple[float, float, float, float]:
 
 def compute_composite(sharpness: float, exposure: float,
                        blink_flag: int, expression: float,
-                       genre: str = "general") -> float:
-    w           = GENRE_WEIGHTS.get(genre, GENRE_WEIGHTS["general"])
+                       genre: str = "general",
+                       weights: Optional[dict] = None) -> float:
+    """Weighted quality score. `weights` (a full set, see weights.py) beats
+    the genre's defaults when given."""
+    w           = weights or GENRE_WEIGHTS.get(genre, GENRE_WEIGHTS["general"])
     base_weight = w["sharpness"] + w["exposure"] + w["expression"]
     raw         = (sharpness * w["sharpness"] +
                    exposure  * w["exposure"]  +
@@ -359,7 +392,8 @@ def compute_composite(sharpness: float, exposure: float,
 
 # ── Per-image scorer ───────────────────────────────────────────────────────────
 
-def score_image(preview_path: str, genre: str = "general") -> Optional[dict]:
+def score_image(preview_path: str, genre: str = "general",
+                weights: Optional[dict] = None) -> Optional[dict]:
     if not preview_path:
         return None
     path = Path(preview_path)
@@ -399,6 +433,7 @@ def score_image(preview_path: str, genre: str = "general") -> Optional[dict]:
             blink_flag = face_data["blink_flag"],
             expression = face_data["expression"],
             genre      = genre,
+            weights    = weights,
         )
 
         return {
@@ -423,7 +458,7 @@ def score_image(preview_path: str, genre: str = "general") -> Optional[dict]:
 # ── Parallel batch scorer ──────────────────────────────────────────────────────
 
 def run_scoring(db, genre: str = "general", workers: int = None,
-                progress_callback=None) -> int:
+                progress_callback=None, weights: Optional[dict] = None) -> int:
     unscored = db.unscored_images()
     if not unscored:
         log.info("All images already scored")
@@ -442,7 +477,8 @@ def run_scoring(db, genre: str = "general", workers: int = None,
     lock        = threading.Lock()
 
     def _score_one(img_row):
-        return img_row, score_image(img_row["preview_path"], genre=genre)
+        return img_row, score_image(img_row["preview_path"], genre=genre,
+                                    weights=weights)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_score_one, img): img for img in unscored}
