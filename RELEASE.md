@@ -32,6 +32,8 @@ python -m pytest -q tests/test_develop.py
 
 Open a project edited before the Rust stage was introduced. Check the saved look, exposure, contrast, saturation and face softening. Compare a browser preview and JPEG download with `--saved-edits` and try `--match-edit ID`. Test low and high resolution, both orientations, neutral settings and extreme slider values. Verify a missing helper blocks only the effects that require it. Measure memory usage with large sensor files, including the host's RGB buffers. Confirm binary hashes and license notices in the per-platform CI artifacts. Build signing, clean-machine verification and a combined installer remain outstanding.
 
+From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` and repeat with the dimensions reversed. Run each in a new process to isolate the high-water mark. The numbers include the Python process, input, output and transfer buffers. They exclude the separate Rust process, RAW decoder and JPEG encoder. Linux and macOS report peak resident memory. Record elapsed time and memory separately for an entire shoot on the target machine.
+
 ## Optional model checks
 
 1. Install the extras above. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.

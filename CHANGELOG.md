@@ -2,6 +2,7 @@
 
 ## 0.5.0rc1 (unreleased)
 
+- Reduced peak memory on large renders by streaming RGB blocks. Added timeout, truncation and unexpected output checks.
 - Started the Rust migration with optional LightCraft tone curves, vignettes and deterministic film grain in the editor, batch exports and galleries. Existing edits open with neutral settings for new effects.
 - Added an interactive RAW and raster editor in review with a preview histogram, original comparison, full-resolution JPEG downloads and per-photo or matched batch adjustments.
 - Added checked delivery of returned gallery favourites against the original project and proof list.

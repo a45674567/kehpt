@@ -350,18 +350,39 @@ def test_native_effects_require_helper_and_validate_before_export(
     assert not dest.exists()
 
 
-def test_native_render_pipe_rejects_invalid_result(monkeypatch):
+@pytest.mark.parametrize(
+    "data", [b"wrong", b"KRGB1" + bytes(256), b"KRGB1" + bytes(256 + 25)]
+)
+def test_native_render_pipe_rejects_invalid_result(data):
+    from kehpt import native
+
+    with pytest.raises(ValueError, match="Rust renderer"):
+        native._read_pixels(io.BytesIO(data), (4, 2))
+
+
+def test_strip_roundtrip_and_partial_last_block():
+    from kehpt import native
+
+    raw = np.random.default_rng(47).integers(0, 256, (733, 1053, 3), dtype=np.uint8)
+    image = Image.fromarray(raw)
+    blocks = list(native._strips(*image.size))
+    assert len(blocks) == 3 and blocks[-1][1] < blocks[0][1]
+    result, lut = native._read_pixels(
+        io.BytesIO(b"KRGB1" + bytes(range(256)) + raw.tobytes()), image.size
+    )
+    assert lut == bytes(range(256))
+    np.testing.assert_array_equal(raw, np.asarray(result))
+
+
+def test_stalled_renderer_stops_without_finishing_the_export():
     import sys
-    from types import SimpleNamespace
 
     from kehpt import native
 
-    monkeypatch.setenv("KEHPT_RENDERER", sys.executable)
-    monkeypatch.setattr(
-        native.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=b"wrong")
-    )
-    with pytest.raises(ValueError, match="Unexpected response"):
-        native.finish(Image.new("RGB", (4, 2)), {"grain": 5})
+    image = Image.new("RGB", (1200, 900))
+    command = [sys.executable, "-c", "import time; time.sleep(20)"]
+    with pytest.raises(ValueError, match="Rust renderer"):
+        native._stream(command, image, None, timeout=0.3)
 
 
 def test_native_editor_batch_and_cli_match(shoot, tmp_path):
