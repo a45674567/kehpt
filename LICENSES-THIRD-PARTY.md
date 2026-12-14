@@ -25,3 +25,57 @@ Explicit optional setup retrieves [Xenova CLIP ViT-B/32](https://huggingface.co/
 The optional [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) task is downloaded from Google's model storage by explicit setup. Its SHA-256 is pinned in `kehpt/models.py`. The software license alone does not establish redistribution rights to the model. Review the model terms and the notices for native libraries before distributing bundled installers. For optional culling embeddings users supply their own compatible ONNX models and are responsible for the terms of those models. ExifTool is an external executable and is not bundled.
 
 Optional [FFprobe](https://ffmpeg.org/ffprobe.html) is invoked as a user-installed executable. FFmpeg builds vary by configuration and may use LGPL or GPL terms. No FFmpeg binaries are distributed here.
+
+## LightCraft rendering code
+
+The Rust editor stage in `crates/kehpt-render/src/lightcraft.rs` adapts the following upstream source under the MIT option. Changes isolate the SDR stages, use Kehpt's setting ranges and RGB8 row input, convert sRGB to linear light for the vignette and implement a fixed-seed value grain pass. No upstream branding, photographs, camera tables or model weights are included.
+
+- [LightCraft 1d18535, pipeline finish.rs](https://github.com/storytold/lightcraft/blob/1d185351734aef04deafa9804d3748249a745082/crates/pipeline/src/finish.rs) for smooth interpolation, vignette shape, highlight protection and the two-octave value grain path.
+- LightCraft's pinned craft-libs revision b2d2a1e. [ParametricCurve](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/curve.rs) and [grain_noise](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/finish.rs).
+
+```
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the LightCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+```
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

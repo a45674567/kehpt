@@ -39,4 +39,4 @@ See [the coverage table](GOALS.md) for feature-level scope.
 
 ## Rust migration
 
-Port all of Kehpt to Rust in stages, starting with licensed LightCraft editor code. Track the milestones and compatibility requirements in [RUST-01](GOALS.md#4-full-rust-migration).
+Port all of Kehpt to Rust in stages, starting with the optional LightCraft-based Rust renderer now used in the editor and exports. Next, move the basic adjustments into Rust and compare output against existing saved edits. Track the milestones and compatibility requirements in [RUST-01](GOALS.md#4-full-rust-migration).

@@ -17,6 +17,21 @@ python -m twine check --strict dist/*
 
 Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect the library, transcript, editor and proof templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
 
+## Native renderer checks
+
+Use the same checkout or extracted source distribution as the Python build. Install Rust 1.83 or later with rustfmt and clippy. Run these checks from the project root.
+
+```sh
+cargo fmt --all --check
+cargo test --locked --offline
+cargo clippy --locked --offline --all-targets -- -D warnings
+cargo install --locked --offline --path crates/kehpt-render
+python -c "from kehpt.native import executable; assert executable() is not None"
+python -m pytest -q tests/test_develop.py
+```
+
+Open a project edited before the Rust stage was introduced. Check the saved look, exposure, contrast, saturation and face softening. Compare a browser preview and JPEG download with `--saved-edits` and try `--match-edit ID`. Test low and high resolution, both orientations, neutral settings and extreme slider values. Verify a missing helper blocks only the effects that require it. Measure memory usage with large sensor files, including the host's RGB buffers. Confirm binary hashes and license notices in the per-platform CI artifacts. Build signing, clean-machine verification and a combined installer remain outstanding.
+
 ## Optional model checks
 
 1. Install the extras above. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.

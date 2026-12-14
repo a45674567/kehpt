@@ -288,6 +288,33 @@ Use a new destination outside the shoot. These commands render keepers to new sR
 
 To preview proofs, run `python -m http.server 7850 --bind 127.0.0.1 --directory Proofs` and open `http://127.0.0.1:7850`. Share only the proof folder through access-controlled hosting. The static gallery has no authentication or server-side storage. Anyone who can access the folder can download its JPEGs. Favourites stay in the viewer's browser. **Save list** downloads `favourites.json` for the viewer to return to you. Use `kehpt develop SHOOT Delivery --favourites favourites.json` with the same editing options as the proof export. Kehpt checks the returned list against a private record of the issued filenames, image IDs and original hashes in the project database. Unknown galleries, unissued photos, changed files or picks that are no longer eligible stop the export. Lists from older versions without a private record require manual matching. This check verifies membership. It cannot authenticate the sender. Confirm the client's choices before delivery. The list selects photos only. Later adjustments can change the result. No uploads, email or payments occur.
 
+### Optional LightCraft editor controls
+
+Kehpt uses a small native Rust component for a four-region tone curve, highlight-protecting vignette and film grain. The OpenCV and Python parts continue to handle culling, decoding and the basic editor. Choose one of the following ways to enable the advanced controls.
+
+- **From source** with Rust 1.83 or newer. From the repository root run `cargo install --locked --offline --path crates/kehpt-render`. The crate has no external dependencies. Kehpt looks in Cargo's default installation directory (`$CARGO_HOME/bin` or `~/.cargo/bin`).
+- **From GitHub Actions** for a matching build on [main](https://github.com/a45674567/kehpt/actions/workflows/tests.yml). Select a successful push for the same commit as your checkout, then download the `kehpt-render` artifact for your operating system and architecture. These are unsigned test builds retained for 30 days. After extracting, compare the executable's SHA-256 with the packaging step in the run log. Keep the notices with the binary. Set `KEHPT_RENDERER` to its trusted absolute path. GitHub may require sign-in to download artifacts.
+
+For a downloaded binary on macOS or Linux, adapt the path below. On Windows use PowerShell and the path to the extracted executable.
+
+```sh
+chmod +x /path/to/kehpt-render
+export KEHPT_RENDERER=/path/to/kehpt-render
+```
+
+```powershell
+$env:KEHPT_RENDERER = 'C:\Tools\Kehpt\kehpt-render.exe'
+```
+
+Restart review in the same terminal. In **Develop**, expand **Tone curve**, **Vignette** or **Film grain**. The graph shows the actual tone curve applied by the native component. You can also apply the controls from the command line.
+
+```sh
+kehpt develop SHOOT Prints --shadows 25 --highlights -15 --vignette -20 --protect 60 --grain 12
+kehpt gallery SHOOT Client --saved-edits
+```
+
+The renderer receives RGB pixels and settings through a local pipe. It handles SDR adjustments after the basic editor renders to 8-bit sRGB. This limits highlight recovery. Preview texture can differ from full-resolution texture. Edits from the previous editor open with neutral defaults. Exports that need unavailable native effects stop with a setup message. The base wheel does not include a native executable. See the [source and license notices](LICENSES-THIRD-PARTY.md#lightcraft-rendering-code).
+
 ## Development
 
 ```bash

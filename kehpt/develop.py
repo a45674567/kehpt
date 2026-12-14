@@ -18,17 +18,30 @@ import rawpy
 from jinja2 import Environment, PackageLoader
 from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
+from . import native
 from .db import ProjectDB
 from .delivery import sha256_file
 from .ingestion import RAW_EXTENSIONS, SUPPORTED_EXTENSIONS
 from .storage import atomic_text, confined, publish_new, staged
 
 
-DEFAULTS = dict(look="neutral", exposure=0, contrast=1, saturation=1, soften=0)
+DEFAULTS = dict(
+    look="neutral", exposure=0, contrast=1, saturation=1, soften=0, **native.DEFAULTS
+)
 
 
 def edit_key(image_id):
     return f"develop:v1:{image_id}"
+
+
+def saved_settings(settings):
+    """Read edits saved before the optional render stage, without rewriting them."""
+    if (
+        isinstance(settings, dict)
+        and settings.keys() == DEFAULTS.keys() - native.DEFAULTS.keys()
+    ):
+        settings = {**settings, **native.DEFAULTS}
+    return validate_settings(settings)
 
 
 def validate_settings(settings):
@@ -41,6 +54,7 @@ def validate_settings(settings):
         ("contrast", 0, 2),
         ("saturation", 0, 2),
         ("soften", 0, 1),
+        *((k, item[1], 100) for k, item in native.CONTROLS.items()),
     ):
         value = settings[key]
         if type(value) not in (int, float) or not low <= value <= high:
@@ -153,7 +167,18 @@ def soften_faces(image, strength):
     return result, len(boxes)
 
 
-def render(image, look, exposure, contrast, saturation, curves, soften):
+def render(
+    image,
+    look,
+    exposure,
+    contrast,
+    saturation,
+    curves,
+    soften,
+    *,
+    curve_out=None,
+    **effects,
+):
     if not all(math.isfinite(v) for v in (exposure, contrast, saturation, soften)):
         raise ValueError("Adjustments must be finite")
     if exposure:
@@ -179,9 +204,10 @@ def render(image, look, exposure, contrast, saturation, curves, soften):
         image = ImageEnhance.Contrast(image).enhance(contrast)
     if saturation != 1:
         image = ImageEnhance.Color(image).enhance(saturation)
+    faces = 0
     if soften:
-        return soften_faces(image, soften)
-    return image, 0
+        image, faces = soften_faces(image, soften)
+    return native.finish(image, effects, curve_out), faces
 
 
 def _favourite_hashes(db, path):
@@ -222,7 +248,7 @@ def _match_settings(db, project, image_id):
         or sha256_file(reference) != saved["sha256"]
     ):
         raise ValueError("Reference original changed since editing")
-    return validate_settings(saved["settings"])
+    return saved_settings(saved["settings"])
 
 
 def export_images(
@@ -241,6 +267,7 @@ def export_images(
     saved_edits=False,
     match_edit=None,
     favourites=None,
+    **effects,
 ):
     project, dest = Path(project).resolve(), Path(dest).resolve()
     if project == dest or project in dest.parents:
@@ -256,6 +283,7 @@ def export_images(
             contrast=contrast,
             saturation=saturation,
             soften=soften,
+            **{**native.DEFAULTS, **effects},
         )
     )
     if match_edit is not None and (style or saved_edits or base != DEFAULTS):
@@ -290,7 +318,7 @@ def export_images(
             raise ValueError(f"Missing or unsupported photo: {path.name}")
         edit = edits.get(row["id"])
         if edit:
-            validate_settings(edit["settings"])
+            edit["settings"] = saved_settings(edit["settings"])
         digest = (
             sha256_file(path) if edit or picks or gallery_title is not None else None
         )
@@ -299,6 +327,13 @@ def export_images(
         if picks and digest != picks[row["id"]]:
             raise ValueError(f"Original changed since proofing: {path.name}")
         files.append((row["id"], path, edit, digest))
+    if (
+        any(
+            native.active(edit["settings"] if edit else base) for _, _, edit, _ in files
+        )
+        and not native.executable()
+    ):
+        raise ValueError(native.INSTALL)
     dest.mkdir(parents=True, exist_ok=False)
     gallery_id = uuid4().hex
     issued = {}
@@ -382,6 +417,13 @@ def learn_style(output, pair):
 
 
 def options(func):
+    for key, (label, low, default) in native.CONTROLS.items():
+        func = click.option(
+            "--" + key.replace("_", "-"),
+            type=click.IntRange(low, 100),
+            default=default,
+            help=f"{label} (Rust renderer).",
+        )(func)
     for opt in [
         click.argument("dest", type=click.Path(file_okay=False, path_type=Path)),
         click.argument(

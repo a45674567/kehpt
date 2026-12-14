@@ -35,3 +35,6 @@ kehpt_import_logs/
 kehpt-gather-*.json
 catalog.sqlite3*
 .ruff_cache/
+
+# Rust build products
+/target/

@@ -298,3 +298,100 @@ def test_returned_favourites_only_export_issued_keepers(shoot, tmp_path):
     out = tmp_path.parent / (tmp_path.name + "-retry")
     assert "changed since proofing" in submit([chosen]).output
     assert not out.exists()
+
+
+def test_editor_reads_original_settings_schema_without_rewriting(shoot, tmp_path):
+    from kehpt import develop, native
+    from kehpt.db import ProjectDB
+    from kehpt.ui.server import create_app
+
+    client = create_app(shoot).test_client()
+    first = edit_state(client)
+    legacy = dict(
+        revision="old-revision",
+        sha256=first["digest"],
+        settings=dict(look="mono", exposure=0.5, contrast=1, saturation=1, soften=0),
+    )
+    with ProjectDB(shoot) as db:
+        db.set_meta(develop.edit_key(1), legacy)
+    state = edit_state(client)
+    assert state["settings"] == {**legacy["settings"], **native.DEFAULTS}
+    assert client.post("/edit/1/preview", json=state).status_code == 200
+    for name, opts in (
+        ("individual", dict(saved_edits=True)),
+        ("match", dict(match_edit=1)),
+    ):
+        out = tmp_path.parent / (tmp_path.name + "-" + name)
+        assert export_images(shoot, out, **opts)["completed"]
+    with ProjectDB(shoot) as db:
+        assert db.get_meta(develop.edit_key(1)) == legacy
+
+
+def test_native_effects_require_helper_and_validate_before_export(
+    shoot, tmp_path, monkeypatch
+):
+    from kehpt.ui.server import create_app
+
+    monkeypatch.setenv("KEHPT_RENDERER", str(tmp_path / "missing"))
+    client = create_app(shoot).test_client()
+    page = client.get("/edit/1")
+    assert "Install <code>kehpt-render" in page.text
+    state = edit_state(client)
+    state["settings"]["vignette"] = -40
+    assert client.post("/edit/1/preview", json=state).status_code == 422
+    assert client.post("/edit/1/save", json=state).status_code == 422
+    state["settings"]["grain"] = -1
+    assert client.post("/edit/1/preview", json=state).status_code == 400
+    dest = tmp_path.parent / (tmp_path.name + "-absent")
+    result = CliRunner().invoke(
+        cli, ["develop", str(shoot), str(dest), "--grain", "15"]
+    )
+    assert "cargo install" in result.output and result.exit_code != 0
+    assert not dest.exists()
+
+
+def test_native_render_pipe_rejects_invalid_result(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from kehpt import native
+
+    monkeypatch.setenv("KEHPT_RENDERER", sys.executable)
+    monkeypatch.setattr(
+        native.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=b"wrong")
+    )
+    with pytest.raises(ValueError, match="Unexpected response"):
+        native.finish(Image.new("RGB", (4, 2)), {"grain": 5})
+
+
+def test_native_editor_batch_and_cli_match(shoot, tmp_path):
+    from kehpt import native
+    from kehpt.ui.server import create_app
+
+    if native.executable() is None:
+        pytest.skip("Install the optional Rust renderer")
+    client = create_app(shoot).test_client()
+    state = edit_state(client)
+    state["settings"].update(shadows=50, lights=5, vignette=-45, grain=30)
+    preview = client.post("/edit/1/preview", json=state)
+    assert preview.status_code == 200
+    curve = bytes.fromhex(preview.headers["X-Kehpt-Curve"])
+    assert len(curve) == 256 and curve[32] > 32 and sorted(curve) == list(curve)
+    assert client.post("/edit/1/save", json=state).status_code == 200
+    assert edit_state(client)["settings"] == state["settings"]
+    download = client.post("/edit/1/download", json=state)
+    assert download.status_code == 200
+    with Image.open(io.BytesIO(download.data)) as photo:
+        expected = np.asarray(photo)
+    for name, options in (
+        ("saved", ["--saved-edits"]),
+        (
+            "flags",
+            ["--shadows", "50", "--lights", "5", "--vignette", "-45", "--grain", "30"],
+        ),
+    ):
+        dest = tmp_path.parent / (tmp_path.name + "-" + name)
+        result = CliRunner().invoke(cli, ["develop", str(shoot), str(dest), *options])
+        assert result.exit_code == 0, result.output
+        with Image.open(dest / "photo-000001.jpg") as image:
+            np.testing.assert_array_equal(expected, np.asarray(image))

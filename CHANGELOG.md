@@ -2,6 +2,7 @@
 
 ## 0.5.0rc1 (unreleased)
 
+- Started the Rust migration with optional LightCraft tone curves, vignettes and deterministic film grain in the editor, batch exports and galleries. Existing edits open with neutral settings for new effects.
 - Added an interactive RAW and raster editor in review with a preview histogram, original comparison, full-resolution JPEG downloads and per-photo or matched batch adjustments.
 - Added checked delivery of returned gallery favourites against the original project and proof list.
 - Added opt-in local CLIP photo indexing, description and subject search, and saved searches that remember the search mode.

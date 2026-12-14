@@ -1,0 +1,8 @@
+[package]
+name = "kehpt-render"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.83"
+license = "MIT"
+description = "Kehpt local RGB finishing stage, with LightCraft tone curves, post-crop vignette and grain"
+publish = false

@@ -9,7 +9,7 @@ from uuid import uuid4
 from flask import abort, jsonify, render_template, request, send_file
 from PIL import Image
 
-from .. import develop
+from .. import develop, native
 from ..db import ProjectDB
 from ..delivery import sha256_file
 from ..ingestion import SUPPORTED_EXTENSIONS
@@ -55,8 +55,11 @@ def register_editor(app, project):
             "edit.html",
             filename=path.name,
             image_id=image_id,
+            controls=native.CONTROLS,
+            groups=native.GROUPS,
+            installed=bool(native.executable()),
             state=dict(
-                settings=develop.validate_settings(settings),
+                settings=develop.saved_settings(settings),
                 defaults=develop.DEFAULTS,
                 revision=saved.get("revision"),
                 stamp=stamp,
@@ -84,6 +87,8 @@ def register_editor(app, project):
             digest = sha256_file(path)
             if digest != payload.get("digest"):
                 return jsonify(error=changed), 409
+        if native.active(settings) and not native.executable():
+            return jsonify(error=native.INSTALL), 422
         if action == "save":
             key = develop.edit_key(image_id)
             revision = uuid4().hex
@@ -101,7 +106,10 @@ def register_editor(app, project):
         with rendering:
             try:
                 source = develop.load_image(path) if full else preview(path, stamp)
-                image, _ = develop.render(source, curves=None, **settings)
+                curve = bytearray()
+                image, _ = develop.render(
+                    source, curves=None, curve_out=curve, **settings
+                )
                 data = BytesIO()
                 image.save(data, "JPEG", quality=93 if full else 87)
                 data.seek(0)
@@ -112,9 +120,12 @@ def register_editor(app, project):
                 ), 422
             if original(image_id)[1] != stamp:
                 return jsonify(error=changed), 409
-        return send_file(
+        response = send_file(
             data,
             mimetype="image/jpeg",
             as_attachment=full,
             download_name=f"photo-{image_id:06d}.jpg",
         )
+        if curve and not full:
+            response.headers["X-Kehpt-Curve"] = curve.hex()
+        return response

@@ -39,7 +39,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
 | EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Kehpt JSON profiles only. No third-party preset parser. |
 | EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
-| EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. |
+| EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. Optional Rust controls use LightCraft rendering code. |
 | RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face-region smoothing only. |
 | RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
 | RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Match saved adjustments across a batch and re-detect face regions per image. No local mask transfer. |
@@ -78,7 +78,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 4. Full Rust migration
 
-**RUST-01 · In progress** — Port the whole Kehpt application to Rust. Keep existing projects usable throughout the migration. Preserve local processing, file safety, command behaviour and the current user workflows. Start with editor rendering using licensed LightCraft code.
+**RUST-01 · In progress** — Port the whole Kehpt application to Rust. Keep existing projects usable throughout the migration. Preserve local processing, file safety, command behaviour and the current user workflows. The first native component, `kehpt-render`, handles tone curves, vignettes and film grain using MIT-licensed LightCraft code. The host application still requires Python.
 
 | Milestone | Completion check |
 | --- | --- |
