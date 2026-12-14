@@ -62,7 +62,10 @@ fn run(args: &[String]) -> Result<String, String> {
         ("protected", "Protected"),
         ("skipped", "Skipped"),
         ("files", "Files"),
-        ("duplicates", "Duplicates"),
+        ("new", "New photos"),
+        ("duplicates", "In library"),
+        ("duplicates_in_source", "Repeated on card"),
+        ("sidecars", "New sidecars"),
         ("indexed", "Indexed"),
         ("new_checksums", "First-time checksums"),
     ] {
@@ -73,6 +76,12 @@ fn run(args: &[String]) -> Result<String, String> {
     let mut text = summary.join("     ·     ");
     if let Some(path) = v["manifest"].as_str() {
         text.push_str(&format!("\nManifest   {path}"));
+    }
+    if let Some(bytes) = v["bytes"].as_u64().filter(|_| v["dry_run"] == true) {
+        text.push_str(&format!(
+            "\nPlanned library data   {:.1} MiB (backup excluded)",
+            bytes as f64 / 1_048_576.
+        ));
     }
     if v["dry_run"] == true {
         text.push_str("\nCheck complete. No changes made.");

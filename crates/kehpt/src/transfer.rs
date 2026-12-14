@@ -315,10 +315,11 @@ pub fn separate(src: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn transfer(entries: &mut Vec<Value>, src: &Path, to: &Path, hash: &str) -> Result<()> {
+pub fn transfer(entries: &mut Vec<Value>, src: &Path, to: &Path, hash: &str) -> Result<bool> {
+    let size = src.metadata()?.len();
     let copied = copy_verified(src, to, hash)?;
-    entries.push(json!({"source":src,"dest":to,"sha256":hash,"copied":copied}));
-    Ok(())
+    entries.push(json!({"source":src,"dest":to,"sha256":hash,"bytes":size,"copied":copied}));
+    Ok(copied)
 }
 pub fn report(entries: Vec<Value>, manifest: &Path, fail: Option<String>) -> Result<Value> {
     let n = entries.iter().filter(|e| e["copied"] == true).count();
@@ -439,12 +440,26 @@ impl<'a> PhotoCopy<'a> {
         })
     }
 
-    fn copy(&self, entries: &mut Vec<Value>, desired: &Path) -> Result<PathBuf> {
+    fn targets(
+        &self,
+        desired: &Path,
+        reserved: &HashMap<String, String>,
+    ) -> Result<(PathBuf, Vec<PathBuf>)> {
         let mut targets = vec![];
         let target = unique_if(desired, &self.hash, |photo| {
             targets.clear();
+            if reserved.contains_key(&utf(photo)?.to_lowercase()) {
+                return Ok(false);
+            }
             for full in [false, true] {
                 let companion = self.companions.iter().find(|c| c.full == full);
+                // A renamed RAW and JPEG can share a stem. Only share an XMP
+                // when both sources expect the same edits (or both have none).
+                let key = utf(&xmp_name(photo, full, "xmp")?)?.to_lowercase();
+                let expected = companion.map_or("", |c| c.hash.as_str());
+                if reserved.get(&key).is_some_and(|hash| hash != expected) {
+                    return Ok(false);
+                }
                 let existing = existing_xmp(photo, full)?;
                 match (companion, existing) {
                     (Some(c), Some(path)) if digest(&path)? == c.hash => targets.push(path),
@@ -464,6 +479,11 @@ impl<'a> PhotoCopy<'a> {
             }
             Ok(true)
         })?;
+        Ok((target, targets))
+    }
+
+    fn copy(&self, entries: &mut Vec<Value>, desired: &Path) -> Result<PathBuf> {
+        let (target, targets) = self.targets(desired, &HashMap::new())?;
         // Publish the photo last. A retry can reuse completed companions
         // without classifying an interrupted group as an imported photo.
         for (c, path) in self.companions.iter().zip(targets) {
@@ -474,104 +494,9 @@ impl<'a> PhotoCopy<'a> {
     }
 }
 
-pub fn ingest(cmd: &Import) -> Result<Value> {
-    if cmd.list_cards {
-        return Ok(json!({"cards":cards()}));
-    }
-    let src = root(cmd.card.as_deref().context("Supply a source")?)?;
-    let dest = destination(cmd.library.as_deref().context("Supply a destination")?)?;
-    separate(&src, &dest)?;
-    let backup = cmd.backup.as_deref().map(destination).transpose()?;
-    if let Some(b) = &backup {
-        separate(&src, b)?;
-        separate(&dest, b)?;
-    }
-    ensure!(
-        cmd.folder_format.contains('%')
-            && !cmd.folder_format.contains('\\')
-            && chrono::format::StrftimeItems::new(&cmd.folder_format)
-                .all(|item| item != chrono::format::Item::Error),
-        "Invalid folder format"
-    );
-    let files: Vec<_> = walk(&src)?.into_iter().filter(|p| photo(p)).collect();
-    let mut indexed = HashMap::new();
-    let mut counts = HashMap::new();
-    if dest.is_dir() {
-        for path in walk(&dest)?.into_iter().filter(|p| photo(p)) {
-            *counts
-                .entry(path.parent().unwrap().to_path_buf())
-                .or_insert(0usize) += 1;
-            indexed.insert(digest(&path)?, path);
-        }
-    }
-    if cmd.options.dry_run {
-        return Ok(
-            json!({"files":files.len(),"duplicates":files.iter().map(|p|digest(p)).collect::<Result<Vec<_>>>()?.iter().filter(|h|indexed.contains_key(*h)).count(),"dry_run":true}),
-        );
-    }
-    if !cmd.yes {
-        eprint!("Copy {} photos to {}? [y/N] ", files.len(), dest.display());
-        let mut answer = String::new();
-        std::io::stdin().read_line(&mut answer)?;
-        ensure!(
-            matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"),
-            "Import cancelled"
-        );
-    }
-    let log = within(
-        &dest,
-        &dest
-            .join("kehpt_import_logs")
-            .join(uuid::Uuid::new_v4().simple().to_string()),
-    )?;
-    fs::create_dir_all(&log)?;
-    let mut entries = vec![];
-    let mut folders = HashSet::new();
-    let result = (|| -> Result<()> {
-        for p in &files {
-            let photo = PhotoCopy::read(p, !cmd.no_xmp)?;
-            if let Some(old) = indexed.get(&photo.hash) {
-                // A library duplicate may already have newer edits. Leave them alone.
-                transfer(&mut entries, p, old, &photo.hash)?;
-            } else {
-                let data = exif(p);
-                let time = date(p, &data)?;
-                let folder = time.format(&cmd.folder_format).to_string();
-                ensure!(
-                    folder
-                        .split('/')
-                        .all(|s| !s.is_empty() && !s.starts_with('.') && !s.contains(':')),
-                    "Unsafe folder format"
-                );
-                let folder = within(&dest, &dest.join(folder))?;
-                let count = counts.entry(folder.clone()).or_default();
-                *count += 1;
-                let filename = renamed(p, cmd.rename.as_deref(), time, &data, *count, "", 0)?;
-                let target = photo.copy(&mut entries, &folder.join(filename))?;
-                folders.insert(folder);
-                indexed.insert(photo.hash.clone(), target);
-            }
-            if let Some(b) = &backup {
-                let desired = within(b, &b.join(p.strip_prefix(&src)?))?;
-                photo.copy(&mut entries, &desired)?;
-            }
-        }
-        Ok(())
-    })();
-    let mut outcome = report(
-        entries,
-        &log.join("summary.json"),
-        result.err().map(|e| e.to_string()),
-    )?;
-    if cmd.cull {
-        let mut results = vec![];
-        for folder in folders {
-            results.push(crate::cull::run(&folder, &cmd.options)?);
-        }
-        outcome["culled"] = json!(results);
-    }
-    Ok(outcome)
-}
+mod ingest;
+pub use ingest::ingest;
+
 pub fn picks(cmd: &Picks) -> Result<Value> {
     let dir = root(&cmd.directory)?;
     let dest = destination(&cmd.destination)?;

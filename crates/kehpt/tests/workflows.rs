@@ -784,3 +784,144 @@ fn mid_move_failure_rolls_back_every_record_and_preserves_wal_snapshot() {
     assert_eq!(run(t, &["relink", "relocated"])["relinked"], true);
     assert_ne!(paths(&db), before);
 }
+
+#[test]
+fn import_preflights_the_whole_card_and_logs_verified_pairs() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    fs::copy(t.join("shoot/frame-1.jpg"), t.join("shoot/repeat.jpg")).unwrap();
+    let base = [
+        "import", "shoot", "library", "--backup", "backup", "--rename", "same",
+    ];
+    let check = run(t, &[&base[..], &["--dry-run"]].concat());
+    assert_eq!(check["new"], 2);
+    assert_eq!(check["duplicates_in_source"], 1);
+    assert_eq!(check["duplicates"], 0);
+    assert_eq!(
+        check["bytes"],
+        (1..=2)
+            .map(|id| t
+                .join(format!("shoot/frame-{id}.jpg"))
+                .metadata()
+                .unwrap()
+                .len())
+            .sum::<u64>()
+    );
+    assert!(!t.join("library").exists() && !t.join("backup").exists());
+    let args = [&base[..], &["--yes"]].concat();
+    let result = run(t, &args);
+    assert_eq!(result["copied"], 5);
+    assert_eq!(result["already_present"], 1);
+    let manifest = Path::new(result["manifest"].as_str().unwrap());
+    let dir = manifest.parent().unwrap();
+    let data: Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+    assert_eq!(data["completed"], true);
+    assert_eq!(data["aborted"], false);
+    assert_eq!(data["images_copied"], 2);
+    assert_eq!(data["backed_up"], 3);
+    assert_eq!(data["skipped_duplicates"], 1);
+    assert_eq!(data["bytes"], check["bytes"]);
+    assert_eq!(data["entries"].as_array().unwrap().len(), 6);
+    let read_csv = |name: &str| {
+        csv::Reader::from_path(dir.join(name))
+            .unwrap()
+            .deserialize::<std::collections::HashMap<String, String>>()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+    };
+    let scan = read_csv("scan_manifest.csv");
+    let log = read_csv("copy_log.csv");
+    assert_eq!(scan.len(), 3);
+    assert_eq!(log.len(), 3);
+    let mut names = vec![];
+    for (planned, actual) in scan.iter().zip(log) {
+        assert_eq!(planned["source"], actual["source"]);
+        assert_eq!(planned["sha256"], actual["sha256"]);
+        assert!(actual["error"].is_empty());
+        let src = fs::read(&actual["source"]).unwrap();
+        assert_eq!(fs::read(&actual["backup"]).unwrap(), src);
+        assert_eq!(fs::read(&actual["destination"]).unwrap(), src);
+        match planned["status"].as_str() {
+            "new" => {
+                assert_eq!(actual["status"], "copied");
+                assert_eq!(planned["planned_destination"], actual["destination"]);
+                names.push(
+                    Path::new(&actual["destination"])
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+            }
+            "duplicate-in-source" => {
+                assert_eq!(actual["status"], "skipped-duplicate");
+                assert_eq!(planned["duplicate_of"], actual["destination"]);
+            }
+            _ => panic!("Unexpected scan status"),
+        }
+    }
+    names.sort();
+    assert_eq!(names, ["same.jpg", "same_1.jpg"]);
+    let retry = run(t, &args);
+    assert_eq!(retry["duplicates"], 3);
+    assert_eq!(retry["copied"], 0);
+    assert_eq!(retry["already_present"], 6);
+    assert_ne!(result["manifest"], retry["manifest"]);
+}
+
+#[test]
+fn invalid_import_plan_writes_nothing() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    for flag in ["--yes", "--dry-run"] {
+        assert!(!invoke(
+            t,
+            &[
+                "import",
+                "shoot",
+                "library",
+                "--backup",
+                "backup",
+                "--rename",
+                "{invalid}",
+                flag
+            ]
+        )
+        .status
+        .success());
+        assert!(!t.join("library").exists());
+        assert!(!t.join("backup").exists());
+    }
+}
+
+#[test]
+fn renamed_photos_do_not_inherit_another_frames_planned_sidecar() {
+    for sidecar in ["first", "second"] {
+        let tmp = tempdir().unwrap();
+        let t = tmp.path();
+        let card = t.join("card");
+        fs::create_dir(&card).unwrap();
+        fs::write(card.join("first.CR3"), "raw bytes").unwrap();
+        fs::write(card.join("second.JPG"), "other photo").unwrap();
+        fs::write(card.join(format!("{sidecar}.xmp")), "private edits").unwrap();
+        let result = run(
+            t,
+            &["import", "card", "primary", "--rename", "shared", "--yes"],
+        );
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(result["manifest"].as_str().unwrap()).unwrap())
+                .unwrap();
+        let entries = manifest["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+        for row in entries {
+            let dest = Path::new(row["dest"].as_str().unwrap());
+            if dest.extension().unwrap() != "xmp" {
+                let source = Path::new(row["source"].as_str().unwrap());
+                assert_eq!(
+                    dest.with_extension("xmp").exists(),
+                    source.file_stem().unwrap() == sidecar
+                );
+            }
+        }
+    }
+}
