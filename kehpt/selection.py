@@ -142,6 +142,11 @@ def run_selection(
     maybe_margin: float = MAYBE_MARGIN,
 ) -> dict:
     """Run selection over all scored images."""
+    with db.transaction():
+        return _select(db, genre, target_pct, target_count, progress_callback, maybe_margin)
+
+
+def _select(db, genre, target_pct, target_count, progress_callback, maybe_margin):
     scored = db.get_scores()
     if not scored:
         log.warning("No scored images — run scoring first")

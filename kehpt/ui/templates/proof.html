@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ title }} · Proofs</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#242723;background:#f7f6f2;font:14px/1.5 system-ui,sans-serif;padding:0 5vw 5vw}
+header{padding:6vh 0 3vh}
+h1{font:normal clamp(36px,5vw,70px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:0 0 16px;overflow-wrap:anywhere}
+p{margin:5px 0;color:#5c6159}
+nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#f7f6f2;padding:15px 0;border-top:1px solid #d6d7d0}
+button,a{font:inherit;background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;padding:0}
+button:hover,a:hover{text-decoration:underline}
+nav button{border:1px solid #abafa9;padding:9px 13px;border-radius:4px}
+button:disabled{opacity:.5;cursor:default}
+#save{background:#304535;color:white;border-color:#304535;margin-left:auto}
+main{display:grid;gap:28px 16px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+.photo{display:block;background:#eeece6;width:100%;aspect-ratio:3/2}
+img{width:100%;height:100%;object-fit:contain}
+footer{display:flex;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
+footer button{font-weight:600}
+button[aria-pressed=true]{color:#993829}
+dialog{background:#161714;color:white;border:0;width:96vw;padding:14px}
+dialog img{display:block;height:80vh}
+dialog::backdrop{background:#000d}
+dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
+</style></head>
+<body>
+<header><h1>{{ title }}</h1>
+<p>{{ photos|length }} photographs · Select your favourites, then save the list and send it to your photographer.</p>
+<p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></header>
+<nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>
+<main>
+{% for photo in photos %}
+<article data-file="{{ photo.file }}">
+<button class="photo" aria-label="View {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
+<footer><span>#{{ photo.id }}</span><button class="pick" aria-pressed="false">♡ Favourite</button>
+<a href="{{ photo.file }}" download>Download</a></footer>
+</article>
+{% endfor %}
+</main>
+<dialog aria-label="Preview"><img alt="Preview">
+<div><button id="prev">← Previous</button><button id="close">Close</button><button id="next">Next →</button></div>
+</dialog>
+<script>
+const items = [...document.querySelectorAll('article')];
+const key = 'kehpt-{{ gallery_id }}';
+const dialog = document.querySelector('dialog');
+const save = document.querySelector('#save');
+const filter = document.querySelector('#filter');
+let selected = new Set(), only = false, current;
+try {
+  const stored = JSON.parse(localStorage.getItem(key) || '[]');
+  selected = new Set(items.map(i=>i.dataset.file).filter(f=>stored.includes(f)));
+} catch {}
+function draw(){
+  if(!selected.size) only = false;
+  for(const item of items){
+    const fav = selected.has(item.dataset.file);
+    item.hidden = only && !fav;
+    const pick = item.querySelector('.pick');
+    pick.setAttribute('aria-pressed', String(fav));
+    pick.textContent = fav ? '♥ Favourite' : '♡ Favourite';
+  }
+  document.querySelector('#count').textContent = selected.size + ' selected';
+  save.disabled = filter.disabled = !selected.size;
+  filter.textContent = only ? 'Show all' : 'Show favourites';
+}
+function view(item){
+  current = item;
+  dialog.querySelector('img').src = item.dataset.file;
+  if(!dialog.open) dialog.showModal();
+}
+function move(step){
+  const visible = items.filter(i=>!i.hidden);
+  view(visible[(visible.indexOf(current)+step+visible.length)%visible.length]);
+}
+document.querySelector('#close').onclick = ()=>dialog.close();
+document.querySelector('#prev').onclick = ()=>move(-1);
+document.querySelector('#next').onclick = ()=>move(1);
+dialog.onkeydown = e=>{
+  if(e.key==='ArrowRight') move(1);
+  if(e.key==='ArrowLeft') move(-1);
+};
+for(const item of items){
+  item.querySelector('.photo').onclick = ()=>view(item);
+  item.querySelector('.pick').onclick = ()=>{
+    const name = item.dataset.file;
+    if(selected.has(name)) selected.delete(name); else selected.add(name);
+    try {localStorage.setItem(key,JSON.stringify([...selected]));}
+    catch {document.querySelector('#notice').textContent='Storage unavailable. Save your list before closing.';}
+    draw();
+  };
+}
+filter.onclick = ()=>{only=!only;draw();};
+save.onclick = ()=>{
+  const data = JSON.stringify({gallery_id:'{{ gallery_id }}', favourites:[...selected]},null,2);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
+  link.download = 'favourites.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+draw();
+</script>
+</body></html>

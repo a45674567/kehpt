@@ -4,30 +4,46 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.12"]
+        extras: [dev]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.12"
+            extras: "dev,phase2"
+    env:
+      KEHPT_FACE_BACKEND: opencv
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-
-      - name: Run tests
-        env:
-          # Never try to download the MediaPipe model in CI.
-          KEHPT_FACE_BACKEND: opencv
-        run: pytest -q
+          python -m pip install ".[${{ matrix.extras }}]"
+          python -m pip check
+      - name: Run offline tests
+        run: python -m pytest -q
+      - name: Smoke test installed package outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          kehpt --version
+          kehpt library --help
+          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html'])"

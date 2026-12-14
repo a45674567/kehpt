@@ -18,9 +18,10 @@ failed write can never damage an existing file.
 """
 
 import os
-import subprocess
+import re
 import logging
-import shutil
+from .storage import confined, publish_new, staged
+from .delivery import _copy_verified, _unique_target, sha256_file
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Optional, Tuple
@@ -133,18 +134,36 @@ def is_kehpt_sidecar(xmp_path) -> bool:
     Anything else counts as foreign: another program's sidecar, a corrupt
     file, or one we cannot read. Being wrong in that direction is safe.
     """
+    # Third-party editors can preserve our namespace and toolkit marker.
+    # Only refresh a packet that exactly matches our own serialization.
     try:
-        with open(xmp_path, "rb") as f:
-            head = f.read(65536)
-    except OSError:
+        path = Path(xmp_path)
+        if path.is_symlink() or path.stat().st_size > 65536:
+            return False
+        text = path.read_text(encoding="utf-8")
+        if not all(marker.decode() in text for marker in _KEHPT_MARKERS):
+            return False
+        root = ET.fromstring(text)
+        description = root.find(".//{*}Description")
+        reason = root.find(".//{*}li")
+        if description is None or reason is None:
+            return False
+        fields = {k.split("}")[-1]: v for k, v in description.attrib.items()}
+        flag = {"1": "pick", "-1": "reject", "0": ""}[fields["pick"]]
+        confidence = float(fields["AiConfidence"]) if "AiConfidence" in fields else None
+        expected = _build_xmp_content(int(fields["Rating"]), fields["Label"], flag,
+                                      reason.text or "", confidence)
+        normalized = re.sub(r'x:xmptk="Kehpt [0-9.]+(?:a|b|rc)?[0-9]*"',
+                            f'x:xmptk="Kehpt {__version__}"', text, count=1)
+        return normalized == expected
+    except (OSError, ValueError, KeyError, ET.ParseError):
         return False
-    return any(marker in head for marker in _KEHPT_MARKERS)
 
 
 def _backup_path(xmp_path: Path) -> Path:
     base = xmp_path.with_name(xmp_path.name + BACKUP_SUFFIX)
     candidate, n = base, 0
-    while candidate.exists():
+    while candidate.exists() or candidate.is_symlink():
         n += 1
         candidate = base.with_name(f"{base.name}.{n}")
     return candidate
@@ -195,54 +214,33 @@ def write_sidecar(image_path: str, rating: int, label: str, pick: str,
     """
     img_path = Path(image_path)
     xmp_path = img_path.with_suffix(".xmp")
-    tmp_path = xmp_path.with_name(xmp_path.name + ".part")
-
-    foreign = xmp_path.exists() and not is_kehpt_sidecar(xmp_path)
-    if foreign and not overwrite_sidecars:
-        log.info(f"Existing sidecar left untouched: {xmp_path.name}")
+    if xmp_path.is_symlink() or (xmp_path.exists() and not xmp_path.is_file()):
         return PROTECTED, None
-
     try:
-        content = _build_xmp_content(rating, label, pick, reason, confidence)
-        tmp_path.write_text(content, encoding="utf-8")
-    except PermissionError:
-        log.error(f"Permission denied writing XMP: {xmp_path}")
-        _discard(tmp_path)
-        return FAILED, None
-    except Exception as e:
-        log.error(f"XMP write failed for {img_path.name}: {e}")
-        _discard(tmp_path)
-        return FAILED, None
-
-    valid, err = _validate_xmp(tmp_path)
-    if not valid:
-        log.error(
-            f"XMP validation failed for {img_path.name}: {err}. "
-            f"The sidecar file may not import correctly into Lightroom."
-        )
-        _discard(tmp_path)
-        return FAILED, None
-
-    if foreign:
-        if _make_backup(xmp_path) is None:
-            _discard(tmp_path)
-            return FAILED, None
-
-    try:
-        os.replace(tmp_path, xmp_path)
-    except OSError as e:
-        log.error(f"Could not put sidecar in place for {img_path.name}: {e}")
-        _discard(tmp_path)
+        original = sha256_file(xmp_path) if xmp_path.exists() else None
+        foreign = original is not None and not is_kehpt_sidecar(xmp_path)
+        if foreign and not overwrite_sidecars:
+            return PROTECTED, None
+        with staged(xmp_path) as tmp:
+            content = _build_xmp_content(rating, label, pick, reason, confidence)
+            tmp.write_text(content, encoding="utf-8")
+            valid, err = _validate_xmp(tmp)
+            if not valid:
+                log.error("XMP validation failed for %s: %s", img_path.name, err)
+                return FAILED, None
+            if original is None:
+                publish_new(tmp, xmp_path)
+            else:
+                if foreign and _make_backup(xmp_path) is None:
+                    return FAILED, None
+                if xmp_path.is_symlink() or sha256_file(xmp_path) != original:
+                    return PROTECTED, None
+                os.replace(tmp, xmp_path)
+    except (ValueError, OSError) as exc:
+        log.error("XMP write failed for %s: %s", img_path.name, exc)
         return FAILED, None
 
     return (REPLACED if foreign else WRITTEN), xmp_path
-
-
-def _discard(path: Path) -> None:
-    try:
-        path.unlink()
-    except OSError:
-        pass
 
 
 def write_xmp_sidecar(image_path: str, rating: int, label: str,
@@ -273,6 +271,9 @@ def export_selections(db, output_dir: Optional[Path] = None,
         log.warning("No selections in DB — run selection engine first")
         return result
 
+    # A RAW+JPEG pair shares one sidecar name. Never let the lower-ranked
+    # frame overwrite the higher-ranked frame's decision.
+    seen = set()
     for sel in selections:
         img_path = Path(sel["path"])
 
@@ -281,6 +282,16 @@ def export_selections(db, output_dir: Optional[Path] = None,
             result["skipped"] += 1
             continue
 
+        try:
+            confined(db.project_dir, img_path)
+        except OSError:
+            result["failed"] += 1
+            continue
+        key = str(img_path.with_suffix(".xmp")).casefold()
+        if key in seen:
+            result["skipped"] += 1
+            continue
+        seen.add(key)
         rating     = sel["star"] or 0
         label      = sel["colour_label"] or ""
         pick       = sel["pick_flag"] or ""
@@ -321,8 +332,12 @@ def export_selections(db, output_dir: Optional[Path] = None,
                 out = Path(output_dir)
                 out.mkdir(parents=True, exist_ok=True)
                 try:
-                    shutil.copy2(str(xmp_path), out / xmp_path.name)
+                    digest = sha256_file(xmp_path)
+                    target, present = _unique_target(out / xmp_path.name, digest)
+                    if not present:
+                        _copy_verified(xmp_path, target, digest)
                 except Exception as e:
+                    result["failed"] += 1
                     log.warning(f"Failed to copy XMP to output dir: {e}")
 
         if progress_callback:
@@ -351,7 +366,7 @@ def export_summary_csv(db, output_path: Path) -> bool:
     if not selections:
         return False
     try:
-        with open(output_path, "w", newline="", encoding="utf-8") as f:
+        with staged(output_path) as tmp, open(tmp, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow([
                 "filename", "selected", "star", "colour", "pick",
@@ -373,6 +388,8 @@ def export_summary_csv(db, output_path: Path) -> bool:
                     f"{sel['ai_confidence']:.3f}" if sel["ai_confidence"] else "",
                     sel["reason"],
                 ])
+            f.close()
+            os.replace(tmp, output_path)
         return True
     except Exception as e:
         log.error(f"CSV export failed: {e}")

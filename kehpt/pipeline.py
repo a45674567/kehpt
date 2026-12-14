@@ -12,7 +12,6 @@ Each stage is idempotent: re-running picks up where it left off.
 
 import time
 import logging
-import os
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Callable
@@ -43,6 +42,8 @@ class PipelineConfig:
     use_taste:        Optional[bool]  = None
     taste_weight:     Optional[float] = None
     taste_model_path: Optional[Path]  = None
+    moment_model: Optional[Path] = None
+    similarity: float = 0.96
 
 
 @dataclass
@@ -159,6 +160,11 @@ class Pipeline:
             wanted         = cluster_settings(cfg.phash_threshold,
                                               cfg.timestamp_window,
                                               cfg.time_offsets)
+            wanted["algorithm"] = 2
+            if cfg.moment_model:
+                from .delivery import sha256_file
+                wanted["moment_model"] = sha256_file(cfg.moment_model)
+                wanted["similarity"] = cfg.similarity
             last_clustered = self.db.get_meta("last_clustered_image_count", 0)
             last_settings  = self.db.get_meta("cluster_settings")
             current_count  = self.db.image_count()
@@ -186,6 +192,7 @@ class Pipeline:
                 phash_threshold=cfg.phash_threshold,
                 timestamp_window=cfg.timestamp_window,
                 time_offsets=cfg.time_offsets,
+                moment_model=cfg.moment_model, similarity=cfg.similarity,
                 progress_callback=lambda c, t: self._progress("cluster", c, t),
             )
             self.db.set_meta("last_clustered_image_count", current_count)
@@ -252,7 +259,9 @@ class Pipeline:
                        if genre_changed else "weights changed")
                 log.info(f"Re-scored ({why}): {changed} composite(s) recalculated")
             self.db.set_meta("scoring_genre", cfg.genre)
-            skipped = unscored_before - count
+            if count != unscored_before:
+                raise RuntimeError(f"Scoring failed for {unscored_before - count} images. "
+                                   "Check the source files and previews before retrying.")
             return count, max(0, self.db.image_count() - unscored_before)
 
         elif stage == "select":

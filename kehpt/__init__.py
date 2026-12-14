@@ -11,5 +11,5 @@ v0.4: star ratings & survey mode, `import --rename`/`--cull`, `--min-stars`,
 `kehpt insights` & weight overrides, genre re-scoring, and learned taste model.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0rc1"
 __author__ = "Andre De Jager"

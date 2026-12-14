@@ -14,13 +14,18 @@ A fresh lightweight connection per request avoids this entirely.
 """
 
 import logging
+import subprocess
+import sys
+from .local import secure_local, serve_local
+from ..storage import confined
+from ..ingestion import PREVIEW_DIR, SUPPORTED_EXTENSIONS
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, abort
 
 log = logging.getLogger("kehpt.ui.server")
 
 
-def create_app(directory: Path):
+def create_app(directory: Path, editor=None):
     """Create and configure the Flask app for a given project directory."""
     from ..db import ProjectDB
     from ..export import export_selections
@@ -28,6 +33,8 @@ def create_app(directory: Path):
     from ..scoring import GENRE_WEIGHTS
 
     app = Flask(__name__, static_folder=None)
+    directory = Path(directory).resolve()
+    secure_local(app)
     app.config["DIRECTORY"] = directory
 
     def get_db():
@@ -157,22 +164,49 @@ def create_app(directory: Path):
             preview_path = row["preview_path"]
             if not preview_path or not Path(preview_path).exists():
                 abort(404)
-            return send_file(preview_path, mimetype="image/jpeg")
+            try:
+                root = confined(directory, directory / PREVIEW_DIR)
+                preview = confined(root, Path(preview_path))
+                if preview.suffix.lower() != ".jpg" or not preview.is_file():
+                    abort(404)
+            except OSError:
+                abort(404)
+            return send_file(preview, mimetype="image/jpeg")
+
+    @app.post("/api/open/<int:image_id>")
+    def open_editor(image_id):
+        # Application is set by the person starting the CLI, never by the page.
+        if not editor or not request.is_json:
+            abort(403)
+        with get_db() as db:
+            rows = db.get_images("id=?", (image_id,))
+            if not rows:
+                abort(404)
+            try:
+                path = confined(directory, Path(rows[0]["path"])).resolve()
+                if path.suffix.lower() not in SUPPORTED_EXTENSIONS or not path.is_file():
+                    abort(404)
+                command = [str(editor), str(path)]
+                if sys.platform == "darwin" and Path(editor).suffix == ".app":
+                    command = ["/usr/bin/open", "-a", str(editor), str(path)]
+                subprocess.Popen(command, shell=False)
+            except OSError:
+                return jsonify(error="Cannot open this file in the configured editor"), 400
+        return jsonify(success=True)
 
     # ── API: Override decision ────────────────────────────────────────────
 
     @app.route("/api/override/<int:image_id>", methods=["POST"])
     def api_override(image_id):
         db = get_db()
-        data = request.get_json() or {}
-        new_decision = data.get("selected")
+        data = request.get_json(silent=True)
+        new_decision = data.get("selected") if isinstance(data, dict) else None
 
-        if new_decision is None:
-            return jsonify({"error": "missing 'selected' field"}), 400
+        if not isinstance(new_decision, bool):
+            return jsonify({"error": "'selected' must be a boolean"}), 400
 
-        with db.connect():
-            rows = db.get_selections()
-            current = next((r for r in rows if r["id"] == image_id), None)
+        with db, db.transaction():
+            current = next(iter(db.get_selections([image_id])), None)
             if not current:
                 return jsonify({"error": "image not found"}), 404
 
@@ -193,45 +227,39 @@ def create_app(directory: Path):
 
     # ── API: Star rating (CULL-07) ────────────────────────────────────────
 
-    @app.route("/api/rate/<int:image_id>", methods=["POST"])
-    def api_rate(image_id):
-        """Set a 0-5 star rating as a human call.
+    def _rate(db, current, star):
+        image_id = current["id"]
+        was_kept = bool(current["selected"])
+        if not star and not was_kept:
+            return dict(image_id=image_id, selected=False, maybe=is_maybe(current),
+                        star=current["star"] or 0, changed=False)
+        _record_human_call(db, current, True, star=star)
+        if not was_kept and not current["human_override"]:
+            db.add_correction(image_id=image_id, ai_decision=0, human_decision=1,
+                              composite=current["composite"] or 0.0,
+                              embedding=_safe_embedding(db, image_id))
+        return dict(image_id=image_id, selected=True, maybe=False, star=star, changed=True)
 
-        1-5 stars keep the frame at that rating (it counts as a correction
-        when it overturns the AI's own reject or Maybe). 0 clears the
-        stars of a kept frame and never changes keep/reject; on a frame
-        that isn't kept there is nothing to clear, so nothing changes.
-        """
-        data = request.get_json(silent=True) or {}
-        star = data.get("star")
-        if isinstance(star, bool) or not isinstance(star, int) or not 0 <= star <= 5:
-            return jsonify({"error": "'star' must be an integer from 0 to 5"}), 400
-
-        db = get_db()
-        with db.connect():
-            rows = db.get_selections()
-            current = next((r for r in rows if r["id"] == image_id), None)
-            if not current:
-                return jsonify({"error": "image not found"}), 404
-
-            was_kept = bool(current["selected"])
-            if star == 0 and not was_kept:
-                return jsonify({"success": True, "image_id": image_id,
-                                "selected": False, "maybe": is_maybe(current),
-                                "star": current["star"] or 0, "changed": False})
-
-            _record_human_call(db, current, True, star=star)
-            if not was_kept and not current["human_override"]:
-                # Only the AI's own call is a correction; if the photographer
-                # already decided this frame, the AI's view is no longer known.
-                db.add_correction(image_id=image_id, ai_decision=0,
-                                  human_decision=1,
-                                  composite=current["composite"] or 0.0,
-                                  embedding=_safe_embedding(db, image_id))
-
-        return jsonify({"success": True, "image_id": image_id,
-                        "selected": True, "maybe": False,
-                        "star": star, "changed": True})
+    @app.post("/api/rate/<int:image_id>")
+    @app.post("/api/rate")
+    def api_rate(image_id=None):
+        data = request.get_json(silent=True)
+        star = data.get("star") if isinstance(data, dict) else None
+        if type(star) is not int or not 0 <= star <= 5:
+            return jsonify(error="'star' must be an integer from 0 to 5"), 400
+        ids = [image_id] if image_id is not None else data.get("ids")
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= 250
+                or any(type(i) is not int or not 0 < i < 2**63 for i in ids)
+                or len(set(ids)) != len(ids)):
+            return jsonify(error="Select 1–250 different frames"), 400
+        with get_db() as db, db.transaction():
+            rows = {r["id"]: r for r in db.get_selections(ids)}
+            if len(rows) != len(ids):
+                return jsonify(error="Image not found"), 404
+            results = [_rate(db, rows[i], star) for i in ids]
+        if image_id is not None:
+            return jsonify(success=True, **results[0])
+        return jsonify(success=True, results=results)
 
     # ── API: Re-export XMP ────────────────────────────────────────────────
 
@@ -247,7 +275,7 @@ def create_app(directory: Path):
     @app.route("/")
     @app.route("/<path:path>")
     def serve_ui(path=""):
-        return _render_ui()
+        return _render_ui().replace('id="editor" hidden', 'id="editor"' if editor else 'id="editor" hidden')
 
     return app
 
@@ -264,7 +292,7 @@ def _render_ui() -> str:
   :root {
     --bg: #0f0f0e; --surface: #1a1a18; --surface2: #242422;
     --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.13);
-    --text: #e8e8e2; --text2: #8a8a80; --text3: #5a5a55;
+    --text: #e8e8e2; --text2: #b4b4ab; --text3: #99998e;
     --green: #2ecc71; --red: #e74c3c; --amber: #f39c12;
     --blue: #3498db; --accent: #4a90d9;
     --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -343,7 +371,20 @@ def _render_ui() -> str:
   .reject-btn { background: var(--red); }
   .reject-btn:hover { transform: scale(1.15); }
 
-  .card-badge { position: absolute; top: 6px; right: 6px; }
+  .card-badge { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .card.marked { outline: 2px solid var(--accent); }
+  .painting .card { cursor: crosshair; }
+  .painting .card-overlay { display: none; }
+  .painting { user-select: none; }
+  .card:focus-visible { outline: 2px solid var(--accent); }
+  @media(max-width:900px) {
+    .toolbar .kbd-guide, #project-path { display:none; }
+    .header { padding:0 12px; gap:8px; }
+    .header .stats { gap:10px; }
+    .toolbar { padding:10px; gap:6px; }
+    .lightbox .lb-info { flex-wrap:wrap; }
+    .lightbox .lb-scores { display:none; }
+  }
   .badge { display: inline-block; font-size: 10px; font-weight: 700;
            padding: 2px 7px; border-radius: 10px; text-transform: uppercase;
            letter-spacing: 0.05em; }
@@ -470,11 +511,11 @@ def _render_ui() -> str:
 </div>
 
 <div class="toolbar">
-  <button class="filter-btn active" onclick="setFilter('all')">All</button>
-  <button class="filter-btn" onclick="setFilter('kept')">Kept</button>
-  <button class="filter-btn" onclick="setFilter('maybe')">Maybe</button>
-  <button class="filter-btn" onclick="setFilter('rejected')">Rejected</button>
-  <button class="filter-btn" onclick="setFilter('uncertain')">Uncertain</button>
+  <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+  <button class="filter-btn" data-filter="kept" onclick="setFilter('kept')">Kept</button>
+  <button class="filter-btn" data-filter="maybe" onclick="setFilter('maybe')">Maybe</button>
+  <button class="filter-btn" data-filter="rejected" onclick="setFilter('rejected')">Rejected</button>
+  <button class="filter-btn" data-filter="uncertain" onclick="setFilter('uncertain')">Uncertain</button>
   <select class="sort-select" id="star-filter" title="Minimum star rating"
           onchange="setMinStars(this.value)">
     <option value="0">Any rating</option>
@@ -490,6 +531,15 @@ def _render_ui() -> str:
     <option value="ts-asc">Time asc</option>
     <option value="ts-desc">Time desc</option>
     <option value="sharpness-desc">Sharpness desc</option>
+  </select>
+  <select id="brush" class="sort-select" aria-label="Rating brush" onchange="setBrush()">
+    <option value="">Rating brush off</option>
+    <option value="5">Brush · 5 stars</option>
+    <option value="4">Brush · 4 stars</option>
+    <option value="3">Brush · 3 stars</option>
+    <option value="2">Brush · 2 stars</option>
+    <option value="1">Brush · 1 star</option>
+    <option value="0">Brush · Clear stars</option>
   </select>
   <div class="kbd-guide" title="Keyboard shortcuts">
     <span class="kbd">K</span> Keep
@@ -528,6 +578,7 @@ def _render_ui() -> str:
     </div>
     <div class="lb-scores" id="lb-scores"></div>
     <div class="lb-actions">
+      <button id="editor" hidden class="btn lb-close" onclick="openEditor()">Open in editor</button>
       <button class="btn lb-keep" onclick="lbOverride(true)">Keep</button>
       <button class="btn lb-reject" onclick="lbOverride(false)">Reject</button>
       <button class="btn lb-close" onclick="surveyOpen()" title="Compare this burst side by side (S)">Survey</button>
@@ -545,7 +596,7 @@ def _render_ui() -> str:
   <div class="survey-grid" id="sv-grid"></div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 let allImages = [];
@@ -573,14 +624,14 @@ async function loadProject() {
     applyFilterAndSort();
   } catch(e) {
     document.getElementById('grid').innerHTML =
-      '<div class="empty"><h3>Failed to load project</h3><p>' + e.message + '</p></div>';
+      '<div class="empty"><h3>Failed to load project</h3><p>' + esc(e.message) + '</p></div>';
   }
 }
 
 function setFilter(f) {
   currentFilter = f;
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-  event.target.classList.add('active');
+  document.querySelector('[data-filter="' + f + '"]').classList.add('active');
   applyFilterAndSort();
 }
 
@@ -635,11 +686,12 @@ function renderGrid(imgs) {
     const shpQ = (img.sharpness||0) >= 0.6 ? 'good' : (img.sharpness||0) >= 0.35 ? 'mid' : 'bad';
 
     return `
-    <div class="card ${cardClass}" data-idx="${idx}" onclick="openLightbox(${idx})">
+    <div class="card ${cardClass}" tabindex="0" data-id="${img.id}" data-idx="${idx}" onclick="if(!brush.value)openLightbox(${idx})"
+         onkeydown="if(event.target===this && event.key==='Enter')openLightbox(${idx})">
       <div class="card-img-wrap">
-        <img class="card-img loading" src="/api/preview/${img.id}"
+        <img class="card-img loading" loading="lazy" draggable="false" src="/api/preview/${img.id}"
           onload="this.classList.remove('loading')"
-          onerror="this.src=''" alt="${img.filename}">
+          onerror="this.classList.remove('loading');this.removeAttribute('src')"  alt="${esc(img.filename)}">
         <div class="card-overlay">
           <button class="keep-btn" onclick="quickOverride(event,${img.id},true)">K</button>
           <button class="reject-btn" onclick="quickOverride(event,${img.id},false)">R</button>
@@ -648,7 +700,7 @@ function renderGrid(imgs) {
         ${img.blink_flag ? '<div class="card-blink">Blink</div>' : ''}
       </div>
       <div class="card-info">
-        <div class="card-name">${img.filename}</div>
+        <div class="card-name">${esc(img.filename)}</div>
         <div class="card-scores">
           <span class="score-chip ${qClass}">Q ${(q*100).toFixed(0)}%</span>
           <span class="score-chip ${shpQ}">Shp ${((img.sharpness||0)*100).toFixed(0)}%</span>
@@ -659,6 +711,67 @@ function renderGrid(imgs) {
       </div>
     </div>`;
   }).join('');
+}
+
+const brush = document.getElementById('brush');
+const grid = document.getElementById('grid');
+const stroke = new Set();
+let painting = false;
+let saving = false;
+
+function setBrush() {
+  grid.classList.toggle('painting', !!brush.value);
+  if (brush.value) showToast('Click or drag across frames to rate · Esc to stop');
+}
+function markCard(event) {
+  const card = event.target.closest('.card');
+  if (!painting || !card || stroke.size >= 250) return;
+  card.classList.add('marked');
+  stroke.add(Number(card.dataset.id));
+}
+grid.addEventListener('pointerdown', e => {
+  if (!brush.value || saving || e.button !== 0 || !e.target.closest('.card')) return;
+  painting = true;
+  markCard(e);
+});
+grid.addEventListener('pointerover', markCard);
+function cancelStroke() {
+  painting = false;
+  stroke.clear();
+  grid.querySelectorAll('.marked').forEach(el => el.classList.remove('marked'));
+}
+window.addEventListener('pointercancel', cancelStroke);
+window.addEventListener('blur', cancelStroke);
+window.addEventListener('pointerup', async () => {
+  if (!painting) return;
+  const ids = [...stroke], star = Number(brush.value);
+  cancelStroke();
+  saving = true;
+  try {
+    const r = await fetch('/api/rate', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ids, star})});
+    if (!r.ok) throw new Error();
+    const {results} = await r.json();
+    const changed = results.filter(item => item.changed);
+    changed.forEach(item => applyDecision(item.image_id, true, item.star));
+    refreshStats();
+    applyFilterAndSort();
+    showToast(`Updated ${changed.length} of ${ids.length} frames`, 'success');
+  } catch {
+    showToast('Could not save ratings. Reload to check your changes.', 'error');
+  } finally {
+    saving = false;
+  }
+});
+
+async function openEditor() {
+  const img = filteredImages[lbIndex];
+  try {
+    const r = await fetch('/api/open/' + img.id, {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:'{}'});
+    if (!r.ok) throw new Error();
+    showToast('Sent to editor', 'success');
+  } catch { showToast('Could not open original', 'error'); }
 }
 
 async function quickOverride(e, imageId, selected) {
@@ -712,8 +825,8 @@ function renderFilmstrip(img) {
   strip.innerHTML = members.map(m => {
     const cls = ['lb-thumb', m.selected ? 'is-kept' : 'is-rejected',
                  m.id === img.id ? 'current' : ''].join(' ');
-    return `<img class="${cls}" src="/api/preview/${m.id}" alt="${m.filename}"
-      title="${m.filename} - Q ${((m.composite||0)*100).toFixed(0)}%${m.selected ? ' (kept)' : ''}"
+    return `<img class="${cls}" src="/api/preview/${m.id}" alt="${esc(m.filename)}"
+      title="${esc(m.filename)} - Q ${((m.composite||0)*100).toFixed(0)}%${m.selected ? ' (kept)' : ''}"
       onclick="lbJump(${m.id})">`;
   }).join('');
 }
@@ -900,6 +1013,7 @@ async function exportXMP() {
   try {
     const r = await fetch('/api/export', {method: 'POST'});
     const data = await r.json();
+    if (!r.ok || data.failed) throw new Error();
     const kept = data.protected
       ? `, ${data.protected} existing sidecar${data.protected === 1 ? '' : 's'} left untouched`
       : '';
@@ -921,6 +1035,9 @@ function showToast(msg, type='') {
 document.addEventListener('keydown', e => {
   // Leave browser shortcuts alone (Cmd+R reloads, it must not reject a frame).
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && brush.value) {
+    cancelStroke(); brush.value = ''; setBrush();
+  }
   if (surveyIsOpen()) { surveyKey(e); return; }
   const lb = document.getElementById('lightbox');
   if (lb.classList.contains('open')) {
@@ -940,7 +1057,6 @@ loadProject();
 </html>"""
 
 
-def start_server(directory: Path, host: str = "127.0.0.1", port: int = 7842):
+def start_server(directory: Path, host: str = "127.0.0.1", port: int = 7842, editor=None):
     """Start the Flask review server."""
-    app = create_app(Path(directory))
-    app.run(host=host, port=port, debug=False, use_reloader=False)
+    serve_local(create_app(Path(directory), editor), host, port)

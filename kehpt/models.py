@@ -1,7 +1,7 @@
 """
 models.py — Model file management for Kehpt.
 
-Downloads and caches ML model files to ~/.kehpt/models/ on first use.
+Downloads and caches ML model files to ~/.kehpt/models/ on explicit setup.
 All models are fetched once and reused across sessions.
 
 Current models:
@@ -10,12 +10,11 @@ Current models:
                           Size: ~2.9 MB (float16)
                           Source: Google MediaPipe model garden
 
-Design: every model-using subsystem calls ensure_model() before first use.
-If the model is present, it's instant. If not, it downloads with a progress
-bar and saves to the cache. The fallback path (OpenCV Haar) is always
-available if a model is unavailable.
+Setup pins the model digest. Culling uses OpenCV when no verified file is present.
 """
 
+from .storage import staged
+from .delivery import sha256_file
 import os
 import logging
 import urllib.request
@@ -33,6 +32,7 @@ MODELS = {
         "filename": "face_landmarker.task",
         "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
         "size_mb": 2.9,
+        "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
         "description": "MediaPipe FaceLandmarker — 468-point face mesh with blendshapes",
     },
 }
@@ -46,7 +46,10 @@ def model_path(name: str) -> Path:
 def is_downloaded(name: str) -> bool:
     """Check if a model is already cached locally."""
     p = model_path(name)
-    return p.exists() and p.stat().st_size > 1024  # >1KB — not an empty stub
+    try:
+        return p.is_file() and not p.is_symlink() and sha256_file(p) == MODELS[name]["sha256"]
+    except OSError:
+        return False
 
 
 def download_model(name: str, progress: bool = True) -> Optional[Path]:
@@ -83,28 +86,30 @@ def download_model(name: str, progress: bool = True) -> Optional[Path]:
                         end="", flush=True
                     )
 
-            urllib.request.urlretrieve(url, dest, reporthook=_reporthook)
-            print()
         else:
-            urllib.request.urlretrieve(url, dest)
+            _reporthook = None
 
-        if dest.exists() and dest.stat().st_size > 1024:
-            log.info(f"Model saved to {dest}")
-            return dest
-        else:
-            log.error(f"Download produced empty file: {dest}")
-            if dest.exists():
-                dest.unlink()
-            return None
-
+        with staged(dest) as temp:
+            with urllib.request.urlopen(url, timeout=30) as response, temp.open("wb") as output:
+                count = 0
+                while chunk := response.read(65536):
+                    count += 1
+                    if count > 64:
+                        raise ValueError("Excessive model file size")
+                    output.write(chunk)
+                    if _reporthook:
+                        _reporthook(count, 65536, int(response.headers.get("Content-Length", 0)))
+            if sha256_file(temp) != info["sha256"]:
+                raise ValueError("Model SHA-256 verification failed")
+            os.replace(temp, dest)
+        log.info("Model saved to %s", dest)
+        return dest
     except Exception as e:
         log.error(f"Failed to download {name}: {e}")
-        if dest.exists():
-            dest.unlink()
         return None
 
 
-def ensure_model(name: str, auto_download: bool = True) -> Optional[Path]:
+def ensure_model(name: str, auto_download: bool = False) -> Optional[Path]:
     """
     Ensure a model is available. Downloads if not present (when auto_download=True).
     Returns the model path if available, None if unavailable.

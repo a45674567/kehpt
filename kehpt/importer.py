@@ -37,6 +37,8 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import __version__
+from .ingestion import RASTER_EXTENSIONS, SUPPORTED_EXTENSIONS as MEDIA_EXTENSIONS
+from .storage import atomic_text, confined
 from .delivery import (
     IntegrityError, RENAME_TOKENS, _copy_verified, _unique_target,
     render_name, sha256_file, validate_template,
@@ -47,13 +49,6 @@ log = logging.getLogger("kehpt.importer")
 IMPORT_LOG_DIR = "kehpt_import_logs"
 INDEX_NAME = "hash_index.json"
 DEFAULT_FOLDER_FORMAT = "%Y-%m-%d"
-
-RAW_EXTENSIONS = {
-    ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".raf", ".orf",
-    ".rw2", ".pef", ".ptx", ".dng", ".3fr", ".iiq", ".erf", ".mrw", ".x3f",
-}
-JPEG_EXTENSIONS = {".jpg", ".jpeg"}
-MEDIA_EXTENSIONS = RAW_EXTENSIONS | JPEG_EXTENSIONS
 
 # Statuses in the plan
 NEW = "new"
@@ -166,7 +161,7 @@ def capture_datetime(path) -> Tuple[datetime, str]:
     """(when the photo was taken, "exif" or "mtime")."""
     path = Path(path)
     dt = None
-    if path.suffix.lower() in JPEG_EXTENSIONS:
+    if path.suffix.lower() in RASTER_EXTENSIONS:
         dt = _exif_via_pillow(path)
     if dt is None:
         dt = _exif_via_exiftool(path)
@@ -219,7 +214,7 @@ def validate_import_template(template: str) -> None:
 def camera_model(path) -> str:
     """Camera make and model from EXIF, or "Unknown"."""
     path = Path(path)
-    if path.suffix.lower() in JPEG_EXTENSIONS:
+    if path.suffix.lower() in RASTER_EXTENSIONS:
         try:
             from PIL import Image
             with Image.open(path) as img:
@@ -310,10 +305,7 @@ class LibraryIndex:
         if not self.dirty:
             return
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._path.with_name(self._path.name + ".part")
-        tmp.write_text(json.dumps({"version": 1, "files": self._cache}, indent=1),
-                       encoding="utf-8")
-        os.replace(tmp, self._path)
+        atomic_text(self._path, json.dumps({"version": 1, "files": self._cache}, indent=1))
         self.dirty = False
 
     def __len__(self) -> int:
@@ -331,7 +323,9 @@ def _walk_media(root: Path, skip_dirs=frozenset()) -> Iterable[Path]:
             if name.startswith("."):          # ._AppleDouble, .DS_Store ...
                 continue
             if Path(name).suffix.lower() in MEDIA_EXTENSIONS:
-                yield Path(dirpath) / name
+                path = Path(dirpath) / name
+                if not path.is_symlink() and path.is_file():
+                    yield path
 
 
 def _sidecar_for(image: Path) -> Optional[Path]:
@@ -339,7 +333,7 @@ def _sidecar_for(image: Path) -> Optional[Path]:
     for cand in (image.with_suffix(".xmp"), image.with_suffix(".XMP"),
                  image.with_name(image.name + ".xmp"),
                  image.with_name(image.name + ".XMP")):
-        if cand.is_file():
+        if not cand.is_symlink() and cand.is_file():
             return cand
     return None
 
@@ -537,6 +531,7 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
         raise ImportUsageError("the backup folder must be separate from the "
                            "source and the destination")
 
+    confined(dest, dest / IMPORT_LOG_DIR)
     dest.mkdir(parents=True, exist_ok=True)
     if library is None:
         library = LibraryIndex(dest).refresh()
@@ -585,6 +580,7 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
                         parent_final = resolved.get(item["parent"])
                         if parent_final is not None:
                             planned = _sidecar_path(parent_final, item["style"])
+                    confined(dest, planned)
                     target, present = _unique_target(planned, item["sha256"])
                     if present:
                         status = "already-present"
@@ -610,6 +606,7 @@ def execute_import(plan: List[Dict], source, dest, backup=None,
 
                 backup_to = None
                 if backup is not None:
+                    confined(backup, _backup_target(backup, item["rel"]))
                     bt, bpresent = _unique_target(_backup_target(backup, item["rel"]),
                                                   item["sha256"])
                     if not bpresent:

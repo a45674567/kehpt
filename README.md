@@ -2,11 +2,13 @@
 
 Local-first AI photo culling and hash-verified card ingest — runs entirely on your machine without subscriptions, cloud uploads, or black-box decisions.
 
-Kehpt (pronounced *"kept"*, renamed from `fixxer` at v0.3.0) scores RAW and JPEG shoots for sharpness, exposure, blinks, and expression, writes non-destructive XMP sidecars for Lightroom Classic and Capture One, and verifies every card import and pick delivery with SHA-256 checksums.
+Kehpt (pronounced *"kept"*, renamed from `fixxer` at v0.3.0) scores RAW, JPEG and TIFF shoots for sharpness, exposure, blinks, and expression, writes non-destructive XMP sidecars for Lightroom Classic and Capture One, and verifies every card import and pick delivery with SHA-256 checksums.
 
 ## Quick Start
 
-Requires macOS (Apple Silicon or Intel), Python 3.10+ (`pyproject.toml` declares `>=3.9`), [Homebrew](https://brew.sh), and `exiftool` for reading RAW capture dates.
+This branch contains the **0.5.0rc1 release candidate**. Use a backed-up test shoot before working with client originals. See [release checks](RELEASE.md) and [feature coverage](GOALS.md).
+
+Use Python 3.10–3.12 and ExifTool for RAW capture dates. The example uses macOS and Homebrew. On Linux or Windows install from a checkout with `python -m pip install .` in a fresh virtual environment. On Debian, install `libgl1`, `libglib2.0-0` and `libgles2` for native image and face processing. Avoid mixing OpenCV distributions in one environment.
 
 1. Install Python, `exiftool`, and `pipx`, then install Kehpt:
 
@@ -23,10 +25,10 @@ Requires macOS (Apple Silicon or Intel), Python 3.10+ (`pyproject.toml` declares
    ```bash
    kehpt setup
    kehpt --version
-   # kehpt, version 0.4.0
+   # kehpt, version 0.5.0rc1
    ```
 
-   Skipping `kehpt setup` falls back to OpenCV face detection, so culling still runs offline.
+   Setup checks the downloaded SHA-256 before replacing a cached model. Skipping setup uses offline OpenCV detection. Culling never downloads a model.
 
 3. Cull a shoot, review picks in the local browser UI, and copy verified keepers:
 
@@ -198,9 +200,56 @@ Supported keys: `genre`, `target`, `count`, `workers`, `score_workers`, `phash_t
 - **No supported files or cloud I/O errors**: ensure iCloud, OneDrive, or Google Drive folders are downloaded locally (**Always Keep on This Device** in Finder).
 - **Missing faces on shoots with people**: run `kehpt setup` so MediaPipe's model is installed instead of the OpenCV fallback.
 - **Changed genre**: re-running `kehpt cull --genre <other>` re-scores existing frames with that genre's weights (instant, nothing is reopened) and keeps your review calls. Running `kehpt cull` without `--genre` means your config file's genre, or `general`, so set `genre` in `~/.kehpt/config.json` if you always shoot one kind.
-- **Fresh re-cull**: re-running `kehpt cull` keeps manual review decisions; delete `.kehpt.db` inside the shoot folder to reset completely.
+- **Fresh re-cull**: re-running `kehpt cull` keeps manual review decisions; back up the project database with the server stopped before starting a fresh project. A reset discards manual ratings and correction history.
 
 All scoring, database state, and the local review server stay on your machine; no photos, previews, or metadata leave your device.
+
+## Review a shoot
+
+Use `kehpt cull SHOOT --dry-run` to count supported files without creating a project. The first actual cull after upgrading may regenerate previews. Use `--no-export` to defer XMP and CSV output. The rating brush in `kehpt review SHOOT` applies a rating by click or drag to up to 250 frames at once. Press Esc to turn it off. One to five stars keeps a frame. Zero clears stars without changing the keep decision. Use `kehpt review SHOOT --editor /path/to/application` to enable **Open in editor** in the lightbox. Supply a trusted executable or macOS .app that accepts a photo path. This sends the original to that app, whose save behaviour is outside Kehpt's control.
+
+For optional same-moment grouping, install the phase2 extras and run `kehpt cull SHOOT --moment-model /path/to/visual.onnx --similarity 0.96`. Supply a trusted RGB float32 image encoder using 0–1 inputs, NCHW or NHWC, and a feature vector as its first output. The threshold is cosine similarity against the first frame of a group within the timestamp window. Lowering it joins more frames. Without the encoder, grouping uses perceptual hashes. Compare a representative burst before using a model across a shoot.
+
+## Build an offline library
+
+```bash
+kehpt library scan /Volumes/Archive --name Archive --depth light
+kehpt library scan /Volumes/Backup --name Backup --depth deep
+kehpt library browse
+# Open http://127.0.0.1:7843
+kehpt library find "wedding"
+kehpt library label tag portrait 12 19
+kehpt library find portrait --save Portraits
+kehpt library find --bin Portraits
+kehpt library find --similar 12
+kehpt library label album Portfolio 12 19
+kehpt library gather Portfolio /Volumes/Delivery --dry-run
+kehpt library gather Portfolio /Volumes/Delivery
+```
+
+Replace the example file IDs with those returned by `find`. Use the same name, path and depth to refresh each source. Non-hidden regular files are indexed, including video and XMP. Symlinks are skipped. Search matches terms across paths, drive names, camera text and tags. Saved searches rerun on current catalogue data. Similarity uses perceptual hashes and colour, so it works offline without a model.
+
+| Depth | Locally retained information |
+| --- | --- |
+| metadata (default) | Relative path, size and modification time |
+| light | Metadata plus camera information when available, a 320 px photo preview and similarity features |
+| deep | Light data with a 768 px preview and a SHA-256 for each file |
+
+The catalogue and cached previews stay under `~/.kehpt/catalog`. Change this with `KEHPT_CATALOG` or `kehpt library --store PATH ...`. Keep that folder outside scanned sources. Cached previews persist even after disconnection or a lower-depth scan. Protect this folder like your originals. Local browser playback depends on the installed browser codecs and an attached drive.
+
+Gather checks the full album for missing files before copying. Reconnect missing drives at their original paths. Gather uses per-drive subdirectories and preserves relative paths. Include sidecars explicitly in the album if needed. Every copy is SHA-256 verified and logged. A deep scan also lets gather compare the source with its indexed hash. If content changed, investigate and rescan before retrying. Files with unchanged sizes and modification times reuse the index.
+
+## Develop and proof
+
+```bash
+kehpt learn-style studio.json --pair before.jpg after.jpg --pair second.jpg second-edited.jpg
+kehpt develop SHOOT JPEGs --style studio.json --exposure 0.3 --contrast 1.05 --min-stars 4
+kehpt gallery SHOOT Proofs --look warm --title "Wedding proofs" --max-edge 1600
+```
+
+Use a new destination outside the shoot. These commands render keepers to new sRGB JPEGs and record output hashes in `manifest.json`. Development decodes the full RAW with camera white balance. Starter looks are `neutral`, `warm` and `mono`. Both commands accept exposure in stops, contrast and saturation multipliers, and an optional learned style. Each pair should show the same scene before and after editing. Learning fits three global colour curves. Local masks and subject-specific edits are outside that model. Experimental `--soften 0.25` uses a feathered face region with an edge-preserving filter. Inspect results before delivery.
+
+To preview proofs, run `python -m http.server 7850 --bind 127.0.0.1 --directory Proofs` and open `http://127.0.0.1:7850`. Share only the proof folder through access-controlled hosting. The static gallery has no authentication or server-side storage. Anyone who can access the folder can download its JPEGs. Favourites stay in the viewer's browser. **Save list** downloads `favourites.json` for the viewer to return to you. Match its gallery ID to the manifest and the numbered JPEGs to project image IDs. No uploads, email or payments occur.
 
 ## Development
 

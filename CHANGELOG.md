@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0rc1 (unreleased)
+
+- Added multi-drive indexing, offline photo previews, local media playback, tags, albums, saved text searches, perceptual similarity and SHA-256 verified album gathering.
+- Added a transactional rating brush, optional local ONNX burst grouping, TIFF ingest and previews, and a configured editor hand-off.
+- Added paired-example RGB style learning, batch JPEG rendering from originals and static proof galleries with downloadable favourites.
+- Kept the browser tools on loopback and replaced the Flask development server with Waitress. Restricted file paths, escaped filenames and checked browser request origins.
+- Made cull dry runs read-only, refreshed missing and changed previews, preserved decisions across failed re-culls and protected externally edited XMP packets.
+- Added independent staging files, destination collision protection, model checksum validation and explicit offline fallback. Removed the conflicting second OpenCV package.
+- Extended the CI matrix and added tests, release-tag verification and distribution checks before publication.
+
 ## 0.4.0 (2026-12-14)
 
 ### Added

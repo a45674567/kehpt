@@ -1,0 +1,33 @@
+# Kehpt 0.5.0rc1 release checks
+
+Treat this revision as a candidate for evaluation on backed-up material. A push to main runs tests. It does not publish a release.
+
+## Reproduce on a clean checkout
+
+Use a fresh environment, Python 3.10 or 3.12, and the native libraries listed in the README.
+
+```sh
+python -m pip install --upgrade pip build twine
+python -m pip install ".[dev]"
+python -m pip check
+KEHPT_FACE_BACKEND=opencv python -m pytest -q
+python -m build
+python -m twine check --strict dist/*
+```
+
+Repeat in a separate environment with `.[dev,phase2]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect both HTML templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
+
+## Before general availability
+
+- Confirm the Linux, macOS and Windows CI jobs for the exact release commit. Test on a clean Mac and Windows workstation, including MediaPipe setup, browser launch, file permissions and editor hand-off.
+- Use a backed-up real shoot from each supported camera family. Compare orientation, white balance, focus ranking, blink false positives and keeper recall with a photographer's delivered files. Record the camera, sample size and results from `kehpt eval`. Include low light, mixed RAW/JPEG and rotated TIFFs.
+- Import from removable media to separate primary and backup volumes. Check the manifests against independent hashes. Exercise cancellation, unplug, duplicate filenames, case-insensitive volumes, low disk space and a resumed run. Compare source and foreign XMP hashes before and after.
+- Benchmark cold and incremental scans, peak memory, disk usage and browser latency at the largest intended library size. Check that offline browsing still works after disconnection. Test reconnection at the original mount point.
+- Open exported XMP in the target Lightroom and Capture One versions. Verify star, label and pick interpretation. Inspect developed images and proofs for colour shifts, unwanted smoothing, metadata and privacy. Review the entire client folder before sharing.
+- Review native component and model licensing, dependency advisories and installer signing before distributing bundled binaries. No bundled desktop installer or account-based hosting is included.
+
+## Operational limits and recovery
+
+Close all Kehpt processes before backing up a project or catalogue. Preserve the project directory, including hidden databases, local profiles, sidecars and any SQLite WAL files. Preserve the catalogue directory separately. Use stable project paths. Manual decisions and catalogue tags are keyed to files by path, so avoid replacing a photo with a different one of the same name. Only open trusted projects and local model files.
+
+For an interrupted verified transfer, inspect the manifest and source hashes, fix the storage problem, then rerun. Import and gather reuse identical files. Keep the original card until independent copies are confirmed. A failed development run can leave a partial output folder with `completed: false`. Choose a fresh destination on retry. If reverting, install the previous known-good revision in a new environment and restore the pre-upgrade project backup. Keep new exports and the separate library until verified.

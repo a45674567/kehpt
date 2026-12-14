@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Open-source AI photo culling engine - rebuilt from first principles"
 authors = [{ name = "Andre De Jager", email = "andre@andredejager.com.au" }]
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSES-THIRD-PARTY.md"]
 readme = "README.md"
 requires-python = ">=3.9"
 keywords = ["photography", "culling", "ai", "lightroom", "raw", "xmp"]
@@ -24,19 +24,18 @@ classifiers = [
 ]
 dependencies = [
     "rawpy>=0.18",
-    "Pillow>=9.0",
+    "Pillow>=10.3",
     "imagehash>=4.3",
     "numpy>=1.23",
     "scipy>=1.9",
-    # Both OpenCV packages install the same `cv2` module. OpenCV 5 drops the
-    # Haar cascades the face fallback needs. mediapipe pulls in the contrib
-    # package unpinned, so it has to be capped here too.
-    "opencv-python-headless>=4.6,<5",
+    # Use only the OpenCV distribution required by MediaPipe. Haar requires <5.
     "opencv-contrib-python>=4.6,<5",
     "click>=8.0",
     "tqdm>=4.60",
     "piexif>=1.1",
     "flask>=2.3",
+    "Jinja2>=3.1.6",
+    "waitress>=3.0.2",
     "mediapipe>=0.10",
 ]
 
@@ -59,7 +58,7 @@ Issues = "https://github.com/a45674567/kehpt/issues"
 Changelog = "https://github.com/a45674567/kehpt/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-packages = ["kehpt", "kehpt.ui"]
+packages = ["kehpt", "kehpt.ui", "kehpt.ui.templates"]
 
 # Single source of truth for the version: kehpt/__init__.py
 [tool.setuptools.dynamic]
@@ -67,3 +66,6 @@ version = { attr = "kehpt.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"kehpt.ui" = ["templates/*.html"]

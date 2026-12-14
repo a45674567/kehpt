@@ -30,3 +30,8 @@ kehpt_selections.csv
 kehpt_delivery.json
 kehpt_import_logs/
 *.xmp.kehpt-bak
+.kehpt_previews/
+.kehpt_cache/
+kehpt-gather-*.json
+catalog.sqlite3*
+.ruff_cache/

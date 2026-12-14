@@ -1,21 +1,77 @@
-# Goals and standing instructions
+# Kehpt feature coverage
 
-Read this file, then `HANDOVER.md`, at the start of every session on this project, before changing anything.
+## 1. Mission
 
-## Project goal
+Build one open-source, local-first desktop tool that does everything two commercial products do:
 
-Kehpt (renamed from Fixxer at v0.3.0) is a local-first, open-source AI photo culling and hash-verified card-ingest tool. It runs on the user's machine with no subscriptions, cloud uploads or black-box decisions. Originals and foreign sidecars are never modified.
+- **Aftershoot** (aftershoot.com): AI culling, style-learning edits, retouching, client galleries.
+- **Diem** (downloaddiem.com): a searchable catalogue of every hard drive and cloud account, with AI search, albums and file gathering.
 
-## Standing instructions for Claude
+Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & learning loop (`kehpt insights` + `kehpt taste`), XMP export, and verified card ingest/pick delivery. The table tracks remaining work against public product descriptions.
 
-1. **ALWAYS deliver exactly these 3 files at the end of every round of changes. This is the user's rule, stated explicitly:**
-   1. `GOALS.md` (this file), as a separate file
-   2. `HANDOVER.md`, as a separate file
-   3. a zip of the project so far, named `kehpt-progress-<major>-<NN>.zip` and counting up from the last one (for example `kehpt-progress-0-09.zip`)
+## 2. Ground rules
 
-   Send all three every time, even when a round only touches one of them. Never send the zip alone. Do not substitute `README.md` or `CHANGELOG.md` for any of them (they stay inside the zip).
-2. Rewrite `HANDOVER.md` at the end of every round so it describes the project as it stands after that round. A new session must be able to carry on from the three files alone.
-3. Update `README.md` and `CHANGELOG.md` in the same round as any user-visible change.
-4. Run the full test suite before delivering (`KEHPT_FACE_BACKEND=opencv pytest -q`) and report the pass count in `HANDOVER.md`.
-5. Keep the zip clean: no `__pycache__`, `.pytest_cache` or `*.egg-info`.
-6. If this list is wrong or incomplete, the user will correct it here, and this file wins over anything remembered elsewhere.
+1. **Open source.** Every dependency, model and bundled asset must have a licence compatible with the repo's licence (MIT). Record each one in `LICENSES-THIRD-PARTY.md` when it is added.
+2. **Local-first.** Processing happens on the user's machine. No cloud upload, no required account, no telemetry. Anything networked (cloud drives, hosted galleries) is opt-in and clearly marked.
+3. **Non-destructive.** Never modify originals. Write XMP sidecars and a project database; back up anything we overwrite.
+4. **Verified.** Every copy is SHA-256 checked, with a manifest.
+5. **Clean-room.** Build from public product pages, public docs and our own design. Don't decompile or inspect the commercial apps, and don't copy their UI assets, names, or bundled content (for example their pro-made editing styles).
+6. **Explainable.** A user can always see why a photo was kept, rejected or marked Maybe.
+
+## 3. Parity map
+
+**RC** means implemented in 0.5.0rc1 pending field validation. Other statuses are **SHIPPED** (in `v0.4.0`), **PARTIAL** (a foundation exists), **PLANNED**, **RISK** (licence or feasibility question, see section 5).
+
+### 3a. Aftershoot parity
+
+| ID | Capability | Status | Notes |
+| :-- | :-- | :-- | :-- |
+| CULL-01 | Automated culling pass | SHIPPED | `kehpt cull` |
+| CULL-02 | Scoring: sharpness, exposure, blinks, expression | SHIPPED | MediaPipe FaceLandmarker + OpenCV `< 5` Haar fallback (OpenCV 5 issue fixed in `v0.4.0`) |
+| CULL-03 | Genre-aware presets | SHIPPED | `--genre`, `--target`, `--count`; genre changes re-score from stored sub-scores (`v0.4.0`) |
+| CULL-04 | Burst grouping | SHIPPED | pHash + timestamp window; handles `--time-offset` per camera |
+| CULL-05 | Intent-aware duplicates (true duplicate vs creative variation) | PARTIAL | Optional local ONNX cosine grouping with temporal anchors. Intent accuracy needs real-shoot evaluation. |
+| CULL-06 | AI-assisted review (keep/reject UI) | SHIPPED | Local browser UI (`kehpt review`) with Keep/Reject/Maybe/Uncertain filters, filmstrip, and XMP export |
+| CULL-07 | Survey (compare) mode, one-click rating brush, grid and loupe views | RC | Survey, keyboard stars, loupe, grid and click/drag rating brush. |
+| CULL-08 | Learns the user's culling preferences over time | SHIPPED | `kehpt insights` (`--apply`/`--reset`) + Phase 2 learned taste model (`kehpt taste`, `kehpt cull --taste`, `corrections.embedding_json`, optional `onnxruntime` embedder) in `v0.4.0` |
+| EXP-01 | XMP sidecars for Lightroom Classic and Capture One | SHIPPED | Foreign sidecars protected; `--overwrite-sidecars` creates verified `.kehpt-bak` |
+| EXP-02 | One-click hand-off to Photoshop, Bridge, Photo Mechanic, Lightroom | PARTIAL | Open in a configured editor. Application-specific catalogue imports remain unverified. |
+| EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
+| EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Kehpt JSON profiles only. No third-party preset parser. |
+| EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
+| EDIT-04 | Built-in RAW editor (preview, adjust, export) | PARTIAL | Full RAW render and batch CLI controls. Interactive adjustment preview pending. |
+| RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face-region smoothing only. |
+| RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
+| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Re-detect face regions for each batch image. |
+| GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static downloadable proofs, browser favourites and JSON return. No hosted accounts or live sync. |
+| GAL-02 | Face search and keyword search for clients | PLANNED | Reuses SRCH-04 |
+| GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
+| PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
+| PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
+| PLAT-03 | Fully offline operation | SHIPPED | OpenCV fallback & `kehpt taste` (`scipy` solver) run offline; MediaPipe needs one-time `kehpt setup` while online |
+
+### 3b. Diem parity
+
+| ID | Capability | Status | Notes |
+| :-- | :-- | :-- | :-- |
+| ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`) |
+| CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | PARTIAL | Offline paths and previews, named drives and incremental rescans. Folder tree navigation pending. |
+| CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
+| CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
+| CAT-04 | Browse and play cloud files without downloading | PLANNED | |
+| SRCH-01 | Natural-language search by content, objects and mood | PLANNED | Local embedding model |
+| SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash and colour. No video matching. |
+| SRCH-03 | Search by what is said (transcription) | PLANNED | Local speech-to-text |
+| SRCH-04 | Face detection and grouping into people | PLANNED | Check model licences |
+| SRCH-05 | Places view on a world map from GPS | PLANNED | |
+| SRCH-06 | Saved searches that update themselves (smart bins) | RC | Saved text searches reflect rescans. |
+| SRCH-07 | Custom tags | RC | Local tags via CLI and browser. |
+| ALB-01 | Albums | RC | Local albums across indexed sources. |
+| ALB-02 | Gather: say which drives to plug in, then collect the files | RC | Missing-drive preflight and verified gathering. |
+| ALB-03 | Verified transfer to any destination | RC | SHA-256 verification and JSON manifests for local destinations. |
+| VIEW-01 | Media browser with real-time playback | PARTIAL | Online files in browser-supported formats, including range requests. |
+| VIEW-02 | RAW photo preview | RC | Embedded RAW previews or half-size fallback, cached offline. |
+| VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
+| VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
+| VIEW-05 | LUT preview overlay | PLANNED | |
+| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | `kehpt stats` reads camera, lens, focal length, ISO |

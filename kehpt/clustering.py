@@ -14,7 +14,7 @@ with one elected candidate (highest priority for IQA scoring) per group.
 import imagehash
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 from PIL import Image
 
 log = logging.getLogger("kehpt.clustering")
@@ -147,7 +147,8 @@ def hamming_distance(h1: str, h2: str) -> int:
 
 def cluster_images(images: list, phash_threshold: int = PHASH_THRESHOLD,
                    timestamp_window: float = TIMESTAMP_WINDOW,
-                   time_offsets: Optional[Dict[str, float]] = None) -> dict:
+                   time_offsets: Optional[Dict[str, float]] = None,
+                   moment_model: Optional[Path] = None, similarity: float = 0.96) -> dict:
     """
     Cluster images into duplicate/burst groups.
     images: list of sqlite3.Row with fields: id, capture_ts, preview_path
@@ -176,6 +177,25 @@ def cluster_images(images: list, phash_threshold: int = PHASH_THRESHOLD,
 
     with_ts_sorted = sorted(with_ts, key=lambda i: (eff_ts[i["id"]], i["id"]))
 
+    vectors = {}
+
+    def matches(img, member):
+        left, right = img["id"], member["id"]
+        if abs(eff_ts[left] - eff_ts[right]) > timestamp_window:
+            return False
+        if moment_model:
+            from .taste import extract_onnx_embedding
+            for frame in (img, member):
+                if frame["id"] not in vectors:
+                    vectors[frame["id"]] = extract_onnx_embedding(frame["preview_path"], moment_model)
+            a, b = vectors[left], vectors[right]
+            if a and b:
+                if len(a) != len(b):
+                    raise ValueError("Inconsistent embedding dimensions")
+                return sum(x * y for x, y in zip(a, b)) >= similarity
+        return (hashes[left] and hashes[right]
+                and hamming_distance(hashes[left], hashes[right]) <= phash_threshold)
+
     temporal_groups = []
     current_group   = []
 
@@ -199,12 +219,14 @@ def cluster_images(images: list, phash_threshold: int = PHASH_THRESHOLD,
 
         subgroups = []
         for img in temp_group:
-            h = hashes.get(img["id"])
             placed = False
             for sg in subgroups:
-                for member in sg:
-                    mh = hashes.get(member["id"])
-                    if h and mh and hamming_distance(h, mh) <= phash_threshold:
+                # Compare against the anchor in embedding mode so that a
+                # sequence of gradual changes cannot swallow a new pose.
+                for member in (sg[:1] if moment_model else reversed(sg)):
+                    if eff_ts[img["id"]] - eff_ts[member["id"]] > timestamp_window:
+                        break
+                    if matches(img, member):
                         sg.append(img)
                         placed = True
                         break
@@ -241,7 +263,8 @@ def cluster_images(images: list, phash_threshold: int = PHASH_THRESHOLD,
 def run_clustering(db, phash_threshold: int = PHASH_THRESHOLD,
                    timestamp_window: float = TIMESTAMP_WINDOW,
                    progress_callback=None,
-                   time_offsets: Optional[Dict[str, float]] = None) -> int:
+                   time_offsets: Optional[Dict[str, float]] = None,
+                   moment_model: Optional[Path] = None, similarity: float = 0.96) -> int:
     """Run clustering on all images in db and persist group assignments."""
     images = db.get_images()
     if not images:
@@ -253,23 +276,25 @@ def run_clustering(db, phash_threshold: int = PHASH_THRESHOLD,
         phash_threshold=phash_threshold,
         timestamp_window=timestamp_window,
         time_offsets=time_offsets,
+        moment_model=moment_model, similarity=similarity,
     )
 
     # Clear existing groups - clustering is always a full rebuild for idempotency
-    db.clear_groups()
-    log.info(f"Clustering: {len(images)} images -> {len(groups)} groups")
+    with db.transaction():
+        db.clear_groups()
+        log.info(f"Clustering: {len(images)} images -> {len(groups)} groups")
 
-    total = 0
-    for gid, members in groups.items():
-        for m in members:
-            db.upsert_group_membership(
-                group_id=gid,
-                image_id=m["image_id"],
-                phash=m["phash"] or "",
-                is_candidate=m["is_candidate"],
-            )
-        total += 1
-        if progress_callback:
-            progress_callback(total, len(groups))
+        total = 0
+        for gid, members in groups.items():
+            for m in members:
+                db.upsert_group_membership(
+                    group_id=gid,
+                    image_id=m["image_id"],
+                    phash=m["phash"] or "",
+                    is_candidate=m["is_candidate"],
+                )
+            total += 1
+            if progress_callback:
+                progress_callback(total, len(groups))
 
     return total

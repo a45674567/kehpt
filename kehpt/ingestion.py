@@ -31,7 +31,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from PIL import Image
+from PIL import Image, ImageOps
+from .storage import staged
+import os
 import io
 
 log = logging.getLogger("kehpt.ingestion")
@@ -52,7 +54,8 @@ RAW_EXTENSIONS = {
     ".x3f",
 }
 JPEG_EXTENSIONS      = {".jpg", ".jpeg"}
-SUPPORTED_EXTENSIONS = RAW_EXTENSIONS | JPEG_EXTENSIONS
+RASTER_EXTENSIONS = JPEG_EXTENSIONS | {".tif", ".tiff"}
+SUPPORTED_EXTENSIONS = RAW_EXTENSIONS | RASTER_EXTENSIONS
 PREVIEW_DIR          = ".kehpt_previews"
 EXCLUDED_DIRS        = {PREVIEW_DIR, ".kehpt_cache", "__pycache__", ".git"}
 
@@ -65,26 +68,18 @@ def scan_directory(directory: Path, recursive: bool = True) -> List[Path]:
     directory = Path(directory)
     files     = []
 
-    def _should_skip(rel: Path) -> bool:
-        for part in rel.parts:
-            if part in EXCLUDED_DIRS or (part.startswith(".") and part != "."):
-                return True
-        return False
+    def fail(error):
+        raise error
 
-    if recursive:
-        for ext in SUPPORTED_EXTENSIONS:
-            for f in directory.rglob(f"*{ext}"):
-                if not _should_skip(f.relative_to(directory)):
-                    files.append(f)
-            for f in directory.rglob(f"*{ext.upper()}"):
-                if not _should_skip(f.relative_to(directory)):
-                    files.append(f)
-    else:
-        for ext in SUPPORTED_EXTENSIONS:
-            files.extend(directory.glob(f"*{ext}"))
-            files.extend(directory.glob(f"*{ext.upper()}"))
-
-    return sorted(set(files), key=lambda p: p.name.lower())
+    for root, dirs, names in os.walk(directory, onerror=fail):
+        dirs[:] = [d for d in dirs if recursive and d not in EXCLUDED_DIRS
+                   and not d.startswith(".") and not (Path(root) / d).is_symlink()]
+        for name in names:
+            path = Path(root) / name
+            if (not name.startswith(".") and path.suffix.lower() in SUPPORTED_EXTENSIONS
+                    and not path.is_symlink() and path.is_file()):
+                files.append(path)
+    return sorted(files, key=lambda p: (p.name.casefold(), str(p)))
 
 
 def _filename_sequence_ts(path: Path, base_ts: float = 1_700_000_000.0) -> Optional[float]:
@@ -203,25 +198,41 @@ def extract_exif_piexif(path: Path) -> dict:
         return {}
 
 
+def _preview_file(path: Path, preview_dir: Path, max_dimension: int = 1024):
+    st = path.stat()
+    key = f"{path}:{st.st_mtime_ns}:{st.st_size}:{max_dimension}"
+    return preview_dir / (hashlib.sha256(key.encode()).hexdigest() + ".jpg")
+
+
 def extract_preview(path: Path, preview_dir: Path,
                     max_dimension: int = 1024) -> Optional[Path]:
     """Extract or cache the JPEG preview for a RAW/JPEG file."""
+    if preview_dir.is_symlink():
+        raise OSError("Refusing symlinked preview directory")
     preview_dir.mkdir(parents=True, exist_ok=True)
-    preview_path = preview_dir / f"{path.stem}_{hashlib.md5(str(path).encode()).hexdigest()[:8]}.jpg"
+    preview_path = _preview_file(path, preview_dir, max_dimension)
 
-    if preview_path.exists():
+    if preview_path.is_file() and not preview_path.is_symlink():
+        return preview_path
+
+    def cache(img):
+        with staged(preview_path) as temp:
+            img.save(temp, "JPEG", quality=85)
+            os.replace(temp, preview_path)
         return preview_path
 
     ext = path.suffix.lower()
 
-    if ext in JPEG_EXTENSIONS:
+    if ext in RASTER_EXTENSIONS:
         try:
-            img = Image.open(path)
-            img = _resize_to_max(img, max_dimension).convert("RGB")
-            img.save(str(preview_path), "JPEG", quality=85)
-            return preview_path
+            with Image.open(path) as source:
+                img = ImageOps.exif_transpose(source)
+                if img.mode.startswith("I;16"):
+                    import numpy as np
+                    img = Image.fromarray((np.asarray(img) >> 8).astype("uint8"))
+                return cache(_resize_to_max(img.convert("RGB"), max_dimension))
         except Exception as e:
-            log.warning(f"JPEG preview failed for {path.name}: {e}")
+            log.warning(f"Image preview failed for {path.name}: {e}")
             return None
 
     try:
@@ -234,8 +245,7 @@ def extract_preview(path: Path, preview_dir: Path,
             else:
                 raise ValueError(f"Unknown thumb format: {thumb.format}")
             img = _resize_to_max(img, max_dimension).convert("RGB")
-            img.save(str(preview_path), "JPEG", quality=85)
-            return preview_path
+            return cache(img)
     except Exception as e:
         log.debug(f"Preview extract failed for {path.name}, trying postprocess: {e}")
         try:
@@ -243,8 +253,7 @@ def extract_preview(path: Path, preview_dir: Path,
                 rgb = raw.postprocess(half_size=True, use_camera_wb=True,
                                       output_bps=8, no_auto_bright=True)
                 img = _resize_to_max(Image.fromarray(rgb), max_dimension)
-                img.save(str(preview_path), "JPEG", quality=85)
-                return preview_path
+                return cache(img)
         except Exception as e2:
             log.warning(f"All preview methods failed for {path.name}: {e2}")
             return None
@@ -255,7 +264,7 @@ def _resize_to_max(img: Image.Image, max_dim: int) -> Image.Image:
     if max(w, h) <= max_dim:
         return img
     scale = max_dim / max(w, h)
-    return img.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+    return img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
 
 
 def ingest_file(path: Path, preview_dir: Path,
@@ -268,7 +277,7 @@ def ingest_file(path: Path, preview_dir: Path,
         exif = existing_exif
     else:
         exif = extract_exif_exiftool(path)
-        if not exif.get("capture_ts") and ext in JPEG_EXTENSIONS:
+        if not exif.get("capture_ts") and ext in RASTER_EXTENSIONS:
             exif = extract_exif_piexif(path)
 
     # Fall back to filename-sequence timestamp if EXIF has none
@@ -309,27 +318,21 @@ def ingest_directory(directory: Path, db, recursive: bool = True,
 
     log.info(f"Found {len(files)} files")
 
-    existing_rows = db.get_images()
-    existing_exif = {
-        row["path"]: {
-            "capture_ts": row["capture_ts"],
-            "camera":     row["camera"],
-            "lens":       row["lens"],
-            "iso":        row["iso"],
-            "shutter":    row["shutter"],
-            "aperture":   row["aperture"],
-            "focal_mm":   row["focal_mm"],
-        }
-        for row in existing_rows
-    }
-
-    new_files = [f for f in files if str(f) not in existing_exif]
-    log.info(f"{len(new_files)} new / {len(files) - len(new_files)} cached")
+    cached = {row["path"]: row for row in db.get_images()}
+    new_files = []
+    for path in files:
+        row = cached.get(str(path))
+        expected = _preview_file(path, preview_dir)
+        if (not row or row["preview_path"] != str(expected)
+                or not expected.is_file() or expected.is_symlink()):
+            new_files.append(path)
+    log.info(f"{len(new_files)} new or changed / {len(files) - len(new_files)} cached")
 
     if not new_files:
         return 0
 
     ingested = 0
+    failed = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {
             pool.submit(ingest_file, f, preview_dir, None): f
@@ -339,11 +342,21 @@ def ingest_directory(directory: Path, db, recursive: bool = True,
             path = futures[future]
             try:
                 data = future.result()
-                db.upsert_image(data)
+                if not data["preview_path"]:
+                    raise ValueError("No readable preview")
+                with db.transaction():
+                    image_id = db.upsert_image(data)
+                    if str(path) in cached:
+                        db.conn.execute("DELETE FROM scores WHERE image_id=?", (image_id,))
+                        db.set_meta("last_clustered_image_count", -1)
                 ingested += 1
                 if progress_callback:
                     progress_callback(ingested, len(new_files), path.name)
             except Exception as e:
+                failed.append(path.name)
                 log.error(f"Ingestion failed for {path.name}: {e}")
 
+    if failed:
+        raise RuntimeError(f"Could not ingest {len(failed)} files, including {failed[0]}. "
+                           "Correct the files or permissions and rerun.")
     return ingested

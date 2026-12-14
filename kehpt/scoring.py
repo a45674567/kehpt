@@ -10,8 +10,7 @@ disable blink detection.
 
 Detector priority:
   1. MediaPipe FaceLandmarker (468 landmarks + blendshapes) — used if
-     the model file is downloaded (~2.9MB, fetched via `kehpt setup`
-     or auto-downloaded on first use).
+     the model file is downloaded (~2.9MB, fetched via `kehpt setup`).
   2. OpenCV Haar cascades — automatic fallback if the model is
      unavailable (offline, blocked network, etc). Always works,
      lower accuracy on difficult faces.
@@ -27,7 +26,7 @@ import math
 import os
 import threading
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 
@@ -78,23 +77,12 @@ def _resolve_backend() -> str:
             return _detector_backend
 
         try:
-            from .models import is_downloaded, ensure_model
+            from .models import is_downloaded
             if is_downloaded("face_landmarker"):
                 _detector_backend = "mediapipe"
-                log.info("Face detection backend: MediaPipe FaceLandmarker")
             else:
-                path = ensure_model("face_landmarker", auto_download=True)
-                if path:
-                    _detector_backend = "mediapipe"
-                    log.info("Face detection backend: MediaPipe FaceLandmarker (downloaded)")
-                else:
-                    _detector_backend = "opencv"
-                    log.warning(
-                        "MediaPipe model unavailable — falling back to OpenCV Haar "
-                        "cascades. Face detection accuracy will be reduced, "
-                        "particularly for angled or partially occluded faces. "
-                        "Run 'kehpt setup' to download the model when online."
-                    )
+                _detector_backend = "opencv"
+                log.info("No verified face model. Using OpenCV. Run 'kehpt setup' to download it.")
         except Exception as e:
             _detector_backend = "opencv"
             log.warning(f"MediaPipe unavailable ({e}) — using OpenCV fallback")
@@ -124,7 +112,9 @@ _SMILE_RIGHT_NAME = "mouthSmileRight"
 def _get_mp_landmarker():
     """Thread-local MediaPipe FaceLandmarker instance."""
     if not hasattr(_mp_thread_local, "landmarker"):
-        from .models import model_path
+        from .models import model_path, is_downloaded
+        if not is_downloaded("face_landmarker"):
+            raise ValueError("Missing or invalid face model. Run kehpt setup.")
         import mediapipe as mp
         from mediapipe.tasks.python.core.base_options import BaseOptions
         from mediapipe.tasks.python.vision import (
@@ -214,8 +204,13 @@ def _score_faces_mediapipe(img_rgb: np.ndarray) -> dict:
         result["min_ear"]    = min_ear if min_ear != float("inf") else None
         result["expression"] = float(np.mean(smile_vals)) if smile_vals else 0.0
 
-    except Exception as e:
-        log.debug(f"MediaPipe face scoring error: {e}")
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        global _detector_backend
+        if _detector_backend != "opencv":
+            log.warning("MediaPipe failed, switching to OpenCV: %s", exc)
+            _detector_backend = "opencv"
+    except Exception as exc:
+        log.debug("MediaPipe face scoring error: %s", exc)
 
     return result
 
@@ -469,7 +464,7 @@ def run_scoring(db, genre: str = "general", workers: int = None,
     backend = _resolve_backend()
 
     if workers is None:
-        workers = max(1, (os.cpu_count() or 4))
+        workers = max(1, min(8, os.cpu_count() or 4))
 
     log.info(f"Scoring {len(unscored)} images (genre={genre}, workers={workers}, face_backend={backend})")
     scored      = 0

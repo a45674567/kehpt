@@ -7,8 +7,8 @@ One .kehpt.db file per project directory.
 """
 
 import sqlite3
+from contextlib import contextmanager
 import json
-import time
 from pathlib import Path
 from typing import Optional
 
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS images (
     aperture    REAL,
     focal_mm    REAL,
     preview_path TEXT,
-    ingested_at REAL DEFAULT (unixepoch())
+    ingested_at REAL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
 );
 
 CREATE TABLE IF NOT EXISTS scores (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS scores (
     expression      REAL,
     composite       REAL,
     taste_score     REAL,
-    scored_at       REAL DEFAULT (unixepoch())
+    scored_at       REAL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
 );
 
 CREATE TABLE IF NOT EXISTS groups (
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS selections (
     reason          TEXT DEFAULT '',
     ai_confidence   REAL,
     human_override  INTEGER DEFAULT 0,
-    selected_at     REAL DEFAULT (unixepoch())
+    selected_at     REAL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
 );
 
 CREATE TABLE IF NOT EXISTS corrections (
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS corrections (
     human_decision  INTEGER,
     composite_score REAL,
     embedding_json  TEXT,
-    corrected_at    REAL DEFAULT (unixepoch())
+    corrected_at    REAL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
 );
 
 CREATE TABLE IF NOT EXISTS project_meta (
@@ -95,9 +95,14 @@ class ProjectDB:
     def __init__(self, project_dir: Path):
         self.project_dir = Path(project_dir)
         self.db_path = self.project_dir / ".kehpt.db"
+        self._in_batch = False
         self._conn: Optional[sqlite3.Connection] = None
 
     def connect(self) -> "ProjectDB":
+        if self._conn is not None:
+            return self
+        if self.db_path.is_symlink():
+            raise OSError("Refusing symlinked project database")
         # check_same_thread=False: the review server creates a fresh
         # ProjectDB per request, but the pipeline's worker threads share
         # one connection for the scoring/clustering passes. This flag
@@ -114,6 +119,19 @@ class ProjectDB:
             self._conn.execute("ALTER TABLE scores ADD COLUMN taste_score REAL")
         self._conn.commit()
         return self
+
+    @contextmanager
+    def transaction(self):
+        """Run a group of mutations as a single all-or-nothing write."""
+        if self._in_batch:
+            raise RuntimeError("Nested transaction")
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self._in_batch = True
+            try:
+                yield
+            finally:
+                self._in_batch = False
 
     def __enter__(self):
         return self.connect()
@@ -139,7 +157,8 @@ class ProjectDB:
             "INSERT OR REPLACE INTO project_meta(key, value) VALUES (?, ?)",
             (key, json.dumps(value))
         )
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def get_meta(self, key: str, default=None):
         row = self.conn.execute(
@@ -160,7 +179,8 @@ class ProjectDB:
                 ON CONFLICT(path) DO UPDATE SET {update_str}""",
             vals
         )
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
         return self.conn.execute(
             "SELECT id FROM images WHERE path=?", (data["path"],)
         ).fetchone()["id"]
@@ -198,7 +218,8 @@ class ProjectDB:
                 ON CONFLICT(image_id) DO UPDATE SET {update_str}""",
             vals
         )
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def get_scores(self):
         return self.conn.execute("""
@@ -214,14 +235,16 @@ class ProjectDB:
     def clear_scores(self):
         """Delete all scores — called before re-scoring."""
         self.conn.execute("DELETE FROM scores")
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     # ── Groups ────────────────────────────────────────────────────────────
 
     def clear_groups(self):
         """Delete all group assignments — called before re-clustering."""
         self.conn.execute("DELETE FROM groups")
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def upsert_group_membership(self, group_id: int, image_id: int,
                                  phash: str, is_candidate: bool = False):
@@ -229,7 +252,8 @@ class ProjectDB:
             INSERT OR REPLACE INTO groups(group_id, image_id, phash, is_candidate)
             VALUES (?, ?, ?, ?)
         """, (group_id, image_id, phash, 1 if is_candidate else 0))
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def get_groups(self):
         """Returns dict: group_id → list of (image_id, is_candidate)."""
@@ -254,7 +278,8 @@ class ProjectDB:
     def clear_selections(self):
         """Delete all selections — called before re-running selection engine."""
         self.conn.execute("DELETE FROM selections")
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def upsert_selection(self, image_id: int, data: dict):
         data["image_id"] = image_id
@@ -270,9 +295,12 @@ class ProjectDB:
                 ON CONFLICT(image_id) DO UPDATE SET {update_str}""",
             vals
         )
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
-    def get_selections(self):
+    def get_selections(self, ids=None):
+        params = tuple(ids) if ids is not None else ()
+        clause = "" if ids is None else " WHERE i.id IN (" + ",".join("?" * len(params)) + ")"
         return self.conn.execute("""
             SELECT i.id, i.path, i.filename, i.capture_ts, i.preview_path, i.camera,
                    sel.selected, sel.star, sel.colour_label, sel.pick_flag,
@@ -284,8 +312,7 @@ class ProjectDB:
             JOIN selections sel ON sel.image_id = i.id
             JOIN scores s ON s.image_id = i.id
             LEFT JOIN groups g ON g.image_id = i.id
-            ORDER BY sel.selected DESC, s.composite DESC
-        """).fetchall()
+        """ + clause + " ORDER BY sel.selected DESC, s.composite DESC", params).fetchall()
 
     def get_human_overrides(self) -> dict:
         """Return {image_id: selection row as dict} for every human-overridden image.
@@ -324,7 +351,8 @@ class ProjectDB:
             VALUES (?, ?, ?, ?, ?)
         """, (image_id, ai_decision, human_decision, composite,
               json.dumps(embedding) if embedding else None))
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
 
     def get_corrections(self):
         return self.conn.execute(

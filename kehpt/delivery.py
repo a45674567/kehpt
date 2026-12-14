@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from . import __version__
+from .storage import atomic_text, confined, publish_new, staged
 
 log = logging.getLogger("kehpt.delivery")
 
@@ -154,23 +155,14 @@ def _unique_target(target: Path, src_hash: str) -> Tuple[Path, bool]:
     delivered. If it exists with different content, a numeric suffix is used
     so nothing is ever overwritten.
     """
-    if not target.exists():
-        return target, False
-    try:
-        if sha256_file(target) == src_hash:
-            return target, True
-    except OSError:
-        pass
-    n = 1
+    n = 0
     while True:
-        candidate = target.with_name(f"{target.stem}_{n}{target.suffix}")
-        if not candidate.exists():
-            return candidate, False
-        try:
-            if sha256_file(candidate) == src_hash:
+        candidate = target if not n else target.with_name(f"{target.stem}_{n}{target.suffix}")
+        if not candidate.is_symlink():
+            if not candidate.exists():
+                return candidate, False
+            if candidate.is_file() and sha256_file(candidate) == src_hash:
                 return candidate, True
-        except OSError:
-            pass
         n += 1
 
 
@@ -269,22 +261,17 @@ def plan_delivery(db, dest, tiers: bool = False, include_xmp: bool = True,
 
 def _copy_verified(src: Path, dst: Path, src_hash: str) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    part = dst.with_name(dst.name + ".part")
-    try:
+    with staged(dst) as part:
         shutil.copy2(str(src), str(part))
+        with part.open("rb") as stream:
+            os.fsync(stream.fileno())
         copy_hash = sha256_file(part)
         if copy_hash != src_hash:
             raise IntegrityError(
                 f"Hash mismatch copying {src.name}: "
                 f"source {src_hash[:12]}… != copy {copy_hash[:12]}…"
             )
-        os.replace(str(part), str(dst))
-    finally:
-        if part.exists():
-            try:
-                part.unlink()
-            except OSError:
-                pass
+        publish_new(part, dst)
 
 
 def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
@@ -350,6 +337,8 @@ def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
             planned_dest = resolved[item["parent"]].with_suffix(".xmp")
 
         try:
+            confined(dest, planned_dest)
+            confined(db.project_dir, src)
             src_hash = sha256_file(src)
             target, present = _unique_target(planned_dest, src_hash)
             entry.update(dest=str(target), sha256=src_hash,
@@ -396,11 +385,9 @@ def deliver_picks(db, dest, tiers: bool = False, include_xmp: bool = True,
         "entries": summary["entries"],
     }
     try:
-        (dest / MANIFEST_NAME).write_text(
-            json.dumps(manifest, indent=2), encoding="utf-8"
-        )
+        atomic_text(dest / MANIFEST_NAME, json.dumps(manifest, indent=2))
     except OSError as e:
-        log.warning(f"Could not write delivery manifest: {e}")
+        raise IntegrityError(f"Could not write delivery manifest: {e}") from e
 
     if error is not None:
         raise error

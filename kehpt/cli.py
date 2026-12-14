@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 
 from . import __version__
+from .catalog_cli import library
+from .develop import develop, gallery, learn_style
 
 
 def setup_logging(verbose: bool):
@@ -82,10 +84,11 @@ def setup(force):
     \b
     Run this once after installing, while you have an internet connection.
     """
-    from .models import is_downloaded, download_model, model_status, MODELS
+    from .models import is_downloaded, download_model, MODELS
 
     click.echo("\n  Kehpt model setup\n")
 
+    failed = False
     for name, info in MODELS.items():
         if is_downloaded(name) and not force:
             click.echo(f"  [cached] {name} ({info['size_mb']:.1f} MB)")
@@ -96,8 +99,11 @@ def setup(force):
         if path:
             click.echo(f"  [done] {name} -> {path}")
         else:
+            failed = True
             click.echo(f"  [failed] {name} — Kehpt will use the OpenCV fallback instead.")
 
+    if failed:
+        raise click.ClickException("Model setup did not complete.")
     click.echo()
 
 
@@ -112,6 +118,8 @@ def _report_export(result, indent="", label="XMP: "):
         + (f"  |  {result['protected']} left untouched"
            if result.get("protected") else "")
     )
+    if result["failed"]:
+        raise click.ClickException("XMP export incomplete. Check the log for failed files.")
     if result.get("protected"):
         click.echo(
             f"{indent}      {result['protected']} existing sidecar(s) not written "
@@ -139,12 +147,16 @@ def _report_export(result, indent="", label="XMP: "):
               metavar="N",
               help="Keep exactly N images (overrides --target).")
 @click.option("--recursive/--no-recursive", default=True, show_default=True)
-@click.option("--workers", "-w", type=int, default=4, show_default=True,
+@click.option("--workers", "-w", type=click.IntRange(1, 64), default=4, show_default=True,
               help="Parallel workers for ingestion.")
-@click.option("--score-workers", type=int, default=None,
-              help="Parallel workers for scoring. Defaults to CPU count.")
-@click.option("--phash-threshold", type=int, default=12, show_default=True)
-@click.option("--timestamp-window", type=float, default=3.0, show_default=True)
+@click.option("--score-workers", type=click.IntRange(1, 64), default=None,
+              help="Parallel workers for scoring. Defaults to CPU count capped at 8.")
+@click.option("--moment-model", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Local visual ONNX model for same-moment grouping (requires phase2).")
+@click.option("--similarity", type=click.FloatRange(0, 1), default=0.96, show_default=True,
+              help="Minimum cosine similarity for --moment-model.")
+@click.option("--phash-threshold", type=click.IntRange(0, 64), default=12, show_default=True)
+@click.option("--timestamp-window", type=click.FloatRange(min=0), default=3.0, show_default=True)
 @click.option("--maybe-margin", type=float, default=0.05, show_default=True,
               help="Borderline group-best frames within this composite distance "
                    "of the cut get a yellow Maybe label instead of a reject. "
@@ -175,8 +187,8 @@ def _report_export(result, indent="", label="XMP: "):
 def cull(directory, genre, target, count, recursive, workers, score_workers,
          phash_threshold, timestamp_window, maybe_margin, time_offsets,
          do_export, overwrite_sidecars, dry_run, use_taste, taste_weight,
-         stages, verbose):
-    """Cull a directory of RAW or JPEG photos.
+         stages, verbose, moment_model, similarity):
+    """Cull a directory of RAW, JPEG or TIFF photos.
 
     \b
     DIRECTORY is the folder containing your shoot files. Examples:
@@ -227,6 +239,14 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
 
     run_stages = [s.strip() for s in stages.split(",")] if stages else None
 
+    if run_stages and set(run_stages) - {"ingest", "cluster", "score", "select"}:
+        raise click.BadParameter("Expected ingest,cluster,score,select", param_hint="--stages")
+    if dry_run:
+        from .ingestion import scan_directory
+        files = scan_directory(directory, recursive=recursive)
+        click.echo(f"  {len(files)} supported images found. No processing or export performed.")
+        return
+
     _current_stage = {"name": ""}
 
     def on_progress(stage, current, total, detail=""):
@@ -253,6 +273,7 @@ def cull(directory, genre, target, count, recursive, workers, score_workers,
         ingest_workers   = workers,
         score_workers    = score_workers,
         phash_threshold  = phash_threshold,
+        moment_model = moment_model, similarity = similarity,
         timestamp_window = timestamp_window,
         maybe_margin     = maybe_margin,
         time_offsets     = offsets,
@@ -421,11 +442,13 @@ def status(directory):
     type=click.Path(exists=True, file_okay=False, dir_okay=True,
                     readable=True, resolve_path=True),
 )
-@click.option("--port", "-p", type=int, default=7842, show_default=True)
-@click.option("--host", default="127.0.0.1", show_default=True)
+@click.option("--port", "-p", type=click.IntRange(1, 65535), default=7842, show_default=True)
+@click.option("--host", type=click.Choice(["127.0.0.1", "localhost"]), default="127.0.0.1", show_default=True)
+@click.option("--editor", type=click.Path(exists=True, resolve_path=True, path_type=Path),
+              help="Trusted application executable or macOS .app for Open in editor.")
 @click.option("--no-browser", is_flag=True, default=False)
 @click.option("--verbose", "-v", is_flag=True, default=False)
-def review(directory, port, host, no_browser, verbose):
+def review(directory, port, host, no_browser, verbose, editor):
     """Launch the local web review UI for a culled shoot.
 
     \b
@@ -441,6 +464,8 @@ def review(directory, port, host, no_browser, verbose):
     import threading
 
     directory = Path(directory)
+    if not (directory / ".kehpt.db").is_file():
+        raise click.ClickException("No project found. Run kehpt cull first.")
     url       = f"http://{host}:{port}"
 
     click.echo(f"\n  Kehpt Review UI")
@@ -455,7 +480,7 @@ def review(directory, port, host, no_browser, verbose):
         threading.Thread(target=_open, daemon=True).start()
 
     try:
-        start_server(directory=directory, host=host, port=port)
+        start_server(directory=directory, host=host, port=port, editor=editor)
     except KeyboardInterrupt:
         click.echo("\n  Server stopped.")
 
@@ -1339,6 +1364,12 @@ def taste_reset(directory, remove_global):
                    f"to restore rule-based scores.\n")
     else:
         click.echo("\n  This project has no .kehpt_taste.json file.\n")
+
+
+cli.add_command(library)
+cli.add_command(develop)
+cli.add_command(gallery)
+cli.add_command(learn_style)
 
 
 def main():

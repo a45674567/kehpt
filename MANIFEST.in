@@ -1,0 +1,3 @@
+include CHANGELOG.md GOALS.md ROADMAP.md RELEASE.md
+recursive-include tests *.py
+recursive-include kehpt/ui/templates *.html
