@@ -1,0 +1,68 @@
+name: Publish verified desktop preview
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/desktop/preview.json']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-preview
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'a45674567/kehpt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require successful main builds at the requested commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          plan=.github/desktop/preview.json
+          run=$(jq -er .run "$plan")
+          sha=$(jq -er .commit "$plan")
+          tag=$(jq -er .tag "$plan")
+          [[ "$run" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$tag" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $repo and .head_branch == "main" and
+              .event == "push" and .path == ".github/workflows/tests.yml" and
+              .head_sha == $sha and .conclusion == "success"'
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          pattern: kehpt-desktop-*
+          merge-multiple: true
+          path: installers
+      - name: Verify every installer and publish a prerelease
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.source.outputs.tag }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          files=(Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb)
+          sha256sum "${files[@]}" > SHA256SUMS
+          cmp SHA256SUMS ../.github/desktop/SHA256SUMS
+          title=$(jq -er .title ../.github/desktop/preview.json)
+          gh release create "$TAG" "${files[@]}" SHA256SUMS --target "$SHA" \
+            --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --title "$title" --notes-file ../.github/desktop/NOTES.md
