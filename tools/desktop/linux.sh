@@ -4,6 +4,14 @@ root=build/debian
 bin="$root/usr/lib/kehpt"
 mkdir -p "$bin" "$root/DEBIAN" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/1024x1024/apps" build/installers
 install -m 755 target/release/{kehpt,kehpt-desktop} build/libraw_r.so "$bin/"
+# Keep the declared Ubuntu 24.04 baseline even when build images change.
+for file in "$bin"/{kehpt,kehpt-desktop,libraw_r.so}; do
+  required=$(objdump -T "$file" | sed -nE 's/.*\(GLIBC_([0-9.]+)\).*/\1/p' | sort -Vu | tail -1)
+  if [[ -z "$required" ]] || ! dpkg --compare-versions "$required" le 2.39; then
+    echo "Unsupported glibc requirement for $file ($required), expected at most 2.39" >&2
+    exit 1
+  fi
+done
 cp -R build/notices "$bin/"
 install -m 644 tools/desktop/icon.png "$root/usr/share/icons/hicolor/1024x1024/apps/kehpt.png"
 cat > "$root/DEBIAN/control" <<'CONTROL'
