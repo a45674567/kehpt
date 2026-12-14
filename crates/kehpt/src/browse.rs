@@ -154,16 +154,18 @@ fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
             .and_then(|v| v.split_once('-'))
             .context("Invalid range")?;
         if from.is_empty() {
-            (n.saturating_sub(to.parse()?), n - 1)
+            let suffix = to.parse::<u64>()?;
+            ensure!(suffix > 0, "Invalid range");
+            (n.saturating_sub(suffix), n - 1)
         } else {
-            (
-                from.parse()?,
-                if to.is_empty() {
-                    n - 1
-                } else {
-                    to.parse::<u64>()?.min(n - 1)
-                },
-            )
+            let start = from.parse::<u64>()?;
+            ensure!(start < n, "Invalid range");
+            let end = if to.is_empty() {
+                n - 1
+            } else {
+                to.parse::<u64>()?.min(n - 1)
+            };
+            (start, end)
         }
     } else {
         (0, n - 1)
@@ -215,7 +217,7 @@ pub fn run(dir: &Path, conn: &mut Connection, port: u16, no_browser: bool) -> Re
                             text(&data["kind"]),
                             text(&data["name"]),
                             &serde_json::from_value::<Vec<i64>>(data["ids"].clone())?,
-                            data.get("remove").is_some(),
+                            data["remove"].as_bool() == Some(true),
                         )?;
                     }
                     let mut loc = url::form_urlencoded::Serializer::new(String::new());

@@ -76,12 +76,15 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8) -> Result<Value> {
         for r in rdr.records() {
             let r = r?;
             if keep.is_none_or(|i| {
-                matches!(
-                    r[i].trim().to_lowercase().as_str(),
-                    "1" | "true" | "keep" | "yes" | "pick"
-                )
-            }) {
-                actual.insert(stem(Path::new(&r[name])));
+                r.len() > i && {
+                    matches!(
+                        r[i].trim().to_lowercase().as_str(),
+                        "1" | "true" | "keep" | "yes" | "pick"
+                    )
+                }
+            }) && r.len() > name
+            {
+                actual.insert(stem(Path::new(r.get(name).unwrap_or_default())));
             }
         }
     } else {

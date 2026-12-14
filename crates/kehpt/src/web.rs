@@ -49,7 +49,7 @@ pub fn serve(
     args: &ServerArgs,
     mut handler: impl FnMut(&Request, &url::Url, Value) -> Result<Reply>,
 ) -> Result<Value> {
-    let srv = Server::http(("127.0.0.1", args.port)).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let srv = Server::http((args.host.as_str(), args.port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     let port = srv.server_addr().to_ip().unwrap().port();
     let hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
     let base = format!("http://{}:{port}/", args.host);

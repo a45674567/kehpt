@@ -59,7 +59,10 @@ pub fn validate(settings: &Value) -> Result<Value> {
             "Invalid {k}"
         );
     }
-    ensure!(v.as_object().unwrap().len() == 17, "Unexpected adjustment");
+    ensure!(
+        v.as_object().is_some_and(|object| object.len() == 17),
+        "Unexpected adjustment"
+    );
     Ok(v)
 }
 fn gray(p: [u8; 3]) -> u8 {

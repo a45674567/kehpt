@@ -1,5 +1,5 @@
 use crate::{photo::*, storage::*};
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Local};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -287,10 +287,11 @@ fn renamed(
             && !name.chars().any(char::is_control),
         "Invalid rename template"
     );
-    Ok(format!(
-        "{name}.{}",
-        p.extension().unwrap().to_string_lossy()
-    ))
+    let extension = p
+        .extension()
+        .context("Supported photo has no extension")?
+        .to_string_lossy();
+    Ok(format!("{name}.{extension}"))
 }
 pub fn separate(src: &Path, dest: &Path) -> Result<()> {
     ensure!(
@@ -428,6 +429,10 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
 pub fn picks(cmd: &Picks) -> Result<Value> {
     let dir = root(&cmd.directory)?;
     let dest = destination(&cmd.destination)?;
+    ensure!(
+        cmd.scene_gap.is_finite() && cmd.scene_gap >= 0.,
+        "Scene gap must be a finite non-negative number"
+    );
     separate(&dir, &dest)?;
     let db = db(&dir, false, false)?;
     let mut frames = selections(&db)?;

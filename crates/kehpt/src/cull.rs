@@ -256,14 +256,20 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             continue;
         };
         while start < groups.len()
-            && t - groups[start].last().unwrap().time.unwrap() > opt.timestamp_window
+            && groups[start]
+                .last()
+                .and_then(|frame| frame.time)
+                .is_some_and(|previous| t - previous > opt.timestamp_window)
         {
             start += 1;
         }
         let group = groups[start..].iter_mut().find(|g| {
             g.iter()
                 .rev()
-                .take_while(|m| t - m.time.unwrap() <= opt.timestamp_window)
+                .take_while(|m| {
+                    m.time
+                        .is_some_and(|previous| t - previous <= opt.timestamp_window)
+                })
                 .any(|m| (m.hash ^ f.hash).count_ones() <= opt.phash_threshold)
         });
         if let Some(g) = group {
