@@ -1,0 +1,256 @@
+//! Verify originals before changing project or catalogue paths. Never use a
+//! stored absolute path to read from a location the user did not select.
+use crate::{edit, photo, storage::*, transfer};
+use anyhow::{ensure, Context, Result};
+use rusqlite::{params, Connection, OpenFlags, Transaction, TransactionBehavior};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+pub fn key(id: i64) -> String {
+    format!("native:sha256:{id}")
+}
+
+pub fn check(conn: &Connection, id: i64, path: &Path, hash: &str) -> Result<bool> {
+    let stored = meta(conn, &key(id))?;
+    let edit = meta(conn, &edit::key(id))?;
+    ensure!(
+        (stored.is_null() || stored == hash) && (edit.is_null() || edit["sha256"] == hash),
+        "Original changed at {}. Restore the original photo before continuing.",
+        path.display()
+    );
+    Ok(!stored.is_null() || !edit.is_null())
+}
+
+pub(crate) fn existing(dir: &Path, catalog: bool, dry: bool) -> Result<Connection> {
+    let db = database_path(dir, catalog)?;
+    ensure!(db.is_file(), "Missing database at {}", db.display());
+    let flags = if dry {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    };
+    let conn = Connection::open_with_flags(db, flags)?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON;")?;
+    Ok(conn)
+}
+
+fn begin(conn: &mut Connection, dry: bool) -> Result<Transaction<'_>> {
+    let mode = if dry {
+        TransactionBehavior::Deferred
+    } else {
+        TransactionBehavior::Immediate
+    };
+    conn.transaction_with_behavior(mode)
+        .context("Close other Kehpt sessions before moving files")
+}
+
+// The immediate writer lock excludes concurrent changes. A separate reader
+// includes committed WAL pages without backing up this transaction's writes.
+fn backup(dir: &Path, catalog: bool, _writer: &Transaction<'_>) -> Result<PathBuf> {
+    let source = existing(dir, catalog, true)?;
+    let temp = tempfile::NamedTempFile::new_in(dir)?.into_temp_path();
+    source.backup(rusqlite::MAIN_DB, &temp, None)?;
+    {
+        let copy = Connection::open(&temp)?;
+        copy.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE;")?;
+        let ok: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        ensure!(
+            ok == "ok" && !copy.prepare("PRAGMA foreign_key_check")?.exists([])?,
+            "Backup integrity check failed"
+        );
+    }
+    fs::OpenOptions::new().write(true).open(&temp)?.sync_all()?;
+    let label = if catalog { "catalog" } else { "project" };
+    let path = dir.join(format!(
+        ".kehpt-{label}-{}.bak",
+        uuid::Uuid::new_v4().simple()
+    ));
+    temp.persist_noclobber(&path)?;
+    Ok(path)
+}
+
+struct Original {
+    id: i64,
+    path: PathBuf,
+    stamp: (u64, i64),
+    hash: String,
+}
+impl Original {
+    fn read(id: i64, path: PathBuf, size: &Value) -> Result<Self> {
+        ensure!(path.is_file(), "Missing original at {}", path.display());
+        let stamp = stamp(&path)?;
+        ensure!(
+            size.is_null() || *size == stamp.0,
+            "File size changed at {}",
+            path.display()
+        );
+        let hash = digest(&path)?;
+        Ok(Self {
+            id,
+            path,
+            stamp,
+            hash,
+        })
+    }
+    fn unchanged(&self) -> Result<()> {
+        ensure!(
+            !self.path.is_symlink() && stamp(&self.path)? == self.stamp,
+            "File changed during verification at {}",
+            self.path.display()
+        );
+        Ok(())
+    }
+}
+
+pub fn project(dir: &Path, relink: bool, dry: bool) -> Result<Value> {
+    let dir = root(dir)?;
+    let mut conn = existing(&dir, false, dry)?;
+    let tx = begin(&mut conn, dry)?;
+    let old = meta(&tx, "directory")?;
+    let previous = if relink {
+        let p = Path::new(old.as_str().context(
+            "Missing original shoot folder. Verify the project at its original path first.",
+        )?);
+        ensure!(
+            p.is_absolute() && p != dir,
+            "Project has no different absolute shoot folder to relink"
+        );
+        p
+    } else {
+        &dir
+    };
+    let mut plan = vec![];
+    let mut new = 0;
+    for row in rows(&tx, "SELECT id,path,size_bytes FROM images ORDER BY id", [])? {
+        let path = Path::new(text(&row["path"]));
+        let rel = path.strip_prefix(previous).context(
+            "Photo outside the recorded shoot folder. Use relink after moving a verified project.",
+        )?;
+        let path = within(&dir, &dir.join(rel))?;
+        ensure!(
+            photo::photo(&path),
+            "Unsupported original at {}",
+            path.display()
+        );
+        let file = Original::read(int(&row["id"]), path, &row["size_bytes"])?;
+        let known = check(&tx, file.id, &file.path, &file.hash)?;
+        ensure!(
+            !relink || known,
+            "No previous checksum for {}. Verify at the original location before moving the shoot.",
+            file.path.display()
+        );
+        if !known {
+            new += 1;
+        }
+        plan.push(file);
+    }
+    ensure!(!plan.is_empty(), "Empty project");
+    let mut snapshot = None;
+    if !dry {
+        if relink {
+            snapshot = Some(backup(&dir, false, &tx)?);
+        }
+        for file in &plan {
+            if relink {
+                let preview = photo::thumbnail(
+                    &file.path,
+                    &dir.join(".kehpt_previews"),
+                    1024,
+                    Some(&file.hash),
+                )?;
+                tx.execute(
+                    "UPDATE images SET path=?,preview_path=? WHERE id=?",
+                    params![utf(&file.path)?, utf(&preview)?, file.id],
+                )?;
+                tx.execute(
+                    "DELETE FROM project_meta WHERE key=?",
+                    [format!("native:score:{}", file.id)],
+                )?;
+            }
+            set_meta(&tx, &key(file.id), &json!(file.hash))?;
+        }
+        set_meta(&tx, "directory", &json!(dir))?;
+    }
+    for file in &plan {
+        file.unchanged()?;
+    }
+    tx.commit()?;
+    Ok(
+        json!({"files":plan.len(),"new_checksums":new,"previous":previous,"directory":dir,"backup":snapshot,"relinked":relink&&!dry,"dry_run":dry}),
+    )
+}
+
+pub fn drive(
+    conn: &mut Connection,
+    dir: &Path,
+    name: &str,
+    folder: &Path,
+    dry: bool,
+) -> Result<Value> {
+    let dir = root(dir)?;
+    let folder = root(folder)?;
+    transfer::separate(&dir, &folder)?;
+    let tx = begin(conn, dry)?;
+    let (drive, previous): (i64, String) = tx
+        .query_row("SELECT id,root FROM drives WHERE name=?", [name], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .context("Unknown drive")?;
+    ensure!(
+        previous != utf(&folder)?,
+        "Drive already points to that folder"
+    );
+    ensure!(
+        !tx.prepare("SELECT 1 FROM drives WHERE root=?")?
+            .exists([utf(&folder)?])?,
+        "Folder already belongs to another drive"
+    );
+    let mut plan = vec![];
+    for row in rows(
+        &tx,
+        "SELECT id,path,size,digest FROM assets WHERE drive=? AND present=1",
+        [drive],
+    )? {
+        let rel = Path::new(text(&row["path"]));
+        ensure!(rel.is_relative(), "Invalid asset path");
+        let hash = row["digest"]
+            .as_str()
+            .context("Deep scan the drive before changing its location")?;
+        let file = Original::read(
+            int(&row["id"]),
+            within(&folder, &folder.join(rel))?,
+            &row["size"],
+        )?;
+        ensure!(
+            file.hash == hash,
+            "Content mismatch at {}",
+            file.path.display()
+        );
+        plan.push(file);
+    }
+    ensure!(!plan.is_empty(), "No indexed files to verify");
+    let mut snapshot = None;
+    if !dry {
+        snapshot = Some(backup(&dir, true, &tx)?);
+        for file in &plan {
+            tx.execute(
+                "UPDATE assets SET mtime=? WHERE id=?",
+                params![file.stamp.1, file.id],
+            )?;
+        }
+        tx.execute(
+            "UPDATE drives SET root=? WHERE id=?",
+            params![utf(&folder)?, drive],
+        )?;
+    }
+    for file in &plan {
+        file.unchanged()?;
+    }
+    tx.commit()?;
+    Ok(
+        json!({"drive":name,"files":plan.len(),"previous":previous,"directory":folder,"backup":snapshot,"relinked":!dry,"dry_run":dry}),
+    )
+}

@@ -275,10 +275,11 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 .par_iter()
                 .map(|path| -> Result<_> {
                     let version = stamp(path)?;
-                    let preview = thumbnail(path, &preview_dir, 1024)?;
+                    let sha = digest(path)?;
+                    let preview = thumbnail(path, &preview_dir, 1024, Some(&sha))?;
                     let ex = exif(path);
                     ensure!(stamp(path)? == version, "Source changed during ingest");
-                    Ok((version, preview, ex))
+                    Ok((version, preview, ex, sha))
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
@@ -293,7 +294,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         "haar-2"
     };
     let mut reuse = Vec::with_capacity(photos.len());
-    for (path, (_, preview, _)) in photos.iter().zip(&prepared) {
+    for (path, (_, preview, _, _)) in photos.iter().zip(&prepared) {
         let mut cached = None;
         if scoring && !opt.force {
             let data = rows(&conn, "SELECT id FROM images WHERE path=?", [utf(path)?])?;
@@ -324,7 +325,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             prepared
                 .par_iter()
                 .zip(reuse)
-                .map(|((_, preview, _), (cache, faces))| -> Result<_> {
+                .map(|((_, preview, _, _), (cache, faces))| -> Result<_> {
                     if let Some(data) = cache {
                         return Ok(data);
                     }
@@ -341,7 +342,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         })?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut frames = vec![];
-    for ((p, ((size, mtime), preview, ex)), (hash, s)) in photos.iter().zip(prepared).zip(results) {
+    for ((p, ((size, mtime), preview, ex, sha)), (hash, s)) in
+        photos.iter().zip(prepared).zip(results)
+    {
         let original = utf(p)?;
         let ts = timestamp(p, &ex);
         if ingest {
@@ -356,6 +359,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             );
         }
         let (id,prior,prior_keep,ts,camera):(i64,Option<i64>,Option<bool>,Option<f64>,Option<String>)=tx.query_row("SELECT i.id,s.human_override,s.selected,i.capture_ts,i.camera FROM images i LEFT JOIN selections s ON s.image_id=i.id WHERE path=?",[original],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
+        crate::recovery::check(&tx, id, p, &sha)?;
+        if ingest {
+            set_meta(&tx, &crate::recovery::key(id), &json!(sha))?;
+        }
         let key = format!("native:score:{id}");
         if scoring {
             set_meta(
@@ -397,7 +404,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             quality,
         });
     }
-    ensure!(tx.query_row("SELECT COUNT(*) FROM images",[],|r|r.get::<_,usize>(0))?==photos.len(),"Project includes missing or excluded originals. Restore them before re-culling to preserve decisions.");
+    ensure!(tx.query_row("SELECT COUNT(*) FROM images",[],|r|r.get::<_,usize>(0))?==photos.len(),"Project includes missing or excluded originals. Restore them before re-culling, or use relink for a moved project.");
     if scoring
         && (opt.taste || opt.taste_weight.is_some() || dir.join(".kehpt_taste.json").exists())
         && !opt.no_taste

@@ -63,7 +63,11 @@ From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` an
 - Import from removable media to separate primary and backup volumes. Check the manifests against independent hashes. Exercise cancellation, unplug, duplicate filenames, case-insensitive volumes, low disk space and a resumed run. Compare source and foreign XMP hashes before and after.
 - Benchmark cold and incremental scans, peak memory, disk usage and browser latency at the largest intended library size. Check that offline browsing still works after disconnection. Test reconnection at the original mount point.
 - Open exported XMP in the target Lightroom and Capture One versions. Verify star, label and pick interpretation. Inspect developed images and proofs for colour shifts, unwanted smoothing, metadata and privacy. Review the entire client folder before sharing.
-- Review native component and model licensing, dependency advisories and installer signing before distributing bundled binaries. No bundled desktop installer or account-based hosting is included.
+- Review native component and model licensing, dependency advisories and installer signing before distributing bundled binaries. The desktop preview includes LibRaw. Account-based hosting remains unavailable.
+
+## Recovery verification
+
+Repeat [the move procedure](NATIVE.md#move-a-shoot-or-reconnect-a-drive) with a backed-up project and a deep-scanned catalogue. Compare IDs, ratings, corrections, saved edits, returned favourites, previews, albums, tags and transcripts. Replace one test file with a different file of equal size and timestamp. Confirm the check fails and stored paths are unchanged. Restore the original, reconnect, then try restoring the SQLite snapshot using a second disposable copy.
 
 ## Operational limits and recovery
 

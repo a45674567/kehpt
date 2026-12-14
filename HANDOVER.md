@@ -1,10 +1,12 @@
 # Kehpt 0.5.0rc1
 
-This is an unreleased candidate based on the original GitHub snapshot at 93be6c1. The supplied 0-16 archive had matching source and tests and a newer feature map. See [GOALS.md](GOALS.md) for remaining gaps, [README.md](README.md) for commands and [RELEASE.md](RELEASE.md) for field checks.
+The [Desktop RC 1 preview](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) was published from cfb3fcf. The supplied 0-16 archive had matching source and tests and a newer feature map. See [GOALS.md](GOALS.md) for remaining gaps, [README.md](README.md) for commands and [RELEASE.md](RELEASE.md) for field checks.
 
 ## Native candidate
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
+
+After RC 1, the Rust [Recovery workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive) was exercised on Linux with a relocated copy of the three-camera project. All three renders matched the release output byte for byte. The desktop drive test also preserved four indexed images. Automated checks cover dry runs, missing and changed files, rollback after a simulated second-row failure and SQLite snapshots with committed WAL records.
 
 ## Python reference
 
@@ -23,4 +25,4 @@ The first Rust crate uses code from LightCraft 1d18535 and its pinned craft-libs
 
 ## Next priorities
 
-Verify the CI matrix and real-device checks in RELEASE.md. Prioritize real shoot accuracy and handling of moved files before expanding model coverage. Advanced retouching, people and location browsing, remote providers, professional video codecs and hosted client services remain incomplete.
+Verify the CI matrix and real-device checks in RELEASE.md. Prioritize real shoot accuracy and recovery of individually renamed files before expanding model coverage. Advanced retouching, people and location browsing, remote providers, professional video codecs and hosted client services remain incomplete.

@@ -55,7 +55,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | ID | Capability | Status | Notes |
 | :-- | :-- | :-- | :-- |
 | ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`) |
-| CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. |
+| CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. Post-RC1 Rust builds reconnect moved deep-indexed drives after checksum verification. |
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
 | CAT-04 | Browse and play cloud files without downloading | PLANNED | |
@@ -78,7 +78,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 4. Full Rust migration
 
-**RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard and ONNX-extended taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Rust supports optional MediaPipe Tasks 1.4.0, parallel culling, staged runs, ICC conversion and verified executable upgrades and rollback. Outstanding checks include confidence and image-quality comparisons, platform-specific optional libraries and field recovery trials.
+**RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard and ONNX-extended taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Rust supports optional MediaPipe Tasks 1.4.0, parallel culling, staged runs, ICC conversion and verified executable upgrades and rollback. The Rust desktop Recovery screen and CLI verify whole-folder moves and snapshot the database. Individually renamed files still need the original layout. Outstanding checks include confidence and image-quality comparisons, platform-specific optional libraries and field recovery trials.
 
 | Milestone | Completion check |
 | --- | --- |

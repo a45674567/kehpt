@@ -11,7 +11,7 @@ use std::{
 
 const ACCENT: Color32 = Color32::from_rgb(192, 226, 169);
 const INK: Color32 = Color32::from_rgb(25, 35, 31);
-const PAGES: [&str; 5] = ["Cull", "Review", "Deliver", "Import", "Library"];
+const PAGES: [&str; 6] = ["Cull", "Review", "Deliver", "Import", "Library", "Recovery"];
 
 fn engine() -> std::io::Result<Command> {
     let binary =
@@ -64,6 +64,7 @@ fn run(args: &[String]) -> Result<String, String> {
         ("files", "Files"),
         ("duplicates", "Duplicates"),
         ("indexed", "Indexed"),
+        ("new_checksums", "First-time checksums"),
     ] {
         if let Some(n) = v[key].as_u64() {
             summary.push(format!("{label}   {n}"));
@@ -72,6 +73,12 @@ fn run(args: &[String]) -> Result<String, String> {
     let mut text = summary.join("     ·     ");
     if let Some(path) = v["manifest"].as_str() {
         text.push_str(&format!("\nManifest   {path}"));
+    }
+    if v["dry_run"] == true {
+        text.push_str("\nCheck complete. No changes made.");
+    }
+    if let Some(path) = v["backup"].as_str() {
+        text.push_str(&format!("\nReconnected. Database backup saved at {path}"));
     }
     if text.trim().is_empty() {
         text = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -171,6 +178,7 @@ struct Workspace {
     volume: String,
     drive: String,
     deep: bool,
+    recover_drive: bool,
     job: Option<Receiver<Result<String, String>>>,
     session: Option<Session>,
     message: String,
@@ -212,6 +220,7 @@ impl Workspace {
             volume: String::new(),
             drive: String::new(),
             deep: false,
+            recover_drive: false,
             job: None,
             session: None,
             message: String::new(),
@@ -301,6 +310,7 @@ impl Workspace {
                 "Media library",
                 "Catalogue a drive, then browse its cached previews even when disconnected.",
             ),
+            ("Reconnect your files", "Restore links after moving an entire shoot or a catalogued drive. Keep the folder structure and filenames intact."),
         ][self.page];
         ui.label(RichText::new(title).size(30.).strong());
         ui.label(desc);
@@ -448,6 +458,61 @@ impl Workspace {
                             let mut args = vec!["import", &card, &library, flag];
                             if !backup.is_empty() {
                                 args.extend(["--backup", &backup]);
+                            }
+                            self.launch(&args, false);
+                        }
+                    }
+                });
+            }
+            5 => {
+                ui.horizontal(|ui| {
+                    let project = ui.selectable_value(&mut self.recover_drive, false, "Shoot");
+                    let library =
+                        ui.selectable_value(&mut self.recover_drive, true, "Library drive");
+                    if project.changed() || library.changed() {
+                        self.message.clear();
+                    }
+                });
+                if self.recover_drive {
+                    ui.label("Use a drive that had a deep scan before the move.");
+                    folder(ui, "New drive location", &mut self.volume);
+                    ui.horizontal(|ui| {
+                        ui.label("Existing drive name");
+                        ui.text_edit_singleline(&mut self.drive);
+                    });
+                } else {
+                    folder(ui, "Shoot folder containing .kehpt.db", &mut self.shoot);
+                    ui.label("Before moving a shoot, verify the originals in their current folder. This records checksums for older projects.");
+                    if ui
+                        .add_enabled(
+                            !self.shoot.is_empty(),
+                            egui::Button::new("Verify originals"),
+                        )
+                        .clicked()
+                    {
+                        self.launch(&["verify", &self.shoot.clone()], false);
+                    }
+                }
+                ui.add_space(8.);
+                ui.separator();
+                ui.label("After moving, select the new folder. Kehpt checks the files and saves a database backup before reconnecting.");
+                let (volume, drive, project) =
+                    (self.volume.clone(), self.drive.clone(), self.shoot.clone());
+                let valid = if self.recover_drive {
+                    !volume.is_empty() && !drive.trim().is_empty()
+                } else {
+                    !self.shoot.is_empty()
+                };
+                ui.horizontal(|ui| {
+                    for (label, check) in [("Check new location", true), ("Reconnect", false)] {
+                        if primary(ui, label, valid) {
+                            let mut args = if self.recover_drive {
+                                vec!["library", "relink", &drive, &volume]
+                            } else {
+                                vec!["relink", &project]
+                            };
+                            if check {
+                                args.push("--dry-run");
                             }
                             self.launch(&args, false);
                         }

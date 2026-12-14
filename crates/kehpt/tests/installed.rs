@@ -231,3 +231,39 @@ fn installed_guided_cull_and_disconnected_library() {
     assert!(page.contains("Offline") && page.contains("portrait.jpg"));
     assert!(image::load_from_memory(&server.get(&format!("/preview/{id}"))).is_ok());
 }
+
+#[test]
+fn guided_reconnect_requires_confirmation_and_restores_review() {
+    let pkg = Installation::new();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    fs::rename(pkg.path().join("shoot"), pkg.path().join("relocated")).unwrap();
+    for answer in ["n", "y"] {
+        let mut child = pkg
+            .command()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "relocated\n6\n{answer}").unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        let backups = fs::read_dir(pkg.path().join("relocated"))
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .path()
+                    .extension()
+                    .is_some_and(|s| s == "bak")
+            })
+            .count();
+        assert_eq!(backups, usize::from(answer == "y"));
+    }
+    let server = pkg.start(&["review", "relocated"]);
+    assert!(image::load_from_memory(&server.get("/api/preview/1")).is_ok());
+    assert!(server.state()["digest"].is_string());
+}

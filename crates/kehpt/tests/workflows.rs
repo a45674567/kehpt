@@ -505,3 +505,282 @@ fn delivery_resolves_sidecar_collision_before_copying_the_photo() {
         );
     }
 }
+
+#[test]
+fn project_move_preserves_edits_decisions_proofs_and_restorable_database() {
+    use sha2::{Digest, Sha256};
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let shoot = t.join("shoot");
+    fs::create_dir(shoot.join("camera B")).unwrap();
+    fs::rename(
+        shoot.join("frame-2.jpg"),
+        shoot.join("camera B/frame-2.jpg"),
+    )
+    .unwrap();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(shoot.join(".kehpt.db")).unwrap();
+    db.execute_batch(
+        "UPDATE selections SET selected=1,human_override=1,star=5;
+        DELETE FROM project_meta WHERE key LIKE 'native:sha256:%';",
+    )
+    .unwrap();
+    let original: String = db
+        .query_row("SELECT path FROM images WHERE id=1", [], |r| r.get(0))
+        .unwrap();
+    let edit = json!({"sha256":format!("{:x}",Sha256::digest(fs::read(&original).unwrap())),
+        "revision":"sample","settings":{"look":"mono","exposure":0.25,"contrast":1,"saturation":1,"soften":0}});
+    db.execute(
+        "INSERT INTO project_meta VALUES('develop:v1:1',?)",
+        [edit.to_string()],
+    )
+    .unwrap();
+    drop(db);
+    run(t, &["gallery", "shoot", "proofs", "--saved-edits"]);
+    let proof: Value =
+        serde_json::from_slice(&fs::read(t.join("proofs/manifest.json")).unwrap()).unwrap();
+    fs::write(
+        t.join("return.json"),
+        json!({"gallery_id":proof["gallery_id"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let moved = t.join("new shoot");
+    fs::rename(&shoot, &moved).unwrap();
+    // Never trust an unverified original just because its name and size match.
+    assert!(!invoke(t, &["relink", "new shoot"]).status.success());
+    fs::rename(&moved, &shoot).unwrap();
+    assert_eq!(
+        run(t, &["verify", "shoot", "--dry-run"])["new_checksums"],
+        1
+    );
+    assert_eq!(run(t, &["verify", "shoot"])["new_checksums"], 1);
+    assert_eq!(run(t, &["verify", "shoot"])["new_checksums"], 0);
+    fs::rename(&shoot, &moved).unwrap();
+    fs::remove_dir_all(moved.join(".kehpt_previews")).unwrap();
+    let dry = run(t, &["relink", "new shoot", "--dry-run"]);
+    assert_eq!(dry["files"], 2);
+    assert!(dry["backup"].is_null());
+    assert!(!moved.join(".kehpt_previews").exists());
+    let file = moved.join("frame-1.jpg");
+    let bytes = fs::read(&file).unwrap();
+    fs::write(&file, vec![1; bytes.len()]).unwrap();
+    assert!(!invoke(t, &["relink", "new shoot"]).status.success());
+    fs::write(&file, &bytes).unwrap();
+    let result = run(t, &["relink", "new shoot"]);
+    assert_eq!(result["relinked"], true);
+    let previous = Connection::open(result["backup"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        previous
+            .query_row("SELECT path FROM images WHERE id=1", [], |r| r
+                .get::<_, String>(0))
+            .unwrap(),
+        original
+    );
+    let db = Connection::open(moved.join(".kehpt.db")).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM selections WHERE human_override=1 AND star=5",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    let preview: String = db
+        .query_row("SELECT preview_path FROM images WHERE id=1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert!(image::open(preview).is_ok());
+    drop(db);
+    assert_eq!(
+        run(
+            t,
+            &[
+                "develop",
+                "new shoot",
+                "delivery",
+                "--saved-edits",
+                "--favourites",
+                "return.json"
+            ]
+        )["rendered"],
+        1
+    );
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(t.join("delivery/manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["entries"][0]["adjustments"]["look"], "mono");
+    assert_eq!(run(t, &["cull", "new shoot", "--no-export"])["kept"], 2);
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+}
+
+#[test]
+fn replaced_original_with_same_size_and_time_cannot_inherit_decisions() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch("UPDATE selections SET selected=1,human_override=1,star=5;")
+        .unwrap();
+    let p = t.join("shoot/frame-2.jpg");
+    let mtime = p.metadata().unwrap().modified().unwrap();
+    let mut bytes = fs::read(&p).unwrap();
+    bytes[9] ^= 1;
+    fs::write(&p, &bytes).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&p)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    for args in [
+        &["verify", "shoot"][..],
+        &["cull", "shoot", "--force"],
+        &["export", "shoot"],
+        &["copy-picks", "shoot", "delivery"],
+        &["develop", "shoot", "renders"],
+        &["gallery", "shoot", "proofs"],
+    ] {
+        let out = invoke(t, args);
+        assert!(!out.status.success(), "{args:?}");
+    }
+    for path in [
+        "delivery",
+        "renders",
+        "proofs",
+        "shoot/frame-1.xmp",
+        "shoot/frame-2.xmp",
+        "shoot/kehpt_selections.csv",
+    ] {
+        assert!(!t.join(path).exists(), "{path}");
+    }
+    assert_eq!(fs::read(p).unwrap(), bytes);
+}
+
+#[test]
+fn library_relink_requires_matching_deep_hashes_and_preserves_offline_records() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let mut scan = [
+        "library", "scan", "shoot", "--name", "Travel", "--depth", "light",
+    ];
+    run(t, &scan);
+    let new = t.join("new volume");
+    let src = t.join("shoot");
+    let args = ["library", "relink", "Travel", "new volume"];
+    fs::rename(&src, &new).unwrap();
+    assert!(!invoke(t, &args).status.success());
+    fs::rename(&new, &src).unwrap();
+    scan[6] = "deep";
+    run(t, &scan);
+    run(t, &["library", "label", "album", "Print", "1", "2"]);
+    run(t, &["library", "label", "tag", "Landscape", "1"]);
+    let before = run(t, &["library", "find", "landscape", "--save", "Prints"]);
+    fs::rename(&src, &new).unwrap();
+    let p = new.join("frame-2.jpg");
+    let bytes = fs::read(&p).unwrap();
+    fs::remove_file(&p).unwrap();
+    assert!(!invoke(t, &args).status.success());
+    fs::write(&p, vec![0; bytes.len()]).unwrap();
+    assert!(!invoke(t, &args).status.success());
+    let find = ["library", "find", "--bin", "Prints"];
+    assert_eq!(run(t, &find), before);
+    fs::write(&p, &bytes).unwrap();
+    let mut check = args.to_vec();
+    check.push("--dry-run");
+    assert_eq!(run(t, &check)["files"], 2);
+    assert_eq!(run(t, &find), before);
+    let res = run(t, &args);
+    let backup = Connection::open(res["backup"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        backup
+            .query_row("SELECT root FROM drives", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        before[0]["root"]
+    );
+    let found = run(t, &find);
+    assert_ne!(before[0]["root"], found[0]["root"]);
+    for key in ["id", "preview", "tags", "digest"] {
+        assert_eq!(found[0][key], before[0][key]);
+    }
+    assert_eq!(
+        run(t, &["library", "gather", "Print", "delivery"])["copied"],
+        2
+    );
+}
+
+#[test]
+fn deep_scan_rechecks_cached_files_with_preserved_timestamps() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let p = t.join("shoot/frame-1.jpg");
+    let modified = p.metadata().unwrap().modified().unwrap();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Media", "--depth", "deep",
+    ];
+    let query = ["library", "find", "frame-1"];
+    run(t, &scan);
+    let first = run(t, &query);
+    let mut bytes = fs::read(&p).unwrap();
+    bytes[9] ^= 1;
+    fs::write(&p, bytes).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&p)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(run(t, &scan)["cached"], 0);
+    let second = run(t, &query);
+    assert_eq!(first[0]["mtime"], second[0]["mtime"]);
+    assert_ne!(first[0]["digest"], second[0]["digest"]);
+    assert_ne!(first[0]["preview"], second[0]["preview"]);
+}
+
+#[test]
+fn mid_move_failure_rolls_back_every_record_and_preserves_wal_snapshot() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    fs::rename(t.join("shoot"), t.join("relocated")).unwrap();
+    let db = Connection::open(t.join("relocated/.kehpt.db")).unwrap();
+    db.execute_batch(
+        "UPDATE selections SET star=5,human_override=1;
+        CREATE TRIGGER abort_second BEFORE UPDATE OF path ON images
+        WHEN NEW.id=2 BEGIN SELECT RAISE(ABORT,'simulated failure'); END;",
+    )
+    .unwrap();
+    let paths = |c: &Connection| -> Vec<String> {
+        c.prepare("SELECT path FROM images ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let before = paths(&db);
+    let result = invoke(t, &["relink", "relocated"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("simulated failure"));
+    assert_eq!(paths(&db), before);
+    let snapshot = fs::read_dir(t.join("relocated"))
+        .unwrap()
+        .map(|d| d.unwrap().path())
+        .find(|p| p.extension().is_some_and(|s| s == "bak"))
+        .unwrap();
+    let saved = Connection::open(snapshot).unwrap();
+    assert_eq!(paths(&saved), before);
+    assert_eq!(
+        saved
+            .query_row(
+                "SELECT count(*) FROM selections WHERE star=5 AND human_override=1",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    db.execute_batch("DROP TRIGGER abort_second").unwrap();
+    assert_eq!(run(t, &["relink", "relocated"])["relinked"], true);
+    assert_ne!(paths(&db), before);
+}

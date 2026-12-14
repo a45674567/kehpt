@@ -15,7 +15,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg","png","
 kamadak-exif = "0.6"
 libloading = "0.8"
 minijinja = {version = "2", features=["json","builtins","urlencode"]}
-rusqlite = { version = "0.37", features = ["bundled","serde_json","functions"] }
+rusqlite = { version = "0.37", features = ["bundled","serde_json","functions","backup"] }
 serde = {version="1",features=["derive"]}
 serde_json = "1"
 sha2 = "0.10"

@@ -379,6 +379,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
         }
         let p = original(&dir, &db, id)?;
         let hash = digest(&p)?;
+        crate::recovery::check(&db, id, &p, &hash)?;
         if let Some(h) = chosen.get(&id) {
             ensure!(h == &hash, "Original changed since proofing");
         }

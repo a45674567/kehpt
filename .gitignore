@@ -38,3 +38,7 @@ catalog.sqlite3*
 
 # Rust build products
 /target/
+
+# Recovery snapshots include private project and catalogue records.
+.kehpt-project-*.bak
+.kehpt-catalog-*.bak

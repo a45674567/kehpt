@@ -118,7 +118,15 @@ pub fn export(
         "confidence",
         "reason",
     ])?;
-    for v in selections(conn)? {
+    // Check the entire set before writing the first sidecar.
+    let selected = selections(conn)?;
+    for v in &selected {
+        let p = within(dir, Path::new(text(&v["path"])))?;
+        if p.is_file() {
+            crate::recovery::check(conn, int(&v["id"]), &p, &digest(&p)?)?;
+        }
+    }
+    for v in selected {
         let action = if maybe(&v) {
             "MAYBE"
         } else if int(&v["selected"]) == 1 {
@@ -575,6 +583,19 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
             || (cmd.maybes && maybe(r))
     });
     frames.sort_by(|a, b| number(&a["capture_ts"]).total_cmp(&number(&b["capture_ts"])));
+    let paths = frames
+        .iter()
+        .map(|v| within(&dir, Path::new(text(&v["path"]))))
+        .collect::<Result<Vec<_>>>()?;
+    let copies = frames
+        .iter()
+        .zip(&paths)
+        .map(|(v, path)| -> Result<_> {
+            let photo = PhotoCopy::read(path, !cmd.no_sidecars)?;
+            crate::recovery::check(&db, int(&v["id"]), path, &photo.hash)?;
+            Ok(photo)
+        })
+        .collect::<Result<Vec<_>>>()?;
     if cmd.dry_run {
         return Ok(json!({"photos":frames.len(),"dry_run":true}));
     }
@@ -582,9 +603,9 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
     let mut entries = vec![];
     let (mut scene, mut prev) = (0, None);
     let result = (|| -> Result<()> {
-        for (i, v) in frames.iter().enumerate() {
-            let path = within(&dir, Path::new(text(&v["path"])))?;
-            let time = date(&path, v)?;
+        for (i, (v, photo)) in frames.iter().zip(&copies).enumerate() {
+            let path = photo.source;
+            let time = date(path, v)?;
             if prev.is_none_or(|t: i64| time.timestamp() - t > cmd.scene_gap as i64) {
                 scene += 1
             }
@@ -607,8 +628,7 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
             if cmd.by_scene {
                 folder.push(format!("Scene_{scene:03}"))
             }
-            let name = renamed(&path, cmd.rename.as_deref(), time, v, i + 1, tier, scene)?;
-            let photo = PhotoCopy::read(&path, !cmd.no_sidecars)?;
+            let name = renamed(path, cmd.rename.as_deref(), time, v, i + 1, tier, scene)?;
             photo.copy(&mut entries, &within(&dest, &folder.join(name))?)?;
         }
         Ok(())

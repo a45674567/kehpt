@@ -61,7 +61,36 @@ Replace the example date with an imported folder. Use separate destinations for 
 
 The editor checks for changes to originals and refuses stale saves from another tab. Reload the editor before retrying a conflict. A full-resolution download uses the same JPEG encoder and quality as a saved batch edit. To open originals externally, pass the full path of a trusted executable or a macOS application bundle to `review --editor`.
 
-Keep the SQLite project alongside its originals. Back up the whole directory with both applications closed, including hidden files. Use one version at a time. Changing the root path requires restoring the original location. A re-cull replaces automated calls and preserves human decisions. Try `kehpt taste train SHOOT --project` after reviewing at least six frames. The local model activates on subsequent culls. Use `--no-taste` to bypass it. Keep a separate copy of trained models before retraining.
+Keep the SQLite project alongside its originals. Back up the whole directory with both applications closed, including hidden files. Use one version at a time. Before moving a folder, follow the recovery steps below. A re-cull replaces automated calls and preserves human decisions. Try `kehpt taste train SHOOT --project` after reviewing at least six frames. The local model activates on subsequent culls. Use `--no-taste` to bypass it. Keep a separate copy of trained models before retraining.
+
+## Move a shoot or reconnect a drive
+
+Recovery is available in builds from main after Desktop RC 1. Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. It does not find individually renamed files.
+
+**Shoot.** In Recovery, choose Shoot and select the original folder. Use **Verify originals** before moving it. For older projects this records checksums for files without prior evidence. First check those files against a trusted backup. The first checksum cannot tell whether an earlier replacement occurred. New culls record SHA-256 automatically. Keep the original folder until the new copy has been tested.
+
+After copying the whole folder, select its new location and choose **Check new location**. If the check succeeds, choose **Reconnect**. The CLI equivalents are below. The guided workflow offers the same checks for shoots.
+
+```sh
+kehpt verify OLD_SHOOT
+# Copy the complete shoot to NEW_SHOOT, including .kehpt.db and hidden files.
+kehpt relink NEW_SHOOT --dry-run
+kehpt relink NEW_SHOOT
+kehpt status NEW_SHOOT
+```
+
+Kehpt verifies each original against its recorded checksum or saved edit digest, rebuilds previews and updates paths together. It keeps photo IDs, manual decisions, edits and proof selections. If the original folder was already moved and a checksum is missing, restore a trusted copy to the original path and verify it there first.
+
+**Library drive.** Run a deep scan before moving the drive. In **Recovery → Library drive**, enter its existing name and new location, check the location and reconnect it. The original catalogue stays in place. Albums, tags, transcripts, cached previews and saved searches keep their IDs. Files previously marked missing stay missing until a rescan. The operation verifies all files marked present. Repeated deep scans read the full file contents to detect changes even when size and timestamps match.
+
+```sh
+kehpt library scan OLD_FOLDER --name Travel --depth deep
+# Move the drive or copy its contents, preserving relative paths.
+kehpt library relink Travel NEW_FOLDER --dry-run
+kehpt library relink Travel NEW_FOLDER
+```
+
+**Rollback.** A reconnect saves a private SQLite snapshot beside the database and reports its path. It includes committed records in the write-ahead log. It contains no original media. Close Kehpt, preserve a separate copy of the current database together with any matching `-wal`, `-shm` and `-journal` files, and move that set aside. Restore the previous directory layout and copy the snapshot into place as `.kehpt.db` for a shoot or `catalog.sqlite3` for a catalogue. Keep the snapshot until you verify the restored records.
 
 ## Format and model dependencies
 
@@ -80,7 +109,7 @@ kehpt library transcribe Archive --language en
 kehpt library browse
 ```
 
-Use `KEHPT_CATALOG` or `kehpt library --store FOLDER` to isolate a trial catalogue. Preview, text, vector and transcript searches can use cached data with the source disconnected. Gathering requires reconnecting the original at its registered path. Deep scans record content hashes.
+Use `KEHPT_CATALOG` or `kehpt library --store FOLDER` to isolate a trial catalogue. Preview, text, vector and transcript searches can use cached data with the source disconnected. Gathering requires the original at the registered path or a verified drive reconnect. Deep scans record content hashes.
 
 ## Compatibility and release status
 

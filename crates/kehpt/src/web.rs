@@ -308,6 +308,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     return problem(403, "Configure an editor and send a JSON request");
                 };
                 let p = edit::original(&dir, &conn, i.parse()?)?;
+                crate::recovery::check(&conn, i.parse()?, &p, &digest(&p)?)?;
                 let mut launch = if cfg!(target_os = "macos") && program.is_dir() {
                     let mut cmd = Command::new("/usr/bin/open");
                     cmd.arg("-a").arg(program);
@@ -328,6 +329,9 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 let (n, t) = stamp(&p)?;
                 let token = format!("{n}-{t}");
                 let hash = digest(&p)?;
+                if let Err(error) = crate::recovery::check(&conn, id, &p, &hash) {
+                    return problem(409, &error.to_string());
+                }
                 if path.len() == 2 {
                     let old = meta(&conn, &key)?;
                     let changed = !old.is_null() && old["sha256"] != hash;

@@ -188,20 +188,24 @@ pub fn unique_if(
     }
     bail!("Too many destination collisions")
 }
-pub fn db(dir: &Path, library: bool, create: bool) -> Result<Connection> {
+pub fn database_path(dir: &Path, library: bool) -> Result<PathBuf> {
     let file = if library {
         "catalog.sqlite3"
     } else {
         ".kehpt.db"
     };
     let path = within(dir, &dir.join(file))?;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        within(dir, &dir.join(format!("{file}{suffix}")))?;
+    }
+    Ok(path)
+}
+pub fn db(dir: &Path, library: bool, create: bool) -> Result<Connection> {
+    let path = database_path(dir, library)?;
     ensure!(
         path.is_file() || create,
         "Project database missing. Run cull first"
     );
-    for suffix in ["-wal", "-shm", "-journal"] {
-        within(dir, &dir.join(format!("{file}{suffix}")))?;
-    }
     let db = Connection::open(path)?;
     db.busy_timeout(std::time::Duration::from_secs(15))?;
     db.execute_batch(

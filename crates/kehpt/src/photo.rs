@@ -228,13 +228,16 @@ pub fn resize(im: RgbImage, size: u32) -> RgbImage {
         FilterType::Lanczos3,
     )
 }
-pub fn thumbnail(path: &Path, cache: &Path, edge: u32) -> Result<PathBuf> {
+pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Result<PathBuf> {
     let (len, mtime) = stamp(path)?;
     ensure!(!cache.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(cache)?;
     let key = format!(
         "{:x}",
-        Sha256::digest(format!("rust2:{}:{mtime}:{len}:{edge}", utf(path)?))
+        Sha256::digest(match hash {
+            Some(h) => format!("rust3:{}:{h}:{edge}", utf(path)?),
+            None => format!("rust2:{}:{mtime}:{len}:{edge}", utf(path)?),
+        })
     );
     let dest = within(cache, &cache.join(format!("{key}.jpg")))?;
     if !dest.is_file() {

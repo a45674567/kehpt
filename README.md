@@ -12,6 +12,8 @@ Get the desktop preview from [GitHub Releases](https://github.com/a45674567/kehp
 
 Build the native candidate with `cargo build --release --locked -p kehpt` and run `./target/release/kehpt --help` (Windows uses `kehpt.exe`). The Rust application includes import, culling, review, LightCraft editing, proofing, delivery, learning and the offline library. It runs without a Python interpreter. See [native setup and current limits](NATIVE.md) for RAW and optional inference dependencies, safe migration and rollback. Unsigned native builds are available from successful [Tests workflow runs](https://github.com/a45674567/kehpt/actions/workflows/tests.yml) on main.
 
+Builds on main after Desktop RC 1 include [verified recovery for moved shoots and drives](NATIVE.md#move-a-shoot-or-reconnect-a-drive). Verify older projects at the original location before moving them.
+
 ## Python reference installation
 
 This branch contains the **0.5.0rc1 release candidate**. Use a backed-up test shoot before working with client originals. See [release checks](RELEASE.md) and [feature coverage](GOALS.md).

@@ -9,6 +9,7 @@ mod learning;
 mod library;
 mod models;
 mod photo;
+mod recovery;
 mod reports;
 mod storage;
 mod transfer;
@@ -87,6 +88,18 @@ enum Command {
         #[command(flatten)]
         options: cull::Options,
     },
+    /// Check project originals and record SHA-256 for legacy files before a move.
+    Verify {
+        directory: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Reconnect a moved shoot using the original relative paths and checksums.
+    Relink {
+        directory: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Inspect selections in a project.
     Status {
         directory: PathBuf,
@@ -148,7 +161,7 @@ fn guided() -> Result<Value> {
             None,
         )
     };
-    match prompt("1 Cull   2 Status   3 Export XMP   4 Review   q Quit\nChoice")?.as_str() {
+    match prompt("1 Cull   2 Status   3 Export XMP   4 Review   5 Verify originals   6 Reconnect shoot   q Quit\nChoice")?.as_str() {
         "1" => {
             let total = walk(&dir)?.iter().filter(|p| photo::photo(p)).count();
             anyhow::ensure!(total > 0, "No supported photos found");
@@ -203,6 +216,15 @@ fn guided() -> Result<Value> {
             no_csv: false,
         }),
         "4" => review(),
+        action @ ("5"|"6") => {
+            let moved=action=="6";
+            let result=recovery::project(&dir,moved,true)?;
+            println!("Checked {} files in {}.",result["files"],dir.display());
+            let label=if moved {"Reconnect this shoot and save a database backup? [y/N]"}else{"Record original checksums for future moves? [y/N]"};
+            if matches!(prompt(label)?.to_lowercase().as_str(),"y"|"yes"){
+                recovery::project(&dir,moved,false)
+            }else{Ok(result)}
+        }
         _ => Ok(Value::Null),
     }
 }
@@ -239,6 +261,8 @@ fn run(command: Command) -> Result<Value> {
         Command::Import(args) => transfer::ingest(&args),
         Command::CopyPicks(args) => transfer::picks(&args),
         Command::Cull { directory, options } => cull::run(&directory, &options),
+        Command::Verify { directory, dry_run } => recovery::project(&directory, false, dry_run),
+        Command::Relink { directory, dry_run } => recovery::project(&directory, true, dry_run),
         Command::Status { directory } => {
             let dir = root(&directory)?;
             cull::status(&db(&dir, false, false)?, &dir)

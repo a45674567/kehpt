@@ -28,6 +28,13 @@ enum Action {
         #[arg(long)]
         semantic: bool,
     },
+    /// Reconnect a deep-indexed drive after its mount point changes.
+    Relink {
+        name: String,
+        folder: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+    },
     IndexPhotos {
         #[arg(long)]
         drive: Option<String>,
@@ -188,7 +195,11 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
         )?
         .pop()
         .unwrap_or_default();
-        let same = old["size"] == size && old["mtime"] == t;
+        // A replacement may preserve both size and modification time.
+        let hash = if deep { Some(digest(&path)?) } else { None };
+        let same = old["size"] == size
+            && old["mtime"] == t
+            && (!deep || old["digest"].as_str() == hash.as_deref());
         let av = deep && media(&ext(&path));
         let capture = depth != "metadata" && photo(&path);
         total += 1;
@@ -204,14 +215,18 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
             tx.execute("UPDATE assets SET present=1 WHERE id=?", [id])?;
             id
         } else {
-            let hash = if deep { Some(digest(&path)?) } else { None };
             let mut preview = None;
             let mut ph = None;
             let mut rgb = None;
             let mut metadata = json!({});
             if capture {
                 metadata = exif(&path);
-                match thumbnail(&path, &dir.join("previews"), if deep { 768 } else { 320 }) {
+                match thumbnail(
+                    &path,
+                    &dir.join("previews"),
+                    if deep { 768 } else { 320 },
+                    hash.as_deref(),
+                ) {
                     Ok(p) => {
                         let im = decode(&p)?;
                         preview = Some(file_name(&p)?.to_owned());
@@ -230,12 +245,7 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
             }
             let id:i64=tx.query_row("INSERT INTO assets(drive,path,size,mtime,depth,preview,phash,rgb,digest,camera,captured,present) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)
  ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,metadata["camera"].as_str(),metadata["capture_ts"]],|r|r.get(0))?;
-            if !same
-                || hash
-                    .as_deref()
-                    .zip(old["digest"].as_str())
-                    .is_some_and(|(a, b)| a != b)
-            {
+            if !same {
                 tx.execute("DELETE FROM speech WHERE asset=?", [id])?;
             }
             tx.execute(
@@ -492,9 +502,18 @@ pub fn run(args: Library) -> Result<Value> {
     if let Action::Scan { folder, .. } = &args.action {
         transfer::separate(&root(folder)?, &dir)?;
     }
-    fs::create_dir_all(&dir)?;
-    let mut conn = db(&dir, true, true)?;
+    let mut conn = if let Action::Relink { dry_run, .. } = &args.action {
+        crate::recovery::existing(&dir, true, *dry_run)?
+    } else {
+        fs::create_dir_all(&dir)?;
+        db(&dir, true, true)?
+    };
     match args.action {
+        Action::Relink {
+            name,
+            folder,
+            dry_run,
+        } => crate::recovery::drive(&mut conn, &dir, &name, &folder, dry_run),
         Action::Scan {
             folder,
             name,
