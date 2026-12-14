@@ -49,4 +49,4 @@ jobs:
         run: |
           kehpt --version
           kehpt library --help
-          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html', 'transcript.html'])"
+          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html', 'transcript.html', 'edit.html'])"

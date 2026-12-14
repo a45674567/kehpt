@@ -35,6 +35,8 @@ def create_app(directory: Path, editor=None):
     app = Flask(__name__, static_folder=None)
     directory = Path(directory).resolve()
     secure_local(app)
+    from .editor import register_editor
+    register_editor(app, directory)
     app.config["DIRECTORY"] = directory
 
     def get_db():
@@ -578,6 +580,7 @@ def _render_ui() -> str:
     </div>
     <div class="lb-scores" id="lb-scores"></div>
     <div class="lb-actions">
+      <a class="btn lb-close" id="develop" target="_blank" rel="noopener">Develop</a>
       <button id="editor" hidden class="btn lb-close" onclick="openEditor()">Open in editor</button>
       <button class="btn lb-keep" onclick="lbOverride(true)">Keep</button>
       <button class="btn lb-reject" onclick="lbOverride(false)">Reject</button>
@@ -797,6 +800,7 @@ function lbNav(dir) {
 function renderLightbox() {
   const img = filteredImages[lbIndex];
   if (!img) return;
+  document.getElementById('develop').href = '/edit/' + img.id;
   document.getElementById('lb-img').src = '/api/preview/' + img.id;
   document.getElementById('lb-name').textContent = img.filename;
   document.getElementById('lb-stars').innerHTML = starsHtml(img.star);

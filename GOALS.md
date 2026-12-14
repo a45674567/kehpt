@@ -39,11 +39,11 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
 | EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Kehpt JSON profiles only. No third-party preset parser. |
 | EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
-| EDIT-04 | Built-in RAW editor (preview, adjust, export) | PARTIAL | Full RAW render and batch CLI controls. Interactive adjustment preview pending. |
+| EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. |
 | RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face-region smoothing only. |
 | RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
-| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Re-detect face regions for each batch image. |
-| GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static downloadable proofs, browser favourites and JSON return. No hosted accounts or live sync. |
+| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Match saved adjustments across a batch and re-detect face regions per image. No local mask transfer. |
+| GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
 | GAL-02 | Face search and keyword search for clients | PLANNED | Reuses SRCH-04 |
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
@@ -75,3 +75,18 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
 | VIEW-05 | LUT preview overlay | PLANNED | |
 | VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | Camera statistics plus FFprobe stream details in deep scans. GPS browsing pending. |
+
+## 4. Full Rust migration
+
+**RUST-01 · In progress** — Port the whole Kehpt application to Rust. Keep existing projects usable throughout the migration. Preserve local processing, file safety, command behaviour and the current user workflows. Start with editor rendering using licensed LightCraft code.
+
+| Milestone | Completion check |
+| --- | --- |
+| Renderer and editor | Rust implements adjustments, RAW and raster decoding, colour management, interactive previews, learned profiles, proof and delivery rendering. Compare output and resource use against reference images. |
+| Storage and transfer | Open existing project and library SQLite files. Preserve ratings, private proof records, XMP backups and manifests. Verify interrupted transfers, collisions and rollback. |
+| Catalogue and media | Reproduce offline scans, previews, metadata, albums, search, transcription and verified gathering. Validate upgrades on copies of existing databases. |
+| Culling and learning | Port scoring, grouping, model setup, inference, human overrides and preference training. Compare rankings, overrides and keeper recall against reference shoots. |
+| Application and interfaces | Port CLI, guided mode, browser server and review, editing and proofing workflows. Exercise keyboard navigation, offline use, access controls and editor hand-off. |
+| Distribution | Build native packages on macOS, Windows and Linux. Validate fresh install, upgrade and rollback without a Python runtime. Preserve third-party notices. |
+
+Keep the current application available as a reference during the transition. Each replacement needs compatibility tests with saved projects and the existing workflow. The migration is complete when supported workflows run on all three platforms without Python, the compatibility and release checks pass, and installers and recovery paths have been verified.

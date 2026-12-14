@@ -2,6 +2,8 @@
 
 ## 0.5.0rc1 (unreleased)
 
+- Added an interactive RAW and raster editor in review with a preview histogram, original comparison, full-resolution JPEG downloads and per-photo or matched batch adjustments.
+- Added checked delivery of returned gallery favourites against the original project and proof list.
 - Added opt-in local CLIP photo indexing, description and subject search, and saved searches that remember the search mode.
 - Added local Whisper transcription, offline speech search and timestamp playback for supported audio and video.
 - Fixed Windows verified transfers and test database cleanup. Added offline folder navigation, optional FFprobe metadata and caption text search.

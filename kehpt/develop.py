@@ -7,6 +7,7 @@ the gallery. The profile is three explicit 256-entry channel curves.
 import io
 import json
 import math
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,6 +22,30 @@ from .db import ProjectDB
 from .delivery import sha256_file
 from .ingestion import RAW_EXTENSIONS, SUPPORTED_EXTENSIONS
 from .storage import atomic_text, confined, publish_new, staged
+
+
+DEFAULTS = dict(look="neutral", exposure=0, contrast=1, saturation=1, soften=0)
+
+
+def edit_key(image_id):
+    return f"develop:v1:{image_id}"
+
+
+def validate_settings(settings):
+    if not isinstance(settings, dict) or settings.keys() != DEFAULTS.keys():
+        raise ValueError("Expected a complete set of photo adjustments")
+    if settings["look"] not in ("neutral", "warm", "mono"):
+        raise ValueError("Unknown look")
+    for key, low, high in (
+        ("exposure", -4, 4),
+        ("contrast", 0, 2),
+        ("saturation", 0, 2),
+        ("soften", 0, 1),
+    ):
+        value = settings[key]
+        if type(value) not in (int, float) or not low <= value <= high:
+            raise ValueError(f"Invalid {key}")
+    return settings
 
 
 def load_image(path):
@@ -159,6 +184,47 @@ def render(image, look, exposure, contrast, saturation, curves, soften):
     return image, 0
 
 
+def _favourite_hashes(db, path):
+    """Resolve an untrusted client list only against this project's private proof index."""
+    if path.stat().st_size > 4 * 1024 * 1024:
+        raise ValueError("Favourites list exceeds 4 MiB")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid favourites list")
+    group = data.get("gallery_id")
+    if not isinstance(group, str) or not re.fullmatch("[a-f0-9]{32}", group):
+        raise ValueError("Invalid gallery ID")
+    issued = db.get_meta(f"proof:v1:{group}")
+    if not issued:
+        raise ValueError(
+            "Unknown gallery. Use a list from a gallery created by this version of Kehpt in this project"
+        )
+    names = data.get("favourites")
+    if (
+        not isinstance(names, list)
+        or not names
+        or any(not isinstance(n, str) or n not in issued for n in names)
+    ):
+        raise ValueError("Choose valid photos from this gallery")
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate favourites")
+    return {issued[n]["id"]: issued[n]["digest"] for n in names}
+
+
+def _match_settings(db, project, image_id):
+    saved = db.get_meta(edit_key(image_id))
+    rows = db.get_images("id=?", (image_id,))
+    if not rows or not saved:
+        raise ValueError("Save edits on the reference photo first")
+    reference = confined(project, Path(rows[0]["path"]))
+    if (
+        reference.suffix.lower() not in SUPPORTED_EXTENSIONS
+        or sha256_file(reference) != saved["sha256"]
+    ):
+        raise ValueError("Reference original changed since editing")
+    return validate_settings(saved["settings"])
+
+
 def export_images(
     project,
     dest,
@@ -172,19 +238,49 @@ def export_images(
     soften=0,
     max_edge=None,
     gallery_title=None,
+    saved_edits=False,
+    match_edit=None,
+    favourites=None,
 ):
     project, dest = Path(project).resolve(), Path(dest).resolve()
     if project == dest or project in dest.parents:
         raise ValueError("Export to a new folder outside the shoot")
     if not (project / ".kehpt.db").is_file():
         raise ValueError("Run kehpt cull on this shoot first")
+    if style and saved_edits:
+        raise ValueError("Choose a style profile or saved edits for this export")
+    base = validate_settings(
+        dict(
+            look=look,
+            exposure=exposure,
+            contrast=contrast,
+            saturation=saturation,
+            soften=soften,
+        )
+    )
+    if match_edit is not None and (style or saved_edits or base != DEFAULTS):
+        raise ValueError("Use --match-edit on its own, without other adjustments")
     curves = read_style(style) if style else None
     with ProjectDB(project) as db:
+        if match_edit is not None:
+            base = _match_settings(db, project, match_edit)
+        picks = _favourite_hashes(db, favourites) if favourites else {}
         rows = [
             r
             for r in db.get_selections()
-            if r["selected"] and (r["star"] or 0) >= min_stars
+            if r["selected"]
+            and (r["star"] or 0) >= min_stars
+            and (not picks or r["id"] in picks)
         ]
+        if picks and {r["id"] for r in rows} != set(picks):
+            raise ValueError(
+                "Some favourites are no longer keepers or do not meet the minimum rating"
+            )
+        edits = (
+            {r["id"]: db.get_meta(edit_key(r["id"])) for r in rows}
+            if saved_edits
+            else {}
+        )
     if not rows:
         raise ValueError("No kept images match this rating")
     files = []
@@ -192,28 +288,43 @@ def export_images(
         path = confined(project, Path(row["path"]))
         if path.suffix.lower() not in SUPPORTED_EXTENSIONS or not path.is_file():
             raise ValueError(f"Missing or unsupported photo: {path.name}")
-        files.append((row["id"], path))
+        edit = edits.get(row["id"])
+        if edit:
+            validate_settings(edit["settings"])
+        digest = (
+            sha256_file(path) if edit or picks or gallery_title is not None else None
+        )
+        if edit and digest != edit["sha256"]:
+            raise ValueError(f"Original changed since editing: {path.name}")
+        if picks and digest != picks[row["id"]]:
+            raise ValueError(f"Original changed since proofing: {path.name}")
+        files.append((row["id"], path, edit, digest))
     dest.mkdir(parents=True, exist_ok=False)
     gallery_id = uuid4().hex
+    issued = {}
     report = {
         "completed": False,
-        "look": look,
-        "exposure": exposure,
-        "contrast": contrast,
-        "saturation": saturation,
-        "soften": soften,
+        "saved_edits": saved_edits,
+        **base,
         "max_edge": max_edge,
         "style_sha256": sha256_file(style) if style else None,
         "entries": [],
     }
     try:
-        for image_id, path in files:
+        for image_id, path, edit, source_hash in files:
+            path = confined(project, path)
+            before = path.stat()
             image = load_image(path)
+            after = path.stat()
+            if (before.st_mtime_ns, before.st_size) != (
+                after.st_mtime_ns,
+                after.st_size,
+            ) or (source_hash and sha256_file(path) != source_hash):
+                raise ValueError(f"Original changed while rendering: {path.name}")
             if max_edge:
                 image.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
-            image, faces = render(
-                image, look, exposure, contrast, saturation, curves, soften
-            )
+            settings = edit["settings"] if edit else base
+            image, faces = render(image, curves=curves, **settings)
             target = dest / f"photo-{image_id:06d}.jpg"
             with staged(target) as tmp:
                 image.save(tmp, "JPEG", quality=93, optimize=True)
@@ -228,6 +339,10 @@ def export_images(
             )
             if gallery_title is None:
                 entry["source"] = path.relative_to(project).as_posix()
+                if edit:
+                    entry["adjustments"] = settings
+            else:
+                issued[target.name] = dict(id=image_id, digest=source_hash)
             report["entries"].append(entry)
         if gallery_title is not None:
             env = Environment(loader=PackageLoader("kehpt.ui"), autoescape=True)
@@ -235,6 +350,8 @@ def export_images(
                 title=gallery_title, photos=report["entries"], gallery_id=gallery_id
             )
             atomic_text(dest / "index.html", html)
+            with ProjectDB(project) as db:
+                db.set_meta(f"proof:v1:{gallery_id}", issued)
             report["gallery_id"] = gallery_id
         report["completed"] = True
     finally:
@@ -269,6 +386,17 @@ def options(func):
         click.argument("dest", type=click.Path(file_okay=False, path_type=Path)),
         click.argument(
             "project", type=click.Path(exists=True, file_okay=False, path_type=Path)
+        ),
+        click.option(
+            "--saved-edits",
+            is_flag=True,
+            help="Use saved per-photo adjustments where present, with command settings for the remaining keepers.",
+        ),
+        click.option(
+            "--match-edit",
+            type=click.IntRange(1, 2**63 - 1),
+            metavar="ID",
+            help="Apply the saved adjustments of one project photo to this batch.",
         ),
         click.option("--min-stars", type=click.IntRange(0, 5), default=0),
         click.option(
@@ -306,6 +434,11 @@ def _export(**kwargs):
 
 @click.command()
 @options
+@click.option(
+    "--favourites",
+    type=click.Path(exists=True, path_type=Path, dir_okay=False),
+    help="Only render the returned proof favourites from this project.",
+)
 @click.option(
     "--max-edge",
     type=click.IntRange(64, 30000),

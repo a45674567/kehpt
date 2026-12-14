@@ -27,7 +27,7 @@ def secure_local(app):
                 "Cross-Origin-Resource-Policy": "same-origin",
                 "Referrer-Policy": "same-origin",
                 "Content-Security-Policy": (
-                    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                    "default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; "
                     "style-src 'self' 'unsafe-inline'; object-src 'none'; "
                     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ),

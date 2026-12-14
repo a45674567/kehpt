@@ -15,7 +15,7 @@ python -m build
 python -m twine check --strict dist/*
 ```
 
-Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect the library, transcript and proof templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
+Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect the library, transcript, editor and proof templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
 
 ## Optional model checks
 
@@ -23,6 +23,13 @@ Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wh
 2. Run `kehpt library scan SOURCE --name Test --depth light --semantic`. Repeat with `kehpt library index-photos` and verify zero additions. Search by description with `kehpt library find "a cup of coffee" --semantic --save Coffee` and rerun with `kehpt library find --bin Coffee`. Record top results and incorrect matches against known subjects.
 3. Run `kehpt library transcribe Test` twice. Verify speech and silence counts and cache reuse. Search for a known phrase. Open the corresponding transcript in the browser and check playback from a timestamp. Review word errors, alignment, memory use and processing time for long clips in the intended languages.
 4. Disconnect the source and repeat both searches. Verify transcripts and cached previews work offline. Reconnect, change a test file and rescan. Confirm its old result disappears before reindexing. Check interrupted indexing, a damaged model, a file without audio and a missing decoder.
+
+## Review and delivery checks
+
+1. Open a kept frame in review, choose Develop, compare to the original, save and reload. Test a stale save from a second tab. Download a JPEG and compare it with `kehpt develop SHOOT Individual --saved-edits`. The preview and face smoothing can vary with render resolution.
+2. Export a second batch using `--match-edit ID`. Check unedited frames and previously edited frames. Confirm individual project settings did not change.
+3. Create a proof gallery with `--saved-edits`. Favourite a subset, reload and download the list. Run `kehpt develop SHOOT Delivery --saved-edits --favourites favourites.json`. Compare delivered IDs and hashes against the selected photos. Try an unrelated gallery, a forged filename and a changed original on a disposable copy. Verify each fails before output.
+4. Compare project RAW and sidecar hashes before and after editing. Preserve the project database for future proof returns.
 
 ## Before general availability
 

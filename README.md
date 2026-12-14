@@ -267,15 +267,26 @@ Transcripts are approximate. Music, overlapping speech, a change of language and
 
 ## Develop and proof
 
+Run `kehpt review SHOOT`, open a frame and choose **Develop**. The editor opens in a new tab. Adjust exposure, contrast, saturation, the look and optional face softening. **Show original** compares against the unadjusted render. The histogram describes the JPEG preview, which is limited to 1600 px. **Download JPEG** renders the current controls at full resolution. **Save edits** records adjustments and the source SHA-256 in the project database. It leaves ratings, originals and XMP alone. **Reset** returns the controls to neutral. Save again to persist that change.
+
+```sh
+kehpt develop SHOOT Individual --saved-edits
+kehpt gallery SHOOT Proofs --saved-edits --title "Wedding proofs"
+kehpt develop SHOOT Delivery --saved-edits --favourites favourites.json
+kehpt develop SHOOT Matched --match-edit 12
+```
+
+Use `--saved-edits` to apply individual settings to edited keepers and command-line settings to the rest. Use `--match-edit` with the number in the editor header to apply that photo's saved settings to the whole export. Matching leaves all individual edits intact. Choose a single method per export. Learned styles are a separate workflow.
+
 ```bash
 kehpt learn-style studio.json --pair before.jpg after.jpg --pair second.jpg second-edited.jpg
 kehpt develop SHOOT JPEGs --style studio.json --exposure 0.3 --contrast 1.05 --min-stars 4
-kehpt gallery SHOOT Proofs --look warm --title "Wedding proofs" --max-edge 1600
+kehpt gallery SHOOT WarmProofs --look warm --title "Wedding proofs" --max-edge 1600
 ```
 
 Use a new destination outside the shoot. These commands render keepers to new sRGB JPEGs and record output hashes in `manifest.json`. Development decodes the full RAW with camera white balance. Starter looks are `neutral`, `warm` and `mono`. Both commands accept exposure in stops, contrast and saturation multipliers, and an optional learned style. Each pair should show the same scene before and after editing. Learning fits three global colour curves. Local masks and subject-specific edits are outside that model. Experimental `--soften 0.25` uses a feathered face region with an edge-preserving filter. Inspect results before delivery.
 
-To preview proofs, run `python -m http.server 7850 --bind 127.0.0.1 --directory Proofs` and open `http://127.0.0.1:7850`. Share only the proof folder through access-controlled hosting. The static gallery has no authentication or server-side storage. Anyone who can access the folder can download its JPEGs. Favourites stay in the viewer's browser. **Save list** downloads `favourites.json` for the viewer to return to you. Match its gallery ID to the manifest and the numbered JPEGs to project image IDs. No uploads, email or payments occur.
+To preview proofs, run `python -m http.server 7850 --bind 127.0.0.1 --directory Proofs` and open `http://127.0.0.1:7850`. Share only the proof folder through access-controlled hosting. The static gallery has no authentication or server-side storage. Anyone who can access the folder can download its JPEGs. Favourites stay in the viewer's browser. **Save list** downloads `favourites.json` for the viewer to return to you. Use `kehpt develop SHOOT Delivery --favourites favourites.json` with the same editing options as the proof export. Kehpt checks the returned list against a private record of the issued filenames, image IDs and original hashes in the project database. Unknown galleries, unissued photos, changed files or picks that are no longer eligible stop the export. Lists from older versions without a private record require manual matching. This check verifies membership. It cannot authenticate the sender. Confirm the client's choices before delivery. The list selects photos only. Later adjustments can change the result. No uploads, email or payments occur.
 
 ## Development
 

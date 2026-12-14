@@ -25,14 +25,18 @@ Tracks releases against the feature parity map in `GOALS.md` section 3.
 
 ## Release candidate 0.5.0rc1
 
-The candidate adds TIFF, brush ratings, editor hand-off, optional visual grouping, a separate offline library and verified album gathering. Batch development, style learning and static proof exports start the editing and delivery workflow. See [release gates](RELEASE.md) before shipping.
+The candidate adds TIFF, brush ratings, editor hand-off, optional visual grouping, a separate offline library and verified album gathering. Interactive and batch development, style learning and static proofs with checked favourites start the editing and delivery workflow. See [release gates](RELEASE.md) before shipping.
 
 ## Remaining milestones
 
 1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
-2. Add interactive RAW adjustments, richer masks, profile import and calibrated style evaluation.
+2. Add richer masks, profile import and calibrated style evaluation.
 3. Measure photo search relevance and transcription accuracy on consented fixtures. Evaluate opt-in people grouping.
 4. Extend metadata and location browsing, authenticated remote storage, streaming and professional video support after codec and SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
 See [the coverage table](GOALS.md) for feature-level scope.
+
+## Rust migration
+
+Port all of Kehpt to Rust in stages, starting with licensed LightCraft editor code. Track the milestones and compatibility requirements in [RUST-01](GOALS.md#4-full-rust-migration).

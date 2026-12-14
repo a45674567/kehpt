@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Develop · {{ filename }} · Kehpt</title>
+<style>
+:root{color-scheme:dark;--accent:#b9e8cc;--muted:#adb3ba;--line:#36383b}
+*{box-sizing:border-box}
+body{margin:0;background:#121314;color:#f3f4f1;font:14px/1.5 system-ui,sans-serif}
+header,footer,.row,nav{display:flex;align-items:center;gap:12px}
+header{background:#191b1c;padding:14px 24px;border-bottom:1px solid var(--line)}
+.brand{font-size:24px;letter-spacing:-1.3px;font-weight:750}.brand span,output{color:var(--accent)}
+header strong{font-size:14px;padding-left:14px;border-left:1px solid var(--line)}
+header small{text-overflow:ellipsis;white-space:nowrap;overflow:hidden;flex:1}
+small,footer,p{color:var(--muted);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 318px;height:calc(100dvh - 70px)}
+section{display:flex;flex-direction:column;min-height:0;padding:24px 28px 14px;gap:16px}
+figure{position:relative;margin:0;flex:1;min-height:0}
+img{display:block;width:100%;height:100%;position:absolute;object-fit:contain}img:not([src]){visibility:hidden}
+aside{background:#1b1d1f;border-left:1px solid var(--line);overflow:auto;padding:24px}
+footer,.row{justify-content:space-between}
+button,select{font:inherit;color:inherit;padding:8px 12px;background:#25282a;border-radius:6px;border:1px solid #434649;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:enabled:hover,button[aria-pressed=true],select:hover{border-color:var(--accent)}
+button[aria-pressed=true]{color:var(--accent)}
+#save{background:var(--accent);color:#14261c;border-color:transparent;font-weight:650}
+canvas{width:100%;height:88px;background:#141516;display:block;margin:8px 0 22px;border-radius:5px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:0}
+h3{font-size:16px;letter-spacing:-.3px;margin:0}
+label{display:block;margin:18px 0}
+output{font-variant-numeric:tabular-nums}
+input{accent-color:var(--accent);width:100%;margin:10px 0 0;cursor:pointer}
+select{width:60%}
+.smoothing{border-top:1px solid var(--line);padding-top:20px}
+.smoothing small{display:block;font-size:12px}
+#reset{padding:3px 7px;font-size:12px}
+#status{overflow-wrap:anywhere}#status.error{color:#ffb79f}
+nav{margin-left:auto}
+@media(max-width:800px){
+ header{padding:10px 14px;gap:8px;flex-wrap:wrap}header small{flex-basis:50%}nav{width:100%}nav button{flex:1}
+ main{display:block;height:auto}section{height:47dvh;padding:14px;position:sticky;top:0;background:#121314;z-index:1}
+ footer{gap:8px;font-size:12px}footer button{white-space:nowrap}
+ aside{border:0;padding:20px}canvas{height:60px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">keh<span>pt</span></div><strong>Develop</strong>
+<small title="{{ filename }}">#{{ image_id }} · {{ filename }}</small>
+<nav><button id="download" disabled>Download JPEG</button><button id="save" disabled>Save edits</button></nav>
+</header>
+<main>
+<section>
+<figure><img alt="Preview of {{ filename }}" id="photo"></figure>
+<footer><button id="before" aria-pressed="false">Show original</button><span role="status" id="status">Decoding original…</span></footer>
+</section>
+<aside>
+<h2>Histogram</h2>
+<canvas width="512" height="176" aria-label="Red, green and blue distribution of the preview"></canvas>
+<div class="row"><h3>Adjustments</h3><button id="reset">Reset</button></div>
+<label class="row">Look
+<select id="look"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="mono">Monochrome</option></select>
+</label>
+{% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2),('soften','Face softening',0,1)] %}
+<label class="{{ 'smoothing' if key == 'soften' }}">
+<span class="row">{{ title }}<output for="{{ key }}"></output></span>
+<input aria-label="{{ title }}" id="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="0.05">
+{% if key == 'soften' %}<small>Experimental. Check faces at full resolution.</small>{% endif %}
+</label>
+{% endfor %}
+<p>Use <code>--saved-edits</code> to export individual edits or <code>--match-edit {{ image_id }}</code> to apply this look to all keepers.</p>
+{% if state.changed %}<p>The original has changed. Saving replaces the old adjustments for this file.</p>{% endif %}
+</aside>
+</main>
+<script>
+const state={{ state|tojson }};
+const el=id=>document.getElementById(id);
+const controls=Object.keys(state.defaults);
+const values=()=>Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)]));
+const dirty=()=>state.changed || controls.some(k=>state.settings[k]!==values()[k]);
+let comparing=false, busy=false, waiting=false, queued=false, timer, version=0, photoURL, ready=false;
+function message(text,error=false){
+  el('status').textContent=text;
+  el('status').classList.toggle('error',error);
+}
+function refresh(){
+  el('save').disabled=busy||waiting||!ready||!dirty()||comparing;
+  el('download').disabled=busy||waiting||!ready||comparing;
+  el('before').disabled=busy;
+  el('reset').disabled=busy;
+  for(const k of controls){
+    el(k).disabled=busy;
+    if(k!=='look'){
+      const n=Number(el(k).value);
+      document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : Math.round(n*100)+'%';
+    }
+  }
+  el('before').setAttribute('aria-pressed',String(comparing));
+  el('before').textContent=comparing?'Show edits':'Show original';
+}
+function histogram(img){
+  const small=document.createElement('canvas');
+  small.width=256; small.height=160;
+  const ctx=small.getContext('2d');
+  ctx.drawImage(img,0,0,256,160);
+  const data=ctx.getImageData(0,0,256,160).data;
+  const canvas=document.querySelector('canvas'), chart=canvas.getContext('2d');
+  chart.clearRect(0,0,512,176);
+  chart.globalCompositeOperation='lighter';
+  ['#cc5149','#54bd70','#4a7fd2'].forEach((color,c)=>{
+    const bins=new Uint32Array(256);
+    for(let i=c;i<data.length;i+=4) bins[data[i]]++;
+    chart.fillStyle=color; chart.globalAlpha=.78;
+    for(let i=0;i<256;i++) chart.fillRect(i*2,176,2,-Math.min(172,Math.sqrt(bins[i])*4));
+  });
+}
+async function request(action,settings){
+  const response=await fetch(location.pathname+'/'+action,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({settings,stamp:state.stamp,digest:state.digest,revision:state.revision})
+  });
+  if(!response.ok){
+    const info=await response.json().catch(()=>({}));
+    throw new Error(info.error||'Unable to process the photo. Check the original file.');
+  }
+  return response;
+}
+async function preview(){
+  if(waiting){queued=true;return;}
+  waiting=true;queued=false;
+  const current=version;
+  try{
+    const result=await request('preview',comparing?state.defaults:values());
+    const blob=await result.blob();
+    if(current!==version)return;
+    if(photoURL)URL.revokeObjectURL(photoURL);
+    photoURL=URL.createObjectURL(blob);
+    el('photo').src=photoURL;
+    await el('photo').decode();
+    if(current!==version)return;
+    histogram(el('photo'));
+    ready=true;
+    message(comparing?'Original · preview':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
+  }catch(e){
+    if(current===version)message(e.message,true);
+  }finally{
+    waiting=false;refresh();
+    if(queued)preview();
+  }
+}
+function schedule(delay=130){
+  version++;ready=false;clearTimeout(timer);refresh();
+  message('Rendering preview…');
+  timer=setTimeout(preview,delay);
+}
+function apply(settings){
+  for(const k of controls)el(k).value=settings[k];
+  comparing=false;schedule(0);
+}
+for(const k of controls)el(k).addEventListener('input',()=>{comparing=false;schedule()});
+el('before').onclick=()=>{comparing=!comparing;schedule(0)};
+el('reset').onclick=()=>apply(state.defaults);
+async function commit(save){
+  busy=true;refresh();
+  message(save?'Saving adjustments…':'Rendering full resolution…');
+  try{
+    const settings=values();
+    const response=await request(save?'save':'download',settings);
+    if(save){
+      state.revision=(await response.json()).revision;
+      state.settings=settings;state.changed=false;
+      message('Saved in project');
+    }else{
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(await response.blob());
+      link.download='photo-'+location.pathname.split('/').pop().padStart(6,'0')+'.jpg';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      message(dirty()?'JPEG ready · edits unsaved':'JPEG ready');
+    }
+  }catch(e){message(e.message,true)}
+  finally{busy=false;refresh()}
+}
+el('save').onclick=()=>commit(true);
+el('download').onclick=()=>commit(false);
+window.addEventListener('beforeunload',e=>{if(dirty()&&!state.changed){e.preventDefault();e.returnValue=''}});
+apply(state.settings);
+</script>
+</body>
+</html>
