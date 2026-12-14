@@ -32,4 +32,12 @@ test -n "$(ls "$out/licenses")"
   else
     shasum -a 256 "$exe" > SHA256SUMS
   fi
+  # Exercise the actual staged application outside the package directory.
+  read -r checksum _ < SHA256SUMS
+  trial=$(mktemp -d ../install-test.XXXXXXXX)
+  trap 'rm -rf -- "$trial"' EXIT
+  PATH="" "./$exe" install "$trial/bin" --sha256 "$checksum"
+  cmp "$exe" "$trial/bin/$exe"
+  PATH="" "$trial/bin/$exe" --version
+  PATH="" "$trial/bin/$exe" review --help
 )

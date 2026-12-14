@@ -313,3 +313,114 @@ fn installed_command_runs_without_interpreter_or_checkout() {
     assert!(String::from_utf8_lossy(&result.stdout).contains(env!("CARGO_PKG_VERSION")));
     assert_eq!(run(t, &["install", "standalone"])["changed"], false);
 }
+
+#[test]
+fn selection_explains_each_decision_and_preserves_overrides() {
+    let tmp = fixture(5);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch("UPDATE scores SET composite=0.4,sharpness=1,exposure=1,blink_flag=0,face_count=0;
+        UPDATE scores SET composite=0.8,blink_flag=1,sharpness=0.2 WHERE image_id=1;
+        UPDATE scores SET blink_flag=1 WHERE image_id=2;
+        UPDATE scores SET sharpness=0.1 WHERE image_id=3;
+        UPDATE scores SET exposure=0.1 WHERE image_id=4;
+        UPDATE selections SET human_override=1,reason='chosen manually',selected=0 WHERE image_id=5;").unwrap();
+    run(
+        t,
+        &[
+            "cull",
+            "shoot",
+            "--stages",
+            "select",
+            "--count",
+            "1",
+            "--no-export",
+        ],
+    );
+    let reasons: Vec<String> = db
+        .prepare("SELECT reason FROM selections ORDER BY image_id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "blink-detected (kept — group best), soft-focus (kept — group best), no faces",
+            "blink-detected",
+            "too-soft",
+            "bad-exposure",
+            "chosen manually"
+        ]
+    );
+}
+
+#[test]
+fn old_project_retains_ratings_and_five_control_edits_after_recull() {
+    use sha2::{Digest, Sha256};
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let original = fs::read(t.join("shoot/frame-1.jpg")).unwrap();
+    let args = ["cull", "shoot", "--no-export"];
+    run(t, &args);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE scores DROP COLUMN taste_score;
+        DELETE FROM project_meta WHERE key LIKE 'native:%';
+        UPDATE selections SET selected=1, human_override=1, star=5, reason='client pick';",
+    )
+    .unwrap();
+    let old = json!({
+        "revision": "original",
+        "sha256": format!("{:x}", Sha256::digest(&original)),
+        "settings": {"look":"mono","exposure":0.25,"saturation":1,"contrast":1,"soften":0}
+    })
+    .to_string();
+    db.execute(
+        "INSERT INTO project_meta(key,value) VALUES('develop:v1:1',?)",
+        [&old],
+    )
+    .unwrap();
+    assert_eq!(run(t, &args)["kept"], 1);
+    assert!(db
+        .prepare("SELECT taste_score FROM scores")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    assert!(db
+        .prepare(
+            "SELECT 1 FROM selections WHERE star=5 AND human_override=1 AND reason='client pick'"
+        )
+        .unwrap()
+        .exists([])
+        .unwrap());
+    run(
+        t,
+        &[
+            "develop",
+            "shoot",
+            "delivery",
+            "--min-stars",
+            "5",
+            "--saved-edits",
+        ],
+    );
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(t.join("delivery/manifest.json")).unwrap()).unwrap();
+    let settings = &manifest["entries"][0]["adjustments"];
+    assert_eq!(settings["look"], "mono");
+    assert_eq!(settings["exposure"], 0.25);
+    assert_eq!(settings["grain"], 0);
+    assert_eq!(settings["midpoint"], 50);
+    let record: String = db
+        .query_row(
+            "SELECT value FROM project_meta WHERE key='develop:v1:1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(record, old);
+    assert_eq!(fs::read(t.join("shoot/frame-1.jpg")).unwrap(), original);
+}

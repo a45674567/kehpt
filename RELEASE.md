@@ -4,7 +4,7 @@ Treat this revision as a candidate for evaluation on backed-up material. A push 
 
 ## Native application
 
-Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
+Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
 
 ## Reproduce the Python reference on a clean checkout
 

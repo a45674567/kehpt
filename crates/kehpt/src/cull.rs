@@ -73,8 +73,24 @@ pub fn weights(g: &str) -> [f64; 4] {
     }
 }
 pub const KEYS: [&str; 4] = ["sharpness", "exposure", "blink_penalty", "expression"];
+fn score_size(im: image::RgbImage) -> image::RgbImage {
+    let (w, h) = im.dimensions();
+    let edge = w.max(h);
+    if edge <= 512 {
+        return im;
+    }
+    image::imageops::resize(
+        &im,
+        (w * 512 / edge).max(1),
+        (h * 512 / edge).max(1),
+        image::imageops::FilterType::Lanczos3,
+    )
+}
+fn rounded(n: f64) -> f64 {
+    (n * 10_000.).round_ties_even() / 10_000.
+}
 fn score(im: image::RgbImage, landmarks: Option<[f64; 4]>) -> [f64; 10] {
-    let im = resize(im, 512);
+    let im = score_size(im);
     let [faces, blink, expression, ear] = landmarks.unwrap_or_else(|| {
         let (faces, blink, expression) = crate::faces::detect(&im);
         [faces.len() as f64, blink as u8 as f64, expression, -1.]
@@ -125,9 +141,9 @@ fn score(im: image::RgbImage, landmarks: Option<[f64; 4]>) -> [f64; 10] {
     };
     let exposure = (value - 0.4 * ((dark + bright) / (n * 0.05)).min(1.)).max(0.);
     [
-        sharp,
+        rounded(sharp),
         variance,
-        exposure,
+        rounded(exposure),
         lum,
         bright / n,
         dark / n,
@@ -148,6 +164,43 @@ fn timestamp(p: &Path, ex: &Value) -> Option<f64> {
             .map(|n| 1700000000. + n as f64)
     })
 }
+#[derive(Default)]
+struct Quality {
+    sharpness: f64,
+    exposure: f64,
+    blink: bool,
+    faces: i64,
+}
+impl Quality {
+    fn defect(&self) -> Option<&'static str> {
+        if self.blink {
+            Some("blink-detected")
+        } else if self.sharpness < 0.25 {
+            Some("too-soft")
+        } else if self.exposure < 0.25 {
+            Some("bad-exposure")
+        } else {
+            None
+        }
+    }
+    fn keep_reason(&self) -> String {
+        let mut reasons = vec![];
+        if self.blink {
+            reasons.push("blink-detected (kept — group best)");
+        }
+        if self.sharpness < 0.3 {
+            reasons.push("soft-focus (kept — group best)");
+        }
+        if self.faces == 0 {
+            reasons.push("no faces");
+        }
+        if reasons.is_empty() {
+            "quality-selected".into()
+        } else {
+            reasons.join(", ")
+        }
+    }
+}
 struct Frame {
     id: i64,
     time: Option<f64>,
@@ -155,7 +208,7 @@ struct Frame {
     vector: Option<Vec<f64>>,
     score: f64,
     manual: Option<bool>,
-    defect: bool,
+    quality: Quality,
 }
 pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     let dir = root(path)?;
@@ -235,9 +288,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         None
     };
     let backend = if detector.is_some() {
-        "mediapipe-1.4"
+        "mediapipe-1.4-v2"
     } else {
-        "haar-1"
+        "haar-2"
     };
     let mut reuse = Vec::with_capacity(photos.len());
     for (path, (_, preview, _)) in photos.iter().zip(&prepared) {
@@ -257,7 +310,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         let faces = if cached.is_none() {
             detector
                 .as_mut()
-                .map(|d| d.score(&decode(preview)?))
+                .map(|d| d.score(&score_size(decode(preview)?)))
                 .transpose()?
         } else {
             None
@@ -313,12 +366,18 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             let c = ((s[0] * w[0] + s[2] * w[1] + s[8] * w[3]) / (w[0] + w[1] + w[3])
                 - w[2] * s[7])
                 .clamp(0., 1.);
-            tx.execute("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite,min_ear)VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],c,(s[9]>=0.).then_some(s[9])])?;
+            tx.execute("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite,min_ear)VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],rounded(c),(s[9]>=0.).then_some(s[9])])?;
         }
-        let (c, defect) = if select || scoring {
-            tx.query_row("SELECT composite, sharpness<0.25 OR exposure<0.25 OR blink_flag>0 FROM scores WHERE image_id=?",[id],|r|Ok((r.get::<_,f64>(0)?,r.get::<_,bool>(1)?))).context("Score all frames before selecting")?
+        let (c, quality) = if select || scoring {
+            tx.query_row(
+                "SELECT composite,sharpness,exposure,blink_flag,face_count FROM scores WHERE image_id=?",
+                [id],
+                |r|Ok((r.get::<_,f64>(0)?,Quality{
+                    sharpness:r.get(1)?,exposure:r.get(2)?,blink:r.get(3)?,faces:r.get(4)?
+                }))
+            ).context("Score all frames before selecting")?
         } else {
-            (0., false)
+            (0., Quality::default())
         };
         ensure!(
             (size, mtime) == stamp(p)?,
@@ -335,7 +394,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             vector: encoder.as_mut().map(|e| e.vector(&preview)).transpose()?,
             score: c,
             manual: if prior == Some(1) { prior_keep } else { None },
-            defect,
+            quality,
         });
     }
     ensure!(tx.query_row("SELECT COUNT(*) FROM images",[],|r|r.get::<_,usize>(0))?==photos.len(),"Project includes missing or excluded originals. Restore them before re-culling to preserve decisions.");
@@ -457,7 +516,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         let borderline: HashSet<_> = candidates[quota..]
             .iter()
             .filter(|f| {
-                quota > 0 && opt.maybe_margin > 0. && !f.defect && f.score >= cut - opt.maybe_margin
+                quota > 0
+                    && opt.maybe_margin > 0.
+                    && f.quality.defect().is_none()
+                    && f.score >= cut - opt.maybe_margin
             })
             .take(((target as f64 * 0.5).round_ties_even() as usize).max(1))
             .map(|f| f.id)
@@ -475,8 +537,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             } else {
                 2
             };
+            let explanation;
             let (label, flag, reason) = if keep {
-                ("green", "pick", "quality-selected")
+                explanation = f.quality.keep_reason();
+                ("green", "pick", explanation.as_str())
             } else if borderline.contains(&f.id) {
                 ("yellow", "", "maybe (group best, just below the cut)")
             } else {
@@ -485,15 +549,14 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                     "reject",
                     if !best.contains(&f.id) {
                         "duplicate-inferior"
-                    } else if f.defect {
-                        "blink, focus or exposure below threshold"
                     } else {
-                        "below-threshold"
+                        f.quality.defect().unwrap_or("below-threshold")
                     },
                 )
             };
             let distance = (f.score - if cut == 0. { 0.25 } else { cut }).abs();
             let confidence = (1. - 1. / (1. + (distance * 15. - 3.).exp())).clamp(0.5, 0.99);
+            let confidence = (confidence * 1000.).round_ties_even() / 1000.;
             tx.execute("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)",params![f.id,keep,star,label,flag,reason,confidence])?;
         }
     }

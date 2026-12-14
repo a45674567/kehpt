@@ -36,6 +36,11 @@ pub fn reply(mime: &'static str, data: impl Into<Vec<u8>>) -> Reply {
 pub fn json(v: Value) -> Result<Reply> {
     Ok(reply("application/json", serde_json::to_vec(&v)?))
 }
+pub fn problem(status: u16, message: &str) -> Result<Reply> {
+    let mut r = json(json!({"error":message}))?;
+    r.status = status;
+    Ok(r)
+}
 pub fn html(s: String) -> Result<Reply> {
     Ok(reply("text/html; charset=utf-8", s))
 }
@@ -215,6 +220,14 @@ pub fn rate(
 pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Result<Value> {
     let dir = root(dir)?;
     let mut conn = db(&dir, false, false)?;
+    let editor = editor.as_deref().map(absolute).transpose()?;
+    if let Some(program) = &editor {
+        ensure!(
+            program.is_file()
+                || (cfg!(target_os = "macos") && program.is_dir() && photo::ext(program) == "app"),
+            "Select an executable or macOS application"
+        );
+    }
     let mut cache: Option<(PathBuf, String, image::RgbImage)> = None;
     serve(server, |req, url, data| {
         let path = url
@@ -291,10 +304,21 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 json(rate(&mut conn, Some(i.parse()?), &data, *op == "override")?)
             }
             ("POST", ["api", "open", i]) => {
+                let Some(program) = editor.as_ref().filter(|_| data.is_object()) else {
+                    return problem(403, "Configure an editor and send a JSON request");
+                };
                 let p = edit::original(&dir, &conn, i.parse()?)?;
-                Command::new(editor.as_ref().context("No editor configured")?)
-                    .arg(p)
-                    .spawn()?;
+                let mut launch = if cfg!(target_os = "macos") && program.is_dir() {
+                    let mut cmd = Command::new("/usr/bin/open");
+                    cmd.arg("-a").arg(program);
+                    cmd
+                } else {
+                    Command::new(program)
+                };
+                let mut child = launch.arg(p).spawn()?;
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
                 json(json!({"success":true}))
             }
             ("GET", ["edit", i]) | ("POST", ["edit", i, "preview" | "download" | "save"]) => {
@@ -332,17 +356,21 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                         json!({"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
                     )?);
                 }
-                ensure!(
-                    data["stamp"] == token && data["digest"] == hash,
-                    "Original changed. Reload the editor."
-                );
+                if data["stamp"] != token || data["digest"] != hash {
+                    return problem(409, "Original changed. Reload the editor.");
+                }
                 let settings = edit::validate(&data["settings"])?;
                 if path[2] == "save" {
                     let tx = conn.transaction_with_behavior(Immediate)?;
-                    ensure!(
-                        meta(&tx, &key)?["revision"] == data["revision"],
-                        "Edits changed in another window. Reload first."
-                    );
+                    if meta(&tx, &key)?["revision"] != data["revision"] {
+                        return problem(409, "Edits changed in another window. Reload first.");
+                    }
+                    if edit::original(&dir, &tx, id)? != p
+                        || stamp(&p)? != (n, t)
+                        || digest(&p)? != hash
+                    {
+                        return problem(409, "Original changed. Reload the editor.");
+                    }
                     let revision = uuid::Uuid::new_v4().simple().to_string();
                     set_meta(
                         &tx,
@@ -360,13 +388,26 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                         .as_ref()
                         .is_none_or(|(path, h, _)| path != &p || h != &hash)
                     {
-                        cache = Some((p.clone(), hash, photo::resize(photo::decode(&p)?, 1600)))
+                        cache = Some((
+                            p.clone(),
+                            hash.clone(),
+                            photo::resize(photo::decode(&p)?, 1600),
+                        ))
                     }
                     cache.as_ref().unwrap().2.clone()
                 };
                 let (_, curve) = edit::render(&mut im, &settings, None)?;
-                ensure!(stamp(&p)? == (n, t), "Original changed");
-                let mut r = reply("image/jpeg", photo::jpeg(&im, if full { 95 } else { 86 })?);
+                if stamp(&p)? != (n, t) || (full && digest(&p)? != hash) {
+                    return problem(409, "Original changed. Reload the editor.");
+                }
+                let mut r = reply(
+                    "image/jpeg",
+                    if full {
+                        photo::delivery_jpeg(&im)?
+                    } else {
+                        photo::jpeg(&im, 87)?
+                    },
+                );
                 r.headers.push((
                     "X-Kehpt-Curve",
                     curve.iter().map(|b| format!("{b:02x}")).collect(),
@@ -374,7 +415,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 if full {
                     r.headers.push((
                         "Content-Disposition",
-                        format!("attachment; filename=\"kehpt-{id}.jpg\""),
+                        format!("attachment; filename=\"photo-{id:06}.jpg\""),
                     ))
                 }
                 Ok(r)

@@ -207,6 +207,10 @@ pub fn decode(path: &Path) -> Result<RgbImage> {
     }
     Ok(im.into_rgb8())
 }
+/// Full-size editor downloads and the batch pipeline must use identical encoding.
+pub fn delivery_jpeg(im: &RgbImage) -> Result<Vec<u8>> {
+    jpeg(im, 93)
+}
 pub fn jpeg(im: &RgbImage, q: u8) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     JpegEncoder::new_with_quality(&mut data, q).encode_image(im)?;

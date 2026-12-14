@@ -424,7 +424,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
             let (count, _) = render(&mut image, settings, style.as_deref())?;
             let name = format!("photo-{id:06}.jpg");
             let dest = to.join(&name);
-            atomic(&dest, &jpeg(&image, 93)?, false)?;
+            atomic(&dest, &delivery_jpeg(&image)?, false)?;
             let mut entry =
                 json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
             if title.is_none() {
