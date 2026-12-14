@@ -79,3 +79,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Rust application
+
+The native build includes Rust dependencies pinned in Cargo.lock and bundled SQLite. Native workflow packages include a dependency inventory and license texts from Cargo sources. The face, eye and smile classifier data in crates/kehpt/assets are numerical conversions of OpenCV 4.14.0 Haar cascade files. The original classifier notices are in OPENCV-LICENSES.txt and embedded in the licenses command.
+
+The native program optionally loads separately installed LibRaw and ONNX Runtime libraries and invokes FFmpeg, FFprobe, curl and whisper.cpp command-line tools. These programs and the CLIP and Whisper weights are separate downloads. Speech setup pins the ggml-tiny.bin conversion from ggerganov/whisper.cpp at revision 5359861c739e955e79d9a303bcbc70fb988958b1.

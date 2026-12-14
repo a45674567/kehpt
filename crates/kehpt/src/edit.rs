@@ -1,0 +1,455 @@
+use crate::{faces, photo::*, storage::*};
+use anyhow::{ensure, Context, Result};
+use image::{imageops, RgbImage};
+use kehpt_render::lightcraft::Finish;
+use rusqlite::Connection;
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+};
+pub const CONTROLS: [(&str, &str, i32, i32); 12] = [
+    ("shadows", "Shadows", -100, 0),
+    ("darks", "Darks", -100, 0),
+    ("lights", "Lights", -100, 0),
+    ("highlights", "Highlights", -100, 0),
+    ("vignette", "Vignette amount", -100, 0),
+    ("midpoint", "Midpoint", 0, 50),
+    ("feather", "Feather", 0, 50),
+    ("roundness", "Roundness", -100, 0),
+    ("protect", "Protect highlights", 0, 0),
+    ("grain", "Grain amount", 0, 0),
+    ("grain_size", "Size", 0, 25),
+    ("roughness", "Roughness", 0, 50),
+];
+pub fn defaults() -> Value {
+    let mut v =
+        json!({"look":"neutral","exposure":0.0,"contrast":1.0,"saturation":1.0,"soften":0.0});
+    for (k, _, _, n) in CONTROLS {
+        v[k] = json!(n)
+    }
+    v
+}
+pub fn validate(settings: &Value) -> Result<Value> {
+    let mut v = settings.clone();
+    ensure!(
+        matches!(text(&v["look"]), "neutral" | "warm" | "mono"),
+        "Unknown look"
+    );
+    for (key, min, max) in [
+        ("exposure", -4., 4.),
+        ("contrast", 0., 2.),
+        ("saturation", 0., 2.),
+        ("soften", 0., 1.),
+    ] {
+        ensure!(
+            v[key].as_f64().is_some_and(|x| (min..=max).contains(&x)),
+            "Invalid {key}"
+        );
+    }
+    let legacy = v.as_object().context("Invalid adjustments")?.len() == 5;
+    for (k, _, min, default) in CONTROLS {
+        if legacy {
+            v[k] = json!(default)
+        }
+        ensure!(
+            v[k].as_f64()
+                .is_some_and(|n| (min as f64..=100.).contains(&n)),
+            "Invalid {k}"
+        );
+    }
+    ensure!(v.as_object().unwrap().len() == 17, "Unexpected adjustment");
+    Ok(v)
+}
+fn gray(p: [u8; 3]) -> u8 {
+    ((p[0] as u32 * 19595 + p[1] as u32 * 38470 + p[2] as u32 * 7471 + 32768) >> 16) as u8
+}
+fn blend(a: u8, b: u8, k: f64) -> u8 {
+    (a as f32 + k as f32 * (b as f32 - a as f32)).clamp(0., 255.) as u8
+}
+fn soften_faces(im: &mut RgbImage, strength: f64) -> usize {
+    let small = im.width().max(im.height()).min(768);
+    let ratio = small as f64 / im.width().max(im.height()) as f64;
+    let proxy = imageops::resize(
+        im,
+        ((im.width() as f64 * ratio) as u32).max(1),
+        ((im.height() as f64 * ratio) as u32).max(1),
+        imageops::FilterType::Triangle,
+    );
+    let (boxes, _, _) = faces::detect(&proxy);
+    for &(x, y, w, h) in &boxes {
+        let [x, y, w, h] = [x, y, w, h].map(|v| (v as f64 / ratio) as u32);
+        let w = w.min(im.width().saturating_sub(x));
+        let h = h.min(im.height().saturating_sub(y));
+        if w == 0 || h == 0 {
+            continue;
+        }
+        let patch = imageops::crop_imm(im, x, y, w, h).to_image();
+        let blur = imageops::blur(&patch, 2.);
+        for (u, v, p) in patch.enumerate_pixels() {
+            let radius = ((u as f64 / w as f64 - 0.5) / 0.41).powi(2)
+                + ((v as f64 / h as f64 - 0.5) / 0.46).powi(2);
+            let b = blur.get_pixel(u, v);
+            let edge = (gray(p.0).abs_diff(gray(b.0)) as f64 / 32.).powi(2);
+            let amount = strength * ((1. - radius) * 6.).clamp(0., 1.) * (-edge).exp();
+            im.put_pixel(
+                x + u,
+                y + v,
+                image::Rgb(std::array::from_fn(|i| blend(p[i], b[i], amount))),
+            );
+        }
+    }
+    boxes.len()
+}
+pub fn render(
+    im: &mut RgbImage,
+    v: &Value,
+    style: Option<&[Vec<u8>]>,
+) -> Result<(usize, [u8; 256])> {
+    let v = validate(v)?;
+    let k = 2f64.powf(number(&v["exposure"]));
+    let look = text(&v["look"]);
+    let mut lut = [[0u8; 256]; 3];
+    for (i, table) in lut.iter_mut().enumerate() {
+        for (j, entry) in table.iter_mut().enumerate() {
+            let x = j as f64 / 255.;
+            let l = k * if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            };
+            let s = if l <= 0.0031308 {
+                l * 12.92
+            } else {
+                1.055 * l.powf(1. / 2.4) - 0.055
+            };
+            let mut b = (s * 255.).round_ties_even() as u8;
+            if let Some(curves) = style {
+                b = curves[i][b as usize]
+            }
+            if look == "warm" {
+                b = (b as f64 * [1.05, 1., 0.93][i]).round_ties_even() as u8;
+            }
+            *entry = b;
+        }
+    }
+    let mut sum = 0u64;
+    for p in im.pixels_mut() {
+        p.0 = std::array::from_fn(|i| lut[i][p[i] as usize]);
+        let lum = gray(p.0);
+        sum += lum as u64;
+        if look == "mono" {
+            p.0 = [lum; 3]
+        }
+    }
+    let mean = (sum as f64 / im.width() as f64 / im.height() as f64).round() as u8;
+    let contrast = number(&v["contrast"]);
+    let saturation = number(&v["saturation"]);
+    if contrast != 1. || saturation != 1. {
+        for p in im.pixels_mut() {
+            p.0 = p.0.map(|c| blend(mean, c, contrast));
+            let lum = gray(p.0);
+            p.0 = p.0.map(|c| blend(lum, c, saturation));
+        }
+    }
+    let count = if number(&v["soften"]) > 0. {
+        soften_faces(im, number(&v["soften"]))
+    } else {
+        0
+    };
+    let controls = CONTROLS.map(|(k, _, _, _)| number(&v[k]) as f32);
+    let w = im.width() as usize;
+    let finish = Finish::new(w, im.height() as usize, controls);
+    if [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
+        for (i, line) in im.as_mut().chunks_exact_mut(w * 3).enumerate() {
+            finish.row(i, line);
+        }
+    }
+    Ok((count, finish.lut))
+}
+
+pub fn learn(out: &Path, pairs: &[PathBuf]) -> Result<Value> {
+    ensure!(
+        !pairs.is_empty() && pairs.len().is_multiple_of(2),
+        "Supply before/after pairs"
+    );
+    let mut curves = vec![vec![vec![]; 256]; 3];
+    for pair in pairs.as_chunks::<2>().0 {
+        let a = [decode(&pair[0])?, decode(&pair[1])?]
+            .map(|im| imageops::resize(&im, 256, 256, imageops::FilterType::CatmullRom));
+        for (channel, table) in curves.iter_mut().enumerate() {
+            let values = a.each_ref().map(|im| {
+                let mut x: Vec<_> = im.pixels().map(|p| p[channel]).collect();
+                x.sort_unstable();
+                x
+            });
+            let x = &values[0];
+            let y = &values[1];
+            ensure!(
+                x[65535] - x[0] >= 16,
+                "Use examples with a wider range of tones"
+            );
+            let mut knots = vec![(-1., 0.)];
+            for i in 0..=50 {
+                let j = i * 65535 / 50;
+                if knots.last().unwrap().0 < x[j] as f64 {
+                    knots.push((x[j] as f64, y[j] as f64));
+                }
+            }
+            knots.push((256., 255.));
+            for (j, samples) in table.iter_mut().enumerate() {
+                let pos = knots.partition_point(|p| p.0 < j as f64);
+                let (a, b) = knots[pos - 1];
+                let (c, d) = knots[pos];
+                samples.push(b + (j as f64 - a) * (d - b) / (c - a));
+            }
+        }
+    }
+    let tables: Vec<Vec<u8>> = curves
+        .into_iter()
+        .map(|table| {
+            table
+                .into_iter()
+                .map(|mut samples| {
+                    samples.sort_by(f64::total_cmp);
+                    let n = samples.len();
+                    ((samples[(n - 1) / 2] + samples[n / 2]) / 2.).round_ties_even() as u8
+                })
+                .collect()
+        })
+        .collect();
+    let profile = json!({"version":1,"samples":pairs.len()/2,"curves":tables});
+    write_json(out, &profile, false)?;
+    Ok(json!({"profile":out,"samples":pairs.len()/2}))
+}
+
+#[derive(clap::Args)]
+pub struct Batch {
+    pub project: PathBuf,
+    pub dest: PathBuf,
+    #[arg(long,default_value_t=0,value_parser=clap::value_parser!(u8).range(..=5))]
+    pub min_stars: u8,
+    #[arg(long)]
+    pub style: Option<PathBuf>,
+    #[arg(long)]
+    pub saved_edits: bool,
+    #[arg(long)]
+    pub match_edit: Option<i64>,
+    #[arg(long)]
+    pub max_edge: Option<u32>,
+    #[arg(long)]
+    pub favourites: Option<PathBuf>,
+    #[command(flatten)]
+    pub settings: Controls,
+}
+#[derive(clap::Args, serde::Serialize)]
+pub struct Controls {
+    #[arg(long, default_value = "neutral")]
+    pub look: String,
+    #[arg(long, default_value_t = 0., allow_negative_numbers = true)]
+    pub exposure: f64,
+    #[arg(long, default_value_t = 1.)]
+    pub contrast: f64,
+    #[arg(long, default_value_t = 1.)]
+    pub saturation: f64,
+    #[arg(long, default_value_t = 0.)]
+    pub soften: f64,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub shadows: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub darks: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub lights: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub highlights: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub vignette: i32,
+    #[arg(long, default_value_t = 50, allow_negative_numbers = true)]
+    pub midpoint: i32,
+    #[arg(long, default_value_t = 50, allow_negative_numbers = true)]
+    pub feather: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub roundness: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub protect: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub grain: i32,
+    #[arg(long, default_value_t = 25, allow_negative_numbers = true)]
+    pub grain_size: i32,
+    #[arg(long, default_value_t = 50, allow_negative_numbers = true)]
+    pub roughness: i32,
+}
+pub fn original(dir: &Path, db: &Connection, id: i64) -> Result<PathBuf> {
+    let path: String = db.query_row("SELECT path FROM images WHERE id=?", [id], |r| r.get(0))?;
+    let p = within(dir, Path::new(&path))?;
+    ensure!(
+        photo(&p) && p.is_file(),
+        "Original is missing or unsupported"
+    );
+    Ok(p)
+}
+pub fn key(id: i64) -> String {
+    format!("develop:v1:{id}")
+}
+fn picks(db: &Connection, p: &Path) -> Result<HashMap<i64, String>> {
+    let v = read_json(p, 4 * 1024 * 1024)?;
+    let group = text(&v["gallery_id"]);
+    ensure!(
+        group.len() == 32 && group.chars().all(|c| c.is_ascii_hexdigit()),
+        "Invalid gallery ID"
+    );
+    let issued = meta(db, &format!("proof:v1:{group}"))?;
+    let mut picks = HashMap::new();
+    for s in v["favourites"].as_array().context("Invalid list")? {
+        let item = &issued[s.as_str().context("Invalid filename")?];
+        let id = item["id"]
+            .as_i64()
+            .context("Photo not issued in this gallery")?;
+        ensure!(
+            picks.insert(id, text(&item["digest"]).to_owned()).is_none(),
+            "Duplicate favourite"
+        );
+    }
+    ensure!(!picks.is_empty(), "Empty favourites list");
+    Ok(picks)
+}
+pub fn html(name: &str, src: &str, data: Value) -> Result<String> {
+    let mut env = minijinja::Environment::new();
+    env.add_template(name, src)?;
+    Ok(env.get_template(name)?.render(data)?)
+}
+pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
+    let dir = root(&args.project)?;
+    let to = destination(&args.dest)?;
+    ensure!(
+        !to.starts_with(&dir) && !to.try_exists()?,
+        "Use a new destination outside the shoot"
+    );
+    let db = db(&dir, false, false)?;
+    let mut base = validate(&json!(args.settings))?;
+    let edge = args.max_edge.or(title.map(|_| 1600));
+    if let Some(n) = edge {
+        ensure!(
+            n >= 64 && n <= if title.is_some() { 4096 } else { 30000 },
+            "Invalid output size"
+        )
+    }
+    if let Some(id) = args.match_edit {
+        ensure!(
+            args.style.is_none() && !args.saved_edits && base == defaults(),
+            "Use --match-edit without other settings"
+        );
+        let m = meta(&db, &key(id))?;
+        ensure!(
+            digest(&original(&dir, &db, id)?)? == text(&m["sha256"]),
+            "Reference missing or changed"
+        );
+        base = validate(&m["settings"])?;
+    }
+    let style: Option<Vec<Vec<u8>>> = if let Some(p) = &args.style {
+        ensure!(!args.saved_edits, "Choose a style or saved settings");
+        let data = read_json(p, 65536)?;
+        let v: Vec<Vec<u8>> = serde_json::from_value(data["curves"].clone())?;
+        ensure!(
+            data["version"] == 1
+                && v.len() == 3
+                && v.iter()
+                    .all(|c| c.len() == 256 && c.windows(2).all(|p| p[0] <= p[1])),
+            "Invalid style profile"
+        );
+        Some(v)
+    } else {
+        None
+    };
+    let chosen = args
+        .favourites
+        .as_deref()
+        .map(|p| picks(&db, p))
+        .transpose()?
+        .unwrap_or_default();
+    let mut files = Vec::new();
+    for r in selections(&db)? {
+        let id = int(&r["id"]);
+        if int(&r["selected"]) == 0
+            || int(&r["star"]) < args.min_stars.into()
+            || (!chosen.is_empty() && !chosen.contains_key(&id))
+        {
+            continue;
+        }
+        let p = original(&dir, &db, id)?;
+        let hash = digest(&p)?;
+        if let Some(h) = chosen.get(&id) {
+            ensure!(h == &hash, "Original changed since proofing");
+        }
+        let edit = meta(&db, &key(id))?;
+        let settings = if args.saved_edits && !edit.is_null() {
+            ensure!(
+                hash == text(&edit["sha256"]),
+                "Original changed since editing"
+            );
+            validate(&edit["settings"])?
+        } else {
+            base.clone()
+        };
+        files.push((id, p, hash, settings));
+    }
+    ensure!(
+        !files.is_empty() && (chosen.is_empty() || chosen.len() == files.len()),
+        "Missing or ineligible keepers"
+    );
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent)?
+    }
+    fs::create_dir(&to)?;
+    let mut manifest = base;
+    manifest["completed"] = json!(false);
+    manifest["entries"] = json!([]);
+    manifest["max_edge"] = json!(edge);
+    manifest["saved_edits"] = json!(args.saved_edits);
+    manifest["style_sha256"] = json!(args.style.as_deref().map(digest).transpose()?);
+    let file = to.join("manifest.json");
+    write_json(&file, &manifest, false)?;
+    let mut issued = json!({});
+    let process = (|| -> Result<()> {
+        for (id, path, hash, settings) in &files {
+            let mut image = decode(path)?;
+            ensure!(
+                digest(path)? == *hash,
+                "Original changed during development"
+            );
+            if let Some(size) = edge {
+                image = resize(image, size)
+            }
+            let (count, _) = render(&mut image, settings, style.as_deref())?;
+            let name = format!("photo-{id:06}.jpg");
+            let dest = to.join(&name);
+            atomic(&dest, &jpeg(&image, 93)?, false)?;
+            let mut entry =
+                json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
+            if title.is_none() {
+                entry["source"] = json!(path.strip_prefix(&dir)?);
+                entry["adjustments"] = settings.clone();
+            } else {
+                issued[&name] = json!({"id":id,"digest":hash});
+            }
+            manifest["entries"].as_array_mut().unwrap().push(entry);
+        }
+        if let Some(title) = title {
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            let html = html(
+                "proof.html",
+                include_str!("../../../kehpt/ui/templates/proof.html"),
+                json!({"title":title,"photos":manifest["entries"],"gallery_id":id}),
+            )?;
+            atomic(&to.join("index.html"), html.as_bytes(), false)?;
+            set_meta(&db, &format!("proof:v1:{id}"), &issued)?;
+            manifest["gallery_id"] = json!(id);
+        }
+        manifest["completed"] = json!(true);
+        Ok(())
+    })();
+    write_json(&file, &manifest, true)?;
+    process?;
+    Ok(json!({"rendered":files.len(),"manifest":file}))
+}

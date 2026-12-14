@@ -38,8 +38,8 @@ jobs:
         if: matrix.python-version == '3.12'
         run: |
           cargo fmt --all --check
-          cargo test --locked --offline
-          cargo clippy --locked --offline --all-targets -- -D warnings
+          cargo test --locked -p kehpt-render
+          cargo clippy --locked -p kehpt-render --all-targets -- -D warnings
           cargo install --locked --offline --path crates/kehpt-render
       - name: Install
         run: |
@@ -68,5 +68,35 @@ jobs:
         with:
           name: kehpt-render-${{ runner.os }}-${{ runner.arch }}
           path: build/renderer/
+          if-no-files-found: error
+          retention-days: 30
+
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Rust formatting and compile the application
+        run: |
+          cargo fmt --all --check
+          cargo build --locked --release -p kehpt
+      - name: Test the Rust workflows without a Python installation step
+        run: |
+          cargo test --locked --release --workspace
+          cargo clippy --locked --release --workspace --all-targets -- -D warnings
+      - name: Stage application, checksum and licenses
+        shell: bash
+        run: bash tools/package_native.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: kehpt-native-${{ runner.os }}-${{ runner.arch }}
+          path: build/native/
           if-no-files-found: error
           retention-days: 30

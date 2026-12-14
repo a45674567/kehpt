@@ -1,6 +1,6 @@
 //! Versioned RGB pipe. No filenames, network, dynamic libraries or persistent state.
 #![forbid(unsafe_code)]
-mod lightcraft;
+use kehpt_render::lightcraft;
 use std::io::{self, Read, Write};
 
 fn run(args: &[String], mut input: impl Read, mut output: impl Write) -> io::Result<()> {

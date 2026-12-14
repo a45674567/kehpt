@@ -1,0 +1,263 @@
+//! Native Kehpt executable.
+mod browse;
+mod cull;
+mod edit;
+mod faces;
+mod learning;
+mod library;
+mod models;
+mod photo;
+mod reports;
+mod storage;
+mod transfer;
+mod web;
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use storage::*;
+
+#[derive(Parser)]
+#[command(version, about = "Kehpt — native offline photography workflow")]
+struct Cli {
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+#[derive(Subcommand)]
+enum Command {
+    /// Index and search drives, organize media and gather verified copies.
+    Library(library::Library),
+
+    /// Install and verify selected optional offline models.
+    Setup {
+        #[arg(long)]
+        search: bool,
+        #[arg(long)]
+        speech: bool,
+    },
+
+    Config,
+    Stats {
+        directory: PathBuf,
+    },
+    Insights {
+        directory: PathBuf,
+        #[arg(long, conflicts_with = "reset")]
+        apply: bool,
+        #[arg(long)]
+        reset: bool,
+    },
+    Eval {
+        directory: PathBuf,
+        truth: PathBuf,
+        #[arg(long,default_value_t=0,value_parser=clap::value_parser!(u8).range(..=5))]
+        min_stars: u8,
+    },
+    Taste {
+        #[command(subcommand)]
+        action: learning::Taste,
+    },
+
+    /// Review, rate and edit photos in the local browser.
+    Review {
+        directory: PathBuf,
+        #[command(flatten)]
+        server: web::ServerArgs,
+        #[arg(long)]
+        editor: Option<PathBuf>,
+    },
+    /// Hash-verify a card into a dated library and optional backup.
+    Import(transfer::Import),
+    /// Score photos, group bursts and select keepers.
+    Cull {
+        directory: PathBuf,
+        #[command(flatten)]
+        options: cull::Options,
+    },
+    /// Inspect selections in a project.
+    Status {
+        directory: PathBuf,
+    },
+    /// Export XMP and selection CSV, protecting other editors' sidecars.
+    Export {
+        directory: PathBuf,
+        #[arg(long)]
+        overwrite_sidecars: bool,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+    },
+    /// Deliver selected files with SHA-256 checks.
+    CopyPicks(transfer::Picks),
+    /// Develop full-resolution keepers to a new directory.
+    Develop(edit::Batch),
+    /// Build a private proof index and static client gallery.
+    Gallery {
+        #[command(flatten)]
+        batch: edit::Batch,
+        #[arg(long, default_value = "Proofs")]
+        title: String,
+    },
+    /// Learn an RGB style from paired samples.
+    LearnStyle {
+        output: PathBuf,
+        #[arg(long, num_args = 2, required = true)]
+        pair: Vec<PathBuf>,
+    },
+    /// Show bundled notices.
+    Licenses,
+}
+fn guided() -> Result<Command> {
+    use std::io::{stdin, stdout, Write};
+    let mut input = String::new();
+    print!("Kehpt • Shoot directory: ");
+    stdout().flush()?;
+    stdin().read_line(&mut input)?;
+    let dir = PathBuf::from(input.trim());
+    input.clear();
+    print!("1 Cull   2 Status   3 Export XMP   4 Review   q Quit\nChoice: ");
+    stdout().flush()?;
+    stdin().read_line(&mut input)?;
+    match input.trim() {
+        "1" => Ok(Command::Cull {
+            directory: dir,
+            options: Cli::try_parse_from(["kehpt", "cull", "."])
+                .ok()
+                .and_then(|args| match args.command {
+                    Some(Command::Cull { options, .. }) => Some(options),
+                    _ => None,
+                })
+                .context("Invalid settings")?,
+        }),
+        "2" => Ok(Command::Status { directory: dir }),
+        "3" => Ok(Command::Export {
+            directory: dir,
+            overwrite_sidecars: false,
+            dry_run: false,
+            output_dir: None,
+        }),
+        "4" => Ok(Command::Review {
+            directory: dir,
+            server: web::ServerArgs {
+                port: 7854,
+                no_browser: false,
+                host: "127.0.0.1".into(),
+            },
+            editor: None,
+        }),
+        _ => std::process::exit(0),
+    }
+}
+fn run(command: Command) -> Result<Value> {
+    match command {
+        Command::Library(args) => library::run(args),
+
+        Command::Setup { search, speech } => models::setup(search, speech),
+
+        Command::Config => reports::config(),
+        Command::Stats { directory } => reports::stats(&directory),
+        Command::Insights {
+            directory,
+            apply,
+            reset,
+        } => reports::insights(&directory, apply, reset),
+        Command::Eval {
+            directory,
+            truth,
+            min_stars,
+        } => reports::evaluate(&directory, &truth, min_stars),
+        Command::Taste { action } => learning::run(action),
+
+        Command::Review {
+            directory,
+            server,
+            editor,
+        } => web::review(&directory, &server, editor),
+        Command::Import(args) => transfer::ingest(&args),
+        Command::CopyPicks(args) => transfer::picks(&args),
+        Command::Cull { directory, options } => cull::run(&directory, &options),
+        Command::Status { directory } => {
+            let dir = root(&directory)?;
+            cull::status(&db(&dir, false, false)?, &dir)
+        }
+        Command::Export {
+            directory,
+            overwrite_sidecars,
+            dry_run,
+            output_dir,
+        } => {
+            let dir = root(&directory)?;
+            transfer::export(
+                &dir,
+                &db(&dir, false, false)?,
+                overwrite_sidecars,
+                dry_run,
+                output_dir.as_deref(),
+            )
+        }
+        Command::Develop(batch) => edit::batch(&batch, None),
+        Command::Gallery { batch, title } => edit::batch(&batch, Some(&title)),
+        Command::LearnStyle { output, pair } => edit::learn(&output, &pair),
+        Command::Licenses => {
+            println!(
+                "{}\n{}\n{}",
+                include_str!("../../../LICENSE"),
+                include_str!("../../../LICENSES-THIRD-PARTY.md"),
+                include_str!("../assets/OPENCV-LICENSES.txt")
+            );
+            Ok(json!(null))
+        }
+    }
+}
+fn main() -> Result<()> {
+    let mut args = std::env::args_os().collect::<Vec<_>>();
+    if args.get(1).is_some_and(|s| s == "cull") && !args.iter().any(|s| s == "--help" || s == "-h")
+    {
+        let config = reports::config()?;
+        let present = |key: &str| {
+            args.iter()
+                .any(|s| s == key || s.to_string_lossy().starts_with(&format!("{key}=")))
+        };
+        let quota = present("--target") || present("--count");
+        let mut defaults = vec![];
+        for key in [
+            "genre",
+            "count",
+            "target",
+            "phash_threshold",
+            "timestamp_window",
+            "maybe_margin",
+            "taste_weight",
+        ] {
+            let option = format!("--{}", key.replace('_', "-"));
+            let v = &config["defaults"][key];
+            if v.is_null()
+                || present(&option)
+                || (quota && matches!(key, "count" | "target"))
+                || key == "target" && !config["defaults"]["count"].is_null()
+            {
+                continue;
+            }
+            let val = if let Some(s) = v.as_str() {
+                s.into()
+            } else {
+                v.to_string()
+            };
+            defaults.push(format!("{option}={val}"))
+        }
+        args.extend(defaults.into_iter().map(std::ffi::OsString::from));
+    }
+    let cli = Cli::parse_from(args);
+    let value = run(match cli.command {
+        Some(c) => c,
+        None => guided()?,
+    })?;
+    if !value.is_null() {
+        println!("{}", serde_json::to_string_pretty(&value)?)
+    }
+    Ok(())
+}

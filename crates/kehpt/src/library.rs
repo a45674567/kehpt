@@ -1,0 +1,585 @@
+//! Offline catalog. Asset IDs remain stable across scans, even after disconnects.
+use crate::{models, photo::*, storage::*, transfer};
+use anyhow::{ensure, Context, Result};
+use rusqlite::{params, params_from_iter, Connection, TransactionBehavior::Immediate};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[derive(clap::Args)]
+pub struct Library {
+    #[arg(long, env = "KEHPT_CATALOG")]
+    store: Option<PathBuf>,
+    #[command(subcommand)]
+    action: Action,
+}
+#[derive(clap::Subcommand)]
+enum Action {
+    Scan {
+        folder: PathBuf,
+        #[arg(long)]
+        name: String,
+        #[arg(long,default_value="metadata",value_parser=["metadata","light","deep"])]
+        depth: String,
+        #[arg(long)]
+        semantic: bool,
+    },
+    IndexPhotos {
+        #[arg(long)]
+        drive: Option<String>,
+    },
+    Find(Find),
+    Label {
+        kind: String,
+        name: String,
+        #[arg(required = true)]
+        ids: Vec<i64>,
+        #[arg(long)]
+        remove: bool,
+    },
+    Gather {
+        album: String,
+        dest: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    Transcribe {
+        drive: String,
+        ids: Vec<i64>,
+        #[arg(long)]
+        language: Option<String>,
+        #[arg(long)]
+        force: bool,
+    },
+    Transcript {
+        asset: i64,
+    },
+    Browse {
+        #[arg(long, default_value_t = 7843)]
+        port: u16,
+        #[arg(long)]
+        no_browser: bool,
+    },
+}
+#[derive(clap::Args, Default)]
+pub struct Find {
+    #[arg(default_value = "")]
+    pub query: String,
+    #[arg(long)]
+    pub drive: Option<String>,
+    #[arg(long)]
+    pub album: Option<String>,
+    #[arg(long)]
+    pub folder: Option<String>,
+    #[arg(long)]
+    pub similar: Option<i64>,
+    #[arg(long)]
+    pub semantic: bool,
+    #[arg(long)]
+    pub save: Option<String>,
+    #[arg(long = "bin")]
+    pub saved: Option<String>,
+    #[arg(long,default_value_t=100,value_parser=clap::value_parser!(i64).range(1..=10000))]
+    pub limit: i64,
+    #[arg(long,default_value_t=0,value_parser=clap::value_parser!(i64).range(0..))]
+    pub offset: i64,
+}
+pub fn media(s: &str) -> bool {
+    matches!(
+        s,
+        "mp4"
+            | "webm"
+            | "mov"
+            | "mp3"
+            | "wav"
+            | "ogg"
+            | "m4a"
+            | "flac"
+            | "avi"
+            | "mkv"
+            | "mxf"
+            | "m4v"
+            | "mpg"
+            | "mpeg"
+    )
+}
+fn probe(p: &Path) -> Result<Value> {
+    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode","-of","json"]).arg(p).output()?;
+    let v: Value = serde_json::from_slice(&data.stdout)?;
+    let mut info = json!({});
+    for item in v["streams"].as_array().context("No streams")? {
+        if item["codec_type"] == "video" {
+            info["Video"] = item["codec_name"].clone();
+            info["Dimensions"] = json!(format!("{} × {}", item["width"], item["height"]));
+            info["Pixel format"] = item["pix_fmt"].clone();
+            info["Frame rate"] = item["avg_frame_rate"].clone();
+        } else if item["codec_type"] == "audio" {
+            info["Audio"] = item["codec_name"].clone();
+            info["Sample rate"] = item["sample_rate"].clone();
+        }
+        if item["tags"]["timecode"].is_string() {
+            info["Timecode"] = item["tags"]["timecode"].clone();
+        }
+    }
+    if v["format"]["tags"]["timecode"].is_string() {
+        info["Timecode"] = v["format"]["tags"]["timecode"].clone();
+    }
+    if let Ok(s) = text(&v["format"]["duration"]).parse::<f64>() {
+        info["Duration"] = json!(format!("{s:.2} s"))
+    }
+    if let Ok(b) = text(&v["format"]["bit_rate"]).parse::<u64>() {
+        info["Bitrate"] = json!(format!("{} kbps", b / 1000))
+    }
+    Ok(info)
+}
+fn captions(p: &Path) -> Result<String> {
+    for e in ["srt", "vtt", "SRT", "VTT"] {
+        let path = p.with_extension(e);
+        if path.is_file() && !path.is_symlink() {
+            let mut bytes = vec![];
+            fs::File::open(path)?
+                .take(2 * 1024 * 1024)
+                .read_to_end(&mut bytes)?;
+            return Ok(String::from_utf8_lossy(&bytes)
+                .trim_start_matches('\u{feff}')
+                .lines()
+                .map(str::trim)
+                .filter(|s| {
+                    !s.is_empty()
+                        && !s.contains("-->")
+                        && *s != "WEBVTT"
+                        && s.parse::<u64>().is_err()
+                })
+                .collect::<Vec<_>>()
+                .join(" "));
+        }
+    }
+    Ok(String::new())
+}
+fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) -> Result<Value> {
+    transfer::separate(src, dir)?;
+    ensure!(!name.trim().is_empty(), "Set a drive name");
+    let tx = db.transaction_with_behavior(Immediate)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO drives(name,root) VALUES(?,?)",
+        params![name, utf(src)?],
+    )?;
+    let drive: i64 = tx
+        .query_row(
+            "SELECT id FROM drives WHERE name=? AND root=?",
+            params![name, utf(src)?],
+            |r| r.get(0),
+        )
+        .context("Drive name or path is already in use")?;
+    tx.execute("UPDATE assets SET present=0 WHERE drive=?", [drive])?;
+    let (mut total, mut cached, mut unavailable) = (0, 0, 0);
+    let deep = depth == "deep";
+    for path in walk(src)? {
+        let rel = utf(path.strip_prefix(src)?)?.replace(std::path::MAIN_SEPARATOR, "/");
+        let (size, t) = stamp(&path)?;
+        let old = rows(
+            &tx,
+            "SELECT * FROM assets WHERE drive=? AND path=?",
+            params![drive, rel],
+        )?
+        .pop()
+        .unwrap_or_default();
+        let same = old["size"] == size && old["mtime"] == t;
+        let av = deep && media(&ext(&path));
+        let capture = depth != "metadata" && photo(&path);
+        total += 1;
+        let id = if same
+            && old["depth"] == depth
+            && (!capture
+                || old["preview"]
+                    .as_str()
+                    .is_some_and(|s| models::preview(dir, s).is_ok_and(|p| p.is_file())))
+        {
+            cached += 1;
+            let id = int(&old["id"]);
+            tx.execute("UPDATE assets SET present=1 WHERE id=?", [id])?;
+            id
+        } else {
+            let hash = if deep { Some(digest(&path)?) } else { None };
+            let mut preview = None;
+            let mut ph = None;
+            let mut rgb = None;
+            let mut metadata = json!({});
+            if capture {
+                metadata = exif(&path);
+                match thumbnail(&path, &dir.join("previews"), if deep { 768 } else { 320 }) {
+                    Ok(p) => {
+                        let im = decode(&p)?;
+                        preview = Some(file_name(&p)?.to_owned());
+                        ph = Some(format!("{:016x}", phash(&im)));
+                        let means = [0, 1, 2].map(|i| {
+                            im.pixels().map(|p| p[i] as f64).sum::<f64>()
+                                / (im.width() * im.height()) as f64
+                        });
+                        rgb = Some(json!(means).to_string());
+                    }
+                    Err(e) => {
+                        eprintln!("Cannot preview {}: {e}", path.display());
+                        unavailable += 1;
+                    }
+                }
+            }
+            let id:i64=tx.query_row("INSERT INTO assets(drive,path,size,mtime,depth,preview,phash,rgb,digest,camera,captured,present) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)
+ ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,metadata["camera"].as_str(),metadata["capture_ts"]],|r|r.get(0))?;
+            if !same
+                || hash
+                    .as_deref()
+                    .zip(old["digest"].as_str())
+                    .is_some_and(|(a, b)| a != b)
+            {
+                tx.execute("DELETE FROM speech WHERE asset=?", [id])?;
+            }
+            tx.execute(
+                "DELETE FROM photo_vectors WHERE asset=? AND preview IS NOT ?",
+                params![id, preview],
+            )?;
+            tx.execute("DELETE FROM media WHERE asset=?", [id])?;
+            id
+        };
+        if av {
+            let info = if same {
+                rows(&tx, "SELECT info FROM media WHERE asset=?", [id])?
+                    .pop()
+                    .and_then(|r| r["info"].as_str().map(str::to_owned))
+            } else {
+                None
+            };
+            let details = info
+                .filter(|s| s != "{}")
+                .unwrap_or_else(|| probe(&path).unwrap_or(json!({})).to_string());
+            tx.execute(
+                "INSERT OR REPLACE INTO media VALUES(?,?,?)",
+                params![id, details, captions(&path)?],
+            )?;
+        }
+        ensure!(stamp(&path)? == (size, t), "File changed during scan");
+    }
+    ensure!(src.is_dir(), "Drive disconnected");
+    tx.execute(
+        "UPDATE drives SET depth=?,scanned=unixepoch() WHERE id=?",
+        params![depth, drive],
+    )?;
+    let missing: i64 = tx.query_row(
+        "SELECT count(*) FROM assets WHERE drive=? AND present=0",
+        [drive],
+        |r| r.get(0),
+    )?;
+    tx.commit()?;
+    Ok(json!({"files":total,"missing":missing,"cached":cached,"unavailable_previews":unavailable}))
+}
+pub fn label(
+    db: &mut Connection,
+    kind: &str,
+    name: &str,
+    ids: &[i64],
+    remove: bool,
+) -> Result<Value> {
+    ensure!(
+        matches!(kind, "tag" | "album") && !name.trim().is_empty() && !ids.is_empty(),
+        "Provide kind, name and file IDs"
+    );
+    let tx = db.transaction_with_behavior(Immediate)?;
+    for id in ids {
+        ensure!(
+            tx.prepare("SELECT 1 FROM assets WHERE id=?")?
+                .exists([id])?,
+            "Unknown file ID"
+        );
+        tx.execute(
+            if remove {
+                "DELETE FROM labels WHERE asset=? AND kind=? AND name=?"
+            } else {
+                "INSERT OR IGNORE INTO labels VALUES(?,?,?)"
+            },
+            params![id, kind, name.trim()],
+        )?;
+    }
+    tx.commit()?;
+    Ok(json!({"files":ids.len()}))
+}
+pub fn save(db: &Connection, name: &str, q: &str, semantic: bool) -> Result<()> {
+    ensure!(
+        (1..=100).contains(&name.trim().chars().count())
+            && (1..=500).contains(&q.trim().chars().count())
+            && q.split_whitespace().count() <= 30,
+        "Supply a name and a short query"
+    );
+    let tx = db.unchecked_transaction()?;
+    tx.execute(
+        "INSERT OR REPLACE INTO searches VALUES(?,?)",
+        [name.trim(), q.trim()],
+    )?;
+    if semantic {
+        tx.execute(
+            "INSERT INTO search_modes VALUES(?,'semantic')",
+            [name.trim()],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
+    let mut args = Vec::<Value>::new();
+    let mut filters = vec!["1"];
+    if let Some(album) = &f.album {
+        filters.push("EXISTS(SELECT 1 FROM labels WHERE kind='album' AND name=? AND asset=a.id)");
+        args.push(json!(album));
+    } else {
+        filters.push("a.present=1")
+    }
+    if let Some(d) = &f.drive {
+        filters.push("d.name=?");
+        args.push(json!(d));
+    }
+    if let Some(pre) = &f.folder {
+        filters.push("substr(a.path,1,length(?))=?");
+        args.extend([json!(pre), json!(pre)]);
+    }
+    let q = f.query.trim();
+    ensure!(
+        q.chars().count() <= 500 && q.split_whitespace().count() <= 30,
+        "Query too long"
+    );
+    let mut rank = "NULL";
+    let mut sort = "";
+    let mut joined = "";
+    if f.semantic {
+        models::rank(db, q, f.similar)?;
+        joined = "JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview";
+        filters.push("v.version=? AND a.present=1");
+        args.push(json!(models::VERSION));
+        rank = "photo_similarity(v.vector)";
+        sort = "relevance DESC,";
+    } else {
+        for word in q.split_whitespace() {
+            filters.push("(instr(lower(a.path||' '||d.name||' '||coalesce(a.camera,'')||' '||coalesce(m.transcript,'')||' '||coalesce(m.info,'')||' '||coalesce(t.body,'')),?) OR EXISTS(SELECT 1 FROM labels WHERE asset=a.id AND instr(lower(name),?)))");
+            args.extend([json!(word.to_lowercase()), json!(word.to_lowercase())]);
+        }
+        if let Some(id) = f.similar {
+            let (h, c): (String, String) = db
+                .query_row("SELECT phash,rgb FROM assets WHERE id=?", [id], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .context("Reference requires a preview")?;
+            let base = u64::from_str_radix(&h, 16)?;
+            let color: [f64; 3] = serde_json::from_str(&c)?;
+            db.create_scalar_function(
+                "distance",
+                2,
+                rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                    | rusqlite::functions::FunctionFlags::SQLITE_DIRECTONLY,
+                move |ctx| {
+                    let hash = u64::from_str_radix(&ctx.get::<String>(0)?, 16).unwrap_or(0);
+                    let rgb = serde_json::from_str::<[f64; 3]>(&ctx.get::<String>(1)?)
+                        .unwrap_or_default();
+                    Ok((base ^ hash).count_ones() as f64
+                        + color
+                            .iter()
+                            .zip(rgb)
+                            .map(|(a, b)| (a - b).abs())
+                            .sum::<f64>()
+                            / 24.)
+                },
+            )?;
+            filters.push("a.phash IS NOT NULL");
+            sort = "distance(a.phash,a.rgb),";
+        }
+    }
+    if let Some(id) = f.similar {
+        filters.push("a.id<>?");
+        args.push(json!(id));
+    }
+    let sql=format!("SELECT a.*,d.name source,d.root,m.info,t.asset transcribed,{rank} relevance,(SELECT group_concat(name,', ') FROM labels WHERE kind='tag' AND asset=a.id) tags FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id {joined} WHERE {} ORDER BY {sort} d.name,a.path LIMIT ? OFFSET ?",filters.join(" AND "));
+    args.extend([json!(f.limit), json!(f.offset)]);
+    let args = args.iter().map(|s| {
+        if let Some(x) = s.as_str() {
+            rusqlite::types::Value::Text(x.into())
+        } else {
+            rusqlite::types::Value::Integer(int(s))
+        }
+    });
+    rows(db, &sql, params_from_iter(args))
+}
+pub fn source(row: &Value) -> Result<PathBuf> {
+    let dir = Path::new(text(&row["root"]));
+    ensure!(
+        dir.is_absolute() && root(dir)? == dir && row["present"] == 1,
+        "Drive unavailable. Reconnect {}",
+        text(&row["source"])
+    );
+    let p = within(dir, &dir.join(text(&row["path"])))?;
+    ensure!(
+        p.is_file()
+            && stamp(&p)?
+                == (
+                    row["size"].as_u64().context("Invalid size")?,
+                    int(&row["mtime"])
+                ),
+        "Source changed. Rescan {}",
+        p.display()
+    );
+    Ok(p)
+}
+fn gather(db: &Connection, album: String, dest: &Path, dry: bool) -> Result<Value> {
+    let dest = destination(dest)?;
+    for r in rows(db, "SELECT root FROM drives", [])? {
+        ensure!(
+            !dest.starts_with(text(&r["root"])),
+            "Gather outside indexed drives"
+        );
+    }
+    let files = find(
+        db,
+        &Find {
+            album: Some(album),
+            limit: -1,
+            ..Default::default()
+        },
+    )?;
+    ensure!(!files.is_empty(), "Empty or unknown album");
+    let mut plan = vec![];
+    for r in files {
+        let path = source(&r)?;
+        let target = within(
+            &dest,
+            &dest
+                .join(format!("drive-{}", int(&r["drive"])))
+                .join(text(&r["path"])),
+        )?;
+        let hash = digest(&path)?;
+        ensure!(
+            r["digest"].is_null() || r["digest"] == hash,
+            "Source digest changed. Rescan first"
+        );
+        plan.push((path, target, hash));
+    }
+    if dry {
+        return Ok(json!({"files":plan.len(),"dry_run":true}));
+    }
+    fs::create_dir_all(&dest)?;
+    let mut entries = vec![];
+    let copied = (|| -> Result<()> {
+        for (p, target, hash) in plan {
+            transfer::transfer(&mut entries, &p, &unique(&target, &hash)?, &hash)?;
+        }
+        Ok(())
+    })();
+    transfer::report(
+        entries,
+        &dest.join(format!(
+            "kehpt-gather-{}.json",
+            uuid::Uuid::new_v4().simple()
+        )),
+        copied.err().map(|e| e.to_string()),
+    )
+}
+pub fn transcript(conn: &Connection, id: i64) -> Result<Value> {
+    let mut v=rows(conn,"SELECT a.*,d.root,t.language,t.segments FROM assets a JOIN drives d ON d.id=a.drive JOIN speech t ON a.id=t.asset WHERE a.id=?",[id])?.pop().context("No transcript")?;
+    v["segments"] = serde_json::from_str(text(&v["segments"]))?;
+    Ok(v)
+}
+pub fn run(args: Library) -> Result<Value> {
+    let dir = destination(&args.store.unwrap_or(home()?.join("catalog")))?;
+    if let Action::Scan { folder, .. } = &args.action {
+        transfer::separate(&root(folder)?, &dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let mut conn = db(&dir, true, true)?;
+    match args.action {
+        Action::Scan {
+            folder,
+            name,
+            depth,
+            semantic,
+        } => {
+            ensure!(
+                !semantic || depth != "metadata",
+                "Select --depth light or deep to index photo content"
+            );
+            let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth)?;
+            if semantic {
+                report["search"] = models::index(&dir, &conn, Some(&name))?;
+            }
+            Ok(report)
+        }
+        Action::IndexPhotos { drive } => models::index(&dir, &conn, drive.as_deref()),
+        Action::Find(mut f) => {
+            if let Some(name) = &f.saved {
+                ensure!(
+                    f.query.is_empty() && !f.semantic && f.similar.is_none(),
+                    "Choose a saved search or a query"
+                );
+                let r=rows(&conn,"SELECT query,mode FROM searches LEFT JOIN search_modes USING(name) WHERE searches.name=?",[name])?.pop().context("Unknown bin")?;
+                f.query = text(&r["query"]).into();
+                f.semantic = r["mode"] == "semantic";
+            }
+            let result = find(&conn, &f)?;
+            if let Some(name) = &f.save {
+                ensure!(
+                    f.album.is_none() && f.drive.is_none() && f.similar.is_none(),
+                    "Only text queries can be saved"
+                );
+                save(&conn, name, &f.query, f.semantic)?;
+            }
+            Ok(json!(result))
+        }
+        Action::Label {
+            kind,
+            name,
+            ids,
+            remove,
+        } => label(&mut conn, &kind, &name, &ids, remove),
+        Action::Gather {
+            album,
+            dest,
+            dry_run,
+        } => gather(&conn, album, &dest, dry_run),
+        Action::Transcript { asset } => transcript(&conn, asset),
+        Action::Transcribe {
+            drive,
+            ids,
+            language,
+            force,
+        } => {
+            let all=rows(&conn,"SELECT a.*,d.root,t.version,t.requested FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN speech t ON t.asset=a.id WHERE a.present=1 AND d.name=?",[drive])?;
+            let eligible = all
+                .iter()
+                .filter(|r| {
+                    media(&ext(Path::new(text(&r["path"]))))
+                        && (ids.is_empty() || ids.contains(&int(&r["id"])))
+                })
+                .collect::<Vec<_>>();
+            ensure!(
+                !eligible.is_empty() && ids.iter().all(|i| eligible.iter().any(|r| r["id"] == *i)),
+                "No matching media"
+            );
+            let mut done = 0;
+            for r in &eligible {
+                if !force
+                    && r["version"] == models::SPEECH
+                    && r["requested"].as_str() == language.as_deref()
+                {
+                    continue;
+                }
+                let path = source(r)?;
+                let (lang, segments, body) = models::transcribe(&path, language.as_deref())?;
+                source(r)?;
+                ensure!(conn.execute("INSERT OR REPLACE INTO speech SELECT id,?,?,?,?,? FROM assets WHERE id=? AND size=? AND mtime=? AND present=1",params![models::SPEECH,language,lang,body,segments.to_string(),r["id"],r["size"],r["mtime"]])?==1,"Source changed during transcription");
+                done += 1;
+            }
+            Ok(json!({"transcribed":done,"cached":eligible.len()-done}))
+        }
+        Action::Browse { port, no_browser } => {
+            crate::browse::run(&dir, &mut conn, port, no_browser)
+        }
+    }
+}

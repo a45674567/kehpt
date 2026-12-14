@@ -1,0 +1,297 @@
+use crate::storage::*;
+use anyhow::{bail, ensure, Context, Result};
+use image::{
+    codecs::jpeg::JpegEncoder,
+    imageops::{self, FilterType},
+    DynamicImage, ImageDecoder, ImageReader, RgbImage,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::BufReader,
+    path::{Path, PathBuf},
+};
+
+pub fn ext(p: &Path) -> String {
+    p.extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase()
+}
+pub fn photo(p: &Path) -> bool {
+    matches!(
+        ext(p).as_str(),
+        "jpg"
+            | "jpeg"
+            | "tif"
+            | "tiff"
+            | "cr2"
+            | "cr3"
+            | "nef"
+            | "nrw"
+            | "arw"
+            | "srf"
+            | "sr2"
+            | "raf"
+            | "orf"
+            | "rw2"
+            | "pef"
+            | "ptx"
+            | "dng"
+            | "3fr"
+            | "iiq"
+            | "erf"
+            | "mrw"
+            | "x3f"
+    )
+}
+
+fn raw_library() -> Result<libloading::Library> {
+    let mut candidates = vec![];
+    if let Some(v) = std::env::var_os("KEHPT_LIBRAW") {
+        let p = PathBuf::from(v);
+        ensure!(p.is_absolute(), "KEHPT_LIBRAW must be absolute");
+        candidates.push(p)
+    } else {
+        for dir in [
+            "/opt/homebrew/lib",
+            "/usr/local/lib",
+            "/usr/lib/x86_64-linux-gnu",
+            "/usr/lib/aarch64-linux-gnu",
+            "/usr/lib64",
+            "/usr/lib",
+        ] {
+            for name in [
+                "libraw_r.so.24",
+                "libraw.so.24",
+                "libraw_r.so.23",
+                "libraw.so.23",
+                "libraw_r.so.20",
+                "libraw.so.20",
+                "libraw.dylib",
+                "libraw_r.dylib",
+            ] {
+                candidates.push(Path::new(dir).join(name));
+            }
+        }
+        #[cfg(windows)]
+        if let Some(dir) = std::env::current_exe()?.parent() {
+            candidates.push(dir.join("libraw.dll"));
+        }
+    }
+    for p in candidates {
+        if p.is_absolute() && p.is_file() {
+            // Only the explicitly trusted installation or known system locations.
+            return Ok(unsafe { libloading::Library::new(p) }?);
+        }
+    }
+    bail!("Install LibRaw or set KEHPT_LIBRAW to its absolute shared library path")
+}
+
+fn decode_raw(path: &Path) -> Result<RgbImage> {
+    use std::ffi::{c_int, c_void};
+    type Handle = *mut c_void;
+    #[repr(C)]
+    struct Bitmap {
+        kind: c_int,
+        height: u16,
+        width: u16,
+        colors: u16,
+        bits: u16,
+        size: u32,
+        data: [u8; 0],
+    }
+    let lib = raw_library()?;
+    ensure!(
+        path.metadata()?.len() <= 1024 * 1024 * 1024,
+        "RAW file too large"
+    );
+    let mut data = fs::read(path)?;
+    // LibRaw's public C ABI. Keep the library and opened buffer alive until
+    // the processor closes. Copy validated RGB data before freeing the bitmap.
+    unsafe {
+        let init = lib.get::<unsafe extern "C" fn(u32) -> Handle>(b"libraw_init")?;
+        let close = lib.get::<unsafe extern "C" fn(Handle)>(b"libraw_close")?;
+        let open = lib.get::<unsafe extern "C" fn(Handle, *mut c_void, usize) -> c_int>(
+            b"libraw_open_buffer",
+        )?;
+        let unpack = lib.get::<unsafe extern "C" fn(Handle) -> c_int>(b"libraw_unpack")?;
+        let process = lib.get::<unsafe extern "C" fn(Handle) -> c_int>(b"libraw_dcraw_process")?;
+        let make = lib.get::<unsafe extern "C" fn(Handle, *mut c_int) -> *mut Bitmap>(
+            b"libraw_dcraw_make_mem_image",
+        )?;
+        let clear = lib.get::<unsafe extern "C" fn(*mut Bitmap)>(b"libraw_dcraw_clear_mem")?;
+        let get = lib.get::<unsafe extern "C" fn(Handle, c_int) -> f32>(b"libraw_get_cam_mul")?;
+        let set = lib.get::<unsafe extern "C" fn(Handle, c_int, f32)>(b"libraw_set_user_mul")?;
+        let h = init(0);
+        ensure!(!h.is_null(), "LibRaw allocation failed");
+        let result = (|| -> Result<RgbImage> {
+            ensure!(
+                open(h, data.as_mut_ptr().cast(), data.len()) == 0 && unpack(h) == 0,
+                "Cannot decode RAW"
+            );
+            if get(h, 0) > 0. && get(h, 1) > 0. && get(h, 2) > 0. {
+                for i in 0..4 {
+                    let m = get(h, i);
+                    set(h, i, if m > 0. { m } else { get(h, 1) });
+                }
+            }
+            ensure!(process(h) == 0, "RAW development failed");
+            let mut status = 0;
+            let ptr = make(h, &mut status);
+            ensure!(!ptr.is_null(), "LibRaw output error {status}");
+            let b = &*ptr;
+            let n = b.width as usize * b.height as usize;
+            let rgb = if b.kind == 2
+                && b.colors == 3
+                && b.bits == 8
+                && n > 0
+                && n <= 250_000_000
+                && n * 3 == b.size as usize
+            {
+                RgbImage::from_raw(
+                    b.width.into(),
+                    b.height.into(),
+                    std::slice::from_raw_parts(b.data.as_ptr(), n * 3).to_vec(),
+                )
+            } else {
+                None
+            };
+            clear(ptr);
+            rgb.context("Invalid RAW bitmap")
+        })();
+        close(h);
+        result
+    }
+}
+
+pub fn decode(path: &Path) -> Result<RgbImage> {
+    ensure!(
+        path.is_file() && !path.is_symlink() && photo(path),
+        "Unsupported or missing original"
+    );
+    if !matches!(ext(path).as_str(), "jpg" | "jpeg" | "tif" | "tiff") {
+        return decode_raw(path).with_context(|| format!("Reading {}", path.display()));
+    }
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    ensure!(
+        u64::from(w) * u64::from(h) <= 250_000_000,
+        "Image exceeds 250 MP"
+    );
+    let orientation = decoder.orientation()?;
+    let mut im = DynamicImage::from_decoder(decoder)?;
+    im.apply_orientation(orientation);
+    Ok(im.into_rgb8())
+}
+pub fn jpeg(im: &RgbImage, q: u8) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    JpegEncoder::new_with_quality(&mut data, q).encode_image(im)?;
+    Ok(data)
+}
+pub fn resize(im: RgbImage, size: u32) -> RgbImage {
+    if im.width().max(im.height()) <= size {
+        return im;
+    }
+    let scale = size as f64 / im.width().max(im.height()) as f64;
+    imageops::resize(
+        &im,
+        (im.width() as f64 * scale).round().max(1.) as u32,
+        (im.height() as f64 * scale).round().max(1.) as u32,
+        FilterType::Lanczos3,
+    )
+}
+pub fn thumbnail(path: &Path, cache: &Path, edge: u32) -> Result<PathBuf> {
+    let (len, mtime) = stamp(path)?;
+    ensure!(!cache.is_symlink(), "Unsafe preview cache");
+    fs::create_dir_all(cache)?;
+    let key = format!(
+        "{:x}",
+        Sha256::digest(format!("rust1:{}:{mtime}:{len}:{edge}", utf(path)?))
+    );
+    let dest = within(cache, &cache.join(format!("{key}.jpg")))?;
+    if !dest.is_file() {
+        let bytes = jpeg(&resize(decode(path)?, edge), 85)?;
+        ensure!(
+            stamp(path)? == (len, mtime),
+            "Original changed during preview"
+        );
+        atomic(&dest, &bytes, false)?;
+    }
+    Ok(dest)
+}
+pub fn exif(path: &Path) -> Value {
+    use exif::{In, Reader, Tag};
+    let mut out = json!({});
+    let Ok(file) = fs::File::open(path) else {
+        return out;
+    };
+    let Ok(meta) = Reader::new().read_from_container(&mut BufReader::new(file)) else {
+        return out;
+    };
+    let field = |tag| meta.get_field(tag, In::PRIMARY);
+    for (tag, key) in [
+        (Tag::Model, "camera"),
+        (Tag::LensModel, "lens"),
+        (Tag::DateTimeOriginal, "date"),
+    ] {
+        if let Some(f) = field(tag) {
+            out[key] = json!(f.display_value().to_string().trim_matches('"').trim());
+        }
+    }
+    if let Some(f) = field(Tag::PhotographicSensitivity) {
+        out["iso"] = json!(f.value.get_uint(0));
+    }
+    for (tag, key) in [
+        (Tag::FNumber, "aperture"),
+        (Tag::FocalLength, "focal_mm"),
+        (Tag::ExposureTime, "shutter"),
+    ] {
+        if let Some(exif::Value::Rational(v)) = field(tag).map(|f| &f.value) {
+            if let Some(x) = v.first() {
+                out[key] = json!(x.to_f64());
+            }
+        }
+    }
+    if let Ok(t) = chrono::NaiveDateTime::parse_from_str(text(&out["date"]), "%Y-%m-%d %H:%M:%S")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(text(&out["date"]), "%Y:%m:%d %H:%M:%S"))
+    {
+        if let Some(local) = t.and_local_timezone(chrono::Local).earliest() {
+            out["capture_ts"] = json!(local.timestamp());
+        }
+    }
+    out
+}
+
+pub fn phash(im: &RgbImage) -> u64 {
+    let scaled = imageops::resize(im, 32, 32, FilterType::Lanczos3);
+    let mut cos = [[0.; 32]; 8];
+    for (k, c) in cos.iter_mut().enumerate() {
+        for (i, v) in c.iter_mut().enumerate() {
+            *v = (std::f64::consts::PI * k as f64 * (i as f64 + 0.5) / 32.).cos()
+        }
+    }
+    let mut coeff = [0.; 64];
+    for (x, y, p) in scaled.enumerate_pixels() {
+        let val = (299. * p[0] as f64 + 587. * p[1] as f64 + 114. * p[2] as f64) / 1000.;
+        for j in 0..8 {
+            for i in 0..8 {
+                coeff[j * 8 + i] += val * cos[j][y as usize] * cos[i][x as usize];
+            }
+        }
+    }
+    for x in &mut coeff {
+        if x.abs() < 1e-7 {
+            *x = 0.;
+        }
+    }
+    let mut sorted = coeff;
+    sorted.sort_by(f64::total_cmp);
+    let median = (sorted[31] + sorted[32]) / 2.;
+    coeff
+        .iter()
+        .fold(0, |v, c| (v << 1) | u64::from(*c > median))
+}

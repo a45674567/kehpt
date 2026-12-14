@@ -4,7 +4,11 @@ Local-first AI photo culling and hash-verified card ingest — runs entirely on 
 
 Kehpt (pronounced *"kept"*, renamed from `fixxer` at v0.3.0) scores RAW, JPEG and TIFF shoots for sharpness, exposure, blinks, and expression, writes non-destructive XMP sidecars for Lightroom Classic and Capture One, and verifies every card import and pick delivery with SHA-256 checksums.
 
-## Quick Start
+## Rust application
+
+Build the native candidate with `cargo build --release --locked -p kehpt` and run `./target/release/kehpt --help` (Windows uses `kehpt.exe`). The Rust application includes import, culling, review, LightCraft editing, proofing, delivery, learning and the offline library. It runs without a Python interpreter. See [native setup and current limits](NATIVE.md) for RAW and optional inference dependencies, safe migration and rollback. Unsigned native builds are available from successful [Tests workflow runs](https://github.com/a45674567/kehpt/actions/workflows/tests.yml) on main.
+
+## Python reference installation
 
 This branch contains the **0.5.0rc1 release candidate**. Use a backed-up test shoot before working with client originals. See [release checks](RELEASE.md) and [feature coverage](GOALS.md).
 

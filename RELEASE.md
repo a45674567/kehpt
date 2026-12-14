@@ -2,7 +2,11 @@
 
 Treat this revision as a candidate for evaluation on backed-up material. A push to main runs tests. It does not publish a release.
 
-## Reproduce on a clean checkout
+## Native application
+
+Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
+
+## Reproduce the Python reference on a clean checkout
 
 Use a fresh environment, Python 3.10 or 3.12, and the native libraries listed in the README.
 
@@ -23,8 +27,8 @@ Use the same checkout or extracted source distribution as the Python build. Inst
 
 ```sh
 cargo fmt --all --check
-cargo test --locked --offline
-cargo clippy --locked --offline --all-targets -- -D warnings
+cargo test --locked -p kehpt-render
+cargo clippy --locked -p kehpt-render --all-targets -- -D warnings
 cargo install --locked --offline --path crates/kehpt-render
 python -c "from kehpt.native import executable; assert executable() is not None"
 python -m pytest -q tests/test_develop.py

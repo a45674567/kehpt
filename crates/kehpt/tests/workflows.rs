@@ -1,0 +1,208 @@
+//! Black-box checks on the packaged interface. No interpreter, models or network.
+use rusqlite::Connection;
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+use tempfile::{tempdir, TempDir};
+
+fn fixture(n: u8) -> TempDir {
+    let t = tempdir().unwrap();
+    let path = t.path().join("shoot");
+    fs::create_dir(&path).unwrap();
+    for i in 1..=n {
+        let im = image::RgbImage::from_fn(96, 72, |x, y| {
+            image::Rgb([(x * i as u32) as u8, (y * 2) as u8, i * 23])
+        });
+        im.save(path.join(format!("frame-{i}.jpg"))).unwrap();
+    }
+    t
+}
+fn invoke(t: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(t)
+        .args(args)
+        .env("HOME", t)
+        .env("USERPROFILE", t)
+        .env("KEHPT_CATALOG", t.join("store"))
+        .env("KEHPT_CONFIG", t.join("config.json"))
+        .env("PATH", "")
+        .output()
+        .unwrap()
+}
+fn run(t: &Path, args: &[&str]) -> Value {
+    let out = invoke(t, args);
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn card_backup_idempotence_and_containment() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let args = ["import", "shoot", "primary", "--backup", "backup", "--yes"];
+    assert_eq!(run(t, &args)["copied"], 4);
+    assert_eq!(run(t, &args)["already_present"], 4);
+    assert!(!invoke(t, &["import", "shoot", "shoot/nested", "--yes"])
+        .status
+        .success());
+    assert!(!invoke(
+        t,
+        &[
+            "import",
+            "shoot",
+            "outside",
+            "--folder-format",
+            "../%Y",
+            "--yes"
+        ]
+    )
+    .status
+    .success());
+    assert!(!t.join("shoot/nested").exists());
+}
+
+#[test]
+fn foreign_xmp_protection_verified_backup_and_reexport() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let p = t.join("shoot/frame-1.xmp");
+    fs::write(&p, "third party editor").unwrap();
+    assert_eq!(run(t, &["cull", "shoot"])["export"]["protected"], 1);
+    assert_eq!(fs::read_to_string(&p).unwrap(), "third party editor");
+    assert_eq!(
+        run(t, &["export", "shoot", "--overwrite-sidecars"])["backed_up"],
+        1
+    );
+    assert_eq!(
+        fs::read_to_string(t.join("shoot/frame-1.xmp.kehpt-bak")).unwrap(),
+        "third party editor"
+    );
+    assert_eq!(run(t, &["export", "shoot"])["written"], 1);
+    let altered = fs::read_to_string(&p).unwrap().replace(
+        "<rdf:Description",
+        "<rdf:Description xmp:CreatorTool=\"Other\"",
+    );
+    fs::write(&p, &altered).unwrap();
+    assert_eq!(run(t, &["export", "shoot"])["protected"], 1);
+    assert_eq!(fs::read_to_string(&p).unwrap(), altered);
+}
+#[test]
+fn training_ratings_recull_delivery_and_eval() {
+    let tmp = fixture(8);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch(
+        "UPDATE selections SET human_override=1, selected=image_id%2, star=5*(image_id%2);",
+    )
+    .unwrap();
+    let model = run(t, &["taste", "train", "shoot", "--project"]);
+    assert_eq!(model["stats"]["human_samples"], 8);
+    assert_eq!(
+        run(t, &["cull", "shoot", "--count", "1", "--no-export"])["kept"],
+        4
+    );
+    let n: i64 = db
+        .query_row(
+            "SELECT count(*) FROM scores WHERE taste_score BETWEEN 0 AND 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 8);
+    assert_eq!(
+        run(
+            t,
+            &["copy-picks", "shoot", "delivery", "--tiers", "--by-scene"]
+        )["copied"],
+        4
+    );
+    assert!(t.join("delivery/Tier_A/Scene_001/frame-1.jpg").exists());
+    assert_eq!(
+        run(t, &["eval", "shoot", "delivery", "--min-stars", "5"])["f1"],
+        1.
+    );
+}
+#[test]
+fn proof_return_and_stale_original() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    run(
+        t,
+        &[
+            "gallery",
+            "shoot",
+            "proof",
+            "--title",
+            "<script>evil()</script>",
+            "--shadows",
+            "15",
+            "--vignette",
+            "-50",
+            "--grain",
+            "31",
+        ],
+    );
+    let index = fs::read_to_string(t.join("proof/index.html")).unwrap();
+    assert!(!index.contains("<script>evil()") && !index.contains("frame-1.jpg"));
+    let v: Value =
+        serde_json::from_slice(&fs::read(t.join("proof/manifest.json")).unwrap()).unwrap();
+    let fav = json!({"gallery_id":v["gallery_id"],"favourites":[v["entries"][0]["file"]]});
+    fs::write(t.join("picks.json"), fav.to_string()).unwrap();
+    let mut args = ["develop", "shoot", "final", "--favourites", "picks.json"];
+    assert_eq!(run(t, &args)["rendered"], 1);
+    assert!(image::open(t.join("final/photo-000001.jpg")).is_ok());
+    args[2] = "changed";
+    fs::write(t.join("shoot/frame-1.jpg"), "replaced").unwrap();
+    assert!(!invoke(t, &args).status.success());
+    assert!(!t.join("changed").exists());
+}
+#[test]
+fn library_offline_search_stable_identity_and_gather() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Test", "--depth", "deep",
+    ];
+    assert_eq!(run(t, &scan)["files"], 2);
+    assert_eq!(run(t, &scan)["cached"], 2);
+    run(t, &["library", "label", "album", "Clients", "1", "2"]);
+    run(t, &["library", "label", "tag", "Portrait", "1"]);
+    assert_eq!(
+        run(t, &["library", "find", "portrait", "--save", "People"])[0]["id"],
+        1
+    );
+    assert_eq!(run(t, &["library", "find", "--similar", "1"])[0]["id"], 2);
+    fs::rename(t.join("shoot"), t.join("disconnected")).unwrap();
+    assert_eq!(run(t, &["library", "find", "--bin", "People"])[0]["id"], 1);
+    let gather = ["library", "gather", "Clients", "output"];
+    assert!(!invoke(t, &gather).status.success());
+    assert!(!t.join("output").exists());
+    fs::rename(t.join("disconnected"), t.join("shoot")).unwrap();
+    assert_eq!(run(t, &gather)["copied"], 2);
+    assert_eq!(run(t, &gather)["already_present"], 2);
+    fs::write(t.join("shoot/frame-2.jpg"), "gone").unwrap();
+    assert!(!invoke(t, &gather).status.success());
+}
+#[cfg(unix)]
+#[test]
+fn symlinked_cache_and_database_rejected() {
+    use std::os::unix::fs::symlink;
+    for path in [".kehpt.db", ".kehpt_previews"] {
+        let tmp = fixture(1);
+        let t = tmp.path();
+        let out = t.join("outside");
+        fs::create_dir(&out).unwrap();
+        symlink(&out, t.join("shoot").join(path)).unwrap();
+        assert!(!invoke(t, &["cull", "shoot"]).status.success());
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+    }
+}

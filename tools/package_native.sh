@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run after a locked release build, on the target machine.
+set -euo pipefail
+host=$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')
+out=build/native
+mkdir -p "$out/licenses"
+exe=kehpt
+if [[ $host == *windows* ]]; then exe=kehpt.exe; fi
+cp "target/release/$exe" "$out/"
+cp LICENSE LICENSES-THIRD-PARTY.md crates/kehpt/assets/OPENCV-LICENSES.txt NATIVE.md "$out/"
+cargo tree --locked -p kehpt --prefix none --format '{p} {l}' |
+  sed -E 's/ \(.*\/crates\/kehpt(-render)?\)//; s/ \(\*\)$//' | sort -u > "$out/dependencies.txt"
+cargo metadata --locked --format-version 1 --filter-platform "$host" |
+  jq -r '.packages[] | select(.source != null) | [.name+"-"+.version,.manifest_path] | @tsv' |
+  tr -d '\r' |
+  while IFS=$'\t' read -r package path; do
+    path=${path//\\//}
+    base=${path%/*}
+    for notice in "$base"/{LICENSE*,COPYING*,NOTICE*,UNLICENSE*,LICENCE*}; do
+      if [[ -f "$notice" ]]; then
+        cp "$notice" "$out/licenses/$package-${notice##*/}.txt"
+      fi
+    done
+  done
+test -n "$(ls "$out/licenses")"
+(
+  cd "$out"
+  "./$exe" --version
+  "./$exe" library --help
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$exe" > SHA256SUMS
+  else
+    shasum -a 256 "$exe" > SHA256SUMS
+  fi
+)

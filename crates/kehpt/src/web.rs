@@ -1,0 +1,412 @@
+use crate::{cull, edit, photo, storage::*, transfer};
+use anyhow::{bail, ensure, Context, Result};
+use rusqlite::{params, Connection, TransactionBehavior::Immediate};
+use serde_json::{json, Value};
+use std::{
+    collections::HashSet,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tiny_http::{Header, Request, Response, Server};
+
+#[derive(clap::Args)]
+pub struct ServerArgs {
+    #[arg(long, default_value_t = 7854)]
+    pub port: u16,
+    #[arg(long,default_value="127.0.0.1",value_parser=["127.0.0.1","localhost"])]
+    pub host: String,
+    #[arg(long)]
+    pub no_browser: bool,
+}
+pub struct Reply {
+    pub bytes: Vec<u8>,
+    pub mime: &'static str,
+    pub headers: Vec<(&'static str, String)>,
+    pub status: u16,
+}
+pub fn reply(mime: &'static str, data: impl Into<Vec<u8>>) -> Reply {
+    Reply {
+        bytes: data.into(),
+        mime,
+        headers: Vec::new(),
+        status: 200,
+    }
+}
+pub fn json(v: Value) -> Result<Reply> {
+    Ok(reply("application/json", serde_json::to_vec(&v)?))
+}
+pub fn html(s: String) -> Result<Reply> {
+    Ok(reply("text/html; charset=utf-8", s))
+}
+pub fn header<'a>(r: &'a Request, k: &'static str) -> Option<&'a str> {
+    r.headers()
+        .iter()
+        .find(|h| h.field.equiv(k))
+        .map(|h| h.value.as_str())
+}
+pub fn serve(
+    args: &ServerArgs,
+    mut handler: impl FnMut(&Request, &url::Url, Value) -> Result<Reply>,
+) -> Result<Value> {
+    let srv = Server::http(("127.0.0.1", args.port)).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let port = srv.server_addr().to_ip().unwrap().port();
+    let hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    let base = format!("http://{}:{port}/", args.host);
+    eprintln!("Open {base} · Ctrl+C to stop");
+    if !args.no_browser {
+        #[cfg(target_os = "macos")]
+        let opener = "open";
+        #[cfg(windows)]
+        let opener = "explorer.exe";
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let opener = "xdg-open";
+        let _ = Command::new(opener).arg(&base).spawn();
+    }
+    for mut req in srv.incoming_requests() {
+        let mut status = 400;
+        let outcome = (|| -> Result<Reply> {
+            status = 403;
+            let host = header(&req, "Host").context("No host")?;
+            ensure!(
+                hosts.iter().any(|h| h == host)
+                    && matches!(
+                        header(&req, "Sec-Fetch-Site"),
+                        None | Some("same-origin" | "none")
+                    )
+                    && header(&req, "Origin").is_none_or(|v| v == format!("http://{host}")),
+                "Only same-origin requests accepted"
+            );
+            status = 400;
+            ensure!(
+                matches!(req.method().as_str(), "GET" | "POST"),
+                "Method not allowed"
+            );
+            let url = url::Url::parse(&base)?.join(req.url())?;
+            status = 413;
+            ensure!(
+                req.body_length().unwrap_or_default() <= 65536,
+                "Body too large"
+            );
+            let mut body = Vec::new();
+            req.as_reader().take(65537).read_to_end(&mut body)?;
+            ensure!(body.len() <= 65536, "Body too large");
+            status = 400;
+            let data = if url.path() == "/organize"
+                && header(&req, "Content-Type") == Some("application/x-www-form-urlencoded")
+            {
+                let mut form = json!({"ids":[]});
+                for (k, v) in url::form_urlencoded::parse(&body) {
+                    if k == "ids" {
+                        form["ids"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(json!(v.parse::<i64>()?))
+                    } else {
+                        form[k.as_ref()] = json!(v);
+                    }
+                }
+                form
+            } else if body.is_empty() {
+                Value::Null
+            } else {
+                ensure!(
+                    header(&req, "Content-Type")
+                        .unwrap_or_default()
+                        .split(';')
+                        .next()
+                        == Some("application/json"),
+                    "Expected JSON"
+                );
+                serde_json::from_slice(&body)?
+            };
+            handler(&req, &url, data)
+        })();
+        let result = outcome.unwrap_or_else(|e| {
+            let mut r = reply(
+                "application/json",
+                json!({"error":e.to_string()}).to_string(),
+            );
+            r.status = status;
+            r
+        });
+        let mut response = Response::from_data(result.bytes).with_status_code(result.status);
+        for(k,v)in [("Content-Type",result.mime),("Cache-Control","no-store"),("X-Frame-Options","DENY"),("X-Content-Type-Options","nosniff"),("Cross-Origin-Resource-Policy","same-origin"),("Referrer-Policy","same-origin"),("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")].into_iter().chain(result.headers.iter().map(|(k,v)|(*k,v.as_str()))){
+ response.add_header(Header::from_bytes(k,v).unwrap());
+ }
+        let _ = req.respond(response);
+    }
+    Ok(Value::Null)
+}
+pub fn rate(
+    conn: &mut Connection,
+    id: Option<i64>,
+    input: &Value,
+    override_call: bool,
+) -> Result<Value> {
+    let ids = if let Some(i) = id {
+        vec![i]
+    } else {
+        input["ids"]
+            .as_array()
+            .context("Select frames")?
+            .iter()
+            .map(int)
+            .collect()
+    };
+    ensure!(
+        (1..=250).contains(&ids.len())
+            && ids.iter().all(|i| *i > 0)
+            && ids.iter().collect::<HashSet<_>>().len() == ids.len(),
+        "Select 1–250 unique frames"
+    );
+    let keep = if override_call {
+        input["selected"].as_bool().context("Expected boolean")?
+    } else {
+        ensure!(
+            input["star"].as_u64().is_some_and(|s| s <= 5),
+            "Expected 0–5 stars"
+        );
+        true
+    };
+    let tx = conn.transaction_with_behavior(Immediate)?;
+    let mut results = vec![];
+    for i in ids {
+        let row=rows(&tx,"SELECT sel.*,s.composite FROM selections sel JOIN scores s USING(image_id) WHERE sel.image_id=?",[i])?.pop().context("Missing frame")?;
+        let was = int(&row["selected"]) == 1;
+        let score = number(&row["composite"]);
+        let star = if override_call {
+            if !keep {
+                0
+            } else if score < 0.5 {
+                3
+            } else if score < 0.75 {
+                4
+            } else {
+                5
+            }
+        } else {
+            int(&input["star"])
+        };
+        if !override_call && !was && star == 0 {
+            results.push(json!({"image_id":i,"selected":false,"star":row["star"],"changed":false,"maybe":maybe(&row)}));
+            continue;
+        }
+        let mut reason = text(&row["reason"]).to_owned();
+        if !reason.contains("[human-override]") {
+            reason.push_str(" [human-override]")
+        }
+        tx.execute("UPDATE selections SET selected=?,star=?,colour_label=?,pick_flag=?,human_override=1,reason=?,selected_at=unixepoch() WHERE image_id=?",params![keep,star,if keep{"green"}else{""},if keep{"pick"}else{"reject"},reason.trim(),i])?;
+        if override_call || (!was && int(&row["human_override"]) == 0) {
+            tx.execute("INSERT INTO corrections(image_id,ai_decision,human_decision,composite_score) VALUES(?,?,?,?)",params![i,was,keep,score])?;
+        }
+        results
+            .push(json!({"image_id":i,"selected":keep,"star":star,"changed":true,"maybe":false}));
+    }
+    tx.commit()?;
+    let mut ret = if id.is_some() {
+        results.remove(0)
+    } else {
+        json!({"results":results})
+    };
+    ret["success"] = json!(true);
+    Ok(ret)
+}
+pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Result<Value> {
+    let dir = root(dir)?;
+    let mut conn = db(&dir, false, false)?;
+    let mut cache: Option<(PathBuf, String, image::RgbImage)> = None;
+    serve(server, |req, url, data| {
+        let path = url
+            .path()
+            .trim_start_matches('/')
+            .split('/')
+            .collect::<Vec<_>>();
+        match (req.method().as_str(), path.as_slice()) {
+            ("GET", [""]) => {
+                let page = include_str!("../../../kehpt/ui/templates/review.html");
+                html(if editor.is_some() {
+                    page.replace("id=\"editor\" hidden", "id=\"editor\"")
+                } else {
+                    page.into()
+                })
+            }
+            ("GET", ["api", "project"]) => json(cull::status(&conn, &dir)?),
+            ("GET", ["api", "selections"]) => {
+                let q = url
+                    .query_pairs()
+                    .collect::<std::collections::HashMap<_, _>>();
+                let min = q
+                    .get("min_stars")
+                    .map(|s| s.parse::<i64>())
+                    .transpose()?
+                    .unwrap_or(0)
+                    .clamp(0, 5);
+                let mut list = vec![];
+                for mut r in selections(&conn)? {
+                    let kept = int(&r["selected"]) != 0;
+                    if int(&r["star"]) < min
+                        || match q.get("filter").map(|f| f.as_ref()) {
+                            Some("kept") => !kept,
+                            Some("maybe") => !maybe(&r),
+                            Some("rejected") => kept || maybe(&r),
+                            Some("uncertain") => number(&r["ai_confidence"]) >= 0.65,
+                            _ => false,
+                        }
+                    {
+                        continue;
+                    }
+                    r["maybe"] = json!(maybe(&r));
+                    r["has_preview"] = json!(r["preview_path"].is_string());
+                    for k in ["selected", "blink_flag", "human_override"] {
+                        r[k] = json!(int(&r[k]) != 0)
+                    }
+                    for k in ["preview_path", "path"] {
+                        r.as_object_mut().unwrap().remove(k);
+                    }
+                    list.push(r)
+                }
+                json(json!(list))
+            }
+            ("GET", ["api", "preview", i]) => {
+                let p: String = conn.query_row(
+                    "SELECT preview_path FROM images WHERE id=?",
+                    [i.parse::<i64>()?],
+                    |r| r.get(0),
+                )?;
+                let p = within(&dir, Path::new(&p))?;
+                ensure!(
+                    p.starts_with(dir.join(".kehpt_previews"))
+                        && photo::ext(&p) == "jpg"
+                        && p.metadata()?.len() < 16_000_000,
+                    "Invalid preview"
+                );
+                Ok(reply("image/jpeg", std::fs::read(p)?))
+            }
+            ("POST", ["api", "export"]) => json(transfer::export(&dir, &conn, false, false, None)?),
+            ("POST", ["api", "rate"]) => json(rate(&mut conn, None, &data, false)?),
+            ("POST", ["api", op @ ("override" | "rate"), i]) => {
+                json(rate(&mut conn, Some(i.parse()?), &data, *op == "override")?)
+            }
+            ("POST", ["api", "open", i]) => {
+                let p = edit::original(&dir, &conn, i.parse()?)?;
+                Command::new(editor.as_ref().context("No editor configured")?)
+                    .arg(p)
+                    .spawn()?;
+                json(json!({"success":true}))
+            }
+            ("GET", ["edit", i]) | ("POST", ["edit", i, "preview" | "download" | "save"]) => {
+                let id = i.parse()?;
+                let p = edit::original(&dir, &conn, id)?;
+                let key = edit::key(id);
+                let (n, t) = stamp(&p)?;
+                let token = format!("{n}-{t}");
+                let hash = digest(&p)?;
+                if path.len() == 2 {
+                    let old = meta(&conn, &key)?;
+                    let changed = !old.is_null() && old["sha256"] != hash;
+                    let settings = if changed || old.is_null() {
+                        edit::defaults()
+                    } else {
+                        edit::validate(&old["settings"])?
+                    };
+                    let mut controls = json!({});
+                    for (k, name, low, default) in edit::CONTROLS {
+                        controls[k] = json!([name, low, default])
+                    }
+                    let groups = json!([
+                        ["Tone curve", ["shadows", "darks", "lights", "highlights"]],
+                        [
+                            "Vignette",
+                            ["vignette", "midpoint", "feather", "roundness", "protect"]
+                        ],
+                        ["Film grain", ["grain", "grain_size", "roughness"]]
+                    ]);
+                    let state = json!({"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
+                    return html(edit::html(
+                        "edit.html",
+                        &include_str!("../../../kehpt/ui/templates/edit.html")
+                            .replace("groups.items()", "groups"),
+                        json!({"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
+                    )?);
+                }
+                ensure!(
+                    data["stamp"] == token && data["digest"] == hash,
+                    "Original changed. Reload the editor."
+                );
+                let settings = edit::validate(&data["settings"])?;
+                if path[2] == "save" {
+                    let tx = conn.transaction_with_behavior(Immediate)?;
+                    ensure!(
+                        meta(&tx, &key)?["revision"] == data["revision"],
+                        "Edits changed in another window. Reload first."
+                    );
+                    let revision = uuid::Uuid::new_v4().simple().to_string();
+                    set_meta(
+                        &tx,
+                        &key,
+                        &json!({"sha256":hash,"revision":revision,"settings":settings}),
+                    )?;
+                    tx.commit()?;
+                    return json(json!({"revision":revision}));
+                }
+                let full = path[2] == "download";
+                let mut im = if full {
+                    photo::decode(&p)?
+                } else {
+                    if cache
+                        .as_ref()
+                        .is_none_or(|(path, h, _)| path != &p || h != &hash)
+                    {
+                        cache = Some((p.clone(), hash, photo::resize(photo::decode(&p)?, 1600)))
+                    }
+                    cache.as_ref().unwrap().2.clone()
+                };
+                let (_, curve) = edit::render(&mut im, &settings, None)?;
+                ensure!(stamp(&p)? == (n, t), "Original changed");
+                let mut r = reply("image/jpeg", photo::jpeg(&im, if full { 95 } else { 86 })?);
+                r.headers.push((
+                    "X-Kehpt-Curve",
+                    curve.iter().map(|b| format!("{b:02x}")).collect(),
+                ));
+                if full {
+                    r.headers.push((
+                        "Content-Disposition",
+                        format!("attachment; filename=\"kehpt-{id}.jpg\""),
+                    ))
+                }
+                Ok(r)
+            }
+            _ => bail!("Unknown route"),
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rating_is_atomic_and_zero_never_rescues_a_reject() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut conn = db(tmp.path(), false, true)?;
+        conn.execute_batch(
+            "INSERT INTO images(id,path,filename,ext) VALUES(1,'a.jpg','a.jpg','.jpg');
+      INSERT INTO scores(image_id,composite) VALUES(1,0.77);
+      INSERT INTO selections(image_id,selected) VALUES(1,0);",
+        )?;
+        assert!(rate(&mut conn, None, &json!({"ids":[1,9],"star":4}), false).is_err());
+        assert_eq!(selections(&conn)?[0]["selected"], 0);
+        assert_eq!(
+            rate(&mut conn, Some(1), &json!({"star":0}), false)?["changed"],
+            false
+        );
+        rate(&mut conn, Some(1), &json!({"star":5}), false)?;
+        let v = selections(&conn)?.remove(0);
+        assert_eq!(v["star"], 5);
+        assert_eq!(v["human_override"], 1);
+        assert_eq!(rows(&conn, "SELECT * FROM corrections", [])?.len(), 1);
+        rate(&mut conn, Some(1), &json!({"selected":false}), true)?;
+        assert_eq!(selections(&conn)?[0]["star"], 0);
+        Ok(())
+    }
+}

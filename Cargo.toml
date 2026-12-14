@@ -1,3 +1,11 @@
 [workspace]
-members = ["crates/kehpt-render"]
+members = ["crates/kehpt-render", "crates/kehpt"]
 resolver = "2"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false

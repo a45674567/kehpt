@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS drives (
+ id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, root TEXT UNIQUE,
+ depth TEXT, scanned REAL);
+CREATE TABLE IF NOT EXISTS assets (
+ id INTEGER PRIMARY KEY, drive INTEGER REFERENCES drives(id), path TEXT,
+ size INTEGER, mtime INTEGER, depth TEXT, preview TEXT, phash TEXT,
+ rgb TEXT, digest TEXT, camera TEXT, captured REAL, present INTEGER,
+ UNIQUE(drive,path));
+CREATE INDEX IF NOT EXISTS by_drive ON assets(drive,present);
+CREATE TABLE IF NOT EXISTS speech (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ version TEXT NOT NULL, requested TEXT, language TEXT, body TEXT NOT NULL, segments TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS media (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id), info TEXT, transcript TEXT);
+CREATE TABLE IF NOT EXISTS labels (
+ asset INTEGER REFERENCES assets(id), kind TEXT, name TEXT COLLATE NOCASE,
+ PRIMARY KEY(asset,kind,name));
+CREATE INDEX IF NOT EXISTS by_label ON labels(kind,name,asset);
+CREATE TABLE IF NOT EXISTS searches (name TEXT PRIMARY KEY COLLATE NOCASE, query TEXT);
+CREATE TABLE IF NOT EXISTS search_modes (
+ name TEXT PRIMARY KEY COLLATE NOCASE REFERENCES searches(name) ON DELETE CASCADE,
+ mode TEXT NOT NULL CHECK (mode='semantic'));
+CREATE TABLE IF NOT EXISTS photo_vectors (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ preview TEXT NOT NULL, version TEXT NOT NULL,
+ vector BLOB NOT NULL CHECK (length(vector)=2048));

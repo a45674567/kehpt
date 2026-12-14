@@ -2,7 +2,11 @@
 
 This is an unreleased candidate built from GitHub main at 93be6c1. The supplied 0-16 archive had matching source and tests and a newer feature map. See [GOALS.md](GOALS.md) for remaining gaps, [README.md](README.md) for commands and [RELEASE.md](RELEASE.md) for field checks.
 
-## Current work
+## Native candidate
+
+See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Repeat on representative client work and clean machines before release.
+
+## Python reference
 
 - The local review server uses Waitress on loopback. The brush writes up to 250 ratings per transaction. A CLI-selected executable or macOS application can open an original from the lightbox.
 - Culling handles TIFF, refreshes changed previews, supports an optional local visual ONNX encoder and saves groups and selections transactionally. Setup verifies the face model before caching it. OpenCV is the offline default without a verified model.
@@ -15,7 +19,7 @@ The Linux Python 3.12 test run with OpenCV passed 478 tests with the optional de
 
 ## Native editor
 
-The first Rust crate uses code from LightCraft 1d18535 and its pinned craft-libs b2d2a1e. Four Rust tests cover the RGB protocol, curve, vignette and grain. On Linux, a separate comparison with the pinned Rust functions matched 10,240 tone-curve entries and 2,501 samples each of vignette falloff and grain noise. The RAW browser and batch comparison above was repeated with shadows +32, vignette −57 and grain 34. Streaming the RGB data in roughly 1 MiB blocks reduced the Linux host process's measured peak memory from 659 MiB to 386 MiB for a synthetic 6000 × 8000 RGB frame. All three RAW exports remained byte-identical after the change. These checks cover specific SDR stages and samples. The full app and RAW decoder still depend on Python and native libraries. See the [Rust goal](GOALS.md#4-full-rust-migration).
+The first Rust crate uses code from LightCraft 1d18535 and its pinned craft-libs b2d2a1e. Four Rust tests cover the RGB protocol, curve, vignette and grain. On Linux, a separate comparison with the pinned Rust functions matched 10,240 tone-curve entries and 2,501 samples each of vignette falloff and grain noise. The RAW browser and batch comparison above was repeated with shadows +32, vignette −57 and grain 34. Streaming the RGB data in roughly 1 MiB blocks reduced the Linux host process's measured peak memory from 659 MiB to 386 MiB for a synthetic 6000 × 8000 RGB frame. All three RAW exports remained byte-identical after the change. These checks cover specific SDR stages and samples. These measurements describe the earlier Python host with the optional Rust helper. See the [Rust goal](GOALS.md#4-full-rust-migration).
 
 ## Next priorities
 

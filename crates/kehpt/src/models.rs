@@ -1,0 +1,266 @@
+//! Optional local inference. Downloads happen exclusively in the setup command.
+use crate::{photo, storage::*};
+use anyhow::{ensure, Context, Result};
+use ort::{session::Session, value::Tensor};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const CLIP: &str = "6b7c523703ae26e39be4b03774966f8571c7f523";
+pub const VERSION: &str = "clip-b32:6b7c523703ae26e39be4b03774966f8571c7f523:crop224-v1";
+pub const SPEECH: &str = "whisper.cpp:5359861c739e955e79d9a303bcbc70fb988958b1:ggml-tiny";
+const MODELS: [(&str, &str, &str); 4] = [
+    (
+        "clip-tokenizer.json",
+        "tokenizer.json",
+        "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd",
+    ),
+    (
+        "clip-text.onnx",
+        "onnx/text_model_quantized.onnx",
+        "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    ),
+    (
+        "clip-vision.onnx",
+        "onnx/vision_model_quantized.onnx",
+        "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    ),
+    (
+        "ggml-tiny.bin",
+        "ggml-tiny.bin",
+        "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    ),
+];
+fn file(index: usize, install: bool) -> Result<PathBuf> {
+    let (name, remote, expected) = MODELS[index];
+    let dir = home()?.join("models");
+    let path = within(&home()?, &dir.join(name))?;
+    if path.is_file() && digest(&path)? == expected {
+        return Ok(path);
+    }
+    ensure!(
+        install,
+        "Missing or damaged {name}. Run kehpt setup --{}",
+        if index == 3 { "speech" } else { "search" }
+    );
+    let url = if index == 3 {
+        format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/{remote}")
+    } else {
+        format!("https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/{CLIP}/{remote}")
+    };
+    fs::create_dir_all(&dir)?;
+    let tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    ensure!(
+        Command::new("curl")
+            .args([
+                "-q",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "-fsSL",
+                "--max-time",
+                "900",
+                "--max-filesize",
+                "128000000",
+                "--output"
+            ])
+            .arg(tmp.path())
+            .arg(url)
+            .status()?
+            .success()
+            && digest(tmp.path())? == expected,
+        "Failed to download and verify {name}"
+    );
+    tmp.persist(&path)?;
+    Ok(path)
+}
+pub fn setup(search: bool, speech: bool) -> Result<Value> {
+    let mut files = vec![];
+    if search {
+        for i in 0..3 {
+            files.push(file(i, true)?);
+        }
+    }
+    if speech {
+        files.push(file(3, true)?);
+    }
+    Ok(json!({"verified":files,"faces":"Built-in Haar classifier"}))
+}
+fn session(index: usize) -> Result<Session> {
+    let path = file(index, false)?;
+    let lib = PathBuf::from(
+        std::env::var_os("ORT_DYLIB_PATH")
+            .context("Set ORT_DYLIB_PATH to the absolute ONNX Runtime shared library path")?,
+    );
+    ensure!(lib.is_absolute() && lib.is_file(), "Invalid ORT_DYLIB_PATH");
+    ort::init_from(lib)?.commit();
+    Ok(Session::builder()?
+        .with_intra_threads(2)
+        .map_err(|e| anyhow::anyhow!("{e}"))?
+        .commit_from_file(path)?)
+}
+fn normalized(data: &[f32]) -> Result<Vec<f32>> {
+    let n = data.iter().map(|x| x * x).sum::<f32>().sqrt();
+    ensure!(
+        data.len() == 512 && n.is_finite() && n > 1e-8,
+        "Bad CLIP output"
+    );
+    Ok(data.iter().map(|v| v / n).collect())
+}
+fn image_vector(model: &mut Session, path: &Path) -> Result<Vec<f32>> {
+    let crop = image::DynamicImage::ImageRgb8(photo::decode(path)?)
+        .resize_to_fill(224, 224, image::imageops::FilterType::CatmullRom)
+        .into_rgb8();
+    let mut pixels = Vec::with_capacity(3 * 224 * 224);
+    for (i, (avg, sd)) in [
+        (0.48145466, 0.26862954),
+        (0.4578275, 0.261_302_6),
+        (0.40821073, 0.275_777_1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        pixels.extend(crop.pixels().map(|p| (p[i] as f32 / 255. - avg) / sd));
+    }
+    let tensor = Tensor::from_array(([1, 3, 224, 224], pixels))?;
+    let out = model.run(ort::inputs!["pixel_values"=>tensor])?;
+    normalized(out[0].try_extract_tensor::<f32>()?.1)
+}
+pub fn index(dir: &Path, conn: &Connection, drive: Option<&str>) -> Result<Value> {
+    let assets=rows(conn,"SELECT a.id,a.preview FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview AND v.version=? WHERE a.present=1 AND a.preview IS NOT NULL AND v.asset IS NULL AND (? IS NULL OR d.name=?)",params![VERSION,drive,drive])?;
+    let mut done = 0;
+    if !assets.is_empty() {
+        let mut model = session(2)?;
+        for r in assets {
+            let path = preview(dir, text(&r["preview"]))?;
+            let vec: Vec<u8> = image_vector(&mut model, &path)?
+                .iter()
+                .flat_map(|f| f.to_le_bytes())
+                .collect();
+            done+=conn.execute("INSERT OR REPLACE INTO photo_vectors(asset,preview,version,vector) SELECT id,preview,?,? FROM assets WHERE id=? AND preview=? AND present=1",params![VERSION,vec,int(&r["id"]),text(&r["preview"])])?;
+        }
+    }
+    Ok(json!({"indexed":done}))
+}
+pub fn preview(dir: &Path, name: &str) -> Result<PathBuf> {
+    ensure!(
+        name.ends_with(".jpg") && !name.contains(['/', '\\']),
+        "Invalid preview"
+    );
+    within(dir, &dir.join("previews").join(name))
+}
+fn vector(blob: &[u8]) -> Vec<f32> {
+    blob.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect()
+}
+pub fn rank(conn: &Connection, q: &str, similar: Option<i64>) -> Result<()> {
+    let base = if let Some(id) = similar {
+        ensure!(
+            q.trim().is_empty(),
+            "Choose a description or a reference image"
+        );
+        let blob:Vec<u8>=conn.query_row("SELECT v.vector FROM photo_vectors v JOIN assets a ON v.asset=a.id WHERE a.id=? AND a.preview=v.preview AND v.version=?",params![id,VERSION],|r|r.get(0))?;
+        normalized(&vector(&blob))?
+    } else {
+        ensure!(
+            !q.trim().is_empty() && q.chars().count() <= 500,
+            "Describe a photo in 1–500 characters"
+        );
+        let tokenizer = tokenizers::Tokenizer::from_file(file(0, false)?)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let tokens = tokenizer
+            .encode(q.trim(), true)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .get_ids()
+            .iter()
+            .map(|&t| t as i64)
+            .collect::<Vec<_>>();
+        ensure!(tokens.len() <= 77, "Description too long");
+        let tensor = Tensor::from_array(([1, tokens.len()], tokens))?;
+        let mut model = session(1)?;
+        let out = model.run(ort::inputs!["input_ids"=>tensor])?;
+        normalized(out[0].try_extract_tensor::<f32>()?.1)?
+    };
+    conn.create_scalar_function(
+        "photo_similarity",
+        1,
+        rusqlite::functions::FunctionFlags::SQLITE_UTF8
+            | rusqlite::functions::FunctionFlags::SQLITE_DIRECTONLY,
+        move |ctx| {
+            let data = ctx.get::<Vec<u8>>(0)?;
+            Ok(base
+                .iter()
+                .zip(vector(&data))
+                .map(|(a, b)| a * b)
+                .sum::<f32>() as f64)
+        },
+    )?;
+    Ok(())
+}
+pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, String)> {
+    let model = file(3, false)?;
+    let tmp = tempfile::tempdir()?;
+    let audio = tmp.path().join("audio.wav");
+    let base = tmp.path().join("result");
+    let lang = language.unwrap_or("auto");
+    ensure!(
+        (2..=4).contains(&lang.len()) && lang.chars().all(|c| c.is_ascii_lowercase()),
+        "Invalid language code"
+    );
+    ensure!(
+        Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-i"
+            ])
+            .arg(p)
+            .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+            .arg(&audio)
+            .status()?
+            .success(),
+        "FFmpeg audio extraction failed"
+    );
+    ensure!(
+        Command::new(std::env::var_os("KEHPT_WHISPER").unwrap_or_else(|| "whisper-cli".into()))
+            .arg("-m")
+            .arg(model)
+            .args(["-l", lang, "-np", "-oj", "-of"])
+            .arg(&base)
+            .arg("-f")
+            .arg(audio)
+            .stdout(std::process::Stdio::null())
+            .status()?
+            .success(),
+        "Whisper inference failed"
+    );
+    let output = read_json(&base.with_extension("json"), 32 * 1024 * 1024)?;
+    let mut segments = vec![];
+    let mut body = vec![];
+    for row in output["transcription"]
+        .as_array()
+        .context("Missing segments")?
+    {
+        let s = text(&row["text"]).trim();
+        if !s.is_empty() {
+            body.push(s.to_lowercase());
+            segments.push(json!([number(&row["offsets"]["from"]) / 1000., s]));
+        }
+    }
+    Ok((
+        text(&output["result"]["language"]).into(),
+        json!(segments),
+        body.join(" "),
+    ))
+}

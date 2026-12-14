@@ -78,7 +78,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 4. Full Rust migration
 
-**RUST-01 · In progress** — Port the whole Kehpt application to Rust. Keep existing projects usable throughout the migration. Preserve local processing, file safety, command behaviour and the current user workflows. The first native component, `kehpt-render`, handles tone curves, vignettes and film grain using MIT-licensed LightCraft code. The host application still requires Python.
+**RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Outstanding work includes confidence and image-quality comparisons, MediaPipe and custom taste features, packaging and recovery validation.
 
 | Milestone | Completion check |
 | --- | --- |
