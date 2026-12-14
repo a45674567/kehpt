@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/kehpt-render", "crates/kehpt"]
+members = ["crates/kehpt-render", "crates/kehpt", "crates/kehpt-desktop"]
 resolver = "2"
 
 [profile.dev]

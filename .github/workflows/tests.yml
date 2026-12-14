@@ -85,7 +85,7 @@ jobs:
       - name: Check Rust formatting and compile the application
         run: |
           cargo fmt --all --check
-          cargo build --locked --release -p kehpt
+          cargo build --locked --release -p kehpt -p kehpt-desktop
       - name: Test the Rust workflows without a Python installation step
         run: |
           cargo test --locked --release --workspace
@@ -98,5 +98,31 @@ jobs:
         with:
           name: kehpt-native-${{ runner.os }}-${{ runner.arch }}
           path: build/native/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Prepare desktop notices and verified LibRaw sources
+        shell: bash
+        run: |
+          bash tools/desktop/notices.sh
+          bash tools/desktop/raw.sh
+      - name: Build, mount and launch the macOS disk image
+        if: runner.os == 'macOS'
+        run: bash tools/desktop/macos.sh
+      - name: Build and exercise Linux desktop package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
+          bash tools/desktop/linux.sh
+      - name: Install, check and uninstall the Windows desktop package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/desktop/windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: kehpt-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: build/installers/
           if-no-files-found: error
           retention-days: 30

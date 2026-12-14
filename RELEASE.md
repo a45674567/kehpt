@@ -6,6 +6,10 @@ Treat this revision as a candidate for evaluation on backed-up material. A push 
 
 Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
 
+## Desktop distribution
+
+Only publish desktop previews from a verified main commit. Use a dedicated `desktop-*` prerelease tag, download the three desktop artifacts for that commit, verify the installers and attach individual DMG, EXE, DEB and SHA256SUMS files. The PyPI workflow only verifies version tags beginning with v. Check installation and removal on clean machines, GUI launch, file permissions, RAW compatibility and update recovery before promoting a release. Apple Developer ID signing, notarization and Windows signing remain release gates.
+
 ## Reproduce the Python reference on a clean checkout
 
 Use a fresh environment, Python 3.10 or 3.12, and the native libraries listed in the README.

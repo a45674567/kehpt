@@ -85,3 +85,7 @@ SOFTWARE.
 The native build includes Rust dependencies pinned in Cargo.lock and bundled SQLite. Native workflow packages include a dependency inventory and license texts from Cargo sources. The face, eye and smile classifier data in crates/kehpt/assets are numerical conversions of OpenCV 4.14.0 Haar cascade files. The original classifier notices are in OPENCV-LICENSES.txt and embedded in the licenses command.
 
 The native program optionally loads separately installed LibRaw, MediaPipe Tasks 1.4.0 and ONNX Runtime libraries and invokes FFmpeg, FFprobe, curl and whisper.cpp command-line tools. These programs and the CLIP and Whisper weights are separate downloads. Speech setup pins the ggml-tiny.bin conversion from ggerganov/whisper.cpp at revision 5359861c739e955e79d9a303bcbc70fb988958b1.
+
+## Desktop packages
+
+The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. The notices directory includes LibRaw's copyright file, license and the corresponding unmodified source archive. Build commands are in tools/desktop/raw.sh and tools/desktop/windows.ps1. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.

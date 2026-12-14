@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=build/debian
+bin="$root/usr/lib/kehpt"
+mkdir -p "$bin" "$root/DEBIAN" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/1024x1024/apps" build/installers
+install -m 755 target/release/{kehpt,kehpt-desktop} build/libraw_r.so "$bin/"
+cp -R build/notices "$bin/"
+install -m 644 tools/desktop/icon.png "$root/usr/share/icons/hicolor/1024x1024/apps/kehpt.png"
+cat > "$root/DEBIAN/control" <<'CONTROL'
+Package: kehpt
+Version: 0.5.0~rc1-1
+Architecture: amd64
+Maintainer: Kehpt contributors <a45674567@users.noreply.github.com>
+Section: graphics
+Priority: optional
+Depends: libc6 (>= 2.39), libgcc-s1, libstdc++6, zlib1g, libgl1, libegl1, libx11-6, libxcursor1, libxi6, libxrandr2, libxkbcommon-x11-0, xdg-utils, xdg-desktop-portal
+Recommends: xdg-desktop-portal-gtk
+Description: Local photography culling, development, proofing and media library
+CONTROL
+cat > "$root/usr/share/applications/kehpt.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Kehpt
+Comment=Review, develop and deliver photos
+Exec=/usr/lib/kehpt/kehpt-desktop
+Icon=kehpt
+Terminal=false
+Categories=Graphics;Photography;
+DESKTOP
+chmod -R a+rX "$root"
+chmod 755 "$root/DEBIAN"
+deb=build/installers/Kehpt-Linux-amd64.deb
+dpkg-deb --root-owner-group --build "$root" "$deb"
+dpkg-deb --info "$deb"
+dpkg-deb --extract "$deb" build/unpacked
+build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
+if [[ -n "${DISPLAY:-}" ]]; then
+  build/unpacked/usr/lib/kehpt/kehpt-desktop --test-window
+else
+  xvfb-run -a build/unpacked/usr/lib/kehpt/kehpt-desktop --test-window
+fi

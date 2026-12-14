@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   verify:
+    if: startsWith(github.event.release.tag_name, 'v')
     uses: ./.github/workflows/tests.yml
 
   build:

@@ -1,0 +1,617 @@
+//! Native workspace. All photo and database operations use the bundled Rust engine.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+use eframe::egui::{self, Color32, RichText, Ui};
+use std::{
+    io::{BufRead, BufReader},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver},
+    time::Duration,
+};
+
+const ACCENT: Color32 = Color32::from_rgb(192, 226, 169);
+const INK: Color32 = Color32::from_rgb(25, 35, 31);
+const PAGES: [&str; 5] = ["Cull", "Review", "Deliver", "Import", "Library"];
+
+fn engine() -> std::io::Result<Command> {
+    let binary =
+        std::env::current_exe()?.with_file_name(if cfg!(windows) { "kehpt.exe" } else { "kehpt" });
+    let mut command = Command::new(&binary);
+    #[cfg(unix)]
+    if std::env::var_os("KEHPT_LIBRAW").is_none() {
+        #[cfg(target_os = "macos")]
+        let lib = binary.with_file_name("../Frameworks/libraw_r.dylib");
+        #[cfg(not(target_os = "macos"))]
+        let lib = binary.with_file_name("libraw_r.so");
+        if lib.is_file() {
+            command.env("KEHPT_LIBRAW", lib);
+        }
+    }
+    command.stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    Ok(command)
+}
+
+fn run(args: &[String]) -> Result<String, String> {
+    let output = engine()
+        .and_then(|mut cmd| cmd.args(args).output())
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(if detail.trim().is_empty() {
+            output.status.to_string()
+        } else {
+            detail.trim().into()
+        });
+    }
+    let v: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+    let mut summary = Vec::new();
+    for (key, label) in [
+        ("total_images", "Photos"),
+        ("kept", "Kept"),
+        ("maybe", "Maybes"),
+        ("rejected", "Rejected"),
+        ("copied", "Files copied"),
+        ("already_present", "Already present"),
+        ("rendered", "Rendered"),
+        ("written", "Sidecars written"),
+        ("protected", "Protected"),
+        ("skipped", "Skipped"),
+        ("files", "Files"),
+        ("duplicates", "Duplicates"),
+        ("indexed", "Indexed"),
+    ] {
+        if let Some(n) = v[key].as_u64() {
+            summary.push(format!("{label}   {n}"));
+        }
+    }
+    let mut text = summary.join("     ·     ");
+    if let Some(path) = v["manifest"].as_str() {
+        text.push_str(&format!("\nManifest   {path}"));
+    }
+    if text.trim().is_empty() {
+        text = String::from_utf8_lossy(&output.stdout).into_owned();
+    }
+    Ok(text)
+}
+
+struct Session {
+    child: Child,
+    messages: Receiver<String>,
+    url: Option<String>,
+}
+impl Session {
+    fn start(args: &[String]) -> std::io::Result<Self> {
+        let mut child = engine()?
+            .args(args)
+            .args(["--port", "0", "--no-browser"])
+            .stderr(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()?;
+        let stderr = child.stderr.take().unwrap();
+        let (tx, messages) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child,
+            messages,
+            url: None,
+        })
+    }
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn folder(ui: &mut Ui, label: &str, path: &mut String) {
+    ui.label(RichText::new(label).strong());
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(path)
+                .hint_text("Choose a folder or paste its full path")
+                .desired_width((ui.available_width() - 110.).max(160.)),
+        );
+        if ui.button("Browse…").clicked() {
+            if let Some(p) = rfd::FileDialog::new().set_title(label).pick_folder() {
+                *path = p.display().to_string();
+            }
+        }
+    });
+    ui.add_space(10.);
+}
+
+fn primary(ui: &mut Ui, label: &str, enabled: bool) -> bool {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(label).color(INK).strong())
+            .fill(ACCENT)
+            .min_size(egui::vec2(165., 40.)),
+    )
+    .clicked()
+}
+
+fn delivery_path(parent: &str, name: &str) -> Option<String> {
+    let name = name.trim();
+    if parent.is_empty()
+        || name.is_empty()
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':'])
+    {
+        return None;
+    }
+    Some(Path::new(parent).join(name).display().to_string())
+}
+
+struct Workspace {
+    page: usize,
+    shoot: String,
+    genre: String,
+    percent: u32,
+    card: String,
+    library: String,
+    backup: String,
+    dest: String,
+    name: String,
+    fav: String,
+    stars: u8,
+    format: usize,
+    edits: bool,
+    volume: String,
+    drive: String,
+    deep: bool,
+    job: Option<Receiver<Result<String, String>>>,
+    session: Option<Session>,
+    message: String,
+    error: bool,
+    smoke: bool,
+    frames: u32,
+}
+
+impl Workspace {
+    fn new(ctx: &egui::Context, smoke: bool) -> Self {
+        let mut style = (*ctx.style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.panel_fill = Color32::from_rgb(31, 38, 36);
+        style.visuals.extreme_bg_color = Color32::from_rgb(20, 26, 24);
+        style.visuals.override_text_color = Some(Color32::from_rgb(222, 231, 223));
+        style.visuals.selection.bg_fill = Color32::from_rgb(54, 81, 65);
+        style.visuals.hyperlink_color = ACCENT;
+        style.spacing.item_spacing = egui::vec2(10., 10.);
+        style.spacing.button_padding = egui::vec2(14., 8.);
+        style.spacing.interact_size.y = 32.;
+        for f in style.text_styles.values_mut() {
+            f.size += 2.;
+        }
+        ctx.set_style(style);
+        Self {
+            page: 0,
+            shoot: String::new(),
+            genre: "general".into(),
+            percent: 25,
+            card: String::new(),
+            library: String::new(),
+            backup: String::new(),
+            dest: String::new(),
+            name: "Selects".into(),
+            fav: String::new(),
+            stars: 0,
+            format: 0,
+            edits: true,
+            volume: String::new(),
+            drive: String::new(),
+            deep: false,
+            job: None,
+            session: None,
+            message: String::new(),
+            error: false,
+            smoke,
+            frames: 0,
+        }
+    }
+    fn launch(&mut self, args: &[&str], server: bool) {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        self.message.clear();
+        self.error = false;
+        if server {
+            match Session::start(&args) {
+                Ok(s) => self.session = Some(s),
+                Err(e) => {
+                    self.message = e.to_string();
+                    self.error = true;
+                }
+            }
+        } else {
+            let (tx, rx) = mpsc::channel();
+            self.job = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(run(&args));
+            });
+        }
+    }
+    fn poll(&mut self, ctx: &egui::Context) {
+        if self.session.is_some() || self.job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+        if let Some(job) = &self.job {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+            let result = match job.try_recv() {
+                Ok(r) => r,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(_) => Err("The background task stopped unexpectedly.".into()),
+            };
+            self.error = result.is_err();
+            self.message = result.unwrap_or_else(|e| e);
+            self.job = None;
+        }
+        if let Some(s) = &mut self.session {
+            for line in s.messages.try_iter() {
+                if let Some(url) = line
+                    .strip_prefix("Open ")
+                    .and_then(|s| s.split_whitespace().next())
+                    .filter(|u| u.starts_with("http://127.0.0.1:"))
+                {
+                    s.url = Some(url.to_string());
+                    ctx.open_url(egui::OpenUrl::new_tab(url));
+                } else {
+                    self.message = line;
+                }
+            }
+            if let Ok(Some(status)) = s.child.try_wait() {
+                if self.message.is_empty() {
+                    self.message = format!("Browser session ended ({status})");
+                }
+                self.error = !status.success();
+                self.session = None;
+            }
+        }
+    }
+    fn controls(&mut self, ui: &mut Ui) {
+        let (title, desc) = [
+            (
+                "Choose your keepers",
+                "Group bursts and rank frames. Your manual decisions stay in place.",
+            ),
+            (
+                "Review & edit",
+                "Rate frames and adjust photos in your browser. Keep Kehpt open while editing.",
+            ),
+            (
+                "Prepare a delivery",
+                "Render JPEGs, build a proof gallery or copy selected originals and sidecars.",
+            ),
+            (
+                "Import from a card",
+                "Copy to dated folders and verify each file with SHA-256. Nothing is erased.",
+            ),
+            (
+                "Media library",
+                "Catalogue a drive, then browse its cached previews even when disconnected.",
+            ),
+        ][self.page];
+        ui.label(RichText::new(title).size(30.).strong());
+        ui.label(desc);
+        ui.add_space(16.);
+        if self.page <= 2 {
+            folder(ui, "Shoot folder", &mut self.shoot);
+        }
+        let shoot = self.shoot.clone();
+        let has = !shoot.is_empty();
+        match self.page {
+            0 => {
+                ui.label(RichText::new("Genre").strong());
+                ui.horizontal_wrapped(|ui| {
+                    for genre in [
+                        "general",
+                        "wedding",
+                        "portrait",
+                        "event",
+                        "sport",
+                        "landscape",
+                        "documentary",
+                    ] {
+                        ui.selectable_value(&mut self.genre, genre.into(), genre);
+                    }
+                });
+                ui.add_space(6.);
+                ui.label(RichText::new("Target share to keep").strong());
+                ui.add(egui::Slider::new(&mut self.percent, 1..=100).suffix("%"));
+                ui.add_space(12.);
+                ui.horizontal(|ui| {
+                    if primary(ui, "Cull shoot", has) {
+                        self.launch(
+                            &[
+                                "cull",
+                                &shoot,
+                                "--target",
+                                &self.percent.to_string(),
+                                "--genre",
+                                &self.genre.clone(),
+                                "--no-export",
+                            ],
+                            false,
+                        );
+                    }
+                    if ui
+                        .add_enabled(has, egui::Button::new("Show status"))
+                        .clicked()
+                    {
+                        self.launch(&["status", &shoot], false);
+                    }
+                });
+                ui.weak(
+                    "Results are stored in the shoot folder. Export XMP separately after review.",
+                );
+            }
+            1 => {
+                if primary(ui, "Open review & editor", has) {
+                    self.launch(&["review", &shoot], true);
+                }
+                ui.add_space(10.);
+                ui.separator();
+                ui.label("After reviewing, save ratings alongside your photos or train preferences from your decisions.");
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(has, egui::Button::new("Write XMP & CSV"))
+                        .clicked()
+                    {
+                        self.launch(&["export", &shoot], false);
+                    }
+                    if ui
+                        .add_enabled(has, egui::Button::new("Train project preferences"))
+                        .clicked()
+                    {
+                        self.launch(&["taste", "train", &shoot, "--project"], false);
+                    }
+                });
+                ui.weak("Existing third-party XMP is protected. Training replaces this project's previous preference model.");
+            }
+            2 => {
+                folder(ui, "Destination parent folder", &mut self.dest);
+                ui.horizontal(|ui| {
+                    ui.label("Output folder name");
+                    ui.text_edit_singleline(&mut self.name);
+                });
+                ui.horizontal(|ui| {
+                    for (i, name) in ["JPEGs", "Proof gallery", "Originals"].iter().enumerate() {
+                        ui.selectable_value(&mut self.format, i, *name);
+                    }
+                });
+                ui.add(egui::Slider::new(&mut self.stars, 0..=5).text("Minimum stars"));
+                if self.format != 2 {
+                    ui.checkbox(&mut self.edits, "Apply saved edits where available");
+                }
+                if self.format == 0 {
+                    ui.horizontal(|ui| {
+                        if ui.button("Choose favourites JSON…").clicked() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .add_filter("Favourites", &["json"])
+                                .pick_file()
+                            {
+                                self.fav = p.display().to_string();
+                            }
+                        }
+                        if !self.fav.is_empty() && ui.button("Clear").clicked() {
+                            self.fav.clear();
+                        }
+                    });
+                    if !self.fav.is_empty() {
+                        ui.label(&self.fav);
+                    }
+                }
+                let dest = delivery_path(&self.dest, &self.name);
+                if primary(ui, "Create delivery", has && dest.is_some()) {
+                    let path = dest.unwrap();
+                    let stars = self.stars.to_string();
+                    let fav = self.fav.clone();
+                    let mut args = vec![
+                        ["develop", "gallery", "copy-picks"][self.format],
+                        &shoot,
+                        &path,
+                        "--min-stars",
+                        &stars,
+                    ];
+                    if self.format != 2 && self.edits {
+                        args.push("--saved-edits");
+                    }
+                    if self.format == 0 && !fav.is_empty() {
+                        args.extend(["--favourites", &fav]);
+                    }
+                    self.launch(&args, false);
+                }
+                ui.weak("Choose a new output folder outside the shoot.");
+            }
+            3 => {
+                folder(ui, "Card or source", &mut self.card);
+                folder(ui, "Photo library", &mut self.library);
+                folder(ui, "Backup destination (optional)", &mut self.backup);
+                let (card, library, backup) =
+                    (self.card.clone(), self.library.clone(), self.backup.clone());
+                ui.horizontal(|ui| {
+                    for (button, flag) in
+                        [("Check import", "--dry-run"), ("Copy & verify", "--yes")]
+                    {
+                        if primary(ui, button, !card.is_empty() && !library.is_empty()) {
+                            let mut args = vec!["import", &card, &library, flag];
+                            if !backup.is_empty() {
+                                args.extend(["--backup", &backup]);
+                            }
+                            self.launch(&args, false);
+                        }
+                    }
+                });
+            }
+            _ => {
+                if primary(ui, "Browse library", true) {
+                    self.launch(&["library", "browse"], true);
+                }
+                ui.separator();
+                folder(ui, "Drive or folder to index", &mut self.volume);
+                ui.horizontal(|ui| {
+                    ui.label("Drive name");
+                    ui.text_edit_singleline(&mut self.drive);
+                });
+                ui.checkbox(&mut self.deep, "Deep scan with content hashes");
+                if primary(
+                    ui,
+                    "Scan media",
+                    !self.volume.is_empty() && !self.drive.trim().is_empty(),
+                ) {
+                    self.launch(
+                        &[
+                            "library",
+                            "scan",
+                            &self.volume.clone(),
+                            "--name",
+                            &self.drive.clone(),
+                            "--depth",
+                            if self.deep { "deep" } else { "light" },
+                        ],
+                        false,
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl eframe::App for Workspace {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if self.smoke {
+            self.frames += 1;
+            if self.frames > 3 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ctx.request_repaint();
+        }
+        self.poll(ctx);
+        let busy = self.session.is_some() || self.job.is_some();
+        egui::SidePanel::left("nav")
+            .exact_width(184.)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(18, 24, 22))
+                    .inner_margin(20),
+            )
+            .show(ctx, |ui| {
+                ui.add_space(10.);
+                ui.label(RichText::new("Kehpt").size(32.).color(ACCENT).strong());
+                ui.add_space(34.);
+                ui.add_enabled_ui(!busy, |ui| {
+                    for (i, title) in PAGES.iter().enumerate() {
+                        let label = RichText::new(*title).size(17.);
+                        let button = egui::Button::new(label).selected(i == self.page);
+                        if ui.add_sized([ui.available_width(), 42.], button).clicked() {
+                            self.page = i;
+                            self.message.clear();
+                        }
+                    }
+                });
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                    ui.weak(env!("CARGO_PKG_VERSION"));
+                    ui.label("Local workspace");
+                });
+            });
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(28),
+            )
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.add_enabled_ui(!busy, |ui| self.controls(ui));
+                    ui.add_space(22.);
+                    if self.job.is_some() {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Working… Keep Kehpt open until this finishes.");
+                        });
+                    }
+                    if let Some(s) = &self.session {
+                        if let Some(url) = &s.url {
+                            ui.hyperlink_to("Reopen local browser session", url);
+                        }
+                        if ui.button("End session").clicked() {
+                            self.session = None;
+                            self.message.clear();
+                        }
+                    }
+                    if !self.message.is_empty() {
+                        ui.separator();
+                        ui.label(
+                            RichText::new(if self.error {
+                                "Couldn’t finish"
+                            } else {
+                                "Result"
+                            })
+                            .strong()
+                            .color(if self.error {
+                                Color32::LIGHT_RED
+                            } else {
+                                ACCENT
+                            }),
+                        );
+                        ui.label(&self.message);
+                    }
+                });
+            });
+    }
+}
+
+fn main() -> eframe::Result {
+    let smoke = std::env::args().any(|a| a == "--test-window");
+    if smoke || std::env::args().any(|a| a == "--check-install") {
+        let out = engine()
+            .and_then(|mut c| c.arg("--version").output())
+            .expect("Missing Kehpt engine");
+        assert!(
+            out.status.success()
+                && String::from_utf8_lossy(&out.stdout).trim()
+                    == concat!("kehpt ", env!("CARGO_PKG_VERSION"))
+        );
+        if !smoke {
+            return Ok(());
+        }
+    }
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size([960., 680.])
+        .with_min_inner_size([760., 560.]);
+    eframe::run_native(
+        "Kehpt",
+        eframe::NativeOptions {
+            viewport,
+            ..Default::default()
+        },
+        Box::new(move |cc| Ok(Box::new(Workspace::new(&cc.egui_ctx, smoke)))),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delivery_requires_a_child_folder() {
+        for name in ["", "..", "a/b", "a\\b", "C:foo", ".photos"] {
+            assert!(delivery_path("output", name).is_none());
+        }
+        assert_eq!(
+            std::path::PathBuf::from(delivery_path("output", "Client selects").unwrap()),
+            Path::new("output").join("Client selects")
+        );
+    }
+}

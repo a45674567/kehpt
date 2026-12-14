@@ -2,7 +2,21 @@
 
 The native candidate runs the photography application in one Rust executable. It embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-## Install
+## Desktop preview
+
+Download the installer for your system and SHA256SUMS from [Releases](https://github.com/a45674567/kehpt/releases). Check the installer digest with `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in Windows PowerShell or `sha256sum FILE` on Linux. Stop if it differs. The macOS app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews. Follow your organization's software policy.
+
+| System | Install and start | Remove |
+| --- | --- | --- |
+| Apple silicon Mac | Open the DMG, drag Kehpt to Applications, eject the disk image and open Kehpt. | Quit Kehpt and move the app to Trash. |
+| Windows x64 | Run the EXE as your user, then open Kehpt from Start. Requires the Microsoft Visual C++ x64 runtime and OpenGL graphics drivers. | Use Installed apps. |
+| Ubuntu 24.04 amd64 | Run `sudo apt install ./Kehpt-Linux-amd64.deb` in Downloads, then select Kehpt in the launcher. Use an X11 or XWayland desktop with a file chooser portal. | Run `sudo apt remove kehpt`. |
+
+Open **Cull**, choose a copy of your shoot, set the genre and target, then click **Cull shoot**. Open **Review** and choose **Open review & editor**. The editor and media browser run on loopback in the default browser. Save changes before ending the session in the desktop window. Choose **Write XMP & CSV** to export decisions. In **Deliver**, choose an output parent outside the shoot, give the new folder a name and select JPEGs, a gallery or originals. To import a card, choose **Import** and set a second destination on another drive for backup. **Library** scans and opens the local catalogue. Closing the app leaves projects, backups and catalogues in place.
+
+The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows. Advanced command-line options and optional model setup still use the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
+
+## Install the CLI
 
 Use the matching native artifact from the Tests workflow on main or build from this checkout with current stable Rust and the platform C toolchain. The first build fetches the locked dependencies. On Windows use the MSVC toolchain.
 
@@ -39,7 +53,7 @@ kehpt develop LIBRARY/2026-12-14 JPEG --saved-edits --favourites favourites.json
 kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 ```
 
-Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery.
+Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.
 
