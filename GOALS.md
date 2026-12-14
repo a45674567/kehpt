@@ -55,13 +55,13 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | ID | Capability | Status | Notes |
 | :-- | :-- | :-- | :-- |
 | ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`) |
-| CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | PARTIAL | Offline paths and previews, named drives and incremental rescans. Folder tree navigation pending. |
+| CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. |
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
 | CAT-04 | Browse and play cloud files without downloading | PLANNED | |
 | SRCH-01 | Natural-language search by content, objects and mood | PLANNED | Local embedding model |
 | SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash and colour. No video matching. |
-| SRCH-03 | Search by what is said (transcription) | PLANNED | Local speech-to-text |
+| SRCH-03 | Search by what is said (transcription) | PARTIAL | Offline SRT and WebVTT caption search. Local speech-to-text pending. |
 | SRCH-04 | Face detection and grouping into people | PLANNED | Check model licences |
 | SRCH-05 | Places view on a world map from GPS | PLANNED | |
 | SRCH-06 | Saved searches that update themselves (smart bins) | RC | Saved text searches reflect rescans. |
@@ -74,4 +74,4 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
 | VIEW-05 | LUT preview overlay | PLANNED | |
-| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | `kehpt stats` reads camera, lens, focal length, ISO |
+| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | Camera statistics plus FFprobe stream details in deep scans. GPS browsing pending. |

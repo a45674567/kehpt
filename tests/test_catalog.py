@@ -172,3 +172,70 @@ def test_light_scan_and_refresh(drives):
         match = catalog.search(db, similar=1)[0]
         assert match["path"] == "copy.tif" and not match["digest"]
         assert catalog.search(db, drive="Field", offset=1)[0]["path"] == "copy.tif"
+
+
+def test_deep_search_by_subtitles_and_technical_metadata(tmp_path, monkeypatch):
+    store, root = tmp_path / "store", tmp_path / "drive"
+    sub = root / "Shoot_12" / "Sunday"
+    sub.mkdir(parents=True)
+    (sub / "ceremony.mp4").write_bytes(b"test video")
+    text = sub / "ceremony.vtt"
+    text.write_text("WEBVTT\n\n00:01.000 --> 00:02.500\nWelcome <i>friends</i>\n")
+    monkeypatch.setattr(
+        catalog, "probe", lambda path: {"Video": "h264", "Frame rate": "24 fps"}
+    )
+    catalog.scan(store, root, "Archive", "deep")
+    text.write_text("WEBVTT\n\n00:01.000 --> 00:02.500\nWelcome <i>family</i>\n")
+    catalog.scan(store, root, "Archive", "deep")
+    root.rename(tmp_path / "offline")
+    with catalog.connect(store) as db:
+        assert not catalog.search(db, "friends")
+        assert (
+            catalog.search(db, "family h264")[0]["path"]
+            == "Shoot_12/Sunday/ceremony.mp4"
+        )
+        assert catalog.subfolders(db, "Archive", "Shoot_12/")[0]["name"] == "Sunday"
+        assert not catalog.subfolders(db, "Archive", "Shoot%/")
+    client = create_library(store).test_client()
+    assert "Sunday/" in client.get("/?drive=Archive&folder=Shoot_12/").text
+    assert "24 fps" in client.get("/?q=family").text
+
+
+def test_media_probe_is_optional_and_reads_local_streams(monkeypatch, tmp_path):
+    from kehpt import media
+    from types import SimpleNamespace
+
+    path = tmp_path / "example.mov"
+    monkeypatch.setattr(media.shutil, "which", lambda tool: None)
+    assert media.probe(path) == {}
+    monkeypatch.setattr(media.shutil, "which", lambda tool: "ffprobe")
+
+    def run(command, **kwargs):
+        assert command[-1] == str(path.resolve())
+        assert command[command.index("-protocol_whitelist") + 1] == "file"
+        assert kwargs["timeout"] > 0
+        return SimpleNamespace(
+            stdout=json.dumps(
+                {
+                    "format": {"duration": "20.5", "bit_rate": "24000"},
+                    "streams": [
+                        {
+                            "codec_type": "video",
+                            "avg_frame_rate": "24000/1001",
+                            "codec_name": "h264",
+                            "width": 1920,
+                            "height": 1080,
+                        },
+                        {
+                            "codec_type": "audio",
+                            "codec_name": "aac",
+                            "sample_rate": "44100",
+                        },
+                    ],
+                }
+            )
+        )
+
+    monkeypatch.setattr(media.subprocess, "run", run)
+    result = media.probe(path)
+    assert result["Frame rate"] == "23.976 fps" and result["Audio"] == "aac"

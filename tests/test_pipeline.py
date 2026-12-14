@@ -60,8 +60,8 @@ def test_dir():
 @pytest.fixture
 def db(test_dir):
     from kehpt.db import ProjectDB
-    db = ProjectDB(test_dir)
-    return db.connect()
+    with ProjectDB(test_dir) as project:
+        yield project
 
 
 class TestSharpnessScoring:
@@ -234,8 +234,8 @@ class TestExport:
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
         Pipeline(config).run()
 
-        db = ProjectDB(test_dir).connect()
-        result = export_selections(db)
+        with ProjectDB(test_dir) as db:
+            result = export_selections(db)
 
         assert result["written"] > 0
         assert result["failed"] == 0
@@ -251,8 +251,8 @@ class TestExport:
         config = PipelineConfig(directory=test_dir, target_pct=50.0)
         Pipeline(config).run()
 
-        db = ProjectDB(test_dir).connect()
-        export_selections(db)
+        with ProjectDB(test_dir) as db:
+            export_selections(db)
 
         for xmp_file in test_dir.glob("*.xmp"):
             content = xmp_file.read_text(encoding="utf-8")
@@ -270,13 +270,14 @@ class TestExport:
         Pipeline(config).run()
 
         csv_path = test_dir / "test_export.csv"
-        db = ProjectDB(test_dir).connect()
-        success = export_summary_csv(db, csv_path)
+        with ProjectDB(test_dir) as db:
+            success = export_summary_csv(db, csv_path)
 
         assert success
         assert csv_path.exists()
 
-        rows = list(csv.DictReader(open(csv_path)))
+        with csv_path.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
         assert len(rows) > 0
         assert "filename" in rows[0]
         assert "selected" in rows[0]
@@ -310,10 +311,9 @@ class TestDB:
         config = PipelineConfig(directory=test_dir, target_pct=40.0)
         Pipeline(config).run()
 
-        db = ProjectDB(test_dir).connect()
-        stats = db.selection_stats()
-
-        assert stats["total"] == db.image_count()
+        with ProjectDB(test_dir) as db:
+            stats = db.selection_stats()
+            assert stats["total"] == db.image_count()
         assert stats["kept"] + stats["rejected"] == stats["total"]
 
 

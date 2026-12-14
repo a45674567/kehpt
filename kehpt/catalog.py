@@ -13,6 +13,7 @@ from PIL import Image, ImageStat
 
 from .delivery import IntegrityError, _copy_verified, _unique_target, sha256_file
 from .ingestion import SUPPORTED_EXTENSIONS, extract_exif_piexif, extract_preview
+from .media import AV_FORMATS, captions, probe
 from .storage import atomic_text, confined
 
 SCHEMA = """
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS assets (
  rgb TEXT, digest TEXT, camera TEXT, captured REAL, present INTEGER,
  UNIQUE(drive,path));
 CREATE INDEX IF NOT EXISTS by_drive ON assets(drive,present);
+CREATE TABLE IF NOT EXISTS media (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id), info TEXT, transcript TEXT);
 CREATE TABLE IF NOT EXISTS labels (
  asset INTEGER REFERENCES assets(id), kind TEXT, name TEXT COLLATE NOCASE,
  PRIMARY KEY(asset,kind,name));
@@ -101,6 +104,8 @@ def scan(folder, root, name, depth="metadata"):
                 "SELECT * FROM assets WHERE drive=? AND path=?", (drive, rel)
             ).fetchone()
             stats["files"] += 1
+            av = depth == "deep" and path.suffix.lower() in AV_FORMATS
+            transcript = captions(path) if av else ""
             photo = path.suffix.lower() in SUPPORTED_EXTENSIONS
             if (
                 old
@@ -117,6 +122,18 @@ def scan(folder, root, name, depth="metadata"):
                 )
             ):
                 db.execute("UPDATE assets SET present=1 WHERE id=?", (old["id"],))
+                if av:
+                    # A caption file can change independently of the media.
+                    info = db.execute(
+                        "SELECT info FROM media WHERE asset=?", (old["id"],)
+                    ).fetchone()
+                    details = (
+                        info[0] if info and info[0] != "{}" else json.dumps(probe(path))
+                    )
+                    db.execute(
+                        "INSERT OR REPLACE INTO media VALUES (?,?,?)",
+                        (old["id"], details, transcript),
+                    )
                 stats["cached"] += 1
                 continue
             preview = phash = rgb = camera = captured = None
@@ -158,6 +175,16 @@ def scan(folder, root, name, depth="metadata"):
                     captured,
                 ),
             )
+            asset = db.execute(
+                "SELECT id FROM assets WHERE drive=? AND path=?", (drive, rel)
+            ).fetchone()[0]
+            if av:
+                db.execute(
+                    "INSERT OR REPLACE INTO media VALUES (?,?,?)",
+                    (asset, json.dumps(probe(path)), transcript),
+                )
+            elif old:
+                db.execute("DELETE FROM media WHERE asset=?", (asset,))
         if not root.is_dir():
             raise OSError("Drive disconnected during scan")
         stats["missing"] = db.execute(
@@ -188,7 +215,23 @@ def label(db, ids, kind, name, remove=False):
             )
 
 
-def search(db, query="", album=None, similar=None, limit=100, offset=0, drive=None):
+def subfolders(db, drive, prefix=""):
+    """Return one level of the cached folder tree. All matching is literal."""
+    return db.execute(
+        """
+        WITH names AS (SELECT substr(a.path, length(?) + 1) AS rest
+            FROM assets a JOIN drives d ON d.id=a.drive
+            WHERE d.name=? AND a.present=1 AND substr(a.path,1,length(?))=?)
+        SELECT substr(rest,1,instr(rest,'/')-1) AS name, count(*) AS total
+        FROM names WHERE instr(rest,'/')>0 GROUP BY name ORDER BY name COLLATE NOCASE
+    """,
+        (prefix, drive, prefix, prefix),
+    ).fetchall()
+
+
+def search(
+    db, query="", album=None, similar=None, limit=100, offset=0, drive=None, prefix=""
+):
     """Match literal terms across path, drive, camera and labels, even offline."""
     where = []
     params = []
@@ -202,10 +245,14 @@ def search(db, query="", album=None, similar=None, limit=100, offset=0, drive=No
     if drive:
         where.append("d.name=?")
         params.append(drive)
+    if prefix:
+        where.append("substr(a.path,1,length(?))=?")
+        params.extend([prefix, prefix])
     for word in query.split():
         where.append("""(instr(lower(a.path || ' ' || d.name || ' ' || coalesce(a.camera,'')),lower(?))
+                      OR instr(lower(m.transcript),lower(?)) OR instr(lower(m.info),lower(?))
                       OR EXISTS(SELECT 1 FROM labels WHERE asset=a.id AND instr(lower(name),lower(?))))""")
-        params.extend([word, word])
+        params.extend([word, word, word, word])
     order = "d.name, a.path"
     if similar is not None:
         ref = db.execute(
@@ -228,9 +275,9 @@ def search(db, query="", album=None, similar=None, limit=100, offset=0, drive=No
         where.append("a.phash IS NOT NULL AND a.id<>?")
         params.append(similar)
         order = "distance(a.phash, a.rgb), " + order
-    sql = """SELECT a.*, d.name AS source, d.root,
+    sql = """SELECT a.*, d.name AS source, d.root, m.info,
              (SELECT group_concat(name, ', ') FROM labels WHERE asset=a.id AND kind='tag') AS tags
-             FROM assets a JOIN drives d ON d.id=a.drive WHERE """
+             FROM assets a JOIN drives d ON d.id=a.drive LEFT JOIN media m ON m.asset=a.id WHERE """
     return db.execute(
         sql + " AND ".join(where) + " ORDER BY " + order + " LIMIT ? OFFSET ?",
         [*params, limit, offset],

@@ -32,6 +32,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -263,7 +264,12 @@ def _copy_verified(src: Path, dst: Path, src_hash: str) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     with staged(dst) as part:
         shutil.copy2(str(src), str(part))
-        with part.open("rb") as stream:
+        # Windows needs a writable handle for fsync. Only relax permissions
+        # on our temporary file, then restore the source mode before placement.
+        mode = stat.S_IMODE(part.stat().st_mode)
+        if not mode & stat.S_IWUSR:
+            part.chmod(mode | stat.S_IWUSR)
+        with part.open("r+b") as stream:
             os.fsync(stream.fileno())
         copy_hash = sha256_file(part)
         if copy_hash != src_hash:
@@ -271,6 +277,8 @@ def _copy_verified(src: Path, dst: Path, src_hash: str) -> None:
                 f"Hash mismatch copying {src.name}: "
                 f"source {src_hash[:12]}… != copy {copy_hash[:12]}…"
             )
+        if not mode & stat.S_IWUSR:
+            part.chmod(mode)
         publish_new(part, dst)
 
 

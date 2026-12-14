@@ -11,7 +11,7 @@ This is an unreleased candidate built from GitHub main at 93be6c1. The supplied 
 
 ## Verification
 
-The Linux Python 3.12 test run with OpenCV passed 448 tests, up from 414 on the baseline. Headless Chromium exercised review, the rating brush, XMP export, library search, album membership, similar-photo browsing and proof favourites downloaded as JSON. The MediaPipe task loaded using the Linux GLES runtime. Test images were synthetic. A mocked decoder tests full RAW rendering, so real-camera validation is still required.
+The Linux Python 3.12 test run with OpenCV passed 451 tests, up from 414 on the baseline. Headless Chromium exercised review, the rating brush, XMP export, library search, album membership, similar-photo browsing and proof favourites downloaded as JSON. The MediaPipe task loaded using the Linux GLES runtime. In addition to synthetic tests, public rawpy Canon CR2, Nikon NEF and Sigma X3F samples passed import, backup, culling, full RAW rendering, XMP and pick delivery on Linux. All nine copies and the originals were hash-checked. Optional FFprobe read a generated H.264 clip. The deep index supports searching existing SRT and WebVTT captions. Field validation on full shoots is still required.
 
 ## Next priorities
 

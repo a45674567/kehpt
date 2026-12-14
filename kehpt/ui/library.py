@@ -1,6 +1,7 @@
 """Server-rendered offline library. File access is restricted to indexed assets."""
 
 from pathlib import Path
+import json
 
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 
@@ -8,7 +9,8 @@ from .. import catalog
 from ..storage import confined
 from .local import secure_local
 
-PLAYABLE = {".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a"}
+from ..media import PLAYABLE
+
 PAGE = 60
 
 
@@ -22,6 +24,10 @@ def create_library(folder):
         query = request.args.get("q", "").strip()
         album = request.args.get("album") or None
         drive = request.args.get("drive") or None
+        prefix = request.args.get("folder", "") if drive else ""
+        if prefix and (not prefix.endswith("/") or len(prefix) > 4096):
+            abort(400)
+        parent = prefix.rstrip("/").rpartition("/")[0]
         similar = request.args.get("similar", type=int)
         offset = min(max(0, request.args.get("offset", 0, type=int)), 10**9)
         if len(query) > 500 or len(query.split()) > 30:
@@ -34,7 +40,7 @@ def create_library(folder):
             saved = db.execute("SELECT * FROM searches ORDER BY name").fetchall()
             try:
                 rows = catalog.search(
-                    db, query, album, similar, PAGE + 1, offset, drive
+                    db, query, album, similar, PAGE + 1, offset, drive, prefix
                 )
             except (ValueError, OverflowError):
                 abort(400)
@@ -50,7 +56,12 @@ def create_library(folder):
                 more=len(rows) > PAGE,
                 page=PAGE,
                 playable=PLAYABLE,
-                filters=dict(q=query, drive=drive, album=album, similar=similar),
+                folders=catalog.subfolders(db, drive, prefix) if drive else [],
+                parent=parent + "/" if parent else "",
+                info={r["id"]: json.loads(r["info"]) for r in rows if r["info"]},
+                filters=dict(
+                    q=query, drive=drive, album=album, similar=similar, folder=prefix
+                ),
             )
 
     @app.get("/preview/<int:asset>")
@@ -117,7 +128,7 @@ def create_library(folder):
                 "index",
                 **{
                     k: request.form.get(k) or None
-                    for k in ("q", "album", "drive", "similar", "offset")
+                    for k in ("q", "album", "drive", "similar", "offset", "folder")
                 },
             ),
             code=303,

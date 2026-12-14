@@ -200,3 +200,21 @@ def test_unreadable_photo_is_not_reported_as_success(tmp_path):
     result = CliRunner().invoke(cli, ["cull", str(tmp_path)])
     assert result.exit_code != 0 and "broken.jpg" in result.output
     assert not list(tmp_path.glob("*.xmp"))
+
+
+def test_readonly_sources_verify_without_changing_permissions(tmp_path):
+    import stat
+
+    src = tmp_path / "locked.jpg"
+    dst = tmp_path / "copy.jpg"
+    src.write_bytes(b"locked")
+    src.chmod(stat.S_IREAD)
+    try:
+        delivery._copy_verified(src, dst, delivery.sha256_file(src))
+        assert src.read_bytes() == dst.read_bytes()
+        assert not (src.stat().st_mode & stat.S_IWUSR)
+        assert not (dst.stat().st_mode & stat.S_IWUSR)
+    finally:
+        src.chmod(stat.S_IREAD | stat.S_IWRITE)
+        if dst.exists():
+            dst.chmod(stat.S_IREAD | stat.S_IWRITE)

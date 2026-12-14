@@ -18,3 +18,5 @@ The wheel declares dependencies and contains no model weights or commercial asse
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [scikit-learn](https://github.com/scikit-learn/scikit-learn) | Optional inference and training | MIT and BSD-3-Clause respectively |
 
 The optional [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) task is downloaded from Google's model storage by explicit setup. Its SHA-256 is pinned in `kehpt/models.py`. The software license alone does not establish redistribution rights to the model. Review the model terms and the notices for native libraries before distributing bundled installers. Users supply their own compatible ONNX models and are responsible for the terms of those models. ExifTool is an external executable and is not bundled.
+
+Optional [FFprobe](https://ffmpeg.org/ffprobe.html) is invoked as a user-installed executable. FFmpeg builds vary by configuration and may use LGPL or GPL terms. No FFmpeg binaries are distributed here.

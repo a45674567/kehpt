@@ -2,6 +2,7 @@
 
 import errno
 import os
+import stat
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,7 +26,13 @@ def staged(target: Path):
     try:
         yield temp
     finally:
-        temp.unlink(missing_ok=True)
+        try:
+            temp.unlink(missing_ok=True)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            temp.chmod(stat.S_IWRITE)
+            temp.unlink()
 
 
 def publish_new(temp: Path, target: Path):

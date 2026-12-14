@@ -39,7 +39,7 @@ article input{position:absolute;top:9px;left:9px;width:18px;height:18px;accent-c
 .info strong,.info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .info a{color:var(--accent);font-size:12px}
 .info label{cursor:pointer}
-.empty{color:var(--muted);padding:12vh 8px;text-align:center}
+.folders{display:flex;gap:8px;overflow:auto;padding:0 0 16px}.folders a{white-space:nowrap}summary{cursor:pointer;color:var(--accent);font-size:12px}details{margin-top:6px}.empty{color:var(--muted);padding:12vh 8px;text-align:center}
 footer{justify-content:center;margin-top:22px}
 @media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2,.brand{margin:0}#query{width:60vw}.tools input{max-width:44vw}}
 </style>
@@ -69,6 +69,12 @@ footer{justify-content:center;margin-top:22px}
 <button type="submit">Search</button>
 </form>
 </header>
+{% if filters.drive and (folders or filters.folder) %}
+<nav class="folders" aria-label="Folders">
+{% if filters.folder %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=parent) }}">↑ {{ filters.folder }}</a>{% endif %}
+{% for item in folders %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=filters.folder+item.name+'/') }}">{{ item.name }}/ <small>{{ item.total }}</small></a>{% endfor %}
+</nav>
+{% endif %}
 <form action="/organize" method="post" id="organize">
 {% for k,v in filters.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="hidden" name="offset" value="{{ offset }}">
@@ -96,6 +102,9 @@ footer{justify-content:center;margin-top:22px}
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
 {% if row.tags %}<small>{{ row.tags }}</small>{% endif %}</label>
 {% if row.preview %}<a href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% endif %}
+{% if info.get(row.id) %}<details><summary>Media details</summary>
+{% for key,value in info[row.id].items() %}<small>{{ key }} · {{ value }}</small>{% endfor %}
+</details>{% endif %}
 </div></article>
 {% endfor %}
 </div>
