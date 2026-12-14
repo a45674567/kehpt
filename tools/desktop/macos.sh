@@ -30,3 +30,4 @@ trap 'hdiutil detach "$mount"' EXIT
 test -L "$mount/Applications"
 codesign --verify --deep --strict "$mount/Kehpt.app"
 "$mount/Kehpt.app/Contents/MacOS/kehpt-desktop" --test-window
+KEHPT_TEST_PACKAGE="$mount/Kehpt.app/Contents/MacOS" cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored

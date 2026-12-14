@@ -172,6 +172,7 @@ struct Workspace {
     dest: String,
     name: String,
     fav: String,
+    proof_title: String,
     stars: u8,
     format: usize,
     edits: bool,
@@ -214,6 +215,7 @@ impl Workspace {
             dest: String::new(),
             name: "Selects".into(),
             fav: String::new(),
+            proof_title: "Proofs".into(),
             stars: 0,
             format: 0,
             edits: true,
@@ -422,9 +424,15 @@ impl Workspace {
                         ui.label(&self.fav);
                     }
                 }
+                if self.format == 1 {
+                    ui.horizontal(|ui| {
+                        ui.label("Gallery title");
+                        ui.text_edit_singleline(&mut self.proof_title);
+                    });
+                }
                 let dest = delivery_path(&self.dest, &self.name);
                 if primary(ui, "Create delivery", has && dest.is_some()) {
-                    let path = dest.unwrap();
+                    let path = dest.clone().unwrap();
                     let stars = self.stars.to_string();
                     let fav = self.fav.clone();
                     let mut args = vec![
@@ -440,9 +448,26 @@ impl Workspace {
                     if self.format == 0 && !fav.is_empty() {
                         args.extend(["--favourites", &fav]);
                     }
+                    let title = self.proof_title.trim().to_string();
+                    if self.format == 1 && !title.is_empty() {
+                        args.extend(["--title", &title]);
+                    }
                     self.launch(&args, false);
                 }
-                ui.weak("Choose a new output folder outside the shoot.");
+                if self.format == 1 {
+                    if let Some(folder) =
+                        dest.filter(|p| Path::new(p).join("manifest.json").is_file())
+                    {
+                        if ui.button("Preview proof gallery").clicked() {
+                            self.launch(&["proof", &folder], true);
+                        }
+                        ui.weak("Save the favourites list before ending the browser session.");
+                    } else {
+                        ui.weak("Create a gallery first, or select an existing gallery by its parent and folder name.");
+                    }
+                } else {
+                    ui.weak("Choose a new output folder outside the shoot.");
+                }
             }
             3 => {
                 folder(ui, "Card or source", &mut self.card);

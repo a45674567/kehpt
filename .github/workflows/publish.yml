@@ -15,8 +15,12 @@ jobs:
     if: startsWith(github.event.release.tag_name, 'v')
     uses: ./.github/workflows/tests.yml
 
+  verify-reference:
+    if: startsWith(github.event.release.tag_name, 'v')
+    uses: ./.github/workflows/reference.yml
+
   build:
-    needs: verify
+    needs: [verify, verify-reference]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

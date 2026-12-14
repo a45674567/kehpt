@@ -1,0 +1,72 @@
+name: Python reference
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+        extras: [dev]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.12"
+            extras: "dev,phase2,search,speech"
+    env:
+      KEHPT_FACE_BACKEND: opencv
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Build and test native renderer
+        if: matrix.python-version == '3.12'
+        run: |
+          cargo fmt --all --check
+          cargo test --locked -p kehpt-render
+          cargo clippy --locked -p kehpt-render --all-targets -- -D warnings
+          cargo install --locked --offline --path crates/kehpt-render
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[${{ matrix.extras }}]"
+          python -m pip check
+      - name: Verify Rust integration is enabled
+        if: matrix.python-version == '3.12'
+        run: python -c "from kehpt.native import executable; assert executable() is not None"
+      - name: Check optional native libraries
+        if: contains(matrix.extras, 'speech')
+        run: python -c "import av, onnxruntime, tokenizers, sklearn; from faster_whisper import WhisperModel"
+      - name: Run offline tests
+        run: python -m pytest -q
+      - name: Smoke test installed package outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          kehpt --version
+          kehpt library --help
+          python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html', 'transcript.html', 'edit.html'])"
+      - name: Package tested renderer with license notices
+        if: github.event_name == 'push' && matrix.python-version == '3.12' && matrix.extras == 'dev'
+        run: python tools/package_renderer.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && matrix.python-version == '3.12' && matrix.extras == 'dev'
+        with:
+          name: kehpt-render-${{ runner.os }}-${{ runner.arch }}
+          path: build/renderer/
+          if-no-files-found: error
+          retention-days: 30

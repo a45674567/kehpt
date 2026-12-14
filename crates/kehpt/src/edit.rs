@@ -319,6 +319,14 @@ pub fn html(name: &str, src: &str, data: Value) -> Result<String> {
     env.add_template(name, src)?;
     Ok(env.get_template(name)?.render(data)?)
 }
+pub fn proof_page(title: &str, photos: &Value, gallery_id: &str) -> Result<String> {
+    html(
+        "proof.html",
+        include_str!("../../../kehpt/ui/templates/proof.html"),
+        json!({"title":title,"photos":photos,"gallery_id":gallery_id}),
+    )
+}
+
 pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
     let dir = root(&args.project)?;
     let to = destination(&args.dest)?;
@@ -438,11 +446,8 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
         }
         if let Some(title) = title {
             let id = uuid::Uuid::new_v4().simple().to_string();
-            let html = html(
-                "proof.html",
-                include_str!("../../../kehpt/ui/templates/proof.html"),
-                json!({"title":title,"photos":manifest["entries"],"gallery_id":id}),
-            )?;
+            let html = proof_page(title, &manifest["entries"], &id)?;
+            manifest["title"] = json!(title);
             atomic(&to.join("index.html"), html.as_bytes(), false)?;
             set_meta(&db, &format!("proof:v1:{id}"), &issued)?;
             manifest["gallery_id"] = json!(id);

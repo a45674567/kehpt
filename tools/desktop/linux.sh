@@ -47,3 +47,4 @@ if [[ -n "${DISPLAY:-}" ]]; then
 else
   xvfb-run -a build/unpacked/usr/lib/kehpt/kehpt-desktop --test-window
 fi
+KEHPT_TEST_PACKAGE="$PWD/build/unpacked/usr/lib/kehpt" cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored

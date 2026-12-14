@@ -1,4 +1,5 @@
 //! Black-box checks on the packaged interface. No interpreter, models or network.
+mod common;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
@@ -21,14 +22,13 @@ fn fixture(n: u8) -> TempDir {
     t
 }
 fn invoke(t: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_kehpt"))
+    common::engine()
         .current_dir(t)
         .args(args)
         .env("HOME", t)
         .env("USERPROFILE", t)
         .env("KEHPT_CATALOG", t.join("store"))
         .env("KEHPT_CONFIG", t.join("config.json"))
-        .env("PATH", "")
         .output()
         .unwrap()
 }

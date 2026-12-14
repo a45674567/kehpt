@@ -6,6 +6,12 @@ Treat this revision as a candidate for evaluation on backed-up material. A push 
 
 Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
 
+The **Tests** workflow builds and checks desktop installers independently of the **Python reference** workflow. Both remain required for the legacy PyPI build. The desktop scripts rerun the Rust integration tests against the mounted macOS app, extracted Linux package and installed Windows app. Each workflow invocation starts Kehpt with an empty PATH. The package suite includes a generated DNG, reads it through the bundled LibRaw, edits and moves the shoot, compares the delivered JPEG with the editor download, checks XMP fields and verifies original bytes. To reproduce after the initial workspace tests, set `KEHPT_TEST_PACKAGE` to the absolute directory containing the packaged engine and run the following command from the checkout.
+
+```sh
+cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
+```
+
 ## Desktop distribution
 
 Only publish desktop previews from a verified main commit. Use a dedicated `desktop-*` prerelease tag, download the three desktop artifacts for that commit, verify the installers and attach individual DMG, EXE, DEB and SHA256SUMS files. The PyPI workflow only verifies version tags beginning with v. Check installation and removal on clean machines, GUI launch, file permissions, RAW compatibility and update recovery before promoting a release. Apple Developer ID signing, notarization and Windows signing remain release gates.
@@ -53,7 +59,7 @@ From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` an
 
 1. Open a kept frame in review, choose Develop, compare to the original, save and reload. Test a stale save from a second tab. Download a JPEG and compare it with `kehpt develop SHOOT Individual --saved-edits`. The preview and face smoothing can vary with render resolution.
 2. Export a second batch using `--match-edit ID`. Check unedited frames and previously edited frames. Confirm individual project settings did not change.
-3. Create a proof gallery with `--saved-edits`. Favourite a subset, reload and download the list. Run `kehpt develop SHOOT Delivery --saved-edits --favourites favourites.json`. Compare delivered IDs and hashes against the selected photos. Try an unrelated gallery, a forged filename and a changed original on a disposable copy. Verify each fails before output.
+3. Create a proof gallery with `--saved-edits`. Open it with `kehpt proof PROOFS`. Favourite a subset, reload and download the list. Run `kehpt develop SHOOT Delivery --saved-edits --favourites favourites.json`. Compare delivered IDs and hashes against the selected photos. Try an unrelated gallery, a forged filename and a changed original on a disposable copy. Verify each fails before output.
 4. Compare project RAW and sidecar hashes before and after editing. Preserve the project database for future proof returns.
 
 ## Before general availability

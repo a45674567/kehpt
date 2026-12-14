@@ -49,6 +49,7 @@ kehpt review LIBRARY/2026-12-14
 kehpt export LIBRARY/2026-12-14 --dry-run
 kehpt export LIBRARY/2026-12-14
 kehpt gallery LIBRARY/2026-12-14 PROOFS --saved-edits
+kehpt proof PROOFS
 kehpt develop LIBRARY/2026-12-14 JPEG --saved-edits --favourites favourites.json
 kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 ```
@@ -58,6 +59,8 @@ Run without arguments to choose a shoot, genre and target interactively. Use `ke
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.
 
 Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
+
+**Preview proofs** with a build from main after Desktop RC 1. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
 
 The editor checks for changes to originals and refuses stale saves from another tab. Reload the editor before retrying a conflict. A full-resolution download uses the same JPEG encoder and quality as a saved batch edit. To open originals externally, pass the full path of a trusted executable or a macOS application bundle to `review --editor`.
 

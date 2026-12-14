@@ -127,6 +127,12 @@ enum Command {
         #[arg(long, default_value = "Proofs")]
         title: String,
     },
+    /// Preview a completed proof gallery in the local browser.
+    Proof {
+        folder: PathBuf,
+        #[command(flatten)]
+        server: web::ServerArgs,
+    },
     /// Learn an RGB style from paired samples.
     LearnStyle {
         output: PathBuf,
@@ -285,6 +291,7 @@ fn run(command: Command) -> Result<Value> {
             )
         }
         Command::Develop(batch) => edit::batch(&batch, None),
+        Command::Proof { folder, server } => web::proof(&folder, &server),
         Command::Gallery { batch, title } => edit::batch(&batch, Some(&title)),
         Command::LearnStyle { output, pair } => edit::learn(&output, &pair),
         Command::Licenses => {

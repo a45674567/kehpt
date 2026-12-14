@@ -217,6 +217,70 @@ pub fn rate(
     ret["success"] = json!(true);
     Ok(ret)
 }
+/// Serve only a generated gallery page and the proof JPEGs it references.
+/// Never serve arbitrary HTML, manifests or other files from the folder.
+pub fn proof(folder: &Path, server: &ServerArgs) -> Result<Value> {
+    use sha2::{Digest, Sha256};
+    use std::collections::HashMap;
+    let dir = root(folder)?;
+    let manifest = read_json(&within(&dir, &dir.join("manifest.json"))?, 32 * 1024 * 1024)?;
+    let gallery_id = text(&manifest["gallery_id"]);
+    ensure!(
+        manifest["completed"] == true
+            && gallery_id.len() == 32
+            && gallery_id.bytes().all(|c| c.is_ascii_hexdigit()),
+        "Choose a completed proof gallery"
+    );
+    let entries = manifest["entries"]
+        .as_array()
+        .context("Missing proof entries")?;
+    ensure!(!entries.is_empty(), "Empty proof gallery");
+    let mut images = HashMap::new();
+    for photo in entries {
+        let id = photo["id"].as_u64().context("Invalid proof ID")?;
+        let file = text(&photo["file"]);
+        let hash = text(&photo["sha256"]);
+        ensure!(
+            id > 0
+                && file == format!("photo-{id:06}.jpg")
+                && hash.len() == 64
+                && hash.bytes().all(|c| c.is_ascii_hexdigit())
+                && images.insert(file, hash).is_none(),
+            "Invalid or duplicate proof entry"
+        );
+    }
+    let title = manifest["title"].as_str().unwrap_or("Proofs");
+    let page = edit::proof_page(title, &manifest["entries"], gallery_id)?;
+    serve(server, |req, url, _| {
+        if req.method().as_str() != "GET" {
+            return problem(405, "Proof previews are read-only");
+        }
+        if matches!(url.path(), "/" | "/index.html") {
+            return html(page.clone());
+        }
+        let file = url.path().strip_prefix('/').unwrap_or_default();
+        let Some(hash) = images.get(file) else {
+            return problem(404, "Unknown proof");
+        };
+        let path = within(&dir, &dir.join(file))?;
+        if !path.is_file() {
+            return problem(404, "Missing proof");
+        }
+        const MAX_PROOF: u64 = 64 * 1024 * 1024;
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?
+            .take(MAX_PROOF + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_PROOF
+            || !bytes.starts_with(&[0xff, 0xd8])
+            || !hash.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
+        {
+            return problem(409, "The proof has changed. Recreate the gallery.");
+        }
+        Ok(reply("image/jpeg", bytes))
+    })
+}
+
 pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Result<Value> {
     let dir = root(dir)?;
     let mut conn = db(&dir, false, false)?;

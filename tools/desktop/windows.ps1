@@ -11,6 +11,13 @@ function Invoke-CheckedProcess($file, $options) {
     if ($p.ExitCode -ne 0) { throw "$file failed with exit code $($p.ExitCode)" }
 }
 Invoke-CheckedProcess "build\installers\Kehpt-Windows-x64.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`""
-Invoke-CheckedProcess "$dest\kehpt-desktop.exe" "--check-install"
-Invoke-CheckedProcess "$dest\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+$env:KEHPT_TEST_PACKAGE = $dest
+try {
+    Invoke-CheckedProcess "$dest\kehpt-desktop.exe" "--check-install"
+    cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
+    if ($LASTEXITCODE) { throw "Installed workflow tests failed" }
+} finally {
+    Remove-Item Env:KEHPT_TEST_PACKAGE
+    Invoke-CheckedProcess "$dest\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+}
 if (Test-Path "$dest\kehpt-desktop.exe") { throw "Uninstall failed" }
