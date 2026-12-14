@@ -1,5 +1,6 @@
 use crate::{photo::*, storage::*};
 use anyhow::{ensure, Context, Result};
+use rayon::prelude::*;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
@@ -18,11 +19,11 @@ pub const GENRES: [&str; 7] = [
 ];
 #[derive(clap::Args, Clone, Default)]
 pub struct Options {
-    #[arg(long,default_value="general",value_parser=GENRES)]
+    #[arg(short,long,default_value="general",value_parser=GENRES)]
     pub genre: String,
-    #[arg(long,conflicts_with="count",value_parser=clap::value_parser!(u32).range(1..=100))]
-    pub target: Option<u32>,
-    #[arg(long)]
+    #[arg(short, long, conflicts_with = "count")]
+    pub target: Option<f64>,
+    #[arg(short = 'n', long)]
     pub count: Option<usize>,
     #[arg(long,default_value_t=12,value_parser=clap::value_parser!(u32).range(..=64))]
     pub phash_threshold: u32,
@@ -48,6 +49,17 @@ pub struct Options {
     pub taste_weight: Option<f64>,
     #[arg(long)]
     pub force: bool,
+    /// Number of simultaneous image decodes. Lower for large RAW files.
+    #[arg(short='w',long,default_value_t=2,value_parser=clap::value_parser!(u8).range(1..=64))]
+    pub workers: u8,
+    #[arg(long,default_value_t=4,value_parser=clap::value_parser!(u8).range(1..=64))]
+    pub score_workers: u8,
+    #[arg(long,value_delimiter=',',value_parser=["ingest","cluster","score","select"])]
+    pub stages: Vec<String>,
+    #[arg(long)]
+    pub moment_model: Option<PathBuf>,
+    #[arg(long, default_value_t = 0.96)]
+    pub similarity: f64,
 }
 pub fn weights(g: &str) -> [f64; 4] {
     match g {
@@ -61,9 +73,12 @@ pub fn weights(g: &str) -> [f64; 4] {
     }
 }
 pub const KEYS: [&str; 4] = ["sharpness", "exposure", "blink_penalty", "expression"];
-fn score(im: image::RgbImage) -> [f64; 9] {
+fn score(im: image::RgbImage, landmarks: Option<[f64; 4]>) -> [f64; 10] {
     let im = resize(im, 512);
-    let (faces, blink, expression) = crate::faces::detect(&im);
+    let [faces, blink, expression, ear] = landmarks.unwrap_or_else(|| {
+        let (faces, blink, expression) = crate::faces::detect(&im);
+        [faces.len() as f64, blink as u8 as f64, expression, -1.]
+    });
     let (w, h) = im.dimensions();
     let gray: Vec<_> = im
         .pixels()
@@ -116,9 +131,10 @@ fn score(im: image::RgbImage) -> [f64; 9] {
         lum,
         bright / n,
         dark / n,
-        faces.len() as f64,
-        blink as u8 as f64,
+        faces,
+        blink,
         expression,
+        ear,
     ]
 }
 fn timestamp(p: &Path, ex: &Value) -> Option<f64> {
@@ -136,6 +152,7 @@ struct Frame {
     id: i64,
     time: Option<f64>,
     hash: u64,
+    vector: Option<Vec<f64>>,
     score: f64,
     manual: Option<bool>,
     defect: bool,
@@ -143,7 +160,9 @@ struct Frame {
 pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     let dir = root(path)?;
     ensure!(
-        opt.timestamp_window.is_finite()
+        opt.target.is_none_or(|p| p > 0. && p <= 100.)
+            && opt.count != Some(0)
+            && opt.timestamp_window.is_finite()
             && opt.timestamp_window >= 0.
             && (0.0..=1.0).contains(&opt.maybe_margin),
         "Invalid cull thresholds"
@@ -156,6 +175,15 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         return Ok(json!({"files":photos.len(),"dry_run":true}));
     }
     ensure!(!photos.is_empty(), "No supported photos");
+    ensure!(
+        (0.0..=1.).contains(&opt.similarity),
+        "Similarity must lie between zero and one"
+    );
+    let mut encoder = opt
+        .moment_model
+        .as_deref()
+        .map(crate::models::Embedder::load)
+        .transpose()?;
     let mut offsets = Vec::new();
     for arg in &opt.time_offset {
         let (key, v) = arg
@@ -177,40 +205,121 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         }
     }
     ensure!(w[0] + w[1] + w[3] > 0., "Invalid weights");
-    let mut conn = db(&dir, false, true)?;
+    let enabled = |key: &str| opt.stages.is_empty() || opt.stages.iter().any(|s| s == key);
+    let ingest = enabled("ingest");
+    let cluster = enabled("cluster");
+    let scoring = enabled("score");
+    let select = enabled("select");
+    let mut conn = db(&dir, false, ingest)?;
+    // Decode and score outside the writer transaction. Only small records
+    // survive these bounded worker pools. Commit in stable source order.
+    let preview_dir = dir.join(".kehpt_previews");
+    let prepared = rayon::ThreadPoolBuilder::new()
+        .num_threads(opt.workers.into())
+        .build()?
+        .install(|| {
+            photos
+                .par_iter()
+                .map(|path| -> Result<_> {
+                    let version = stamp(path)?;
+                    let preview = thumbnail(path, &preview_dir, 1024)?;
+                    let ex = exif(path);
+                    ensure!(stamp(path)? == version, "Source changed during ingest");
+                    Ok((version, preview, ex))
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+    let mut detector = if scoring {
+        crate::landmarks::Detector::configured()?
+    } else {
+        None
+    };
+    let backend = if detector.is_some() {
+        "mediapipe-1.4"
+    } else {
+        "haar-1"
+    };
+    let mut reuse = Vec::with_capacity(photos.len());
+    for (path, (_, preview, _)) in photos.iter().zip(&prepared) {
+        let mut cached = None;
+        if scoring && !opt.force {
+            let data = rows(&conn, "SELECT id FROM images WHERE path=?", [utf(path)?])?;
+            if let Some(row) = data.first() {
+                let v = meta(&conn, &format!("native:score:{}", row["id"]))?;
+                if v["preview"] == utf(preview)? && v["backend"] == backend {
+                    cached = Some((
+                        v["hash"].as_u64().context("Bad cached hash")?,
+                        serde_json::from_value::<[f64; 10]>(v["values"].clone())?,
+                    ));
+                }
+            }
+        }
+        let faces = if cached.is_none() {
+            detector
+                .as_mut()
+                .map(|d| d.score(&decode(preview)?))
+                .transpose()?
+        } else {
+            None
+        };
+        reuse.push((cached, faces));
+    }
+    let results = rayon::ThreadPoolBuilder::new()
+        .num_threads(opt.score_workers.into())
+        .build()?
+        .install(|| {
+            prepared
+                .par_iter()
+                .zip(reuse)
+                .map(|((_, preview, _), (cache, faces))| -> Result<_> {
+                    if let Some(data) = cache {
+                        return Ok(data);
+                    }
+                    if !cluster && !scoring {
+                        return Ok((0, [0.; 10]));
+                    }
+                    let im = decode(preview)?;
+                    Ok((
+                        phash(&im),
+                        if scoring { score(im, faces) } else { [0.; 10] },
+                    ))
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut frames = vec![];
-    for p in &photos {
-        let (size, mtime) = stamp(p)?;
+    for ((p, ((size, mtime), preview, ex)), (hash, s)) in photos.iter().zip(prepared).zip(results) {
         let original = utf(p)?;
-        let preview = thumbnail(p, &dir.join(".kehpt_previews"), 1024)?;
-        let ex = exif(p);
         let ts = timestamp(p, &ex);
-        tx.execute("INSERT INTO images(path,filename,ext,size_bytes,capture_ts,camera,lens,iso,shutter,aperture,focal_mm,preview_path)
+        if ingest {
+            tx.execute("INSERT INTO images(path,filename,ext,size_bytes,capture_ts,camera,lens,iso,shutter,aperture,focal_mm,preview_path)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size_bytes=excluded.size_bytes,capture_ts=coalesce(excluded.capture_ts,capture_ts),camera=coalesce(excluded.camera,camera),lens=coalesce(excluded.lens,lens),iso=coalesce(excluded.iso,iso),shutter=coalesce(excluded.shutter,shutter),aperture=coalesce(excluded.aperture,aperture),focal_mm=coalesce(excluded.focal_mm,focal_mm),preview_path=excluded.preview_path",
             params![original,file_name(p)?,format!(".{}",ext(p)),size,ts,ex["camera"].as_str(),ex["lens"].as_str(),ex["iso"],ex["shutter"],ex["aperture"],ex["focal_mm"],utf(&preview)?])?;
+        } else {
+            ensure!(
+                tx.prepare_cached("SELECT 1 FROM images WHERE path=? AND size_bytes=?")?
+                    .exists(params![original, size])?,
+                "New or changed photo. Include the ingest stage."
+            );
+        }
         let (id,prior,prior_keep,ts,camera):(i64,Option<i64>,Option<bool>,Option<f64>,Option<String>)=tx.query_row("SELECT i.id,s.human_override,s.selected,i.capture_ts,i.camera FROM images i LEFT JOIN selections s ON s.image_id=i.id WHERE path=?",[original],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
         let key = format!("native:score:{id}");
-        let cached = meta(&tx, &key)?;
-        let (hash, s) = if !opt.force && cached["preview"] == utf(&preview)? {
-            (
-                cached["hash"].as_u64().context("Bad cached hash")?,
-                serde_json::from_value::<[f64; 9]>(cached["values"].clone())?,
-            )
-        } else {
-            let im = decode(&preview)?;
-            let hash = phash(&im);
-            let s = score(im);
+        if scoring {
             set_meta(
                 &tx,
                 &key,
-                &json!({"preview":utf(&preview)?,"hash":hash,"values":s}),
+                &json!({"backend":backend,"preview":utf(&preview)?,"hash":hash,"values":s}),
             )?;
-            (hash, s)
+            let c = ((s[0] * w[0] + s[2] * w[1] + s[8] * w[3]) / (w[0] + w[1] + w[3])
+                - w[2] * s[7])
+                .clamp(0., 1.);
+            tx.execute("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite,min_ear)VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],c,(s[9]>=0.).then_some(s[9])])?;
+        }
+        let (c, defect) = if select || scoring {
+            tx.query_row("SELECT composite, sharpness<0.25 OR exposure<0.25 OR blink_flag>0 FROM scores WHERE image_id=?",[id],|r|Ok((r.get::<_,f64>(0)?,r.get::<_,bool>(1)?))).context("Score all frames before selecting")?
+        } else {
+            (0., false)
         };
-        let c = ((s[0] * w[0] + s[2] * w[1] + s[8] * w[3]) / (w[0] + w[1] + w[3]) - w[2] * s[7])
-            .clamp(0., 1.);
-        tx.execute("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite)VALUES(?,?,?,?,?,?,?,?,?,?,?)",params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],c])?;
         ensure!(
             (size, mtime) == stamp(p)?,
             "Photo changed while scoring {original}"
@@ -223,13 +332,15 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             id,
             time: ts.map(|t| t + offset),
             hash,
+            vector: encoder.as_mut().map(|e| e.vector(&preview)).transpose()?,
             score: c,
             manual: if prior == Some(1) { prior_keep } else { None },
-            defect: s[0] < 0.25 || s[2] < 0.25 || s[7] > 0.,
+            defect,
         });
     }
     ensure!(tx.query_row("SELECT COUNT(*) FROM images",[],|r|r.get::<_,usize>(0))?==photos.len(),"Project includes missing or excluded originals. Restore them before re-culling to preserve decisions.");
-    if (opt.taste || opt.taste_weight.is_some() || dir.join(".kehpt_taste.json").exists())
+    if scoring
+        && (opt.taste || opt.taste_weight.is_some() || dir.join(".kehpt_taste.json").exists())
         && !opt.no_taste
         && opt.taste_weight != Some(0.)
     {
@@ -250,30 +361,49 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     });
     let mut groups: Vec<Vec<&Frame>> = vec![];
     let mut start = 0;
-    for f in &frames {
-        let Some(t) = f.time else {
-            groups.push(vec![f]);
-            continue;
-        };
-        while start < groups.len()
-            && t - groups[start].last().unwrap().time.unwrap() > opt.timestamp_window
-        {
-            start += 1;
+    if cluster {
+        for f in &frames {
+            let Some(t) = f.time else {
+                groups.push(vec![f]);
+                continue;
+            };
+            while start < groups.len()
+                && t - groups[start].last().unwrap().time.unwrap() > opt.timestamp_window
+            {
+                start += 1;
+            }
+            let group = groups[start..].iter_mut().find(|g| {
+                if let Some(v) = &f.vector {
+                    let anchor = g[0];
+                    return t - anchor.time.unwrap() <= opt.timestamp_window
+                        && anchor.vector.as_ref().is_some_and(|a| {
+                            a.iter().zip(v).map(|(x, y)| x * y).sum::<f64>() >= opt.similarity
+                        });
+                }
+                g.iter()
+                    .rev()
+                    .take_while(|m| t - m.time.unwrap() <= opt.timestamp_window)
+                    .any(|m| (m.hash ^ f.hash).count_ones() <= opt.phash_threshold)
+            });
+            if let Some(g) = group {
+                g.push(f)
+            } else {
+                groups.push(vec![f])
+            }
         }
-        let group = groups[start..].iter_mut().find(|g| {
-            g.iter()
-                .rev()
-                .take_while(|m| t - m.time.unwrap() <= opt.timestamp_window)
-                .any(|m| (m.hash ^ f.hash).count_ones() <= opt.phash_threshold)
-        });
-        if let Some(g) = group {
-            g.push(f)
-        } else {
-            groups.push(vec![f])
+        tx.execute("DELETE FROM groups", [])?;
+    } else if select {
+        let mut persisted = std::collections::BTreeMap::new();
+        for f in &frames {
+            let group = rows(&tx, "SELECT group_id FROM groups WHERE image_id=?", [f.id])?;
+            let key = group.first().map(|v| int(&v["group_id"])).unwrap_or(-f.id);
+            persisted.entry(key).or_insert_with(Vec::new).push(f);
         }
+        groups = persisted.into_values().collect();
     }
-    tx.execute("DELETE FROM groups", [])?;
-    tx.execute("DELETE FROM selections WHERE human_override=0", [])?;
+    if select {
+        tx.execute("DELETE FROM selections WHERE human_override=0", [])?;
+    }
     let mut candidates = vec![];
     for (i, g) in groups.iter().enumerate() {
         let top = if g.iter().any(|f| f.manual == Some(true)) {
@@ -287,6 +417,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         if let Some(f) = top {
             candidates.push(f)
         }
+        if !cluster {
+            continue;
+        }
         for f in g {
             tx.execute(
                 "INSERT INTO groups VALUES(?,?,?,?)",
@@ -299,68 +432,70 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             )?;
         }
     }
-    candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let pct = opt.target.unwrap_or(match opt.genre.as_str() {
-        "wedding" | "event" => 20,
-        "portrait" => 30,
-        "landscape" => 40,
-        _ => 25,
-    });
-    let target = opt
-        .count
-        .unwrap_or((photos.len() * pct as usize / 100).max(1))
-        .min(photos.len());
-    let quota = target
-        .saturating_sub(frames.iter().filter(|f| f.manual == Some(true)).count())
-        .min(candidates.len());
-    let cut = if quota > 0 {
-        candidates[quota - 1].score
-    } else {
-        0.
-    };
-    let chosen: HashSet<_> = candidates[..quota].iter().map(|f| f.id).collect();
-    let best: HashSet<_> = candidates.iter().map(|f| f.id).collect();
-    let borderline: HashSet<_> = candidates[quota..]
-        .iter()
-        .filter(|f| {
-            quota > 0 && opt.maybe_margin > 0. && !f.defect && f.score >= cut - opt.maybe_margin
-        })
-        .take(((target as f64 * 0.5).round_ties_even() as usize).max(1))
-        .map(|f| f.id)
-        .collect();
-    for f in frames.iter().filter(|f| f.manual.is_none()) {
-        let keep = chosen.contains(&f.id);
-        let star = if !keep {
-            0
-        } else if f.score >= 0.85 {
-            5
-        } else if f.score >= 0.70 {
-            4
-        } else if f.score >= 0.55 {
-            3
+    if select {
+        candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
+        let pct = opt.target.unwrap_or(match opt.genre.as_str() {
+            "wedding" | "event" => 20.,
+            "portrait" => 30.,
+            "landscape" => 40.,
+            _ => 25.,
+        });
+        let target = opt
+            .count
+            .unwrap_or(((photos.len() as f64 * pct / 100.) as usize).max(1))
+            .min(photos.len());
+        let quota = target
+            .saturating_sub(frames.iter().filter(|f| f.manual == Some(true)).count())
+            .min(candidates.len());
+        let cut = if quota > 0 {
+            candidates[quota - 1].score
         } else {
-            2
+            0.
         };
-        let (label, flag, reason) = if keep {
-            ("green", "pick", "quality-selected")
-        } else if borderline.contains(&f.id) {
-            ("yellow", "", "maybe (group best, just below the cut)")
-        } else {
-            (
-                "",
-                "reject",
-                if !best.contains(&f.id) {
-                    "duplicate-inferior"
-                } else if f.defect {
-                    "blink, focus or exposure below threshold"
-                } else {
-                    "below-threshold"
-                },
-            )
-        };
-        let distance = (f.score - if cut == 0. { 0.25 } else { cut }).abs();
-        let confidence = (1. - 1. / (1. + (distance * 15. - 3.).exp())).clamp(0.5, 0.99);
-        tx.execute("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)",params![f.id,keep,star,label,flag,reason,confidence])?;
+        let chosen: HashSet<_> = candidates[..quota].iter().map(|f| f.id).collect();
+        let best: HashSet<_> = candidates.iter().map(|f| f.id).collect();
+        let borderline: HashSet<_> = candidates[quota..]
+            .iter()
+            .filter(|f| {
+                quota > 0 && opt.maybe_margin > 0. && !f.defect && f.score >= cut - opt.maybe_margin
+            })
+            .take(((target as f64 * 0.5).round_ties_even() as usize).max(1))
+            .map(|f| f.id)
+            .collect();
+        for f in frames.iter().filter(|f| f.manual.is_none()) {
+            let keep = chosen.contains(&f.id);
+            let star = if !keep {
+                0
+            } else if f.score >= 0.85 {
+                5
+            } else if f.score >= 0.70 {
+                4
+            } else if f.score >= 0.55 {
+                3
+            } else {
+                2
+            };
+            let (label, flag, reason) = if keep {
+                ("green", "pick", "quality-selected")
+            } else if borderline.contains(&f.id) {
+                ("yellow", "", "maybe (group best, just below the cut)")
+            } else {
+                (
+                    "",
+                    "reject",
+                    if !best.contains(&f.id) {
+                        "duplicate-inferior"
+                    } else if f.defect {
+                        "blink, focus or exposure below threshold"
+                    } else {
+                        "below-threshold"
+                    },
+                )
+            };
+            let distance = (f.score - if cut == 0. { 0.25 } else { cut }).abs();
+            let confidence = (1. - 1. / (1. + (distance * 15. - 3.).exp())).clamp(0.5, 0.99);
+            tx.execute("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)",params![f.id,keep,star,label,flag,reason,confidence])?;
+        }
     }
     set_meta(&tx, "directory", &json!(dir))?;
     set_meta(&tx, "genre", &json!(opt.genre))?;
@@ -369,15 +504,21 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     set_meta(&tx, "cluster_settings", &Value::Null)?;
     tx.commit()?;
     let mut result = status(&conn, &dir)?;
-    if !opt.no_export {
+    if select && !opt.no_export {
         result["export"] =
-            crate::transfer::export(&dir, &conn, opt.overwrite_sidecars, false, None)?;
+            crate::transfer::export(&dir, &conn, opt.overwrite_sidecars, false, None, true)?;
     }
     Ok(result)
 }
 pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {
-    let mut v=rows(conn,"SELECT count(*) total_images,coalesce(sum(selected),0) kept,coalesce(sum(selected=0 AND colour_label='yellow' AND pick_flag='' AND human_override=0),0) maybe, coalesce(avg(ai_confidence),0) avg_confidence, (SELECT count(distinct group_id) FROM groups) total_groups FROM selections",[])?.remove(0);
-    v["rejected"] = json!(int(&v["total_images"]) - int(&v["kept"]) - int(&v["maybe"]));
+    let mut v=rows(conn,"SELECT (SELECT count(*) FROM images) total_images,coalesce(sum(selected),0) kept,coalesce(sum(selected=0 AND colour_label='yellow' AND pick_flag='' AND human_override=0),0) maybe, coalesce(avg(ai_confidence),0) avg_confidence, (SELECT count(distinct group_id) FROM groups) total_groups FROM selections",[])?.remove(0);
+    v["rejected"] = json!(
+        conn.query_row(
+            "SELECT count(*) FROM selections WHERE selected=0",
+            [],
+            |r| r.get::<_, i64>(0)
+        )? - int(&v["maybe"])
+    );
     v["genre"] = meta(conn, "genre")?;
     v["genres"] = json!(GENRES);
     v["directory"] = json!(dir);

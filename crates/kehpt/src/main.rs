@@ -3,6 +3,8 @@ mod browse;
 mod cull;
 mod edit;
 mod faces;
+mod install;
+mod landmarks;
 mod learning;
 mod library;
 mod models;
@@ -28,6 +30,14 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Install into a dedicated folder, update it or restore the previous build.
+    Install {
+        directory: PathBuf,
+        #[arg(long, conflicts_with = "rollback")]
+        sha256: Option<String>,
+        #[arg(long)]
+        rollback: bool,
+    },
     /// Index and search drives, organize media and gather verified copies.
     Library(library::Library),
 
@@ -90,6 +100,8 @@ enum Command {
         dry_run: bool,
         #[arg(long)]
         output_dir: Option<PathBuf>,
+        #[arg(long)]
+        no_csv: bool,
     },
     /// Deliver selected files with SHA-256 checks.
     CopyPicks(transfer::Picks),
@@ -111,49 +123,96 @@ enum Command {
     /// Show bundled notices.
     Licenses,
 }
-fn guided() -> Result<Command> {
+fn prompt(label: &str) -> Result<String> {
     use std::io::{stdin, stdout, Write};
-    let mut input = String::new();
-    print!("Kehpt • Shoot directory: ");
+    print!("{label} ");
     stdout().flush()?;
-    stdin().read_line(&mut input)?;
-    let dir = PathBuf::from(input.trim());
-    input.clear();
-    print!("1 Cull   2 Status   3 Export XMP   4 Review   q Quit\nChoice: ");
-    stdout().flush()?;
-    stdin().read_line(&mut input)?;
-    match input.trim() {
-        "1" => Ok(Command::Cull {
-            directory: dir,
-            options: Cli::try_parse_from(["kehpt", "cull", "."])
-                .ok()
-                .and_then(|args| match args.command {
-                    Some(Command::Cull { options, .. }) => Some(options),
-                    _ => None,
-                })
-                .context("Invalid settings")?,
-        }),
-        "2" => Ok(Command::Status { directory: dir }),
-        "3" => Ok(Command::Export {
+    let mut line = String::new();
+    stdin().read_line(&mut line)?;
+    Ok(line.trim().to_string())
+}
+fn guided() -> Result<Value> {
+    let input = prompt("Kehpt • Shoot directory (blank to quit)")?;
+    if input.is_empty() {
+        return Ok(Value::Null);
+    }
+    let dir = root(std::path::Path::new(&input))?;
+    let review = || {
+        web::review(
+            &dir,
+            &web::ServerArgs {
+                port: 7842,
+                no_browser: false,
+                host: "127.0.0.1".into(),
+            },
+            None,
+        )
+    };
+    match prompt("1 Cull   2 Status   3 Export XMP   4 Review   q Quit\nChoice")?.as_str() {
+        "1" => {
+            let total = walk(&dir)?.iter().filter(|p| photo::photo(p)).count();
+            anyhow::ensure!(total > 0, "No supported photos found");
+            println!(
+                "{total} photos found. Genres include {}",
+                cull::GENRES.join(", ")
+            );
+            let genre = prompt("Genre (default general)")?;
+            let quota = prompt("Target (e.g. 20% or 150 frames, blank for the genre default)")?;
+            let mut args = vec!["kehpt".to_string(), "cull".into(), utf(&dir)?.into()];
+            if !genre.is_empty() {
+                args.extend(["--genre".into(), genre])
+            }
+            if let Some(pct) = quota.strip_suffix('%') {
+                args.extend(["--target".into(), pct.into()])
+            } else if !quota.is_empty() {
+                args.extend(["--count".into(), quota])
+            }
+            let command = Cli::try_parse_from(args)?
+                .command
+                .context("Invalid cull settings")?;
+            if !matches!(
+                prompt("Cull this shoot and write protected XMP sidecars? [y/N]")?
+                    .to_lowercase()
+                    .as_str(),
+                "y" | "yes"
+            ) {
+                return Ok(Value::Null);
+            }
+            let report = run(command)?;
+            println!(
+                "Kept {} of {} photos in {} groups. {} marked maybe.",
+                report["kept"], report["total_images"], report["total_groups"], report["maybe"]
+            );
+            if matches!(
+                prompt("Open the review screen? [y/N]")?
+                    .to_lowercase()
+                    .as_str(),
+                "y" | "yes"
+            ) {
+                review()
+            } else {
+                Ok(report)
+            }
+        }
+        "2" => run(Command::Status { directory: dir }),
+        "3" => run(Command::Export {
             directory: dir,
             overwrite_sidecars: false,
             dry_run: false,
             output_dir: None,
+            no_csv: false,
         }),
-        "4" => Ok(Command::Review {
-            directory: dir,
-            server: web::ServerArgs {
-                port: 7854,
-                no_browser: false,
-                host: "127.0.0.1".into(),
-            },
-            editor: None,
-        }),
-        _ => std::process::exit(0),
+        "4" => review(),
+        _ => Ok(Value::Null),
     }
 }
 fn run(command: Command) -> Result<Value> {
     match command {
+        Command::Install {
+            directory,
+            sha256,
+            rollback,
+        } => install::run(&directory, sha256.as_deref(), rollback),
         Command::Library(args) => library::run(args),
 
         Command::Setup { search, speech } => models::setup(search, speech),
@@ -189,6 +248,7 @@ fn run(command: Command) -> Result<Value> {
             overwrite_sidecars,
             dry_run,
             output_dir,
+            no_csv,
         } => {
             let dir = root(&directory)?;
             transfer::export(
@@ -197,6 +257,7 @@ fn run(command: Command) -> Result<Value> {
                 overwrite_sidecars,
                 dry_run,
                 output_dir.as_deref(),
+                !no_csv,
             )
         }
         Command::Develop(batch) => edit::batch(&batch, None),
@@ -215,19 +276,22 @@ fn run(command: Command) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let mut args = std::env::args_os().collect::<Vec<_>>();
-    if args.get(1).is_some_and(|s| s == "cull") && !args.iter().any(|s| s == "--help" || s == "-h")
+    if args.get(1).is_some_and(|s| s == "cull" || s == "import")
+        && !args.iter().any(|s| s == "--help" || s == "-h")
     {
         let config = reports::config()?;
         let present = |key: &str| {
             args.iter()
                 .any(|s| s == key || s.to_string_lossy().starts_with(&format!("{key}=")))
         };
-        let quota = present("--target") || present("--count");
+        let quota = present("--target") || present("--count") || present("-n") || present("-t");
         let mut defaults = vec![];
         for key in [
             "genre",
             "count",
             "target",
+            "workers",
+            "score_workers",
             "phash_threshold",
             "timestamp_window",
             "maybe_margin",
@@ -237,6 +301,7 @@ fn main() -> Result<()> {
             let v = &config["defaults"][key];
             if v.is_null()
                 || present(&option)
+                || (key == "genre" && present("-g"))
                 || (quota && matches!(key, "count" | "target"))
                 || key == "target" && !config["defaults"]["count"].is_null()
             {
@@ -252,10 +317,10 @@ fn main() -> Result<()> {
         args.extend(defaults.into_iter().map(std::ffi::OsString::from));
     }
     let cli = Cli::parse_from(args);
-    let value = run(match cli.command {
-        Some(c) => c,
+    let value = match cli.command {
+        Some(c) => run(c)?,
         None => guided()?,
-    })?;
+    };
     if !value.is_null() {
         println!("{}", serde_json::to_string_pretty(&value)?)
     }

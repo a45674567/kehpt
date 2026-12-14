@@ -183,8 +183,28 @@ pub fn decode(path: &Path) -> Result<RgbImage> {
         "Image exceeds 250 MP"
     );
     let orientation = decoder.orientation()?;
+    let icc = decoder.icc_profile()?;
     let mut im = DynamicImage::from_decoder(decoder)?;
     im.apply_orientation(orientation);
+    if let Some(bytes) = icc {
+        let (width, height) = (im.width(), im.height());
+        use moxcms::{ColorProfile, DataColorSpace, Layout};
+        let profile = ColorProfile::new_from_slice(&bytes)?;
+        let (source, layout) = match profile.color_space {
+            DataColorSpace::Gray => (im.into_luma8().into_raw(), Layout::Gray),
+            DataColorSpace::Rgb => (im.into_rgb8().into_raw(), Layout::Rgb),
+            _ => bail!("Unsupported embedded colour space"),
+        };
+        let transform = profile.create_transform_8bit(
+            layout,
+            &ColorProfile::new_srgb(),
+            Layout::Rgb,
+            Default::default(),
+        )?;
+        let mut result = RgbImage::new(width, height);
+        transform.transform(&source, result.as_mut())?;
+        return Ok(result);
+    }
     Ok(im.into_rgb8())
 }
 pub fn jpeg(im: &RgbImage, q: u8) -> Result<Vec<u8>> {
@@ -210,7 +230,7 @@ pub fn thumbnail(path: &Path, cache: &Path, edge: u32) -> Result<PathBuf> {
     fs::create_dir_all(cache)?;
     let key = format!(
         "{:x}",
-        Sha256::digest(format!("rust1:{}:{mtime}:{len}:{edge}", utf(path)?))
+        Sha256::digest(format!("rust2:{}:{mtime}:{len}:{edge}", utf(path)?))
     );
     let dest = within(cache, &cache.join(format!("{key}.jpg")))?;
     if !dest.is_file() {

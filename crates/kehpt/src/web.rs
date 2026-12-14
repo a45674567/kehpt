@@ -12,7 +12,7 @@ use tiny_http::{Header, Request, Response, Server};
 
 #[derive(clap::Args)]
 pub struct ServerArgs {
-    #[arg(long, default_value_t = 7854)]
+    #[arg(short, long, default_value_t = 7842)]
     pub port: u16,
     #[arg(long,default_value="127.0.0.1",value_parser=["127.0.0.1","localhost"])]
     pub host: String,
@@ -283,7 +283,9 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 );
                 Ok(reply("image/jpeg", std::fs::read(p)?))
             }
-            ("POST", ["api", "export"]) => json(transfer::export(&dir, &conn, false, false, None)?),
+            ("POST", ["api", "export"]) => {
+                json(transfer::export(&dir, &conn, false, false, None, true)?)
+            }
             ("POST", ["api", "rate"]) => json(rate(&mut conn, None, &data, false)?),
             ("POST", ["api", op @ ("override" | "rate"), i]) => {
                 json(rate(&mut conn, Some(i.parse()?), &data, *op == "override")?)

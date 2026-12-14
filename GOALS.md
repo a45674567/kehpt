@@ -78,7 +78,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 4. Full Rust migration
 
-**RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Outstanding work includes confidence and image-quality comparisons, MediaPipe and custom taste features, packaging and recovery validation.
+**RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard and ONNX-extended taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Rust supports optional MediaPipe Tasks 1.4.0, parallel culling, staged runs, ICC conversion and verified executable upgrades and rollback. Outstanding checks include confidence and image-quality comparisons, platform-specific optional libraries and field recovery trials.
 
 | Milestone | Completion check |
 | --- | --- |

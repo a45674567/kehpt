@@ -21,6 +21,8 @@ pub fn config() -> Result<Value> {
         "genre",
         "target",
         "count",
+        "workers",
+        "score_workers",
         "phash_threshold",
         "timestamp_window",
         "maybe_margin",

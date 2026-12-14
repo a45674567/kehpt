@@ -13,7 +13,7 @@ use std::{
 const CLIP: &str = "6b7c523703ae26e39be4b03774966f8571c7f523";
 pub const VERSION: &str = "clip-b32:6b7c523703ae26e39be4b03774966f8571c7f523:crop224-v1";
 pub const SPEECH: &str = "whisper.cpp:5359861c739e955e79d9a303bcbc70fb988958b1:ggml-tiny";
-const MODELS: [(&str, &str, &str); 4] = [
+const MODELS: [(&str, &str, &str); 5] = [
     (
         "clip-tokenizer.json",
         "tokenizer.json",
@@ -34,8 +34,9 @@ const MODELS: [(&str, &str, &str); 4] = [
         "ggml-tiny.bin",
         "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
     ),
+    ("face_landmarker.task","https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task","64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
 ];
-fn file(index: usize, install: bool) -> Result<PathBuf> {
+pub fn file(index: usize, install: bool) -> Result<PathBuf> {
     let (name, remote, expected) = MODELS[index];
     let dir = home()?.join("models");
     let path = within(&home()?, &dir.join(name))?;
@@ -44,10 +45,16 @@ fn file(index: usize, install: bool) -> Result<PathBuf> {
     }
     ensure!(
         install,
-        "Missing or damaged {name}. Run kehpt setup --{}",
-        if index == 3 { "speech" } else { "search" }
+        "Missing or damaged {name}. Run kehpt setup {}",
+        match index {
+            3 => "--speech",
+            4 => "",
+            _ => "--search",
+        }
     );
-    let url = if index == 3 {
+    let url = if index == 4 {
+        remote.to_string()
+    } else if index == 3 {
         format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/{remote}")
     } else {
         format!("https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/{CLIP}/{remote}")
@@ -80,7 +87,7 @@ fn file(index: usize, install: bool) -> Result<PathBuf> {
     Ok(path)
 }
 pub fn setup(search: bool, speech: bool) -> Result<Value> {
-    let mut files = vec![];
+    let mut files = vec![file(4, true)?];
     if search {
         for i in 0..3 {
             files.push(file(i, true)?);
@@ -89,10 +96,14 @@ pub fn setup(search: bool, speech: bool) -> Result<Value> {
     if speech {
         files.push(file(3, true)?);
     }
-    Ok(json!({"verified":files,"faces":"Built-in Haar classifier"}))
+    Ok(
+        json!({"verified":files,"faces":"Set KEHPT_MEDIAPIPE_1_4 for landmark scoring. Haar scoring is built in."}),
+    )
 }
 fn session(index: usize) -> Result<Session> {
-    let path = file(index, false)?;
+    open_model(&file(index, false)?)
+}
+fn open_model(path: &Path) -> Result<Session> {
     let lib = PathBuf::from(
         std::env::var_os("ORT_DYLIB_PATH")
             .context("Set ORT_DYLIB_PATH to the absolute ONNX Runtime shared library path")?,
@@ -263,4 +274,84 @@ pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, St
         json!(segments),
         body.join(" "),
     ))
+}
+
+/// Load a caller-supplied encoder once per operation. Never open a model path
+/// supplied by an untrusted project or catalogue.
+pub struct Embedder {
+    model: Session,
+    pub digest: String,
+    dims: Option<usize>,
+}
+impl Embedder {
+    pub fn load(path: &Path) -> Result<Self> {
+        ensure!(
+            path.is_file() && !path.is_symlink(),
+            "Choose a trusted ONNX model file"
+        );
+        let model = open_model(path)?;
+        ensure!(
+            model.inputs().len() == 1 && !model.outputs().is_empty(),
+            "Expected one image input and at least one output"
+        );
+        Ok(Self {
+            model,
+            digest: digest(path)?,
+            dims: None,
+        })
+    }
+    pub fn vector(&mut self, preview: &Path) -> Result<Vec<f64>> {
+        let shape = self.model.inputs()[0]
+            .dtype()
+            .tensor_shape()
+            .context("Expected an image tensor")?;
+        ensure!(
+            shape.len() == 4 && shape[0] <= 1,
+            "Expected a single four-dimensional image input"
+        );
+        let first = shape[1] == 3 || (shape[3] != 3 && shape[1] < 0);
+        ensure!(
+            shape[if first { 1 } else { 3 }] == 3 || shape[if first { 1 } else { 3 }] < 0,
+            "Expected three channels"
+        );
+        let size = |n: i64| if n <= 0 { 224 } else { n as usize };
+        let h = size(shape[if first { 2 } else { 1 }]);
+        let w = size(shape[if first { 3 } else { 2 }]);
+        ensure!(w <= 4096 && h <= 4096, "Encoder image size too large");
+        let im = image::imageops::resize(
+            &photo::decode(preview)?,
+            w as u32,
+            h as u32,
+            image::imageops::FilterType::Triangle,
+        );
+        let mut data = Vec::with_capacity(3 * h * w);
+        let layout = if first {
+            for i in 0..3 {
+                data.extend(im.pixels().map(|p| p[i] as f32 / 255.));
+            }
+            [1, 3, h, w]
+        } else {
+            data.extend(im.as_raw().iter().map(|v| *v as f32 / 255.));
+            [1, h, w, 3]
+        };
+        let out = self
+            .model
+            .run(ort::inputs![Tensor::from_array((layout, data))?])?;
+        let values = out[0].try_extract_tensor::<f32>()?.1;
+        ensure!(
+            (1..=16384).contains(&values.len())
+                && *self.dims.get_or_insert(values.len()) == values.len(),
+            "Invalid or inconsistent embedding dimensions"
+        );
+        let norm = values
+            .iter()
+            .map(|v| (*v as f64).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        ensure!(norm.is_finite(), "Non-finite visual features");
+        Ok(values
+            .iter()
+            .map(|v| *v as f64 / if norm > 1e-8 { norm } else { 1. })
+            .collect())
+    }
 }

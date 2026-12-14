@@ -1,5 +1,5 @@
 //! Project and global preference models. Version 1 is shared with the original CLI.
-use crate::{photo, storage::*};
+use crate::{models::Embedder, photo, storage::*};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -45,6 +45,8 @@ pub enum Taste {
         project: bool,
         #[arg(long)]
         fresh: bool,
+        #[arg(long)]
+        onnx: Option<PathBuf>,
         #[arg(long)]
         out: Option<PathBuf>,
         #[arg(long)]
@@ -94,7 +96,35 @@ fn lap(a: &[f64], w: usize) -> f64 {
     }
     variance(&v)
 }
-fn features(dir: &Path, row: &Value) -> Result<Vec<f64>> {
+fn feature_names(extra: usize) -> Vec<String> {
+    NAMES
+        .iter()
+        .map(|k| k.to_string())
+        .chain((0..extra).map(|i| format!("onnx_{i}")))
+        .collect()
+}
+fn encoder(path: Option<PathBuf>, m: Option<&Value>) -> Result<Option<Embedder>> {
+    if m.is_some_and(|v| int(&v["onnx_dim"]) == 0) {
+        return Ok(None);
+    }
+    let default = home()?.join("models/visual_embedder.onnx");
+    let Some(p) = path
+        .or_else(|| std::env::var_os("KEHPT_EMBEDDER_ONNX").map(PathBuf::from))
+        .or_else(|| default.is_file().then_some(default))
+    else {
+        ensure!(
+            m.is_none(),
+            "Set KEHPT_EMBEDDER_ONNX to the encoder used for training"
+        );
+        return Ok(None);
+    };
+    let e = Embedder::load(&p)?;
+    if let Some(hash) = m.and_then(|v| v["encoder_sha256"].as_str()) {
+        ensure!(e.digest == hash, "Visual encoder differs from training");
+    }
+    Ok(Some(e))
+}
+fn features(dir: &Path, row: &Value, encoder: &mut Option<Embedder>) -> Result<Vec<f64>> {
     let p = within(dir, Path::new(text(&row["preview_path"])))?;
     ensure!(
         p.starts_with(dir.join(".kehpt_previews")) && photo::ext(&p) == "jpg",
@@ -163,6 +193,9 @@ fn features(dir: &Path, row: &Value) -> Result<Vec<f64>> {
     for v in &mut values {
         *v = v.clamp(0., 1.)
     }
+    if let Some(e) = encoder {
+        values.extend(e.vector(&p)?);
+    }
     Ok(values)
 }
 fn model_path(dir: Option<&Path>) -> Result<PathBuf> {
@@ -178,14 +211,18 @@ fn model_path(dir: Option<&Path>) -> Result<PathBuf> {
 }
 fn load(path: &Path) -> Result<Value> {
     let m = read_json(path, 128 * 1024 * 1024)?;
+    let extra = m["onnx_dim"].as_u64().unwrap_or_default() as usize;
+    ensure!(extra <= 16384, "Feature dimension too large");
     ensure!(
-        m["version"] == 1 && m["feature_names"] == json!(NAMES) && m["intercept"].is_number(),
+        m["version"] == 1
+            && m["feature_names"] == json!(feature_names(extra))
+            && m["intercept"].is_number(),
         "Expected a version 1 core taste model. Custom ONNX features require a compatible model."
     );
     for key in ["coef", "scaler_scale", "scaler_mean"] {
         let values: Vec<f64> = serde_json::from_value(m[key].clone())?;
         ensure!(
-            values.len() == 24 && (key != "scaler_scale" || values.iter().all(|n| *n > 0.)),
+            values.len() == 24 + extra && (key != "scaler_scale" || values.iter().all(|n| *n > 0.)),
             "Invalid model {key}"
         );
     }
@@ -194,15 +231,18 @@ fn load(path: &Path) -> Result<Value> {
 fn sigmoid(z: f64) -> f64 {
     1. / (1. + (-z.clamp(-30., 30.)).exp())
 }
-fn predict(m: &Value, x: &[f64]) -> f64 {
-    sigmoid(
-        x.iter()
-            .enumerate()
-            .fold(number(&m["intercept"]), |z, (i, v)| {
-                z + (v - number(&m["scaler_mean"][i])) * number(&m["coef"][i])
-                    / number(&m["scaler_scale"][i])
-            }),
-    )
+fn predict(m: &Value, x: &[f64]) -> Result<f64> {
+    ensure!(
+        x.len() == m["coef"].as_array().context("Missing coefficients")?.len(),
+        "Encoder output dimension differs from training"
+    );
+    Ok(sigmoid(x.iter().enumerate().fold(
+        number(&m["intercept"]),
+        |z, (i, v)| {
+            z + (v - number(&m["scaler_mean"][i])) * number(&m["coef"][i])
+                / number(&m["scaler_scale"][i])
+        },
+    )))
 }
 fn weight(w: Option<f64>, m: &Value) -> Result<f64> {
     let n = w.or(m["taste_weight"].as_f64()).unwrap_or(0.3);
@@ -212,12 +252,13 @@ fn weight(w: Option<f64>, m: &Value) -> Result<f64> {
 pub fn apply(db: &Connection, dir: &Path, w: Option<f64>) -> Result<()> {
     let model = load(&model_path(Some(dir))?)?;
     let w = weight(w, &model)?;
+    let mut e = encoder(None, Some(&model))?;
     for r in rows(
         db,
         "SELECT i.*,s.* FROM images i JOIN scores s ON s.image_id=i.id",
         [],
     )? {
-        let prob = predict(&model, &features(dir, &r)?);
+        let prob = predict(&model, &features(dir, &r, &mut e)?)?;
         db.execute(
             "UPDATE scores SET taste_score=?,composite=? WHERE image_id=?",
             params![
@@ -240,18 +281,28 @@ fn fit(samples: Vec<Value>, w: Option<f64>) -> Result<Value> {
         human >= 6 && pos > 0 && pos < n,
         "Review at least six frames and include both keepers and rejects"
     );
+    let dims = samples[0]["features"]
+        .as_array()
+        .context("Invalid features")?
+        .len();
+    ensure!(
+        (24..=16408).contains(&dims),
+        "Unexpected number of features"
+    );
     let mut x = vec![];
     for s in &samples {
-        let v: [f64; 24] = serde_json::from_value(s["features"].clone())?;
+        let v: Vec<f64> = serde_json::from_value(s["features"].clone())?;
         ensure!(
-            v.iter().all(|n| n.is_finite()) && (0.0..=2.).contains(&number(&s["weight"])),
+            v.len() == dims
+                && v.iter().all(|n| n.is_finite())
+                && (0.0..=2.).contains(&number(&s["weight"])),
             "Bad sample"
         );
         x.push(v);
     }
-    let mut avg = [0.; 24];
-    let mut scale = [0.; 24];
-    for i in 0..24 {
+    let mut avg = vec![0.; dims];
+    let mut scale = vec![0.; dims];
+    for i in 0..dims {
         let col = x.iter().map(|r| r[i]).collect::<Vec<_>>();
         avg[i] = mean(&col);
         scale[i] = variance(&col).sqrt();
@@ -262,11 +313,11 @@ fn fit(samples: Vec<Value>, w: Option<f64>) -> Result<Value> {
             row[i] = (row[i] - avg[i]) / scale[i];
         }
     }
-    let mut coef = [0.; 24];
+    let mut coef = vec![0.; dims];
     let mut bias = 0.;
-    let dot = |row: &[f64; 24], c: &[f64; 24]| row.iter().zip(c).map(|(x, y)| x * y).sum::<f64>();
+    let dot = |row: &[f64], c: &[f64]| row.iter().zip(c).map(|(x, y)| x * y).sum::<f64>();
     for _ in 0..200 {
-        let mut grad = [0.; 24];
+        let mut grad = vec![0.; dims];
         let mut b = 0.;
         for (row, s) in x.iter().zip(&samples) {
             let d = (sigmoid(bias + dot(row, &coef)) - number(&s["label"])) * number(&s["weight"]);
@@ -276,7 +327,7 @@ fn fit(samples: Vec<Value>, w: Option<f64>) -> Result<Value> {
             }
         }
         bias -= 0.1 * b / n as f64;
-        for j in 0..24 {
+        for j in 0..dims {
             coef[j] -= 0.1 * (grad[j] + coef[j]) / n as f64;
         }
     }
@@ -291,7 +342,7 @@ fn fit(samples: Vec<Value>, w: Option<f64>) -> Result<Value> {
         .collect::<std::collections::HashSet<_>>()
         .len();
     Ok(
-        json!({"version":1,"backend":"rust-logistic","feature_names":NAMES,"trained_at":chrono::Utc::now().timestamp(),"onnx_dim":0,
+        json!({"version":1,"backend":"rust-logistic","feature_names":feature_names(dims-24),"trained_at":chrono::Utc::now().timestamp(),"onnx_dim":dims-24,
  "taste_weight":weight(w,&Value::Null)?,"scaler_mean":avg,"scaler_scale":scale,"coef":coef,"intercept":bias,"samples":samples,
  "stats":{"human_samples":human,"baseline_samples":n-human,"positives":pos,"negatives":n-pos,"samples":n,"shoots":shoots,"train_accuracy":correct as f64/n as f64,"cv_accuracy":null}}),
     )
@@ -302,6 +353,7 @@ pub fn run(cmd: Taste) -> Result<Value> {
             directories,
             project,
             fresh,
+            onnx,
             out,
             weight: w,
         } => {
@@ -312,9 +364,16 @@ pub fn run(cmd: Taste) -> Result<Value> {
                 out.unwrap_or(model_path(None)?)
             };
             let mut samples = BTreeMap::new();
+            let mut e = encoder(onnx, None)?;
             if path.try_exists()? {
                 let old = load(&path)?;
                 if !fresh {
+                    ensure!(
+                        old["encoder_sha256"].as_str().is_none_or(|hash| e
+                            .as_ref()
+                            .is_some_and(|model| model.digest == hash)),
+                        "Use the original visual encoder or --fresh"
+                    );
                     for s in old["samples"].as_array().context("Missing samples")? {
                         samples.insert(text(&s["key"]).to_owned(), s.clone());
                     }
@@ -344,10 +403,14 @@ pub fn run(cmd: Taste) -> Result<Value> {
                     } else {
                         1.
                     };
-                    samples.insert(key.clone(),json!({"key":key,"features":features(&dir,row)?,"label":row["selected"],"weight":importance}));
+                    samples.insert(key.clone(),json!({"key":key,"features":features(&dir,row,&mut e)?,"label":row["selected"],"weight":importance}));
                 }
             }
-            (path, fit(samples.into_values().collect(), w)?, true)
+            let mut model = fit(samples.into_values().collect(), w)?;
+            if let Some(e) = e {
+                model["encoder_sha256"] = json!(e.digest);
+            }
+            (path, model, true)
         }
         Taste::Status { directory, model } => {
             let path = model.unwrap_or(model_path(directory.as_deref())?);
@@ -373,9 +436,10 @@ pub fn run(cmd: Taste) -> Result<Value> {
             let db = db(&dir, false, false)?;
             let m = load(&model.unwrap_or(model_path(Some(&dir))?))?;
             let w = weight(w, &m)?;
+            let mut e = encoder(None, Some(&m))?;
             let mut out = vec![];
             for r in selections(&db)? {
-                let p = predict(&m, &features(&dir, &r)?);
+                let p = predict(&m, &features(&dir, &r, &mut e)?)?;
                 out.push(json!({"id":r["id"],"filename":r["filename"],"taste_score":p,"blended":number(&r["composite"])*(1.-w)+w*p}))
             }
             out.sort_by(|a, b| number(&b["blended"]).total_cmp(&number(&a["blended"])));
@@ -405,7 +469,9 @@ pub fn run(cmd: Taste) -> Result<Value> {
         }
         write_json(&path, &m, true)?;
     }
-    let mut drivers: Vec<_> = NAMES
+    let mut drivers: Vec<_> = m["feature_names"]
+        .as_array()
+        .context("Missing names")?
         .iter()
         .enumerate()
         .map(|(i, k)| json!({"feature":k,"weight":m["coef"][i]}))

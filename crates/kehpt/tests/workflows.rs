@@ -206,3 +206,110 @@ fn symlinked_cache_and_database_rejected() {
         assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
     }
 }
+
+#[test]
+fn individual_stages_do_not_publish_partial_picks() {
+    let tmp = fixture(3);
+    let t = tmp.path();
+    let stage = |id: &str| {
+        run(
+            t,
+            &[
+                "cull",
+                "shoot",
+                "--stages",
+                id,
+                "--workers",
+                "1",
+                "--score-workers",
+                "2",
+            ],
+        )
+    };
+    let init = stage("ingest");
+    assert_eq!(init["total_images"], 3);
+    assert_eq!(init["kept"], 0);
+    assert_eq!(stage("cluster")["total_groups"], 3);
+    assert_eq!(stage("score")["kept"], 0);
+    assert!(!t.join("shoot/kehpt_selections.csv").exists());
+    assert_eq!(stage("select")["kept"], 1);
+    assert!(t.join("shoot/kehpt_selections.csv").is_file());
+}
+
+#[test]
+fn backup_keeps_card_tree_and_xmp_option() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    fs::create_dir_all(t.join("shoot/DCIM/100TEST")).unwrap();
+    fs::rename(
+        t.join("shoot/frame-1.jpg"),
+        t.join("shoot/DCIM/100TEST/card.jpg"),
+    )
+    .unwrap();
+    fs::write(t.join("shoot/DCIM/100TEST/card.xmp"), "foreign").unwrap();
+    let outcome = run(
+        t,
+        &[
+            "import",
+            "shoot",
+            "primary",
+            "--backup",
+            "secondary",
+            "--yes",
+            "--rename",
+            "new-{seq}",
+            "--no-xmp",
+        ],
+    );
+    assert_eq!(outcome["copied"], 2);
+    assert!(t.join("secondary/DCIM/100TEST/card.jpg").is_file());
+    assert!(!t.join("secondary/DCIM/100TEST/card.xmp").exists());
+}
+
+#[test]
+fn tagged_display_p3_converts_to_srgb() {
+    use image::ImageEncoder;
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let input = t.join("shoot/frame-1.jpg");
+    let mut encoder =
+        image::codecs::jpeg::JpegEncoder::new_with_quality(fs::File::create(&input).unwrap(), 100);
+    encoder
+        .set_icc_profile(moxcms::ColorProfile::new_display_p3().encode().unwrap())
+        .unwrap();
+    encoder
+        .encode(
+            &[200u8, 100, 50].repeat(64 * 64),
+            64,
+            64,
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
+    run(t, &["cull", "shoot", "--no-export"]);
+    run(t, &["develop", "shoot", "developed"]);
+    let out = image::open(t.join("developed/photo-000001.jpg"))
+        .unwrap()
+        .into_rgb8();
+    let pixel = out.get_pixel(30, 30);
+    assert!(
+        pixel[0] > 207 && pixel[1] < 99 && pixel[2] < 45,
+        "{pixel:?}"
+    );
+}
+
+#[test]
+fn installed_command_runs_without_interpreter_or_checkout() {
+    let tmp = tempdir().unwrap();
+    let t = tmp.path();
+    let install = run(t, &["install", "standalone"]);
+    assert_eq!(install["changed"], true);
+    let result = Command::new(install["path"].as_str().unwrap())
+        .current_dir(t)
+        .env("PATH", "")
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains(env!("CARGO_PKG_VERSION")));
+    assert_eq!(run(t, &["install", "standalone"])["changed"], false);
+}

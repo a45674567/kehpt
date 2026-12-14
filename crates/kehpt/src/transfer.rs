@@ -1,5 +1,5 @@
 use crate::{photo::*, storage::*};
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Local};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -99,6 +99,7 @@ pub fn export(
     overwrite: bool,
     dry: bool,
     out: Option<&Path>,
+    write_csv: bool,
 ) -> Result<Value> {
     let mut seen = HashSet::new();
     let (mut written, mut protected, mut backed, mut skipped) = (0, 0, 0, 0);
@@ -206,7 +207,7 @@ pub fn export(
         }
         written += 1;
     }
-    if !dry {
+    if !dry && write_csv {
         atomic(&dir.join("kehpt_selections.csv"), &csv.into_inner()?, true)?;
     }
     Ok(
@@ -216,8 +217,14 @@ pub fn export(
 
 #[derive(clap::Args)]
 pub struct Import {
-    pub card: PathBuf,
-    pub library: PathBuf,
+    #[arg(required_unless_present = "list_cards")]
+    pub card: Option<PathBuf>,
+    #[arg(required_unless_present = "list_cards")]
+    pub library: Option<PathBuf>,
+    #[arg(long,conflicts_with_all=["card","library"])]
+    pub list_cards: bool,
+    #[arg(long)]
+    pub no_xmp: bool,
     #[arg(long)]
     pub backup: Option<PathBuf>,
     #[arg(long, default_value = "%Y-%m-%d")]
@@ -249,7 +256,7 @@ pub struct Picks {
     pub rename: Option<String>,
     #[arg(long,default_value_t=0,value_parser=clap::value_parser!(u8).range(..=5))]
     pub min_stars: u8,
-    #[arg(long)]
+    #[arg(long = "no-xmp", alias = "no-sidecars")]
     pub no_sidecars: bool,
 }
 fn renamed(
@@ -322,9 +329,50 @@ fn date(p: &Path, data: &Value) -> Result<DateTime<Local>> {
     }
     Ok(p.metadata()?.modified()?.into())
 }
+fn cards() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    let mut candidates = (b'D'..=b'Z')
+        .map(|d| PathBuf::from(format!("{}:/", char::from(d))))
+        .collect::<Vec<_>>();
+    #[cfg(not(windows))]
+    let mut candidates = {
+        let user = std::env::var("USER").unwrap_or_default();
+        [
+            "/Volumes",
+            "/media",
+            "/mnt",
+            &format!("/media/{user}"),
+            &format!("/run/media/{user}"),
+        ]
+        .into_iter()
+        .filter_map(|p| fs::read_dir(p).ok())
+        .flatten()
+        .flatten()
+        .map(|p| p.path())
+        .collect::<Vec<_>>()
+    };
+    candidates.retain(|p| {
+        !p.is_symlink()
+            && p.is_dir()
+            && fs::read_dir(p).is_ok_and(|mut entries| {
+                entries.any(|entry| {
+                    entry.is_ok_and(|e| {
+                        e.file_name().eq_ignore_ascii_case("DCIM")
+                            && e.file_type().is_ok_and(|t| t.is_dir())
+                    })
+                })
+            })
+    });
+    candidates.sort();
+    candidates.dedup();
+    candidates
+}
 pub fn ingest(cmd: &Import) -> Result<Value> {
-    let src = root(&cmd.card)?;
-    let dest = destination(&cmd.library)?;
+    if cmd.list_cards {
+        return Ok(json!({"cards":cards()}));
+    }
+    let src = root(cmd.card.as_deref().context("Supply a source")?)?;
+    let dest = destination(cmd.library.as_deref().context("Supply a destination")?)?;
     separate(&src, &dest)?;
     let backup = cmd.backup.as_deref().map(destination).transpose()?;
     if let Some(b) = &backup {
@@ -395,18 +443,20 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
             };
             let mut pairs = vec![(p.clone(), target.clone(), hash.clone())];
             let xmp = sidecar(p);
-            if xmp.is_file() {
+            if !cmd.no_xmp && xmp.is_file() {
                 ensure!(!xmp.is_symlink(), "Unsafe sidecar");
                 pairs.push((xmp.clone(), target.with_extension("xmp"), digest(&xmp)?));
             }
             for (from, to, h) in pairs {
                 transfer(&mut entries, &from, &to, &h)?;
                 if let Some(b) = &backup {
-                    let other = within(b, &b.join(to.strip_prefix(&dest)?))?;
+                    let other = unique(&within(b, &b.join(from.strip_prefix(&src)?))?, &h)?;
                     transfer(&mut entries, &from, &other, &h)?;
                 }
             }
-            folders.insert(target.parent().unwrap().to_path_buf());
+            if !indexed.contains_key(&hash) {
+                folders.insert(target.parent().unwrap().to_path_buf());
+            }
             indexed.insert(hash, target);
         }
         Ok(())
