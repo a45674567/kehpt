@@ -367,6 +367,105 @@ fn cards() -> Vec<PathBuf> {
     candidates.dedup();
     candidates
 }
+// Keep stem-based and full-name XMP files attached to the same photo even
+// when either destination name needs a collision suffix.
+struct Companion {
+    path: PathBuf,
+    hash: String,
+    full: bool,
+}
+
+fn xmp_name(photo: &Path, full: bool, extension: &str) -> Result<PathBuf> {
+    Ok(if full {
+        photo.with_file_name(format!("{}.{extension}", file_name(photo)?))
+    } else {
+        photo.with_extension(extension)
+    })
+}
+
+fn existing_xmp(photo: &Path, full: bool) -> Result<Option<PathBuf>> {
+    let mut found = None;
+    for extension in ["xmp", "XMP"] {
+        let path = xmp_name(photo, full, extension)?;
+        ensure!(!path.is_symlink(), "Unsafe sidecar {}", path.display());
+        if path.try_exists()? {
+            ensure!(path.is_file(), "Not a sidecar file: {}", path.display());
+            let path = absolute(&path)?;
+            if let Some(other) = &found {
+                ensure!(
+                    other == &path,
+                    "Ambiguous XMP files for {}",
+                    photo.display()
+                );
+            }
+            found = Some(path);
+        }
+    }
+    Ok(found)
+}
+
+struct PhotoCopy<'a> {
+    source: &'a Path,
+    hash: String,
+    companions: Vec<Companion>,
+}
+
+impl<'a> PhotoCopy<'a> {
+    fn read(source: &'a Path, include_xmp: bool) -> Result<Self> {
+        let mut companions = vec![];
+        if include_xmp {
+            for full in [false, true] {
+                if let Some(path) = existing_xmp(source, full)? {
+                    companions.push(Companion {
+                        hash: digest(&path)?,
+                        path,
+                        full,
+                    });
+                }
+            }
+        }
+        Ok(Self {
+            source,
+            hash: digest(source)?,
+            companions,
+        })
+    }
+
+    fn copy(&self, entries: &mut Vec<Value>, desired: &Path) -> Result<PathBuf> {
+        let mut targets = vec![];
+        let target = unique_if(desired, &self.hash, |photo| {
+            targets.clear();
+            for full in [false, true] {
+                let companion = self.companions.iter().find(|c| c.full == full);
+                let existing = existing_xmp(photo, full)?;
+                match (companion, existing) {
+                    (Some(c), Some(path)) if digest(&path)? == c.hash => targets.push(path),
+                    (Some(c), None) => targets.push(xmp_name(
+                        photo,
+                        full,
+                        c.path
+                            .extension()
+                            .and_then(|s| s.to_str())
+                            .context("Missing sidecar extension")?,
+                    )?),
+                    (None, None) => (),
+                    // Reuse an identical photo even when sidecars were opted out.
+                    (None, Some(_)) if photo.is_file() => (),
+                    _ => return Ok(false),
+                }
+            }
+            Ok(true)
+        })?;
+        // Publish the photo last. A retry can reuse completed companions
+        // without classifying an interrupted group as an imported photo.
+        for (c, path) in self.companions.iter().zip(targets) {
+            transfer(entries, &c.path, &path, &c.hash)?;
+        }
+        transfer(entries, self.source, &target, &self.hash)?;
+        Ok(target)
+    }
+}
+
 pub fn ingest(cmd: &Import) -> Result<Value> {
     if cmd.list_cards {
         return Ok(json!({"cards":cards()}));
@@ -422,9 +521,10 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     let mut folders = HashSet::new();
     let result = (|| -> Result<()> {
         for p in &files {
-            let hash = digest(p)?;
-            let target = if let Some(old) = indexed.get(&hash) {
-                old.clone()
+            let photo = PhotoCopy::read(p, !cmd.no_xmp)?;
+            if let Some(old) = indexed.get(&photo.hash) {
+                // A library duplicate may already have newer edits. Leave them alone.
+                transfer(&mut entries, p, old, &photo.hash)?;
             } else {
                 let data = exif(p);
                 let time = date(p, &data)?;
@@ -439,25 +539,14 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
                 let count = counts.entry(folder.clone()).or_default();
                 *count += 1;
                 let filename = renamed(p, cmd.rename.as_deref(), time, &data, *count, "", 0)?;
-                unique(&folder.join(filename), &hash)?
-            };
-            let mut pairs = vec![(p.clone(), target.clone(), hash.clone())];
-            let xmp = sidecar(p);
-            if !cmd.no_xmp && xmp.is_file() {
-                ensure!(!xmp.is_symlink(), "Unsafe sidecar");
-                pairs.push((xmp.clone(), target.with_extension("xmp"), digest(&xmp)?));
+                let target = photo.copy(&mut entries, &folder.join(filename))?;
+                folders.insert(folder);
+                indexed.insert(photo.hash.clone(), target);
             }
-            for (from, to, h) in pairs {
-                transfer(&mut entries, &from, &to, &h)?;
-                if let Some(b) = &backup {
-                    let other = unique(&within(b, &b.join(from.strip_prefix(&src)?))?, &h)?;
-                    transfer(&mut entries, &from, &other, &h)?;
-                }
+            if let Some(b) = &backup {
+                let desired = within(b, &b.join(p.strip_prefix(&src)?))?;
+                photo.copy(&mut entries, &desired)?;
             }
-            if !indexed.contains_key(&hash) {
-                folders.insert(target.parent().unwrap().to_path_buf());
-            }
-            indexed.insert(hash, target);
         }
         Ok(())
     })();
@@ -519,18 +608,8 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
                 folder.push(format!("Scene_{scene:03}"))
             }
             let name = renamed(&path, cmd.rename.as_deref(), time, v, i + 1, tier, scene)?;
-            let hash = digest(&path)?;
-            let target = unique(&within(&dest, &folder.join(name))?, &hash)?;
-            transfer(&mut entries, &path, &target, &hash)?;
-            let xmp = sidecar(&path);
-            if !cmd.no_sidecars && xmp.is_file() {
-                transfer(
-                    &mut entries,
-                    &xmp,
-                    &target.with_extension("xmp"),
-                    &digest(&xmp)?,
-                )?;
-            }
+            let photo = PhotoCopy::read(&path, !cmd.no_sidecars)?;
+            photo.copy(&mut entries, &within(&dest, &folder.join(name))?)?;
         }
         Ok(())
     })();

@@ -424,3 +424,84 @@ fn old_project_retains_ratings_and_five_control_edits_after_recull() {
     assert_eq!(record, old);
     assert_eq!(fs::read(t.join("shoot/frame-1.jpg")).unwrap(), original);
 }
+
+#[test]
+fn import_keeps_both_sidecar_styles_and_leaves_edited_duplicates_alone() {
+    let tmp = tempdir().unwrap();
+    let t = tmp.path();
+    fs::create_dir_all(t.join("card/DCIM")).unwrap();
+    fs::create_dir_all(t.join("backup/DCIM")).unwrap();
+    fs::write(t.join("card/DCIM/frame.CR3"), "camera bytes").unwrap();
+    fs::write(t.join("card/DCIM/frame.XMP"), "stem edits").unwrap();
+    fs::write(t.join("card/DCIM/frame.CR3.xmp"), "full edits").unwrap();
+    fs::write(t.join("backup/DCIM/frame.CR3.xmp"), "other card").unwrap();
+    let args = [
+        "import",
+        "card",
+        "library",
+        "--backup",
+        "backup",
+        "--rename",
+        "pic-{seq}",
+        "--yes",
+    ];
+    let result = run(t, &args);
+    assert_eq!(result["copied"], 6);
+    let primary = walkdir::WalkDir::new(t.join("library"))
+        .into_iter()
+        .map(Result::unwrap)
+        .find(|entry| entry.file_name() == "pic-0001.CR3")
+        .unwrap()
+        .into_path();
+    for (parent, stem) in [
+        (primary.parent().unwrap(), "pic-0001"),
+        (t.join("backup/DCIM").as_path(), "frame_1"),
+    ] {
+        for (ext, text) in [
+            ("CR3", "camera bytes"),
+            ("XMP", "stem edits"),
+            ("CR3.xmp", "full edits"),
+        ] {
+            assert_eq!(
+                fs::read_to_string(parent.join(format!("{stem}.{ext}"))).unwrap(),
+                text
+            );
+        }
+    }
+    fs::write(primary.with_extension("XMP"), "later edits").unwrap();
+    assert_eq!(run(t, &args)["copied"], 0);
+    assert_eq!(
+        fs::read_to_string(primary.with_extension("XMP")).unwrap(),
+        "later edits"
+    );
+    assert_eq!(
+        fs::read_to_string(t.join("backup/DCIM/frame.CR3.xmp")).unwrap(),
+        "other card"
+    );
+    assert!(!t.join("backup/DCIM/frame.CR3").exists());
+}
+
+#[test]
+fn delivery_resolves_sidecar_collision_before_copying_the_photo() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    fs::write(t.join("shoot/frame-1.xmp"), "current edit").unwrap();
+    fs::write(t.join("shoot/frame-1.jpg.xmp"), "other editor").unwrap();
+    fs::create_dir(t.join("delivery")).unwrap();
+    fs::write(t.join("delivery/pick.XMP"), "prior edit").unwrap();
+    let args = ["copy-picks", "shoot", "delivery", "--rename", "pick"];
+    assert_eq!(run(t, &args)["copied"], 3);
+    assert_eq!(run(t, &args)["already_present"], 3);
+    assert_eq!(
+        fs::read_to_string(t.join("delivery/pick.XMP")).unwrap(),
+        "prior edit"
+    );
+    assert!(!t.join("delivery/pick.jpg").exists());
+    for ext in ["jpg", "xmp", "jpg.xmp"] {
+        assert_eq!(
+            fs::read(t.join(format!("delivery/pick_1.{ext}"))).unwrap(),
+            fs::read(t.join(format!("shoot/frame-1.{ext}"))).unwrap()
+        );
+    }
+}

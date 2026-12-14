@@ -159,6 +159,13 @@ pub fn copy_verified(src: &Path, target: &Path, hash: &str) -> Result<bool> {
     Ok(true)
 }
 pub fn unique(path: &Path, hash: &str) -> Result<PathBuf> {
+    unique_if(path, hash, |_| Ok(true))
+}
+pub fn unique_if(
+    path: &Path,
+    hash: &str,
+    mut accepts: impl FnMut(&Path) -> Result<bool>,
+) -> Result<PathBuf> {
     for i in 0..100000 {
         let p = if i == 0 {
             path.to_owned()
@@ -175,7 +182,7 @@ pub fn unique(path: &Path, hash: &str) -> Result<PathBuf> {
             path.with_file_name(s)
         };
         ensure!(!p.is_symlink(), "Unsafe destination");
-        if !p.try_exists()? || (p.is_file() && digest(&p)? == hash) {
+        if (!p.try_exists()? || (p.is_file() && digest(&p)? == hash)) && accepts(&p)? {
             return Ok(p);
         }
     }
