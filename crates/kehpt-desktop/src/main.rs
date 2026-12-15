@@ -345,6 +345,13 @@ impl Grade {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Motion {
+    Off,
+    Image,
+    Roll,
+}
+
 struct Workspace {
     logo: egui::TextureHandle,
     assistant: assistant::Assistant,
@@ -395,7 +402,9 @@ struct Workspace {
     search: search::Search,
     video_grade: Grade,
     video_file: String,
-    stabilize: bool,
+    motion: Motion,
+    gyro_file: String,
+    gyro_offset_ms: u32,
     volume: String,
     drive: String,
     deep: bool,
@@ -637,7 +646,9 @@ impl Workspace {
             search: search::Search::default(),
             video_grade: Grade::default(),
             video_file: String::new(),
-            stabilize: false,
+            motion: Motion::Off,
+            gyro_file: String::new(),
+            gyro_offset_ms: 0,
             volume: String::new(),
             drive: String::new(),
             deep: false,
@@ -746,7 +757,27 @@ impl Workspace {
         }
     }
 
-    fn deliver(&mut self, ui: &mut Ui) {
+    fn select_clip(&mut self, path: &Path) {
+        self.video_file = path.display().to_string();
+        self.gyro_file.clear();
+        self.gyro_offset_ms = 0;
+        self.strip.invalidate();
+    }
+    fn choose_clip(&mut self) {
+        if let Some(p) = rfd::FileDialog::new()
+            .add_filter(
+                "Video",
+                &[
+                    "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg", "mpeg", "mts", "m2ts",
+                    "m2t", "dv",
+                ],
+            )
+            .pick_file()
+        {
+            self.select_clip(&p);
+        }
+    }
+    fn deliver(&mut self, ui: &mut Ui, narrow: bool) {
         let shoot = self.shoot.clone();
         let has = self.strip.kept.is_some_and(|n| n > 0);
         label(ui, "Format");
@@ -762,10 +793,12 @@ impl Workspace {
         });
         ui.add_space(3.);
         folder(ui, "Destination", &mut self.dest);
-        note(
-            ui,
-            "Choose a parent outside the shoot. Kehpt creates a new folder there.",
-        );
+        if self.format != 3 {
+            note(
+                ui,
+                "Choose a parent outside the shoot. Kehpt creates a new folder there.",
+            );
+        }
         field(
             ui,
             "Output folder name",
@@ -774,40 +807,85 @@ impl Workspace {
             false,
         );
         if self.format == 3 {
-            if ui.button("Choose SDR video…").clicked() {
-                if let Some(p) = rfd::FileDialog::new()
-                    .add_filter(
-                        "Video",
-                        &[
-                            "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg", "mpeg", "mts",
-                            "m2ts", "m2t", "dv",
-                        ],
-                    )
-                    .pick_file()
-                {
-                    self.video_file = p.display().to_string();
+            if narrow {
+                if action(
+                    ui,
+                    if self.video_file.is_empty() {
+                        "Choose SDR clip"
+                    } else {
+                        "Change clip"
+                    },
+                    true,
+                    false,
+                ) {
+                    self.choose_clip();
+                }
+                if !self.video_file.is_empty() {
+                    ui.label(&self.video_file);
+                }
+                if let Some(message) = self.strip.error.as_ref().or(self.strip.clip.as_ref()) {
+                    note(ui, message);
                 }
             }
-            ui.label(&self.video_file);
-            ui.checkbox(
-                &mut self.stabilize,
-                "Stabilise motion (two passes with automatic crop)",
-            );
+            label(ui, "Stabilisation");
+            ui.horizontal_wrapped(|ui| {
+                for (mode, name) in [
+                    (Motion::Off, "Off"),
+                    (Motion::Image, "Image motion"),
+                    (Motion::Roll, "Gyro roll"),
+                ] {
+                    if choice(ui, name, self.motion == mode) {
+                        self.motion = mode;
+                    }
+                }
+            });
+            match self.motion {
+                Motion::Off => (),
+                Motion::Image => note(ui, "Two passes with automatic crop. Requires libvidstab."),
+                Motion::Roll => {
+                    note(ui,"Experimental · Smooths roll only. Use a synced Gyroflow log from this clip. The frame edges will be cropped.");
+                    if ui.button("Choose gyro log…").clicked() {
+                        if let Some(p) = rfd::FileDialog::new()
+                            .add_filter("Gyroflow", &["gcsv"])
+                            .pick_file()
+                        {
+                            self.gyro_file = p.display().to_string();
+                            self.gyro_offset_ms = 0;
+                        }
+                    }
+                    if !self.gyro_file.is_empty() {
+                        ui.label(&self.gyro_file);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("First frame after log start");
+                            ui.add(egui::DragValue::new(&mut self.gyro_offset_ms).suffix(" ms"));
+                        });
+                    }
+                }
+            }
             self.video_grade.controls(ui);
-            ui.weak("Creates an H.264 MP4 review copy with the first audio track. Requires FFmpeg and FFprobe on PATH, plus libvidstab for stabilisation.");
+            note(
+                ui,
+                "H.264 MP4 with the first audio track. Requires FFmpeg and FFprobe.",
+            );
             let dest = delivery_path(&self.dest, &self.name);
             if primary(
                 ui,
                 "Render video",
-                dest.is_some() && !self.video_file.is_empty(),
+                dest.is_some()
+                    && !self.video_file.is_empty()
+                    && (self.motion != Motion::Roll || !self.gyro_file.is_empty()),
             ) {
                 let source = self.video_file.clone();
                 let output = dest.unwrap();
                 let options = self.video_grade.args();
                 let mut args = vec!["video", &source, &output];
                 args.extend(options.iter().map(String::as_str));
-                if self.stabilize {
-                    args.push("--stabilize");
+                let offset = self.gyro_offset_ms.to_string();
+                let log = self.gyro_file.clone();
+                match self.motion {
+                    Motion::Off => (),
+                    Motion::Image => args.push("--stabilize"),
+                    Motion::Roll => args.extend(["--gyro", &log, "--gyro-offset-ms", &offset]),
                 }
                 self.launch(&args, false);
             }

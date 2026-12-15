@@ -529,7 +529,7 @@ Deep scans show field order and display aspect ratio when available. A 720 × 57
 
 **Check a look.** Choose a 3D LUT before opening the library, enable **Preview LUT** and play a browser-compatible SDR clip. A graded view appears under the player. Play, pause and seek in the original. The comparison uses the browser’s video decoder, scales the longer edge to at most 512 pixels and may drop preview frames on slower machines. The original stays unchanged.
 
-**Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. Optionally select a LUT and enable **Stabilise motion**. The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges. This is optical stabilisation with no gyroscope or camera calibration input.
+**Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. On main you can drop a clip into the window to see its dimensions, codec, duration and a source frame before stabilisation or colour adjustments. Optionally select a LUT and choose **Image motion** (**Stabilise motion** in RC 5). The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges.
 
 ```sh
 kehpt library index-videos Trip
@@ -537,9 +537,21 @@ kehpt library browse --lut dusk.cube --lut-strength 70
 kehpt video "Handheld take.mov" Review --stabilize --lut dusk.cube --lut-strength 70
 ```
 
-Video indexing, converted previews and export require FFmpeg and FFprobe on PATH. Install a build with libx264 and AAC for MP4 output, libvidstab for stabilisation and the lut3d filter for grading. Kehpt invokes your local executables. It does not bundle these codecs. Supported input containers include MP4, MOV, WebM, AVI, MKV, MXF, DV, M2T, MTS, M2TS and MPEG when the decoder is available. Use standard dynamic range footage. Files tagged PQ or HLG are rejected.
+Video indexing, converted previews and export require FFmpeg and FFprobe on PATH. Install a build with libx264 and AAC for MP4 output, libvidstab for image-based stabilisation and the lut3d filter for grading. Kehpt invokes your local executables. It does not bundle these codecs. Supported input containers include MP4, MOV, WebM, AVI, MKV, MXF, DV, M2T, MTS, M2TS and MPEG when the decoder is available. Use standard dynamic range footage. Files tagged PQ or HLG are rejected.
 
 The new folder contains `video.mp4` and a manifest with the source and output checksums. The export keeps the first video stream and, when present, the first audio stream as AAC. It omits subtitles, chapters and additional tracks. The browser and renderer interpolate the same 65-sample-per-axis display LUT. Decoder colour conversion and compression can change the final appearance. Keep your original for mastering.
+
+#### Gyro roll on main
+
+For a short SDR clip with a synced [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **Deliver → Video → Gyro roll**. Select the clip before choosing the log. Set **First frame after log start** to the elapsed milliseconds between the first sensor reading and the first video frame. Use zero for simultaneous starts. For a logger that started an eighth of a second early, enter 125.
+
+```sh
+kehpt video Take.mov Review --gyro Take.gcsv --gyro-offset-ms 125
+```
+
+This experiment uses the orientation and scale fields in GCSV 1.0–1.3 to smooth brief roll movements. It applies one fixed crop across the clip. It needs FFmpeg 6.1 or later with sendcmd and rotate. Use a square-pixel clip that starts on the first video frame, without a display rotation tag. Keep the log under 32 MiB and one million samples, with at most 50 ms between samples. The log must cover all 3–12,000 frames. The timing check uses FFprobe and can time out on large files.
+
+Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Automatic sync, pitch and yaw, horizon lock, lens calibration and rolling-shutter correction remain open.
 
 ## Move a shoot or reconnect a drive
 

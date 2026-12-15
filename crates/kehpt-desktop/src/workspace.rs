@@ -679,22 +679,29 @@ impl Workspace {
         }
         self.activity(ctx);
         self.switcher(ctx);
+        let video = self.page == 2 && self.format == 3;
         if !busy && !self.switching {
             self.offer(ctx);
-            if let Some(path) = ctx
-                .input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
-                .filter(|p| p.is_dir())
+            if let Some(path) =
+                ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
             {
-                let dir = path.display().to_string();
-                match self.page {
-                    3 => self.card = dir,
-                    4 => self.volume = dir,
-                    5 => self.new_location = dir,
-                    _ => self.select_shoot(dir),
+                if video {
+                    if path.is_file() {
+                        self.select_clip(&path);
+                    }
+                } else if path.is_dir() {
+                    let dir = path.display().to_string();
+                    match self.page {
+                        3 => self.card = dir,
+                        4 => self.volume = dir,
+                        5 => self.new_location = dir,
+                        _ => self.select_shoot(dir),
+                    }
                 }
             }
         }
         match self.page {
+            2 if video => self.strip.update(ctx, &self.video_file, strip::Mode::Video),
             3 => self.strip.update(ctx, &self.card, strip::Mode::Source),
             4 => self.strip.update(ctx, "", strip::Mode::Library),
             5 => self.strip.invalidate(),
@@ -729,13 +736,17 @@ impl Workspace {
                     );
                     ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
                         if self.page < 4 {
-                            let path = if self.page == 3 {
+                            let path = if video {
+                                &self.video_file
+                            } else if self.page == 3 {
                                 &self.card
                             } else {
                                 &self.shoot
                             };
-                            if canvas::stage(ui, self.page, path, &mut self.strip) {
-                                if self.page == 3 {
+                            if canvas::stage(ui, self.page, path, &mut self.strip, video) {
+                                if video {
+                                    self.choose_clip()
+                                } else if self.page == 3 {
                                     browse("Source folder", &mut self.card);
                                 } else {
                                     let mut folder = self.shoot.clone();
@@ -782,7 +793,7 @@ impl Workspace {
                                 if self.page == 5 {
                                     ui.collapsing("Four steps to reconnect", |ui| self.steps(ui));
                                 }
-                                if self.page < 3 {
+                                if self.page < 3 && !video {
                                     let mut shoot = self.shoot.clone();
                                     folder(ui, "Shoot folder", &mut shoot);
                                     self.select_shoot(shoot);
@@ -794,7 +805,7 @@ impl Workspace {
                             match self.page {
                                 0 => self.cull(ui),
                                 1 => self.review(ui),
-                                2 => self.deliver(ui),
+                                2 => self.deliver(ui, narrow),
                                 3 => self.import(ui),
                                 4 => {
                                     self.library(ui);

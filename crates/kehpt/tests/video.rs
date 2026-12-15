@@ -23,6 +23,10 @@ fn ffmpeg(t: &Path, args: &[&str]) -> Vec<u8> {
 }
 
 fn jitter(t: &Path, name: &str) -> f64 {
+    frame_difference(t, name, 72)
+}
+
+fn frame_difference(t: &Path, name: &str, count: usize) -> f64 {
     let raw = ffmpeg(
         t,
         &[
@@ -31,6 +35,8 @@ fn jitter(t: &Path, name: &str) -> f64 {
             "-an",
             "-vf",
             "crop=240:160",
+            "-fps_mode",
+            "passthrough",
             "-pix_fmt",
             "gray",
             "-f",
@@ -40,7 +46,7 @@ fn jitter(t: &Path, name: &str) -> f64 {
     );
     let (frames, extra) = raw.as_chunks::<{ 240 * 160 }>();
     assert!(extra.is_empty());
-    assert_eq!(frames.len(), 72);
+    assert_eq!(frames.len(), count);
     let error: u64 = frames
         .windows(2)
         .map(|pair| {
@@ -677,5 +683,117 @@ fn ten_bit_sdr_camera_codecs_and_hdr_guard() {
         assert_eq!(manifest["video"]["width"], 192);
         assert_eq!(manifest["video"]["height"], 108);
         assert_eq!(manifest["video"]["audio"], false);
+    }
+}
+
+#[test]
+#[ignore = "requires FFmpeg with libx264, rotate and sendcmd, plus FFprobe"]
+fn synced_roll_correction_uses_frame_times_keeps_sound_and_rejects_short_logs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let sidecar = "motion, take 1.gcsv";
+    let mut log = String::from("GYROFLOW IMU LOG\nversion,1.3\nid,chart\norientation,YxZ\ntscale,0.001\ngscale,0.001\nt,gx,gy,gz\n");
+    // Sample the angular velocity of the chart motion at 200 Hz. The logger
+    // starts 125 ms before the clip and its timestamp counter starts at 400.
+    let omega = 4. * std::f64::consts::PI;
+    for ms in (0..=3250).step_by(5) {
+        let rate = 40. * omega * (omega * f64::from(ms - 125) / 1000.).cos();
+        log.push_str(&format!("{},0,0,{rate}\n", ms + 400));
+    }
+    fs::write(t.join(sidecar), &log).unwrap();
+    for (mode, extra, frames) in [
+        ("cfr", "", 72),
+        ("vfr", ",select='not(eq(mod(n,5),1))'", 57),
+    ] {
+        let clip = format!("{mode}.mp4");
+        let graph = format!("rotate=0.04*sin(4*PI*t),crop=320:240{extra}");
+        ffmpeg(
+            t,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=400x320:rate=24",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=3",
+                "-t",
+                "3",
+                "-vf",
+                &graph,
+                "-fps_mode",
+                "passthrough",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                &clip,
+            ],
+        );
+        let source = fs::read(t.join(&clip)).unwrap();
+        let preview = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+            .current_dir(t)
+            .args(["clip-overview", "--", &clip])
+            .output()
+            .unwrap();
+        assert!(
+            preview.status.success(),
+            "{}",
+            String::from_utf8_lossy(&preview.stderr)
+        );
+        let records = serde_json::Deserializer::from_slice(&preview.stdout)
+            .into_iter::<serde_json::Value>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0]["clip"], "320 × 240   ·   H264   ·   0:03");
+        assert_eq!(records[1]["filename"], clip);
+        let jpeg = base64::decode(records[1]["image"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            image::load_from_memory(&jpeg)
+                .unwrap()
+                .to_rgb8()
+                .dimensions(),
+            (640, 480)
+        );
+        assert!(!t.join(".kehpt.db").exists());
+        let export = |dest: &str, more: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_kehpt"))
+                .current_dir(t)
+                .args(["video", &clip, dest, "--gyro", sidecar])
+                .args(more)
+                .output()
+                .unwrap()
+        };
+        let out = export(mode, &["--gyro-offset-ms", "125"]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(t.join(mode).join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["video"]["audio"], true);
+        let duration = if mode == "cfr" { 3. } else { 71. / 24. };
+        assert!((manifest["video"]["picture_duration"].as_f64().unwrap() - duration).abs() < 0.001);
+        assert_eq!(manifest["gyro"]["offset_ms"], 125);
+        assert_eq!(
+            manifest["gyro"]["source_sha256"],
+            format!("{:x}", Sha256::digest(log.as_bytes()))
+        );
+        assert!(!manifest.to_string().contains(sidecar));
+        let before = frame_difference(t, &clip, frames);
+        let after = frame_difference(t, &format!("{mode}/video.mp4"), frames);
+        println!("{mode}: frame difference {before:.3} -> {after:.3}");
+        assert!(after < before * 0.6);
+        for opts in [&["--stabilize"][..], &["--gyro-offset-ms", "500"]] {
+            assert!(!export("invalid", opts).status.success());
+            assert!(!t.join("invalid").exists());
+        }
+        assert_eq!(fs::read(t.join(&clip)).unwrap(), source);
+        assert_eq!(fs::read_to_string(t.join(sidecar)).unwrap(), log);
     }
 }

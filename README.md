@@ -81,9 +81,11 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 [More in RC 5](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
 
-### Try automatic subject masks on main
+### Try new tools on main
 
 Build the latest source for [optional local subject selection and edge refinement](NATIVE.md#automatic-subject-masks-on-main). BiRefNet Lite selects the foreground. ViTMatte can refine an automatic, guided or painted mask. Saved masks render offline. This experiment is newer than the RC 5 installers.
+
+For short video clips with a synced Gyroflow log, [Gyro roll](NATIVE.md#gyro-roll-on-main) smooths brief tilts in **Deliver → Video**. Choose **Image motion** for footage without a log.
 
 ## Build from source
 

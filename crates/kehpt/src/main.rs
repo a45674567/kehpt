@@ -152,6 +152,11 @@ enum Command {
         #[arg(long)]
         source: bool,
     },
+    /// A single in-memory poster for the desktop video panel.
+    #[command(hide = true)]
+    ClipOverview {
+        source: PathBuf,
+    },
     /// Inspect selections in a project.
     Status {
         directory: PathBuf,
@@ -391,6 +396,7 @@ fn run(command: Command) -> Result<Value> {
                 !no_csv,
             )
         }
+        Command::ClipOverview { source } => video::overview(&source),
         Command::Video(args) => video::export(&args),
         Command::Develop(batch) => edit::batch(&batch, None, false, false, None),
         Command::Quote {

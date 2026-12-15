@@ -1,5 +1,6 @@
 //! Local SDR review copies. External tools run in an isolated directory,
 //! with fixed filter names and no shell or user-provided filter expressions.
+mod gyro;
 use crate::{lut, photo::ext, storage::*};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -32,6 +33,12 @@ pub struct Video {
     /// Two-pass motion correction using FFmpeg's libvidstab filters
     #[arg(long)]
     stabilize: bool,
+    /// Correct roll using a synced Gyroflow GCSV log from this camera
+    #[arg(long, conflicts_with = "stabilize")]
+    gyro: Option<PathBuf>,
+    /// Elapsed milliseconds in the gyro log at the first video frame
+    #[arg(long, requires = "gyro")]
+    gyro_offset_ms: Option<u32>,
     #[command(flatten)]
     grade: lut::LutArgs,
 }
@@ -264,6 +271,22 @@ pub fn export(args: &Video) -> Result<Value> {
     if input["interlaced"] == true {
         filters.push(DEINTERLACE);
     }
+    let roll = args
+        .gyro
+        .as_ref()
+        .map(|path| {
+            gyro::Plan::prepare(
+                path,
+                args.gyro_offset_ms.unwrap_or_default(),
+                &src,
+                &input,
+                stage.path(),
+            )
+        })
+        .transpose()?;
+    if let Some(plan) = &roll {
+        filters.push(plan.filter.as_str());
+    }
     if args.stabilize {
         run(
             render()?.args([
@@ -306,8 +329,12 @@ pub fn export(args: &Video) -> Result<Value> {
         .suffix(".mp4")
         .tempfile_in(stage.path())?
         .into_temp_path();
+    let mut render_cmd = render()?;
+    if roll.is_some() {
+        render_cmd.args(["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"]);
+    }
     run(
-        render()?
+        render_cmd
             .args([
                 "-map",
                 "0:a:0?",
@@ -336,6 +363,18 @@ pub fn export(args: &Video) -> Result<Value> {
     )?;
     ensure!(digest(&src)? == hash, "Source changed during video export");
     let info = inspect(&output)?;
+    if let (Some(plan), Some(log)) = (&roll, &args.gyro) {
+        plan.verify(log, &output)?;
+        if let (Some(a), Some(b)) = (
+            input["picture_duration"].as_f64(),
+            info["picture_duration"].as_f64(),
+        ) {
+            ensure!(
+                (a - b).abs() < 0.001,
+                "Gyro render changed picture duration"
+            );
+        }
+    }
     ensure!(
         info["codec"] == "h264" && info["audio"] == input["audio"],
         "Incomplete video export"
@@ -344,13 +383,84 @@ pub fn export(args: &Video) -> Result<Value> {
         ensure!((a - b).abs() <= 0.5, "Unexpected change in video duration");
     }
     let sha = digest(&output)?;
-    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize,"deinterlaced":input["interlaced"],"source_codec":input["codec"],
+    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize || roll.is_some(),"gyro":roll.map(|p|p.report),"deinterlaced":input["interlaced"],"source_codec":input["codec"],
         "lut_sha256":grade.as_ref().map(|g|&g.sha256),"lut_strength":grade.as_ref().map(|g|g.strength),"video":info});
     fs::create_dir(&dest)?;
     publish_new(output, &dest.join("video.mp4"))?;
     let path = dest.join("manifest.json");
     write_json(&path, &manifest, false)?;
     Ok(json!({"rendered":1,"manifest":path}))
+}
+
+fn poster(file: &std::path::Path, info: &Value) -> Result<Vec<u8>> {
+    // JPEG viewers assume square pixels. Derive the displayed shape first.
+    let scale = "scale=w='max(2,min(640,round(640*dar)))':h='max(2,min(640,round(640/dar)))',setsar=1,thumbnail=30";
+    let filter = video_filter(info, scale);
+    crate::bounded::output(
+        ffmpeg()?
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-xerror",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                FORMATS,
+                "-i",
+            ])
+            .arg(file)
+            .args([
+                "-map",
+                "0:V:0",
+                "-filter_threads",
+                "2",
+                "-an",
+                "-frames:v",
+                "1",
+                "-vf",
+                &filter,
+                "-map_metadata",
+                "-1",
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "3",
+                "-f",
+                "image2pipe",
+                "-",
+            ]),
+        4 * 1024 * 1024,
+        "ffmpeg",
+        "Could not extract a video preview",
+    )
+}
+
+/// Feed the desktop preview strip without opening a project or writing a cache.
+pub fn overview(path: &std::path::Path) -> Result<Value> {
+    ensure!(
+        path.is_file() && !path.is_symlink() && supported(&ext(path)),
+        "Choose a local video file"
+    );
+    let file = absolute(path)?;
+    let before = stamp(&file)?;
+    let info = inspect(&file)?;
+    let codec = text(&info["codec"]).to_ascii_uppercase();
+    let mut details = format!("{} × {}   ·   {codec}", info["width"], info["height"]);
+    if let Some(seconds) = info["duration"]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v >= 0.)
+    {
+        let seconds = seconds.round() as u64;
+        details.push_str(&format!("   ·   {}:{:02}", seconds / 60, seconds % 60));
+    }
+    println!("{}", json!({"files":1,"frames":[],"clip":details}));
+    let jpeg = poster(&file, &info)?;
+    ensure!(
+        !jpeg.is_empty() && stamp(&file)? == before,
+        "Preview unavailable or clip changed"
+    );
+    Ok(json!({"filename":file_name(&file)?,"image":base64::encode(jpeg)}))
 }
 
 /// Index a representative frame from the start of each clip. Never replace
@@ -384,47 +494,7 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         let target = models::preview(dir, &name)?;
         if !target.is_file() {
             let info = inspect(&file)?;
-            let jpeg = run(
-                ffmpeg()?
-                    .args([
-                        "-nostdin",
-                        "-v",
-                        "error",
-                        "-xerror",
-                        "-protocol_whitelist",
-                        "file",
-                        "-format_whitelist",
-                        FORMATS,
-                        "-i",
-                    ])
-                    .arg(&file)
-                    .args([
-                        "-map",
-                        "0:V:0",
-                        "-filter_threads",
-                        "2",
-                        "-an",
-                        "-frames:v",
-                        "1",
-                        "-vf",
-                        &video_filter(
-                            &info,
-                            // JPEG viewers assume square pixels. Derive the actual
-                            // displayed shape before discarding the pixel aspect ratio.
-                            "scale=w='max(2,min(640,round(640*dar)))':h='max(2,min(640,round(640/dar)))',setsar=1,thumbnail=30",
-                        ),
-                        "-map_metadata",
-                        "-1",
-                        "-c:v",
-                        "mjpeg",
-                        "-q:v",
-                        "3",
-                        "-f",
-                        "image2pipe",
-                        "-",
-                    ]),
-                "Extracting a video preview",
-            )?;
+            let jpeg = poster(&file, &info)?;
             ensure!(
                 !jpeg.is_empty() && jpeg.len() < 16_000_000 && digest(&file)? == hash,
                 "Empty preview or source changed while reading"

@@ -1,0 +1,338 @@
+//! Short-clip roll correction for aligned Gyroflow GCSV sidecars.
+//! No external strings enter the FFmpeg filter graph or command file.
+use super::{ffprobe, FORMATS};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::File,
+    io::{BufWriter, Read, Write},
+    path::Path,
+};
+
+const MAX_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_FRAMES: usize = 12_000;
+
+struct Track {
+    // Seconds since the logger's first sample, integrated radians.
+    angles: Vec<(f64, f64)>,
+    orientation: String,
+}
+
+fn number(s: &str) -> Result<f64> {
+    let x = s
+        .trim()
+        .parse::<f64>()
+        .context("Invalid number in gyro log")?;
+    ensure!(x.is_finite(), "Non-finite gyro reading");
+    Ok(x)
+}
+
+impl Track {
+    fn parse(data: &str) -> Result<Self> {
+        let mut lines = data.trim_start_matches('\u{feff}').lines().map(str::trim);
+        ensure!(
+            matches!(lines.next(), Some("GYROFLOW IMU LOG" | "CAMERA IMU LOG")),
+            "Choose a Gyroflow GCSV log"
+        );
+        let mut header = std::collections::BTreeMap::new();
+        let columns = loop {
+            let line = lines.next().context("Missing gyro samples")?;
+            ensure!(
+                line.len() <= 4096 && header.len() < 128,
+                "Invalid gyro header"
+            );
+            if matches!(
+                line,
+                "t,gx,gy,gz" | "t,gx,gy,gz,ax,ay,az" | "t,gx,gy,gz,ax,ay,az,mx,my,mz"
+            ) {
+                break line.split(',').count();
+            }
+            let (key, value) = line.split_once(',').context("Malformed gyro header")?;
+            ensure!(
+                header.insert(key.trim(), value.trim()).is_none(),
+                "Duplicate gyro header"
+            );
+        };
+        let field = |key: &str| {
+            header
+                .get(key)
+                .copied()
+                .with_context(|| format!("Missing {key} in gyro log"))
+        };
+        ensure!(
+            matches!(field("version")?, "1.0" | "1.1" | "1.2" | "1.3"),
+            "Unsupported gyro log version"
+        );
+        let orientation = field("orientation")?;
+        let mut axes = orientation.to_ascii_uppercase().into_bytes();
+        axes.sort_unstable();
+        ensure!(axes == b"XYZ", "Invalid gyro axis order");
+        // Third orientation letter selects the camera Z rate. Lowercase negates it.
+        let z = orientation.as_bytes()[2];
+        let axis = usize::from(z.to_ascii_uppercase() - b'X');
+        let time_scale = number(field("tscale")?)?;
+        let scale = number(field("gscale")?)?;
+        ensure!(time_scale > 0. && scale > 0., "Invalid gyro scale");
+        let mut origin = None;
+        let mut angles = Vec::new();
+        let mut previous = 0.;
+        for line in lines {
+            ensure!(
+                angles.len() < 1_000_000 && line.len() <= 4096,
+                "Gyro log too large"
+            );
+            let mut row = [0.; 10];
+            let mut fields = line.split(',');
+            for v in &mut row[..columns] {
+                *v = number(fields.next().context("Incomplete gyro sample")?)?;
+            }
+            ensure!(fields.next().is_none(), "Extra gyro columns");
+            let time = (row[0] - *origin.get_or_insert(row[0])) * time_scale;
+            let speed = row[axis + 1] * scale * if z.is_ascii_lowercase() { -1. } else { 1. };
+            ensure!(speed.abs() <= 100., "Invalid roll speed. Check gyro units.");
+            let angle = if let Some(&(last, angle)) = angles.last() {
+                let dt = time - last;
+                ensure!(
+                    dt > 0. && dt <= 0.050001,
+                    "Gyro timestamps must increase, with no gaps over 50 ms"
+                );
+                angle + (speed + previous) * 0.5 * dt
+            } else {
+                0.
+            };
+            angles.push((time, angle));
+            previous = speed;
+        }
+        ensure!(angles.len() >= 3, "Too few gyro readings");
+        Ok(Self {
+            angles,
+            orientation: orientation.into(),
+        })
+    }
+
+    fn sample(&self, at: f64) -> f64 {
+        let i = self
+            .angles
+            .partition_point(|s| s.0 < at)
+            .clamp(1, self.angles.len() - 1);
+        let (a, x) = self.angles[i - 1];
+        let (b, y) = self.angles[i];
+        x + (y - x) * ((at - a) / (b - a)).clamp(0., 1.)
+    }
+
+    fn correction(&self, at: f64) -> Result<f64> {
+        let end = self.angles.last().unwrap().0;
+        ensure!(
+            at >= 0. && at <= end + 0.000001,
+            "Gyro log does not cover the clip. Check the start offset."
+        );
+        // Fit a line to 101 equally spaced samples within ±250 ms. Evaluating
+        // it at the frame preserves a steady roll, even at the clip edges.
+        let start = (at - 0.25).max(0.);
+        let stop = (at + 0.25).min(end);
+        let mut sum = 0.;
+        let mut slope = 0.;
+        let mut squares = 0.;
+        for i in -50..=50 {
+            let dt = f64::from(i) * (stop - start) / 100.;
+            let v = self.sample((start + stop) * 0.5 + dt);
+            sum += v;
+            slope += v * dt;
+            squares += dt * dt;
+        }
+        let target = sum / 101. + slope / squares * (at - (start + stop) * 0.5);
+        Ok(target - self.sample(at))
+    }
+}
+
+fn timestamps(path: &Path) -> Result<Vec<f64>> {
+    let fields = "frame=best_effort_timestamp_time:stream=sample_aspect_ratio:stream_side_data=rotation:format=start_time";
+    let raw = crate::bounded::output(
+        ffprobe()?
+            .args([
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                FORMATS,
+                "-select_streams",
+                "V:0",
+                "-show_entries",
+                fields,
+                "-of",
+                "json",
+            ])
+            .arg(path),
+        4 * 1024 * 1024,
+        "ffprobe",
+        "Cannot read video frame times",
+    )?;
+    let info: Value = serde_json::from_slice(&raw)?;
+    let stream = &info["streams"][0];
+    ensure!(
+        matches!(stream["sample_aspect_ratio"].as_str(), None | Some("1:1"))
+            && !stream["side_data_list"]
+                .as_array()
+                .is_some_and(|rows| rows
+                    .iter()
+                    .any(|s| s["rotation"].as_i64().unwrap_or_default() != 0)),
+        "Gyro correction needs square pixels and no display rotation"
+    );
+    let frames = info["frames"].as_array().context("Missing video frames")?;
+    ensure!(
+        (3..=MAX_FRAMES).contains(&frames.len()),
+        "Use a clip of 3 to 12,000 frames for gyro correction"
+    );
+    let mut times = Vec::with_capacity(frames.len());
+    let start = info["format"]["start_time"]
+        .as_str()
+        .context("Missing clip start time")?
+        .parse::<f64>()?;
+    for frame in frames {
+        let t = frame["best_effort_timestamp_time"]
+            .as_str()
+            .context("Missing frame time")?
+            .parse::<f64>()?
+            - start;
+        ensure!(
+            t.is_finite() && times.last().is_none_or(|prev| t - *prev >= 0.001),
+            "Unusable video timestamps"
+        );
+        times.push(t);
+    }
+    ensure!(
+        times[0] == 0.,
+        "Use a clip that starts on the first video frame"
+    );
+    Ok(times)
+}
+
+pub(super) struct Plan {
+    pub filter: String,
+    pub report: Value,
+    times: Vec<f64>,
+}
+
+impl Plan {
+    pub fn prepare(
+        path: &Path,
+        offset_ms: u32,
+        video: &Path,
+        info: &Value,
+        stage: &Path,
+    ) -> Result<Self> {
+        ensure!(
+            path.is_file() && !path.is_symlink(),
+            "Choose a local GCSV log"
+        );
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(MAX_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        ensure!(
+            bytes.len() as u64 <= MAX_BYTES,
+            "Use a gyro log up to 32 MiB"
+        );
+        let hash = format!("{:x}", Sha256::digest(&bytes));
+        let track = Track::parse(std::str::from_utf8(&bytes)?)?;
+        let times = timestamps(video)?;
+        let mut file = BufWriter::new(File::create_new(stage.join("roll.cmd"))?);
+        let mut peak = 0.0_f64;
+        for (i, &t) in times.iter().enumerate() {
+            let angle = track.correction(t - times[0] + f64::from(offset_ms) * 0.001)?;
+            ensure!(
+                angle.is_finite() && angle.abs() <= 0.25,
+                "Excessive roll. Check gyro units and timing."
+            );
+            peak = peak.max(angle.abs());
+            // Place each update halfway between frames to avoid rounding past
+            // its intended frame. Rotate expects positive clockwise radians.
+            let trigger = if i == 0 {
+                0.
+            } else {
+                (times[i - 1] + t) * 0.5 - times[0]
+            };
+            writeln!(file, "{trigger:.7} rotate angle {angle:.10};")?;
+        }
+        file.flush()?;
+        ensure!(
+            peak >= 0.0001,
+            "No measurable roll jitter. Check the sensor axis or choose Off."
+        );
+        let w = info["width"].as_u64().context("Missing frame width")? as f64;
+        let h = info["height"].as_u64().context("Missing frame height")? as f64;
+        // Fit the largest constant, same-aspect rectangle under every rotation.
+        let fit = (1. - 4. / w.min(h)) / (peak.cos() + peak.sin() * w.max(h) / w.min(h));
+        ensure!(
+            fit >= 0.75,
+            "Gyro correction would crop more than 25%. Check timing and sensor orientation."
+        );
+        let crop = |s: f64| (s * fit / 2.).floor() as u32 * 2;
+        let (cw, ch) = (crop(w), crop(h));
+        // Input already starts at the first frame. A setpts filter here can
+        // strip the last frame's duration even with passthrough timing.
+        let filter = format!(
+            "sendcmd=f=roll.cmd,rotate=0,crop={cw}:{ch},scale={w}:{h}:flags=lanczos,setsar=1"
+        );
+        Ok(Self {
+            filter,
+            times,
+            report: json!({"source_sha256":hash,"orientation":track.orientation,"offset_ms":offset_ms,
+            "axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
+        })
+    }
+    pub fn verify(&self, log: &Path, output: &Path) -> Result<()> {
+        ensure!(
+            super::digest(log)? == self.report["source_sha256"],
+            "Gyro log changed during rendering"
+        );
+        let rendered = timestamps(output)?;
+        ensure!(
+            rendered.len() == self.times.len()
+                && rendered
+                    .iter()
+                    .zip(&self.times)
+                    .all(|(a, b)| (a - b).abs() < 0.001),
+            "Gyro render changed video frame timing"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOG: &str = "GYROFLOW IMU LOG\nversion,1.3\nid,test\norientation,YZx\ntscale,0.001\ngscale,0.01\nt,gx,gy,gz\n100,10,4,2\n120,30,4,2\n140,50,4,2\n";
+
+    #[test]
+    fn reads_scaled_sensor_clock_and_signed_camera_axis() {
+        let track = Track::parse(LOG).unwrap();
+        assert!((track.sample(0.02) + 0.004).abs() < 1e-10);
+        assert!((track.sample(0.03) + 0.008).abs() < 1e-10);
+        assert!(track.correction(0.05).is_err());
+        let steady = Track::parse(&LOG.replace("YZx", "YxZ")).unwrap();
+        for t in [0., 0.01, 0.03, 0.04] {
+            assert!(steady.correction(t).unwrap().abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn rejects_ambiguous_logs_and_missing_samples() {
+        for bad in [
+            LOG.replace("YZx", "xxZ"),
+            LOG.replace("1.3", "99.0"),
+            LOG.replace("0.01", "NaN"),
+            LOG.replace("120,", "100,"),
+            LOG.replace("140,", "200,"),
+            LOG.replace("30,4", "inf,4"),
+            LOG.replace("tscale", "gscale"),
+            LOG.replace("10,4,2", "10,4"),
+            LOG.replace("100,10", "100,1000000"),
+        ] {
+            assert!(Track::parse(&bad).is_err());
+        }
+    }
+}

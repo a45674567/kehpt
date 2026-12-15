@@ -17,6 +17,7 @@ use std::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Shoot,
+    Video,
     Source,
     Library,
 }
@@ -39,6 +40,7 @@ struct Cached {
 struct Summary {
     files: usize,
     bytes: Option<u64>,
+    clip: Option<String>,
     #[serde(default)]
     pairs: usize,
     kept: Option<usize>,
@@ -119,6 +121,7 @@ fn load(mode: Mode, path: &str, active: Active, send: &impl Fn(Event)) -> io::Re
     let mut cmd = engine()?;
     match mode {
         Mode::Library => cmd.args(["library", "overview"]),
+        Mode::Video => cmd.args(["clip-overview", "--", path]),
         Mode::Source => cmd.args(["overview", "--source", "--", path]),
         Mode::Shoot => cmd.args(["overview", "--", path]),
     };
@@ -187,6 +190,7 @@ pub struct Strip {
     pub current: usize,
     pub files: Option<usize>,
     pub bytes: Option<u64>,
+    pub clip: Option<String>,
     pub kept: Option<usize>,
     pub pairs: usize,
     pub drives: Vec<Drive>,
@@ -235,6 +239,7 @@ impl Strip {
                 Ok(Event::Summary(summary)) => {
                     self.files = Some(summary.files);
                     self.bytes = summary.bytes;
+                    self.clip = summary.clip;
                     self.kept = summary.kept;
                     self.pairs = summary.pairs;
                     self.drives = summary.drives;
@@ -248,7 +253,9 @@ impl Strip {
                 Ok(Event::Finished(false)) | Err(mpsc::TryRecvError::Disconnected) => {
                     self.pending = None;
                     self.error = Some(
-                        if mode == Mode::Library {
+                        if mode == Mode::Video {
+                            "Check the SDR clip, FFmpeg and FFprobe."
+                        } else if mode == Mode::Library {
                             "Couldn’t read the catalogue."
                         } else if self.files.is_some() {
                             "Some photos couldn’t be previewed."

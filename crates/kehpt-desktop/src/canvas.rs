@@ -168,7 +168,69 @@ fn thumbs(ui: &mut Ui, r: Rect, strip: &mut Strip) {
     }
 }
 
-pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
+fn film(ui: &Ui, area: Rect, strip: &Strip) {
+    let p = ui.painter_at(area);
+    let unit = (area.width() / 32.).min(area.height() / 21.);
+    let center = area.center();
+    if let Some((_, tex)) = strip.frames.first() {
+        let width = area
+            .width()
+            .min((area.height() - unit * 2.8) * tex.aspect_ratio());
+        let r = Rect::from_center_size(center, vec2(width, width / tex.aspect_ratio()));
+        photo(ui, tex, r, 8, 0.);
+        return;
+    }
+    let reel = Rect::from_center_size(center, vec2(30., 19.) * unit);
+    p.rect_filled(reel, 10, INK);
+    for top in [reel.top() + unit, reel.bottom() - unit] {
+        for i in 0..16 {
+            let x = reel.left() + (i as f32 + 1.) * reel.width() / 17.;
+            p.rect_filled(
+                Rect::from_center_size(pos2(x, top), vec2(0.91, 0.62) * unit),
+                2,
+                RAISED,
+            );
+        }
+    }
+    let frame = Rect::from_center_size(center, vec2(26.5, 15.) * unit);
+    p.rect_filled(frame, 5, PANEL);
+    for i in 0..11 {
+        let f = i as f32 / 10.;
+        let points = (0..=100)
+            .map(|x| {
+                let t = x as f32 / 100.;
+                let y = 0.42 + 0.28 * f + (t * 5.8 + f * 0.61).cos() * 0.14;
+                pos2(
+                    frame.left() + frame.width() * t,
+                    frame.top() + frame.height() * y,
+                )
+            })
+            .collect();
+        p.add(egui::Shape::line(
+            points,
+            Stroke::new(
+                1.0_f32,
+                if i == 0 {
+                    ACCENT
+                } else {
+                    SUB.gamma_multiply(0.55)
+                },
+            ),
+        ));
+    }
+    p.circle_filled(center, 2.65 * unit, ACCENT);
+    p.add(egui::Shape::convex_polygon(
+        vec![
+            center + vec2(-0.7, -1.16) * unit,
+            center + vec2(1.3, 0.) * unit,
+            center + vec2(-0.7, 1.16) * unit,
+        ],
+        INK,
+        Stroke::NONE,
+    ));
+}
+
+pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip, video: bool) -> bool {
     let r = ui.max_rect();
     let p = ui.painter().clone();
     p.rect(
@@ -182,12 +244,22 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
     let live = strip.available();
     let pad = (r.width() * 0.05).clamp(16., 34.);
     let inner = r.shrink(pad);
-    let caption = if import {
+    let caption = if video {
+        "SDR video"
+    } else if import {
         "Import source"
     } else {
         "Current shoot"
     };
-    let status = if let Some(n) = strip.files {
+    let status = if video {
+        strip.clip.clone().unwrap_or_else(|| {
+            if strip.loading() {
+                "Reading clip…".into()
+            } else {
+                caption.into()
+            }
+        })
+    } else if let Some(n) = strip.files {
         let mut t = quantity(n, "photo");
         if let Some(k) = strip.kept {
             t.push_str(&format!("   ·   {} kept", count(k)));
@@ -211,7 +283,7 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
         0.
     };
     let bottom = inner.bottom() - thumb_height;
-    let hero = live && !import;
+    let hero = live && !import && !video;
     if hero {
         let (name, tex) = &strip.frames[strip.current];
         photo(ui, tex, r, 23, 0.);
@@ -247,7 +319,19 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
             pos2(inner.right(), bottom - 115.),
         );
         if art.height() > 90. {
-            fan(ui, art, strip);
+            if video {
+                film(ui, art, strip);
+                if !live
+                    && ui
+                        .interact(art, ui.id().with("open-clip"), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                {
+                    return true;
+                }
+            } else {
+                fan(ui, art, strip);
+            }
         }
     }
     p.rect_filled(badge, 20, Color32::from_black_alpha(130));
@@ -268,7 +352,9 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
         PAPER,
     );
     let title = if path.is_empty() {
-        if import {
+        if video {
+            "Drop a clip here"
+        } else if import {
             "Drop a card folder here"
         } else {
             "Drop a shoot here"
@@ -301,6 +387,16 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
     }
     let msg = if let Some(e) = &strip.error {
         e.clone()
+    } else if video {
+        if path.is_empty() {
+            "Choose an SDR video for your review copy.".into()
+        } else if strip.loading() {
+            "Finding a preview frame…".into()
+        } else if !live {
+            "No preview available.".into()
+        } else {
+            "Source frame · Before stabilisation and colour".into()
+        }
     } else if path.is_empty() {
         if import {
             "Or choose a folder on your computer."
@@ -324,7 +420,13 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip) -> bool {
     );
     let button = Rect::from_min_size(pos2(inner.left(), bottom - 38.), vec2(163., 38.));
     let resp = ui.interact(button, ui.id().with("browse"), Sense::click());
-    let title = if !path.is_empty() {
+    let title = if video {
+        if path.is_empty() {
+            "Choose clip"
+        } else {
+            "Change clip"
+        }
+    } else if !path.is_empty() {
         "Change folder"
     } else if import {
         "Choose source"
