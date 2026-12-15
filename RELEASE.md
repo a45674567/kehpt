@@ -1,6 +1,8 @@
-# Kehpt desktop RC 6 and Python reference release checks
+# Kehpt desktop RC 7 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+The [RC 7 installer checks](https://github.com/a45674567/kehpt/actions/runs/49545756398) passed on all three platforms. On Linux the extracted RC 6 and RC 7 packages also passed a separate upgrade, rollback and reinstall test on a generated project. The check covers ratings, edits, catalogue labels, proof returns and rendered output. Use `KEHPT_UPGRADE_BASELINE=rc6` for this baseline.
 
 The [RC 6 installer checks](https://github.com/a45674567/kehpt/actions/runs/49534844234) passed on all three platforms. A separate Linux check used the engines extracted from RC 5 and RC 6 packages in sequence. The same generated project retained its rating, saved edits, album and tag through upgrade, rollback and reinstall. The four-frame chart rendered with a mean absolute RGB difference of zero at each transition. This checks the sample project and does not establish compatibility for every catalogue or camera.
 

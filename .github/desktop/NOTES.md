@@ -1,17 +1,12 @@
-**Kehpt Desktop 0.5.0 RC 6** adds Studio, a redesigned workspace and new ways to search your photo library. Open a shoot once and switch between Cull, Review and Deliver in the sidebar. Choose **Views** in a narrow window.
+**Kehpt Desktop 0.5.0 RC 7** adds safer import retries and finer control over RAW colour, AI processing and multi-frame work.
 
-![The RC 6 workspace with a contact sheet and shortlist settings](https://raw.githubusercontent.com/a45674567/kehpt/f996de6ea5bab3513b33fbbbdab8bd08b599e87c/docs/workspace.png)
+### What changed since RC 6
 
-*Apollo 11 photographs courtesy of NASA.*
-
-### What changed since RC 5
-
-- **Import** shows photos as it finds them. Browse the contact sheet while copying and follow the file counts and verification progress.
-- **Review → Studio** develops RAW files, previews fine detail and exports 16-bit or floating-point TIFFs. Combine bracketed exposures, merge HDR, stack focus or stitch a horizontal panorama. Reopening a linear Studio TIFF preserves highlights above white.
-- **Develop** supports automatic subject selection and edge refinement with optional BiRefNet Lite and ViTMatte models. Studio can denoise, enhance or enlarge a photo 2× with separate model downloads.
-- **Library** combines an example photo with text. Review possible duplicates, confirm faces and approve suggested keywords. Compact an existing search index to reduce storage.
-- **Deliver → Video** previews short SDR clips and can correct roll using a synchronised Gyroflow log.
-- **Appearance** follows your system light or dark preference. The desktop menu adds high contrast. A new camera icon appears across platforms.
+- **Import** lets you stop after the current photo, sidecars and backup are verified. Keep the drives attached until you see **Stopped**. Repeat the import with the same settings to continue. The new report includes matching XMP files. Check skipped sidecars before clearing your card.
+- **Library** saves searches with a reference image, a description and a phrase to reduce the rank of unwanted results. You can reopen searches with the drive offline. If a reference changes, Kehpt prompts you to select it again.
+- **Similar Copies** lets you dismiss a pair, undo the decision or restore it later. Whole-file checksum matches remain visible.
+- **Review → Studio** adds **Pick grey** for white balance, a larger detail preview and adjustable AI strength. Set 2× size to 0% strength for a conventional enlargement without a model.
+- **Focus stack** can correct small changes in magnification. **Panorama** detects horizontal and vertical sweeps in either direction. Keep frames in order and aim for at least 20% textured overlap.
 
 ### Install or upgrade
 
@@ -25,6 +20,6 @@ Back up the complete shoot and catalogue before upgrading. Quit Kehpt and verify
 
 **This is a prerelease.** The Mac app is ad hoc signed and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block installation.
 
-The core workflow runs locally without Python. AI tools require compatible models and ONNX Runtime. Test them on copies before using them for client work. Frame alignment handles translation only. Panoramas require overlapping horizontal frames. GPU finishing is optional.
+The core workflow runs locally without Python. AI processing requires separate model downloads and ONNX Runtime. Older builds cannot display saved searches that use a reference photo or a negative phrase. Use a backed-up shoot for testing.
 
-[Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) · [Installation and rollback](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49534844234) · [Compare with RC 5](https://github.com/a45674567/kehpt/compare/desktop-v0.5.0-rc.5...desktop-v0.5.0-rc.6)
+[Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/docs/studio.md) · [Installation and rollback](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49545756398) · [Compare with RC 6](https://github.com/a45674567/kehpt/compare/desktop-v0.5.0-rc.6...desktop-v0.5.0-rc.7)

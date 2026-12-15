@@ -29,7 +29,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Desktop progress since RC 1
 
-[Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
+[Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
 - **Desktop** previews your photos before culling, estimates the shortlist, keeps the active shoot across Review and Deliver, and offers a star filter for delivery. Reconnect guides you through a whole-folder move.
 - **Import** shows transfer progress and can recheck a destination or backup after the card is disconnected. The [card assistant](NATIVE.md#card-suggestions) suggests destinations and a date layout from successful imports. The macOS menu bar offers to review newly mounted cards while Kehpt is running.
@@ -47,9 +47,9 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ### Seven-phase photography roadmap
 
-[Desktop RC 6](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) has the first implementation. [Current source](docs/studio.md) adds the following changes. See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
+[Desktop RC 6](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) has the first implementation. [Desktop RC 7](docs/studio.md) adds the following changes. See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
 
-| Phase | Available in RC 6 | Added on main since RC 6 | Next acceptance check |
+| Phase | Available in RC 6 | Added in RC 7 | Next acceptance check |
 | --- | --- | --- | --- |
 | 1 | Progressive contact sheet and live job progress | Stop import, checks or verification and retry safely | Interrupt transfers on slow removable drives |
 | 2 | Mixed search, model status and compact FP16 index | Save and reopen image and text queries, including offline references | Measure latency and relevance on large catalogues |

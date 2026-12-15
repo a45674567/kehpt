@@ -4,31 +4,31 @@
 
 Compare similar frames, make your edits and send your client a gallery, all from your computer. Kehpt keeps the originals in place and saves your choices alongside the shoot. No account or subscription is required.
 
-[Download Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
+[Download Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
 ## Install Kehpt
 
 The desktop preview includes the Rust app, command-line tools and LibRaw. You can start without Python or a model download.
 
-| System | Desktop RC 6 | Installation |
+| System | Desktop RC 7 | Installation |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
-| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
-| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
+| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
 
-**Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
-## New in RC 6
+## New in RC 7
 
-Switch tasks in the sidebar without reopening your shoot. The workspace follows your system’s light or dark appearance.
+- **Import** can stop after the current photo, its sidecars and backup finish verification. Repeat the import to continue. Kehpt rechecks matching XMP files and leaves edited sidecars alone.
+- **Library** saves searches that combine a reference photo with words. Dismiss a suggested duplicate and restore it later. Exact file matches stay visible.
+- **Review → Studio** lets you pick a neutral grey, inspect a larger crop and adjust AI strength. Focus stacks can compensate for small changes in magnification. Panorama now handles vertical sweeps too.
 
-Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [RC 6 Studio and Library guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) for setup, hardware requirements and limits.
+See the [Studio and Library guide](docs/studio.md) for setup, examples and limits.
 
 ![Cull in Desktop RC 6, with the photo grid, target count and genre settings](docs/workspace.png)
 
 *Photographs from [NASA’s Apollo 11 archive](https://images.nasa.gov/search?q=Apollo%2011). Your own photos appear when you open a folder.*
-
-**Building from source?** The [development guide](docs/studio.md) covers the new Stop control, saved visual searches, duplicate decisions, grey point picker, adjustable AI strength, focus alignment and vertical panoramas. These changes are pending release.
 
 ## Your first shoot
 
@@ -67,7 +67,7 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 [Video tools](NATIVE.md#work-with-video) support offline clip previews, live SDR colour comparison and stabilised MP4 review copies. Indexing and conversion require FFmpeg and FFprobe.
 
-[More in RC 6](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
+[More in RC 7](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
 
 ### Optional tools
 
