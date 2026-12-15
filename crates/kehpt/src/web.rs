@@ -339,6 +339,34 @@ pub fn proof(folder: &Path, server: &ServerArgs) -> Result<Value> {
     })
 }
 
+/// Sample the same relative position in each oriented original. Pin the
+/// crop to the image at the edges and never enlarge a small original.
+fn detail(dir: &Path, conn: &Connection, id: i64, x: u32, y: u32) -> Result<Reply> {
+    use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder};
+    const UNITS: u32 = 10000;
+    ensure!(x <= UNITS && y <= UNITS, "Choose a point inside the photo");
+    let path = edit::original(dir, conn, id)?;
+    let hash = digest(&path)?;
+    ensure!(
+        crate::recovery::check(conn, id, &path, &hash)?,
+        "Re-cull to verify this original before comparing details"
+    );
+    let image = photo::decode(&path)?;
+    let axis = |size: u32, position: u32| {
+        let extent = size.min(320);
+        let centre = (u64::from(position) * u64::from(size) / u64::from(UNITS)) as u32;
+        (centre.saturating_sub(extent / 2).min(size - extent), extent)
+    };
+    let (left, w) = axis(image.width(), x);
+    let (top, h) = axis(image.height(), y);
+    let patch = image::imageops::crop_imm(&image, left, top, w, h).to_image();
+    drop(image);
+    ensure!(digest(&path)? == hash, "Original changed during comparison");
+    let mut bytes = Vec::new();
+    PngEncoder::new(&mut bytes).write_image(patch.as_raw(), w, h, ExtendedColorType::Rgb8)?;
+    Ok(reply("image/png", bytes))
+}
+
 pub fn review(
     dir: &Path,
     server: &ServerArgs,
@@ -364,6 +392,7 @@ pub fn review(
         match (req.method().as_str(), path.as_slice()) {
             ("GET", [""]) => {
                 let page = include_str!("../../../kehpt/ui/templates/review.html")
+                    .replace("id=\"detail\" hidden", "id=\"detail\"")
                     .replace("id=\"keywords\" hidden", "id=\"keywords\"");
                 html(if let Some(editor) = editor.as_ref() {
                     page.replace("id=\"editor\" hidden", "id=\"editor\"")
@@ -428,6 +457,9 @@ pub fn review(
                     list.push(r)
                 }
                 json(json!(list))
+            }
+            ("GET", ["api", "detail", i, x, y]) => {
+                detail(&dir, &conn, i.parse()?, x.parse()?, y.parse()?)
             }
             ("GET", ["api", "preview", i]) => {
                 let p: String = conn.query_row(

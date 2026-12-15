@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Compare original detail across a burst in Survey. Pick a point or press D for a centre crop, then rate and switch frames without decoding them again.
 - Load thumbnails and controls near the visible rows when reviewing more than 200 photos. Keep keyboard focus and navigation across the full shoot.
 - Speed up repeated culls and re-selection by reusing database queries and loading burst membership in one pass. Stop safely if a photo belongs to more than one burst.
 - Check a learned style on held-out pairs in Deliver or with `kehpt evaluate-style`. Compare the colour errors of the unedited original, global curves and adaptive style.

@@ -120,6 +120,12 @@ For a RAW workflow, choose **Let the external editor open originals** or omit `-
 
 Kehpt sends one file to the selected application. The application decides whether to open it, start an import or show another prompt. A successful launch does not confirm a catalogue import or transfer Kehpt’s editable settings. JPEG copies remain in the folder after the editor closes.
 
+### Compare focus across a burst
+
+In Review, open a photo and press **S**. Select **Pick detail** and click a feature such as an eye. Each visible frame shows a crop at the same relative position. Press **D** from the whole-frame view to compare centres. Press **D** again or choose **Whole frames** to return. Move with the arrow keys and rate with **0–5**. Press **Esc** to return to the selected photo.
+
+Kehpt decodes each visible original on demand, after orientation and before edits. It sends up to 320 × 320 pixels as a lossless PNG to the local viewer. Near an edge the crop shifts inward. A narrow window may scale it down. The point stays fixed across the burst, so a moving subject may leave the crop. Reconnect missing originals to compare them. If a file has changed, check it against your backup.
+
 ### Keep exposure brackets together
 
 In Cull, enable **Keep exposure brackets together** or run `kehpt cull SHOOT --protect-brackets --no-export`. The option is off by default. Kehpt keeps every frame in a likely set, counting those frames towards the target even if the whole set takes you over it. Your manual keeps and rejects take precedence.

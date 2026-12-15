@@ -188,7 +188,34 @@ async function brackets(page) {
   await page.waitForSelector('#survey.open');
   const labels = await page.locator('.sv-top').allTextContents();
   assert.deepEqual(labels.map(s => s.split(' · ')[1]), ['-1 EV', '0 EV', '+1.06 EV']);
-  console.log('Passed bracket filter, explanations and dark-to-light survey order');
+  const requests = [];
+  page.on('request', r => {
+    if (r.url().includes('/api/detail/')) requests.push(new URL(r.url()).pathname);
+  });
+  const cropsReady = () => page.waitForFunction(() =>
+    [...document.querySelectorAll('.sv-img.detail')].filter(img => img.naturalWidth === 320 && img.naturalHeight === 320).length === 3);
+  const first = page.locator('.sv-img').first();
+  await page.waitForFunction(() => document.querySelector('.sv-img').naturalWidth > 0);
+  await page.click('#detail');
+  const tile = await first.boundingBox();
+  await page.mouse.click(tile.x + tile.width / 4, tile.y + tile.height / 2);
+  await cropsReady();
+  assert.equal(requests.length, 3);
+  const points = requests.map(url => url.split('/').slice(-2).map(Number));
+  assert.ok(points.every(([x, y]) => Math.abs(x - 2500) < 40 && Math.abs(y - 5000) < 40));
+  await page.keyboard.press('ArrowRight');
+  await Promise.all([page.waitForResponse(r => r.url().includes('/api/rate/') && r.ok()), page.keyboard.press('4')]);
+  await page.waitForSelector('.sv-tile.focus .stars[aria-label="4 stars"]');
+  assert.equal(requests.length, 3);
+  await page.keyboard.press('d');
+  await page.waitForSelector('.sv-img:not(.detail)');
+  await page.keyboard.press('d');
+  await cropsReady();
+  assert.equal(requests.length, 6);
+  assert.ok(requests.slice(3).every(url => url.endsWith('/5000/5000')));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.sv-img').count(), 0);
+  console.log('Passed bracket filter, dark-to-light survey, original crops, navigation and rating');
 }
 
 // Four-frame bursts on disk. Exercise the real selections and preview endpoints.

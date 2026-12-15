@@ -1459,3 +1459,47 @@ fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
     }
     assert_eq!(fs::read(t.join("shoot/portrait.jpg")).unwrap(), original);
 }
+
+#[test]
+fn survey_details_use_original_pixels_and_check_the_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let file = t.join("shoot/portrait.jpg");
+    let small = fs::read(&file).unwrap();
+    fs::write(t.join("shoot/small.jpg"), &small).unwrap();
+    image::RgbImage::from_fn(1376, 784, |x, y| {
+        image::Rgb([x as u8, y as u8, (x ^ y) as u8])
+    })
+    .save(&file)
+    .unwrap();
+    let source = image::open(&file).unwrap().to_rgb8();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    for (x, y, left, top) in [
+        (0, 0, 0, 0),
+        (5000, 5000, 528, 232),
+        (10000, 10000, 1056, 464),
+    ] {
+        let bytes = server.get(&format!("/api/detail/1/{x}/{y}"));
+        assert_eq!(
+            image::guess_format(&bytes).unwrap(),
+            image::ImageFormat::Png
+        );
+        let pixels = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert!(pixels == image::imageops::crop_imm(&source, left, top, 320, 320).to_image());
+    }
+    let pixels = image::load_from_memory(&server.get("/api/detail/2/5000/5000"))
+        .unwrap()
+        .to_rgb8();
+    assert!(pixels == image::load_from_memory(&small).unwrap().to_rgb8());
+    for path in [
+        "/api/detail/1/10001/0",
+        "/api/detail/1/5000/-1",
+        "/api/detail/999/0/0",
+    ] {
+        server.request(path, None, "", 400);
+    }
+    fs::write(&file, small).unwrap();
+    server.request("/api/detail/1/5000/5000", None, "", 400);
+}

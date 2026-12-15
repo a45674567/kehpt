@@ -128,6 +128,10 @@
              flex-direction: column; overflow: hidden; }
   .sv-tile.focus { border-color: var(--accent); opacity: 1; }
   .sv-img { width: 100%; height: 52vh; object-fit: contain; background: var(--photo-well); }
+  .choose-detail .sv-img {cursor:crosshair}
+  .sv-img.detail {object-fit:scale-down;height:320px;max-height:52vh}
+  #detail-help {font-size:13px;color:var(--text2);text-align:center;padding:6px}
+  #detail-help:empty {display:none}
   .sv-meta { padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 10px;
              align-items: center; font-size: 11px; color: var(--text2); }
   .sv-name { color: var(--text); font-size: 12px; }
@@ -267,8 +271,10 @@
   <div class="survey-head">
     <button onclick="surveyClose()">‹ Review</button><strong id="sv-title">Survey</strong>
     <span id="sv-count"></span>
+    <button id="detail" hidden title="Compare original crops · D for centre" aria-pressed="false">Pick detail</button>
     <span class="hint">&larr;&rarr; move &middot; K keep &middot; R reject &middot; 0-5 rate &middot; Enter/S/Esc back</span>
   </div>
+  <div id="detail-help" role="status"></div>
   <div class="survey-grid" id="sv-grid"></div>
 </div>
 
@@ -675,6 +681,69 @@ async function lbRate(star) {
 let svIds = [];
 let svFocus = 0;
 
+const surveyGrid=document.getElementById('sv-grid');
+const detailButton=document.getElementById('detail');
+let detailPoint=null,choosingDetail=false;
+const visibleCrops=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(!isIntersecting||!target.isConnected)continue;
+    visibleCrops.unobserve(target);
+    target.src=target.dataset.crop;
+  }
+},{root:surveyGrid}):null;
+
+function detailMode(point,choose=false){
+  const change=point!==detailPoint;
+  detailPoint=point;choosingDetail=choose;
+  detailButton.textContent=point?'Whole frames':choose?'Cancel':'Pick detail';
+  detailButton.setAttribute('aria-pressed',String(!!point||choose));
+  surveyGrid.classList.toggle('choose-detail',choose);
+  document.getElementById('detail-help').textContent=choose?
+    'Click a spot to compare it across frames, or press D for the centre.':
+    point?'Original detail · same position in each frame':'';
+  if(change){
+    visibleCrops?.disconnect();
+    surveyGrid.replaceChildren();
+    if(surveyIsOpen())renderSurvey();
+  }
+}
+detailButton.onclick=()=>detailMode(null,!detailPoint&&!choosingDetail);
+
+function pickDetail(e){
+  const image=e.target;
+  if(!choosingDetail||!image.matches('.sv-img')||!image.naturalWidth)return;
+  const rect=image.getBoundingClientRect();
+  const scale=Math.min(rect.width/image.naturalWidth,rect.height/image.naturalHeight);
+  const x=0.5+(e.clientX-rect.left-rect.width/2)/(image.naturalWidth*scale);
+  const y=0.5+(e.clientY-rect.top-rect.height/2)/(image.naturalHeight*scale);
+  if(x<0||y<0||x>1||y>1)return;
+  detailMode([Math.round(x*10000),Math.round(y*10000)]);
+}
+
+function surveyTile(m,n){
+  const tile=document.createElement('div');
+  tile.onclick=e=>{svSetFocus(n,false);pickDetail(e)};
+  const img=new Image();
+  img.className='sv-img';
+  img.alt=m.filename;
+  if(detailPoint){
+    img.classList.add('detail');
+    img.alt='Loading original detail…';
+    img.dataset.crop='/api/detail/'+m.id+'/'+detailPoint.join('/');
+    img.onload=()=>{img.alt='Original detail of '+m.filename};
+    img.onerror=()=>{img.alt='Detail unavailable. Check the original and re-cull if needed.'};
+    if(visibleCrops)visibleCrops.observe(img);
+    else {img.loading='lazy';img.src=img.dataset.crop}
+  }else{
+    img.src='/api/preview/'+m.id;
+  }
+  const meta=document.createElement('div');
+  meta.className='sv-meta';
+  tile.append(img,meta);
+  surveyGrid.appendChild(tile);
+  return tile;
+}
+
 function surveyIsOpen() {
   return document.getElementById('survey').classList.contains('open');
 }
@@ -695,42 +764,54 @@ function surveyOpen() {
 
 function surveyClose() {
   document.getElementById('survey').classList.remove('open');
+  detailMode(null);
+  surveyGrid.replaceChildren();
   document.getElementById('lightbox').inert=false;
   lbJump(svIds[svFocus]);
+  document.querySelector('.review-bar button').focus();
 }
 
 function renderSurvey() {
-  const members = svIds.map(id => allImages.find(i => i.id === id)).filter(Boolean);
+  if(!surveyIsOpen())return;
+  const byId=new Map(allImages.map(img=>[img.id,img]));
+  const members = svIds.map(id => byId.get(id)).filter(Boolean);
   if (!members.length) return;
   const top = members.reduce((b, m) => (m.composite || 0) > (b.composite || 0) ? m : b, members[0]);
   document.getElementById('sv-count').textContent =
     `${members.length} frames, ${members.filter(m => m.selected).length} kept`;
-  document.getElementById('sv-grid').innerHTML = members.map((m, n) => {
+  members.forEach((m, n) => {
     const state = m.selected ? 'kept' : (m.maybe ? 'maybe' : 'rejected');
     const label = m.selected ? 'Keep' : (m.maybe ? 'Maybe' : 'Reject');
-    return `
-    <div class="sv-tile ${state}${n === svFocus ? ' focus' : ''}" onclick="svSetFocus(${n})">
-      <img class="sv-img" src="/api/preview/${m.id}" alt="${esc(m.filename)}">
-      <div class="sv-meta">
+    const tile=surveyGrid.children[n]||surveyTile(m,n);
+    tile.className='sv-tile '+state+(n===svFocus?' focus':'');
+    tile.lastElementChild.innerHTML=`
         <span class="sv-name">${esc(m.filename)}</span>
         <span>${label}</span>
-        <span class="stars">${starsHtml(m.star)}</span>
+        <span class="stars" aria-label="${m.star||0} stars">${starsHtml(m.star)}</span>
         <span>Q ${((m.composite||0)*100).toFixed(0)}%</span>
         <span>Shp ${((m.sharpness||0)*100).toFixed(0)}%</span>
         ${m.blink_flag ? '<span style="color:var(--red)">Blink</span>' : ''}
         ${m.bracket_size ? '<span class="sv-top">'+esc(bracketLabel(m))+'</span>' : m.id === top.id ? '<span class="sv-top">Top score</span>' : ''}
-      </div>
-    </div>`;
-  }).join('');
+      `;
+  });
+  surveyGrid.children[svFocus]?.scrollIntoView({block:'nearest'});
 }
 
-function svSetFocus(n) {
+function svSetFocus(n,scroll=true) {
+  surveyGrid.children[svFocus]?.classList.remove('focus');
   svFocus = Math.max(0, Math.min(svIds.length - 1, n));
-  renderSurvey();
+  surveyGrid.children[svFocus]?.classList.add('focus');
+  if(scroll)surveyGrid.children[svFocus]?.scrollIntoView({block:'nearest'});
 }
 
 async function surveyKey(e) {
   const id = svIds[svFocus];
+  if(e.key==='Enter'&&e.target===detailButton)return;
+  if(e.key.toLowerCase()==='d'&&!detailButton.hidden){
+    e.preventDefault();
+    if(!e.repeat)detailMode(detailPoint?null:[5000,5000]);
+    return;
+  }
   if (e.key === 'Escape' || e.key === 'Enter' || e.key === 's' || e.key === 'S') {
     e.preventDefault(); surveyClose(); return;
   }

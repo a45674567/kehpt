@@ -30,7 +30,7 @@ npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
 CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
 ```
 
-This checks the Develop controls, linear and radial masks, keyboard navigation, exposure bracket review and video player against the running Rust engine. The test generates a studio image, a 4,000-frame review project and an MKV clip. It checks scrolling to the last photo, returning by keyboard, filtering, changing decisions and playing across a video section boundary. It removes the catalogue after the run.
+This checks the Develop controls, linear and radial masks, keyboard navigation, exposure bracket review, synchronised detail crops and video player against the running Rust engine. The test generates a studio image, a 4,000-frame review project and an MKV clip. It checks scrolling to the last photo, returning by keyboard, filtering, changing decisions and playing across a video section boundary. It removes the catalogue after the run.
 
 ### Repeatable large-shoot check
 
