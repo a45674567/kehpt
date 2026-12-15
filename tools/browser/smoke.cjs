@@ -139,6 +139,28 @@ async function editor(page) {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   assert.deepEqual(await pixels(), brushed);
+  await page.click('#add-subject');
+  await ready();
+  assert.match(await page.innerText('#gradient-help'), /inside the subject/);
+  await mark(0);
+  assert.match(await page.innerText('#gradient-help'), /background/);
+  await mark(0.33);
+  await ready();
+  assert.equal(await page.getAttribute('#inspect-gradient', 'aria-pressed'), 'true');
+  const subject = await pixels();
+  assert.ok(subject[1].every(c => c > 240) && subject[2].every(c => c < 15));
+  await page.click('#paint');
+  await mark(0.33);
+  await ready();
+  assert.ok((await pixels())[2].every(c => c > 240));
+  await page.click('#undo');
+  await ready();
+  assert.deepEqual(await pixels(), subject);
+  await page.click('#invert');
+  await ready();
+  assert.ok((await pixels())[1].every(c => c < 15));
+  await page.click('#inspect-gradient');
+  await ready();
   await page.click('#gradients summary');
   const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24">
@@ -173,7 +195,7 @@ async function editor(page) {
   await Promise.all([page.waitForResponse(r => r.url().endsWith('/save') && r.ok()), page.click('#save')]);
   await page.reload();
   await ready();
-  assert.equal(await page.locator('#layer option').count(), 3);
+  assert.equal(await page.locator('#layer option').count(), 4);
   assert.equal(await page.getAttribute('#invert', 'aria-pressed'), 'true');
   assert.equal(await page.inputValue('#luminance_blue'), '1');
   assert.equal(await page.inputValue('#vibrance'), '47');
@@ -182,7 +204,7 @@ async function editor(page) {
   assert.equal(await page.inputValue('#point-y'), '130');
   assert.deepEqual(await pixels(), edited);
   assert.ok(await page.isDisabled('#save'));
-  console.log('Passed backdrop selection, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
+  console.log('Passed backdrop selection, guided subject, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 
 // Generate a second shoot from the editor chart. Only the exposure metadata

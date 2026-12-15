@@ -1424,7 +1424,8 @@ fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
         {"radius":100,"erase":false,"points":[[2500,2500],[7500,2500]]},
         {"radius":80,"erase":true,"points":[[5000,2500]]}
     ]});
-    frame["gradients"] = json!([linear, radial, brush]);
+    let subject = json!({"shape":"subject","start":[0.5,0.5],"end":[0.9,0.1],"exposure":0.15,"saturation":0,"feather":60,"invert":false});
+    frame["gradients"] = json!([linear, radial, brush, subject]);
     frame["gradients"][2]["strokes"][0]["radius"] = json!(200);
     server.request("/edit/1/save", Some(&frame), "", 400);
     frame["gradients"][2]["strokes"][0]["radius"] = json!(100);
@@ -1438,6 +1439,12 @@ fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
     server.request("/edit/1/save", Some(&frame), "", 400);
     frame["gradients"][0]["feather"] = json!(100);
     frame["inspect_gradient"] = json!(3);
+    let subject_mask = image::load_from_memory(&server.post("/edit/1/preview", &frame))
+        .unwrap()
+        .to_rgb8();
+    assert!(subject_mask[(80, 60)][0] > 225);
+    assert!(subject_mask[(144, 12)][0] < 30);
+    frame["inspect_gradient"] = json!(4);
     server.request("/edit/1/preview", Some(&frame), "", 400);
     frame["inspect_gradient"] = json!(1);
     let mask = image::load_from_memory(&server.post("/edit/1/preview", &frame))

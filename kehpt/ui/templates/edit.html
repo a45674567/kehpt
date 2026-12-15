@@ -190,8 +190,9 @@ select{width:62%}
 </details>
 <details id="gradients">
 <summary>Local masks<small id="gradient-count"></small></summary>
-<p>Click twice for a gradient or paint a freehand mask.</p>
-<div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button><button id="add-brush">+ Brush</button></div>
+<p>Pick a subject and background, place a gradient or paint a mask.</p>
+<div class="row"><button id="add-subject">+ Subject</button><button id="add-brush">+ Brush</button></div>
+<div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button></div>
 <label id="pen-options" hidden><span class="row">Brush radius<output id="pen-radius"></output></span>
 <input id="pen-size" type="range" min="3" max="150" value="45"></label>
 <p id="gradient-help" aria-live="polite"></p>
@@ -419,23 +420,25 @@ function gradientControls(){
   el('gradient-count').textContent=g?gradients.length+' / 8':'';
   el('gradient-tools').hidden=!g||!!drawing;
   const lock=busy||comparing||loadingOriginal;
-  for(const shape of ['linear','radial']){
+  for(const shape of ['linear','radial','subject']){
     const button=el('add-'+shape),active=drawing?.shape===shape;
     button.disabled=lock||!ready||(!active&&gradients.length>=8);
-    button.textContent=active?'Cancel':shape==='linear'?'+ Linear':'+ Radial';
+    button.textContent=active?'Cancel':'+ '+shape[0].toUpperCase()+shape.slice(1);
     button.setAttribute('aria-pressed',String(active));
   }
   const radial=drawing?.shape==='radial';
+  const subject=drawing?.shape==='subject';
   el('gradient-help').textContent=drawing?
-    (drawing.start?(radial?'Click the outer edge.':'Click where the effect ends.'):
+    (subject?(drawing.start?'Click the background outside the subject.':'Click inside the subject.'):
+    drawing.start?(radial?'Click the outer edge.':'Click where the effect ends.'):
     (radial?'Click the centre.':'Click where the effect is strongest.'))+' Esc cancels.':
-    inspect?'White shows full effect. Black protects the photo.':'';
+    inspect?(g?.shape==='subject'?'Check the white area. Refine with Paint and Erase, or reposition both points.':'White shows full effect. Black protects the photo.'):'';
   for(const item of document.querySelectorAll('#gradient-tools button,#gradient-tools input,#layer'))item.disabled=lock;
   penControls(lock);
   if(!g)return;
   el('redraw').hidden=g.shape==='brush';
   const select=el('layer');
-  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush'}[m.shape]));
+  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject'}[m.shape]));
   if(select.dataset.labels!==labels.join()){
     select.replaceChildren(...labels.map((s,i)=>new Option(s,i)));
     select.dataset.labels=labels.join();
@@ -470,6 +473,7 @@ function placeGradient(point){
     return;
   }
   stopRepair();
+  if(shape==='subject')inspect=true;
   if(redraw)updateGradient({start,end});
   else{
     layer=gradients.length;
@@ -479,7 +483,7 @@ function placeGradient(point){
   remember();
 }
 if(el('gradients')){
-  for(const shape of ['linear','radial'])el('add-'+shape).onclick=()=>beginGradient(shape);
+  for(const shape of ['linear','radial','subject'])el('add-'+shape).onclick=()=>beginGradient(shape);
   el('redraw').onclick=()=>beginGradient(gradients[layer].shape,true);
   el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
   el('invert').onclick=()=>{updateGradient({invert:!gradients[layer].invert});remember()};

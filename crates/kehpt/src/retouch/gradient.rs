@@ -1,5 +1,6 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
+use super::subject::Guide;
 use anyhow::{ensure, Result};
 use image::RgbImage;
 use rayon::prelude::*;
@@ -13,6 +14,7 @@ enum Shape {
     Linear,
     Radial,
     Brush,
+    Subject,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -149,7 +151,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
         }
         let valid = match (g.shape, g.start, g.end) {
             (Shape::Brush, None, None) => !g.strokes.is_empty(),
-            (Shape::Linear | Shape::Radial, Some(a), Some(b)) => {
+            (Shape::Linear | Shape::Radial | Shape::Subject, Some(a), Some(b)) => {
                 a.iter().chain(&b).all(|v| (0.0..=1.0).contains(v))
                     && (a[0] - b[0]).hypot(a[1] - b[1]) >= 0.005
             }
@@ -166,7 +168,8 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
     Ok(gradients)
 }
 
-struct Mask {
+struct Mask<'a> {
+    subject: Option<(&'a Guide, Vec<u8>)>,
     segments: Vec<Segment>,
     shape: Shape,
     origin: [f32; 2],
@@ -177,13 +180,16 @@ struct Mask {
     gain: f32,
     saturation: f32,
 }
-impl Mask {
-    fn new(g: &Gradient, w: u32, h: u32) -> Self {
+impl<'a> Mask<'a> {
+    fn new(g: &Gradient, w: u32, h: u32, guide: Option<&'a Guide>) -> Self {
         let scale = |[x, y]: [f64; 2]| [x as f32 * w as f32, y as f32 * h as f32];
         let origin = scale(g.start.unwrap_or([0., 0.]));
         let [x, y] = scale(g.end.unwrap_or([1., 1.]));
         let delta = [x - origin[0], y - origin[1]];
         Self {
+            subject: guide
+                .filter(|_| matches!(g.shape, Shape::Subject))
+                .map(|guide| (guide, guide.segment(origin, [x, y], g.feather))),
             shape: g.shape,
             segments: Segment::compile(&g.strokes, w, h),
             origin,
@@ -200,16 +206,24 @@ impl Mask {
         let t = match self.shape {
             Shape::Linear => 1. - (x * self.delta[0] + y * self.delta[1]) * self.norm,
             Shape::Radial => 1. - ((x * x + y * y) * self.norm).sqrt(),
-            Shape::Brush => 0.,
+            Shape::Brush | Shape::Subject => 0.,
         };
         smooth(t * self.width)
     }
-    fn scanline(&self, offset: usize, y: f32, w: usize) -> Vec<f32> {
-        if self.segments.is_empty() {
+    fn scanline(&self, offset: usize, y: f32, pixels: &[[u8; 3]]) -> Vec<f32> {
+        if self.segments.is_empty() && self.subject.is_none() {
             return Vec::new();
         }
-        let mut line: Vec<_> = (offset..offset + w)
-            .map(|x| self.base(x as f32 + 0.5, y))
+        let mut line: Vec<_> = pixels
+            .iter()
+            .enumerate()
+            .map(|(x, p)| {
+                let x = (offset + x) as f32 + 0.5;
+                match &self.subject {
+                    Some((guide, mask)) => guide.weight(mask, x, y, p),
+                    None => self.base(x, y),
+                }
+            })
             .collect();
         for s in &self.segments {
             s.paint(offset, y, &mut line, self.width)
@@ -248,10 +262,17 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
         return Ok(());
     }
     let (w, h) = photo.dimensions();
-    let masks: Vec<_> = gradients.iter().map(|g| Mask::new(g, w, h)).collect();
+    ensure!(w > 0 && h > 0, "Empty local adjustment image");
+    let guide = gradients
+        .iter()
+        .any(|g| matches!(g.shape, Shape::Subject))
+        .then(|| Guide::new(photo));
+    let masks: Vec<_> = gradients
+        .iter()
+        .map(|g| Mask::new(g, w, h, guide.as_ref()))
+        .collect();
     let decode = &*LINEAR;
     let encode = &*SRGB;
-    ensure!(w > 0 && h > 0, "Empty gradient image");
     photo
         .as_mut()
         .par_chunks_exact_mut(3 * w as usize)
@@ -264,7 +285,7 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
                 let offset = chunk * STRIP;
                 let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
                     Some(m) if inspect.is_none_or(|index| index == i) => {
-                        m.scanline(offset, y, strip.len())
+                        m.scanline(offset, y, strip)
                     }
                     _ => Vec::new(),
                 });

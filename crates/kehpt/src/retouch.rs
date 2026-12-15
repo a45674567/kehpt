@@ -2,6 +2,7 @@
 //! the result of earlier ones, before colour and grain are applied.
 pub mod backdrop;
 pub mod gradient;
+mod subject;
 pub mod tracking;
 use anyhow::{ensure, Result};
 use image::{imageops, RgbImage};

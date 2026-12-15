@@ -346,13 +346,17 @@ Kehpt resolves the style from the full original and samples matching pixel centr
 
 Open **Local masks** in **Develop**. Choose **+ Linear**, click where the effect should be strongest, then click where it should end. For a sky, place the first point above the horizon and the second near it. Choose **+ Radial** and click the centre and outer edge to adjust a circular area. Press **Esc** to cancel placement.
 
+Choose **+ Subject** for a guided mask. Click inside the subject, then on the background you want to exclude. Kehpt shows the mask immediately. Check the white area and use **Paint** and **Erase** to refine it. **Invert** switches the adjustment to the background. **Reposition** lets you choose both points again.
+
+This tool uses local colour differences and edges on the repaired photo after backdrop replacement. It works best with a distinct subject against a contrasting background. Similar colours, fine hair or busy scenes can confuse it. A nearly uniform frame may produce an empty mask. Check your full-resolution result since the mask is recalculated for delivery.
+
 Choose **+ Brush** and drag on the photo to paint a new mask. A click adds one spot. Use **Paint** or **Erase** on an existing mask to refine its edges, including on inverted gradients. **Brush radius** sets the size for the next stroke as a percentage of the shorter edge. Press **Esc** to cancel a stroke or leave brush mode. Undo and redo work one stroke at a time.
 
 Each frame supports up to eight masks with a combined limit of 96 strokes and 1,200 sampled points. The editor shows the remaining points while painting. If a stroke needs more than the available points, Kehpt discards that stroke.
 
-Each new mask starts at −0.5 EV. Adjust **Exposure** and **Saturation**, or reduce **Feather** to narrow the transition. **Invert** swaps the affected and protected areas. **Show mask** displays the selected area in white over black. Use **Show result** to see the photo again. Use the list to select a mask. **Reposition** moves the gradient and leaves painted refinements where you drew them.
+Each new mask starts at −0.5 EV. Adjust **Exposure** and **Saturation**, or reduce **Feather** to narrow the transition. **Invert** swaps the affected and protected areas. **Show mask** displays the selected area in white over black. Use **Show result** to see the photo again. Use the list to select a mask. **Reposition** changes the two markers and leaves painted refinements where you drew them.
 
-Save the edits on this frame. Kehpt applies the masks after repairs and backdrop replacement, before global colour and tone. **Apply saved edits** includes them in delivery and proofs. Editor hand-off of rendered JPEGs includes them too. Copying a look and matching repairs skip masks. The black-and-white mask stays out of exports. Older builds can fail to read brush masks or discard them if you save the photo again. Keep a backup before opening an edited project in an older version.
+Save the edits on this frame. Kehpt applies the masks after repairs and backdrop replacement, before global colour and tone. **Apply saved edits** includes them in delivery and proofs. Editor hand-off of rendered JPEGs includes them too. Copying a look and matching repairs skip masks. The black-and-white mask stays out of exports. Older builds can fail to read brush and subject masks or discard them if you save the photo again. Keep a backup before opening an edited project in an older version.
 
 ### Replace a plain studio background
 

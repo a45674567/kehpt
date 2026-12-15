@@ -30,7 +30,7 @@ npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
 CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
 ```
 
-This checks the Develop controls, freehand strokes, linear and radial masks, keyboard navigation, exposure bracket review, synchronised detail crops and video player against the running Rust engine. The test generates a studio image, a 4,000-frame review project and an MKV clip. It checks scrolling to the last photo, returning by keyboard, filtering, changing decisions and playing across a video section boundary. It removes the catalogue after the run.
+This checks the Develop controls, guided subject masks, freehand strokes, linear and radial masks, keyboard navigation, exposure bracket review, synchronised detail crops and video player against the running Rust engine. The test generates a studio image, a 4,000-frame review project and an MKV clip. It checks scrolling to the last photo, returning by keyboard, filtering, changing decisions and playing across a video section boundary. It removes the catalogue after the run.
 
 ### Repeatable large-shoot check
 
@@ -54,9 +54,9 @@ On a Linux workspace limited to two CPUs, three alternating runs of the 4,000-fr
 | Cached cull | 326 ms | 176 ms |
 | Selection only, two passes per run | 536 ms | 85 ms |
 
-The Linux engine also repeated the same decisions over four passes on 8,000 generated frames. A separate manual check used one Canon EOS 40D sRAW CR2, one Nikon D3S NEF and one Sigma SD9 X3F. Each original produced a 320 × 320 focus crop. With a linear and a radial gradient on each photo, full-size editor JPEGs matched the corresponding saved-edit deliveries byte for byte. The originals retained their SHA-256 hashes. Rescanning a catalogue with missing Sigma metadata restored the camera details and reused all three previews.
+The Linux engine also repeated the same decisions over four passes on 8,000 generated frames. A separate manual check used one Canon EOS 40D sRAW CR2, one Nikon D3S NEF and one Sigma SD9 X3F. Each original produced a 320 × 320 focus crop. With guided subject masks, brush strokes and both gradient types on each photo, full-size editor JPEGs matched the corresponding saved-edit deliveries byte for byte. The originals retained their SHA-256 hashes. Rescanning a catalogue with missing Sigma metadata restored the camera details and reused all three previews.
 
-This checks file handling on three examples. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
+This checks file handling on three examples. The matching files establish that the render paths agree. Mask accuracy around hair and other difficult boundaries still needs visual review. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
 
 ### Full-resolution rendering
 
