@@ -1,7 +1,12 @@
-# Third-party software
+# Third-party software and redistribution
 
-Kehpt's source uses the MIT license. Dependencies retain their own licenses.
-The wheel declares dependencies and contains no model weights or commercial assets.
+The [MIT license](LICENSE) covers Kehpt's original source. Retain the notices below when redistributing third-party code. The desktop installers include a dependency list, license texts and the LibRaw sources and build instructions. The Python reference package declares its dependencies separately and ships without model weights.
+
+- [LightCraft and craft-libs](#lightcraft-rendering-code) supply rendering code under MIT.
+- [Rust application](#rust-application) lists native dependencies and optional tools.
+- [Desktop packages](#desktop-packages) describes the user interface libraries and the replaceable LibRaw library under LGPL 2.1.
+
+## Python reference
 
 | Component | Use | Project license |
 | --- | --- | --- |

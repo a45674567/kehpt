@@ -4,3 +4,4 @@ recursive-include kehpt/ui/templates *.html
 include Cargo.toml Cargo.lock
 recursive-include crates *.rs *.toml *.sql *.json *.txt
 include NATIVE.md tools/package_native.sh
+include docs/python-reference.md

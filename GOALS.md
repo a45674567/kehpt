@@ -34,7 +34,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CULL-06 | AI-assisted review (keep/reject UI) | SHIPPED | Local browser UI (`kehpt review`) with Keep/Reject/Maybe/Uncertain filters, filmstrip, and XMP export |
 | CULL-07 | Survey (compare) mode, one-click rating brush, grid and loupe views | RC | Survey, keyboard stars, loupe, grid and click/drag rating brush. |
 | CULL-08 | Learns the user's culling preferences over time | SHIPPED | `kehpt insights` (`--apply`/`--reset`) + Phase 2 learned taste model (`kehpt taste`, `kehpt cull --taste`, `corrections.embedding_json`, optional `onnxruntime` embedder) in `v0.4.0` |
-| EXP-01 | XMP sidecars for Lightroom Classic and Capture One | SHIPPED | Foreign sidecars protected; `--overwrite-sidecars` creates verified `.kehpt-bak` |
+| EXP-01 | XMP sidecars for Lightroom Classic and Capture One | SHIPPED | Foreign sidecars protected by default. ExifTool read the expected values. Check the [empty-label discrepancy](RELEASE.md#xmp-reader-checks) in Lightroom Classic and Capture One. |
 | EXP-02 | One-click hand-off to Photoshop, Bridge, Photo Mechanic, Lightroom | PARTIAL | Open in a configured editor. Application-specific catalogue imports remain unverified. |
 | EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
 | EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Kehpt JSON profiles only. No third-party preset parser. |

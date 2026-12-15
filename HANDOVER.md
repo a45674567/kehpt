@@ -1,6 +1,6 @@
 # Kehpt Desktop RC 2 and Python reference 0.5.0rc1
 
-The [Desktop RC 1 preview](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) was published from cfb3fcf. The supplied 0-16 archive had matching source and tests and a newer feature map. See [GOALS.md](GOALS.md) for remaining gaps, [README.md](README.md) for commands and [RELEASE.md](RELEASE.md) for field checks.
+[Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
 
 ## Native candidate
 

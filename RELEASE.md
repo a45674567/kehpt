@@ -1,6 +1,6 @@
 # Kehpt desktop RC 2 and Python reference release checks
 
-Treat this revision as a candidate for evaluation on backed-up material. A push to main runs tests. It does not publish a release.
+Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
 
 ## Native application
 
@@ -98,3 +98,15 @@ On a disposable card, include a repeated frame, two sidecar styles and different
 For an interrupted verified transfer, inspect the manifest and source hashes, fix the storage problem, then rerun. Import and gather reuse identical files. Keep the original card until independent copies are confirmed. A failed development run can leave a partial output folder with `completed: false`. Choose a fresh destination on retry. If reverting, install the previous known-good revision in a new environment and restore the pre-upgrade project backup. Keep new exports and the separate library until verified.
 
 To publish an approved desktop preview, update the notes and SHA256SUMS under `.github/desktop` from the verified installers in macOS, Windows and Linux order. **Updating preview.json on main requests public prerelease publication.** Set the source commit and successful Tests push run ID, a new desktop tag and title. The desktop preview workflow verifies the source and file hashes before creating the release. A manual run retries the current manifest. Existing releases are never overwritten.
+
+## XMP reader checks
+
+On Desktop RC 2, ExifTool 13.25 read these values after three successive manual decisions on the same frame.
+
+| Decision | Rating | Label | xmpDM:pick |
+| --- | --- | --- | --- |
+| Keep | 5 | Green | 1 |
+| Reject | 0 | Empty string | -1 |
+| Rate again | 4 | Green | 1 |
+
+GExiv2 0.14.3 with Exiv2 0.28.5 returned `-1` for the empty reject label through `get_tag_string`. Changing the adjacent pick value to `0` made the reported label change to `0`. The sidecar itself contained an empty label. Confirm the results in Lightroom Classic and Capture One, including clearing an existing colour label, before marking that round trip verified.

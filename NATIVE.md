@@ -1,6 +1,6 @@
-# Kehpt for Rust
+# Kehpt desktop and command-line guide
 
-The native candidate runs the photography application in one Rust executable. It embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
+The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
 ## Desktop preview
 
