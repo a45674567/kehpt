@@ -361,6 +361,8 @@ Open **Local masks** in **Develop**. Choose **+ Linear**, click where the effect
 
 Choose **+ Subject** for a guided mask. Click inside the subject, then on the background you want to exclude. Kehpt shows the mask immediately. Check the white area and use **Paint** and **Erase** to refine it. **Invert** switches the adjustment to the background. **Reposition** lets you choose both points again.
 
+Try **Refine edges** to recover thin strands and small gaps along a contrasting boundary. Compare the mask with the option on and off. Kehpt estimates the two colours near the edge and adjusts partially covered pixels. On a patterned background it may pick up unwanted detail. Check the full-size JPEG before delivery. Existing subject masks keep their original rendering until you enable refinement.
+
 This tool uses local colour differences and edges on the repaired photo after backdrop replacement. It works best with a distinct subject against a contrasting background. Similar colours, fine hair or busy scenes can confuse it. A nearly uniform frame may produce an empty mask. Check your full-resolution result since the mask is recalculated for delivery.
 
 Choose **+ Brush** and drag on the photo to paint a new mask. A click adds one spot. Use **Paint** or **Erase** on an existing mask to refine its edges, including on inverted gradients. **Brush radius** sets the size for the next stroke as a percentage of the shorter edge. Press **Esc** to cancel a stroke or leave brush mode. Undo and redo work one stroke at a time.

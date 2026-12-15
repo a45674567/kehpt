@@ -139,6 +139,7 @@ async function editor(page) {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   assert.deepEqual(await pixels(), brushed);
+  assert.ok(await page.isHidden('#refine-edges'));
   await page.click('#add-subject');
   await ready();
   assert.match(await page.innerText('#gradient-help'), /inside the subject/);
@@ -147,6 +148,15 @@ async function editor(page) {
   await mark(0.33);
   await ready();
   assert.equal(await page.getAttribute('#inspect-gradient', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'false');
+  await page.click('#refine-edges');
+  await ready();
+  assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'true');
+  await page.click('#undo');
+  await ready();
+  assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'false');
+  await page.click('#redo');
+  await ready();
   const subject = await pixels();
   assert.ok(subject[1].every(c => c > 240) && subject[2].every(c => c < 15));
   await page.click('#paint');
@@ -196,7 +206,12 @@ async function editor(page) {
   await page.reload();
   await ready();
   assert.equal(await page.locator('#layer option').count(), 4);
+  await page.click('#gradients summary');
+  assert.ok(await page.isHidden('#refine-edges'));
+  await page.selectOption('#layer', '3');
+  assert.ok(await page.isVisible('#refine-edges'));
   assert.equal(await page.getAttribute('#invert', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'true');
   assert.equal(await page.inputValue('#luminance_blue'), '1');
   assert.equal(await page.inputValue('#vibrance'), '47');
   await page.click('#curves summary');
@@ -204,7 +219,7 @@ async function editor(page) {
   assert.equal(await page.inputValue('#point-y'), '130');
   assert.deepEqual(await pixels(), edited);
   assert.ok(await page.isDisabled('#save'));
-  console.log('Passed backdrop selection, guided subject, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
+  console.log('Passed backdrop selection, subject edge refinement, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 
 // Generate a second shoot from the editor chart. Only the exposure metadata

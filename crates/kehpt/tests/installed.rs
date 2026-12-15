@@ -1424,8 +1424,11 @@ fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
         {"radius":100,"erase":false,"points":[[2500,2500],[7500,2500]]},
         {"radius":80,"erase":true,"points":[[5000,2500]]}
     ]});
-    let subject = json!({"shape":"subject","start":[0.5,0.5],"end":[0.9,0.1],"exposure":0.15,"saturation":0,"feather":60,"invert":false});
+    let subject = json!({"shape":"subject","refine":true,"start":[0.5,0.5],"end":[0.9,0.1],"exposure":0.15,"saturation":0,"feather":60,"invert":false});
     frame["gradients"] = json!([linear, radial, brush, subject]);
+    let mut invalid = frame.clone();
+    invalid["gradients"][2]["refine"] = json!(true);
+    server.request("/edit/1/save", Some(&invalid), "", 400);
     frame["gradients"][2]["strokes"][0]["radius"] = json!(200);
     server.request("/edit/1/save", Some(&frame), "", 400);
     frame["gradients"][2]["strokes"][0]["radius"] = json!(100);

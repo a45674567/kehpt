@@ -9,6 +9,39 @@ pub struct Guide {
     scale: [f32; 2],
 }
 
+// One optional pair of local colour estimates per guide cell. Pixels away
+// from a boundary never need a colour projection at output resolution.
+#[derive(Clone, Copy, Default)]
+struct Edge {
+    background: [u8; 3],
+    foreground: [u8; 3],
+}
+
+pub struct Selection {
+    alpha: Vec<u8>,
+    edges: Vec<Edge>,
+}
+
+impl Edge {
+    fn refine(&self, pixel: &[u8; 3], base: f32) -> f32 {
+        if self.foreground == self.background {
+            return base;
+        }
+        let delta = |a: [u8; 3]| -> [f32; 3] {
+            std::array::from_fn(|i| f32::from(a[i]) - f32::from(self.background[i]))
+        };
+        let direction = delta(self.foreground);
+        let value = delta(*pixel);
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let t = (dot(value, direction) / dot(direction, direction)).clamp(0., 1.);
+        // When the pixel does not resemble a mixture of the two local
+        // colours, keep the guided segmentation (e.g. a third object).
+        let residual = std::array::from_fn(|i| value[i] - t * direction[i]);
+        let confidence = (1. - dot(residual, residual) / 1600.).max(0.);
+        base + confidence * confidence * (t - base)
+    }
+}
+
 fn difference(a: &[u8; 3], b: &[u8; 3]) -> u32 {
     a.iter()
         .zip(b)
@@ -79,7 +112,7 @@ impl Guide {
         cost
     }
 
-    pub fn segment(&self, subject: [f32; 2], background: [f32; 2], feather: u8) -> Vec<u8> {
+    fn segment(&self, subject: [f32; 2], background: [f32; 2], feather: u8) -> Vec<u8> {
         let fg = self.index(subject);
         let bg = self.index(background);
         let pixels = self.grid.as_raw().as_chunks::<3>().0;
@@ -101,8 +134,73 @@ impl Guide {
             .collect()
     }
 
+    pub fn select(
+        &self,
+        subject: [f32; 2],
+        background: [f32; 2],
+        feather: u8,
+        refine: bool,
+    ) -> Selection {
+        let alpha = self.segment(subject, background, feather);
+        let edges = if refine {
+            self.edges(&alpha)
+        } else {
+            Vec::new()
+        };
+        Selection { alpha, edges }
+    }
+
+    fn edges(&self, mask: &[u8]) -> Vec<Edge> {
+        let w = self.grid.width() as usize;
+        let h = self.grid.height() as usize;
+        let pixels = self.grid.as_raw().as_chunks::<3>().0;
+        // Estimate foreground and background only from confident neighbours.
+        // Avoid crossing low-contrast boundaries where noise dominates.
+        let mut edges = vec![Edge::default(); mask.len()];
+        for (i, edge) in edges.iter_mut().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let (left, right) = (x.saturating_sub(4), (x + 5).min(w));
+            let (top, bottom) = (y.saturating_sub(4), (y + 5).min(h));
+            let mut sums = [[0u32; 3]; 2];
+            let mut counts = [0u32; 2];
+            for row in top..bottom {
+                for j in row * w + left..row * w + right {
+                    let k = match mask[j] {
+                        0..=12 => 0,
+                        243.. => 1,
+                        _ => continue,
+                    };
+                    counts[k] += 1;
+                    for (v, c) in sums[k].iter_mut().zip(pixels[j]) {
+                        *v += u32::from(c);
+                    }
+                }
+            }
+            if counts.iter().any(|&n| n < 3) {
+                continue;
+            }
+            let [background, foreground] =
+                std::array::from_fn(|k| sums[k].map(|s| ((s + counts[k] / 2) / counts[k]) as u8));
+            if difference(&foreground, &background) >= 48 * 48 {
+                *edge = Edge {
+                    foreground,
+                    background,
+                };
+            }
+        }
+        edges
+    }
+
+    pub fn sample(&self, selection: &Selection, x: f32, y: f32, pixel: &[u8; 3]) -> f32 {
+        let base = self.weight(&selection.alpha, x, y, pixel);
+        if selection.edges.is_empty() {
+            return base;
+        }
+        selection.edges[self.index([x, y])].refine(pixel, base)
+    }
+
     // Joint interpolation respects edges in the full-resolution image.
-    pub fn weight(&self, mask: &[u8], x: f32, y: f32, pixel: &[u8; 3]) -> f32 {
+    fn weight(&self, mask: &[u8], x: f32, y: f32, pixel: &[u8; 3]) -> f32 {
         let w = self.grid.width() as usize;
         let h = self.grid.height() as usize;
         let u = (self.scale[0] * x - 0.5).clamp(0., (w - 1) as f32);
@@ -158,6 +256,57 @@ mod tests {
                 assert!(at(x, y) > 0.95, "{x} {y}")
             }
         }
+    }
+
+    #[test]
+    fn fine_edges_recover_single_pixel_strands_and_gaps() {
+        let img = RgbImage::from_fn(4096, 256, |x, y| {
+            let inside = if y == 120 {
+                x < 2060
+            } else if y == 134 {
+                x < 2036
+            } else {
+                x < 2048
+            };
+            Rgb(if inside {
+                [52, 35, 24]
+            } else {
+                [232, 215, 204]
+            })
+        });
+        let g = Guide::new(&img);
+        let sample = |refine| {
+            let s = g.select([100., 120.], [3800., 120.], 60, refine);
+            let at = |x, y| g.sample(&s, x as f32 + 0.5, y as f32 + 0.5, &img[(x, y)].0);
+            [at(2057, 120), at(2038, 134), at(2057, 121), at(2038, 135)]
+        };
+        let plain = sample(false);
+        assert!(plain[0] < 0.1 && plain[1] > 0.9, "{plain:?}");
+        let fine = sample(true);
+        assert!(
+            fine[0] > 0.9 && fine[1] < 0.1 && fine[2] < 0.1 && fine[3] > 0.9,
+            "{fine:?}"
+        );
+    }
+
+    #[test]
+    fn edge_refinement_preserves_mixed_pixels_and_unrelated_colours() {
+        let edge = Edge {
+            foreground: [40; 3],
+            background: [220; 3],
+        };
+        assert!((edge.refine(&[130; 3], 1.) - 0.5).abs() < 0.001);
+        assert_eq!(edge.refine(&[255, 0, 0], 0.25), 0.25);
+        assert_eq!(Edge::default().refine(&[1; 3], 0.7), 0.7);
+        let guide = Guide::new(&RgbImage::from_fn(31, 13, |x, _| {
+            Rgb([100 + (x % 5) as u8; 3])
+        }));
+        let edges = guide.edges(
+            &(0..31 * 13)
+                .map(|i| if i % 31 > 14 { 255 } else { 0 })
+                .collect::<Vec<_>>(),
+        );
+        assert!(edges.iter().all(|edge| edge.foreground == edge.background));
     }
 
     #[test]
