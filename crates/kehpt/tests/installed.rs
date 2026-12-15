@@ -911,3 +911,91 @@ fn variations_split_consistently_explain_why_and_keep_manual_overrides() {
         .iter()
         .any(|r| r["filename"] == "IMG_0002.jpg" && r["star"] == 5 && r["human_override"] == true));
 }
+
+#[test]
+fn tracked_repairs_follow_motion_skip_uncertainty_and_never_update_project_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = Installation::new(t);
+    let dir = t.join("shoot");
+    fs::create_dir(&dir).unwrap();
+    for (i, dx, dy) in [(1, 0, 0), (2, 2, -1), (3, 0, 0), (4, 2, -1), (50, 2, -1)] {
+        image::RgbImage::from_fn(160, 120, |x, y| {
+            let u = x as i32 - dx + 8;
+            let v = y as i32 - dy + 8;
+            let n = if i == 3 {
+                120
+            } else {
+                (u * v * 37 + v * v * 13 + u * u * 97) as u8
+            };
+            image::Rgb([n; 3])
+        })
+        .save(dir.join(format!("IMG_{i:04}.tif")))
+        .unwrap();
+    }
+    let cull = pkg.run(&[
+        "cull",
+        "shoot",
+        "--no-export",
+        "--phash-threshold",
+        "64",
+        "--timestamp-window",
+        "5",
+    ]);
+    assert_eq!(cull["total_groups"], 2);
+    let server = pkg.start(&["review", "shoot"]);
+    for i in 1..=5 {
+        server.post(&format!("/api/rate/{i}"), &json!({"star":5}));
+    }
+    let mut source = server.state();
+    source["spots"] = json!([{"mode":"heal","source_x":0.25,"source_y":0.5,"x":0.75,"y":0.5,"radius":0.05,"opacity":1.}]);
+    server.post("/edit/1/save", &source);
+    let mut existing = server.frame_state(4);
+    existing["settings"]["grain"] = json!(12);
+    server.post("/edit/4/save", &existing);
+    let result = pkg.run(&[
+        "develop",
+        "shoot",
+        "tracked",
+        "--saved-edits",
+        "--track-repairs",
+        "1",
+    ]);
+    assert_eq!(result["tracked_repairs"], 1);
+    assert_eq!(result["unmatched_repairs"], 1);
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(t.join("tracked/manifest.json")).unwrap()).unwrap();
+    let entry = |id: i64| {
+        manifest["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()
+    };
+    let aligned = &entry(2)["spots"][0];
+    assert!((aligned["x"].as_f64().unwrap() - 122. / 160.).abs() < 1e-6);
+    assert!((aligned["source_y"].as_f64().unwrap() - 59. / 120.).abs() < 1e-6);
+    assert_eq!(entry(3)["matched_repairs"], 0);
+    assert_eq!(entry(4)["adjustments"]["grain"], 12);
+    assert!(entry(4).get("repair_reference").is_none());
+    assert!(entry(5).get("repair_reference").is_none());
+    assert_eq!(server.frame_state(2)["spots"], json!([]));
+    pkg.run(&[
+        "gallery",
+        "shoot",
+        "proof",
+        "--saved-edits",
+        "--track-repairs",
+        "1",
+    ]);
+    let proof = fs::read_to_string(t.join("proof/manifest.json")).unwrap();
+    assert!(!proof.contains("source_x") && !proof.contains("repair_reference"));
+    pkg.run(&["develop", "shoot", "normal", "--saved-edits"]);
+    let read =
+        |folder: &str, i| fs::read(t.join(folder).join(format!("photo-{i:06}.jpg"))).unwrap();
+    for i in 1..=5 {
+        assert!(read("tracked", i) == read("proof", i));
+        assert_eq!(read("tracked", i) != read("normal", i), i == 2);
+    }
+}

@@ -100,7 +100,8 @@ From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` an
 1. Open a kept frame in review, choose Develop, compare to the original, save and reload. Test a stale save from a second tab. Download a JPEG and compare it with `kehpt develop SHOOT Individual --saved-edits`. The preview and face smoothing can vary with render resolution.
 2. Export a second batch using `--match-edit ID`. Check unedited frames and previously edited frames. Confirm individual project settings did not change.
 3. Create a proof gallery with `--saved-edits`. Open it with `kehpt proof PROOFS`. Favourite a subset, reload and download the list. Run `kehpt develop SHOOT Delivery --saved-edits --favourites favourites.json`. Compare delivered IDs and hashes against the selected photos. Try an unrelated gallery, a forged filename and a changed original on a disposable copy. Verify each fails before output.
-4. Compare project RAW and sidecar hashes before and after editing. Preserve the project database for future proof returns.
+4. Track a repair across a burst containing small movements, a turned subject, a flat wall and a frame with saved edits. Inspect the matched positions in the delivery manifest and compare the JPEGs with an untracked run. Check all proposed changes at full resolution.
+5. Compare project RAW and sidecar hashes before and after editing. Preserve the project database for future proof returns.
 
 ## Before general availability
 

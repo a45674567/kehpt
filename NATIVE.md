@@ -252,6 +252,19 @@ In **Develop**, expand **Spot repair**. Choose **Heal** to match the colour at t
 
 Repairs are stored in the project with that frame’s edits. Use **Apply saved edits** for JPEG delivery or proofs. Copy, paste and `--match-edit` transfer only global adjustments. They skip the sample and destination coordinates. An older app may discard repairs if you save the same frame again.
 
+### Match repairs across a burst
+
+**Experimental.** For a short sequence with small movements, save repairs on one frame and note the frame ID under **Spot repair**. Make sure every frame you want to deliver is a keeper. In **Deliver**, enable **Apply saved edits** and **Match repairs within a burst**. Enter the reference ID. Render a test gallery first. Select the option again for final delivery.
+
+```sh
+kehpt gallery SHOOT Check --saved-edits --track-repairs 12
+kehpt develop SHOOT Delivery --saved-edits --track-repairs 12
+```
+
+Kehpt compares the texture around both the sample and the destination in unedited frames from the same burst. Matching requires a small translation, distinct texture in both patches and similar movement at both ends. Low contrast, repeated patterns, edges, different dimensions or a large shift can prevent a match. A match can still land in the wrong place. Inspect each JPEG before sharing.
+
+The matched and skipped totals count attempted repairs. Frames outside the burst and frames with their own saved edits are left out of both totals. Delivery manifests list matched positions. Proof galleries leave them private. Matching changes only the export. It never writes the inferred positions into another frame’s project edits.
+
 ### Adjust a sequence
 
 In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.

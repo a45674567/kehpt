@@ -51,6 +51,8 @@ fn run(args: &[String]) -> Result<String, String> {
         ("copied", "Files copied"),
         ("already_present", "Already present"),
         ("rendered", "Rendered"),
+        ("tracked_repairs", "Repairs matched"),
+        ("unmatched_repairs", "Repairs skipped"),
         ("written", "Sidecars written"),
         ("protected", "Protected"),
         ("skipped", "Skipped"),
@@ -259,6 +261,8 @@ struct Workspace {
     stars: u8,
     format: usize,
     edits: bool,
+    track_repairs: bool,
+    repair_reference: i64,
     auto_exposure: bool,
     delivery_grade: Grade,
     style: String,
@@ -456,6 +460,8 @@ impl Workspace {
             stars: 0,
             format: 0,
             edits: true,
+            track_repairs: false,
+            repair_reference: 1,
             auto_exposure: false,
             delivery_grade: Grade::default(),
             style: String::new(),
@@ -801,6 +807,21 @@ impl Workspace {
                         self.style.is_empty(),
                         egui::Checkbox::new(&mut self.edits, "Apply saved edits where available"),
                     );
+                    if self.edits {
+                        ui.checkbox(&mut self.track_repairs, "Match repairs within a burst");
+                        if self.track_repairs {
+                            ui.horizontal(|ui| {
+                                ui.label("Reference frame ID");
+                                ui.add(
+                                    egui::DragValue::new(&mut self.repair_reference)
+                                        .range(1..=i64::MAX),
+                                );
+                            });
+                            ui.weak("Only unedited keepers in the same burst. Check the results before sharing.");
+                        }
+                    } else {
+                        self.track_repairs = false;
+                    }
                     ui.checkbox(
                         &mut self.auto_exposure,
                         if self.edits {
@@ -856,8 +877,13 @@ impl Workspace {
                         "--min-stars",
                         &stars,
                     ];
+                    let reference = self.repair_reference.to_string();
                     if self.format != 2 && self.edits {
                         args.push("--saved-edits");
+                        if self.track_repairs {
+                            args.extend(["--track-repairs", &reference]);
+                            self.track_repairs = false;
+                        }
                     }
                     let style = self.style.clone();
                     if self.format != 2 && !style.is_empty() {

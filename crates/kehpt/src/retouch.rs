@@ -1,5 +1,6 @@
 //! Per-frame repairs in oriented image coordinates. Each operation samples
 //! the result of earlier ones, before colour and grain are applied.
+pub mod tracking;
 use anyhow::{ensure, Result};
 use image::{imageops, RgbImage};
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ pub struct Spot {
     opacity: f64,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Mode {
     Heal,

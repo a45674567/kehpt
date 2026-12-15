@@ -237,6 +237,9 @@ pub struct Batch {
     pub preset: Option<PathBuf>,
     #[arg(long)]
     pub saved_edits: bool,
+    /// Match saved repairs only onto unedited keepers in the same burst
+    #[arg(long,requires="saved_edits",value_parser=clap::value_parser!(i64).range(1..))]
+    pub track_repairs: Option<i64>,
     #[arg(long)]
     pub match_edit: Option<i64>,
     #[arg(long)]
@@ -413,6 +416,12 @@ pub fn batch(
     let mut groups = face_search
         .then(crate::people::ProofGroups::open)
         .transpose()?;
+    let reference = args
+        .track_repairs
+        .map(|id| crate::retouch::tracking::Reference::load(&db, &dir, id))
+        .transpose()?;
+    let mut tracked = 0usize;
+    let mut skipped = 0usize;
     let mut faces_by_id = HashMap::new();
     let mut files = Vec::new();
     for r in selections(&db)? {
@@ -469,6 +478,7 @@ pub fn batch(
             args.auto_exposure && !saved,
             words,
             spots,
+            !saved && reference.as_ref().is_some_and(|a| r["group_id"] == a.group),
         ));
     }
     ensure!(
@@ -501,7 +511,7 @@ pub fn batch(
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter, words, spots) in &files {
+        for (id, path, hash, settings, meter, words, spots, align) in &files {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
@@ -511,6 +521,15 @@ pub fn batch(
             if *meter {
                 settings["exposure"] = json!(auto_exposure(&image));
             }
+            let matched;
+            let spots = if let Some(reference) = reference.as_ref().filter(|_| *align) {
+                matched = reference.align(&image);
+                tracked += matched.len();
+                skipped += reference.spots.len() - matched.len();
+                &matched
+            } else {
+                spots
+            };
             let curves = style.as_ref().map(|s| s.resolve(&image));
             if let Some(size) = edge {
                 image = resize(image, size)
@@ -528,6 +547,10 @@ pub fn batch(
             if title.is_none() {
                 entry["source"] = json!(path.strip_prefix(&dir)?);
                 entry["adjustments"] = settings;
+                if *align {
+                    entry["repair_reference"] = json!(args.track_repairs);
+                    entry["matched_repairs"] = json!(spots.len());
+                }
                 if !spots.is_empty() {
                     entry["spots"] = json!(spots);
                 }
@@ -562,6 +585,10 @@ pub fn batch(
     write_json(&file, &manifest, true)?;
     process?;
     let mut report = json!({"rendered":files.len(),"manifest":file});
+    if reference.is_some() {
+        report["tracked_repairs"] = json!(tracked);
+        report["unmatched_repairs"] = json!(skipped);
+    }
     if let Some(p) = preset {
         report["skipped_preset_fields"] = p["skipped"].clone();
     }

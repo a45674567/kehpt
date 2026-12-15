@@ -143,6 +143,7 @@ select{width:62%}
 {% if session_tools %}
 <details id="repairs">
 <summary>Spot repair<small id="repair-count"></small></summary>
+<p>Frame #{{ image_id }} · Use this ID in Deliver to match saved repairs within this burst.</p>
 <label class="row">Method
 <select id="method"><option value="heal">Heal</option><option value="clone">Clone</option></select></label>
 <label><span class="row">Radius<output id="brush-size"></output></span>
