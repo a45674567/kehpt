@@ -323,6 +323,8 @@ fn full_resolution_delivery_in_both_orientations() {
             "develop",
             "shoot",
             "prints",
+            "--vibrance",
+            "30",
             "--grain",
             "32",
             "--shadows",
@@ -1233,4 +1235,57 @@ fn evaluate_library_search_on_disconnected_drive_and_reject_invalid_references()
         fs::write(&cases, invalid.to_string()).unwrap();
         assert!(!pkg.command().args(args).output().unwrap().status.success());
     }
+}
+
+#[test]
+fn lightcraft_mixer_and_vibrance_roundtrip_in_xmp_and_proof_delivery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let path = t.join("shoot/portrait.jpg");
+    let original = fs::read(&path).unwrap();
+    let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:HueAdjustmentRed="35" crs:SaturationAdjustmentPurple="-52" crs:LuminanceAdjustmentBlue="+72" crs:Vibrance="+80"/></rdf:RDF>"#;
+    fs::write(t.join("mix.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "mix.xmp"]);
+    assert_eq!(
+        preset["changes"],
+        json!({"hue_red":35,"saturation_purple":-52,"luminance_blue":72,"vibrance":80})
+    );
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut frame = server.state();
+    let plain = server.post("/edit/1/download", &frame);
+    frame["settings"]["vibrance"] = json!(80);
+    let vivid = server.post("/edit/1/download", &frame);
+    assert!(plain != vivid);
+    pkg.run(&["develop", "shoot", "vivid", "--vibrance", "80"]);
+    assert!(fs::read(t.join("vivid/photo-000001.jpg")).unwrap() == vivid);
+    for (key, value) in preset["changes"].as_object().unwrap() {
+        frame["settings"][key] = value.clone();
+    }
+    let mixed = server.post("/edit/1/download", &frame);
+    assert!(mixed != vivid);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    for (mode, dir, option) in [
+        ("gallery", "proof", vec!["--preset", "mix.xmp"]),
+        ("develop", "saved", vec!["--saved-edits"]),
+        ("develop", "matched", vec!["--match-edit", "1"]),
+    ] {
+        let mut args = vec![mode, "shoot", dir];
+        args.extend(option);
+        pkg.run(&args);
+        assert!(fs::read(t.join(dir).join("photo-000001.jpg")).unwrap() == mixed);
+    }
+    for (key, value) in [
+        ("hue_red", json!(101)),
+        ("vibrance", json!(-101)),
+        ("hue_pink", json!(5)),
+        ("luminance_blue", json!(0.5)),
+    ] {
+        let mut bad = frame.clone();
+        bad["settings"][key] = value;
+        server.request("/edit/1/preview", Some(&bad), "", 400);
+    }
+    assert_eq!(fs::read(path).unwrap(), original);
 }

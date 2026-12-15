@@ -34,7 +34,7 @@ This checks the Develop controls and video player against the running Rust engin
 
 ### Full-resolution rendering
 
-The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.
+The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft vibrance, shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.
 
 To repeat only this check against an installed build, set `KEHPT_TEST_PACKAGE` to the absolute folder containing the installed engine. Use the Rust toolchain from the repository root.
 

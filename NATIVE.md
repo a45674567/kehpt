@@ -277,7 +277,7 @@ A client selects a portrait to filter the proofs and chooses **All** to remove t
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
 
-Kehpt approximates global exposure, contrast, saturation, grayscale, highlights, shadows, parametric tone zones, master and channel point curves, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+Kehpt approximates global exposure, contrast, saturation, vibrance, colour-mixer adjustments, grayscale, highlights, shadows, parametric tone zones, master and channel point curves, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh
 kehpt inspect-preset autumn.xmp
@@ -285,6 +285,16 @@ kehpt develop SHOOT Autumn --preset autumn.xmp
 ```
 
 For batch delivery, `--preset` starts with neutral defaults. Use it on its own without manual settings, automatic exposure, saved edits, a matched frame or a learned style. To refine a preset first, save it on one frame and use `--match-edit` with that frame’s ID instead.
+
+### Adjust individual colours
+
+Use **Vibrance** for muted colours. Positive values reduce the effect near warm skin hues and on already vivid colours. **Saturation** adjusts the whole image. To target one range, open **Colour mixer**, pick a swatch and adjust **Hue**, **Saturation** and **Luminance**. Changes blend into neighbouring hues. **Reset selected colour** leaves all other bands alone.
+
+Kehpt adapts LightCraft’s eight-band mixer and vibrance to an sRGB workflow. It applies the mixer after global saturation and before vibrance. Review highly saturated colours in a full-size JPEG. Saving nonzero mixer settings requires a build with these controls when reopening the edit. For batch work, use a saved look, an XMP preset, or a vibrance value from −100 to 100.
+
+```sh
+kehpt develop SHOOT Muted --vibrance -20
+```
 
 ### Edit point curves
 

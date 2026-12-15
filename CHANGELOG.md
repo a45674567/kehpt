@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Adjust vibrance and eight colour ranges in Develop with the LightCraft mixer adapted to sRGB. Import the corresponding Camera Raw XMP controls.
 - Measure ranked search results, speech word errors and confirmed face suggestions against private local references with `kehpt library evaluate`.
 - Replace plain studio backgrounds in Develop with a solid colour. Inspect the selection mask, refine tolerance and opacity and save the result per photo.
 - Preview local video in 20-second sections with FFmpeg when the browser cannot play the original codec. Seek by time or enable automatic playback across sections without exporting a file.

@@ -59,13 +59,25 @@ async function editor(page) {
   await page.click('#show-bg');
   await ready();
   const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description>
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24">
     <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>90, 110</rdf:li>
     <rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF>`;
   await page.locator('#preset-file').setInputFiles({
     name: 'look.xmp', mimeType: 'application/xml', buffer: Buffer.from(xml)
   });
   await page.click('#preset-apply');
+  await page.click('#mixer summary');
+  await page.click('[data-band="Blue"]');
+  assert.equal(await page.inputValue('#vibrance'), '47');
+  assert.equal(await page.inputValue('#hue_blue'), '-24');
+  await page.focus('#luminance_blue');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.inputValue('#luminance_blue'), '1');
+  await page.click('#reset-colour');
+  assert.equal(await page.inputValue('#hue_blue'), '0');
+  await page.click('#undo');
+  assert.equal(await page.inputValue('#hue_blue'), '-24');
+  await page.click('#mixer summary');
   await page.click('#curves summary');
   await page.click('#next-point');
   assert.equal(await page.inputValue('#point-y'), '110');
@@ -79,12 +91,14 @@ async function editor(page) {
   await Promise.all([page.waitForResponse(r => r.url().endsWith('/save') && r.ok()), page.click('#save')]);
   await page.reload();
   await ready();
+  assert.equal(await page.inputValue('#luminance_blue'), '1');
+  assert.equal(await page.inputValue('#vibrance'), '47');
   await page.click('#curves summary');
   await page.click('#next-point');
   assert.equal(await page.inputValue('#point-y'), '130');
   assert.deepEqual(await pixels(), edited);
   assert.ok(await page.isDisabled('#save'));
-  console.log('Passed backdrop selection, mask, preset, point curve, undo, redo and saved edits');
+  console.log('Passed backdrop selection, mask, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 
 async function playback(page) {

@@ -49,6 +49,15 @@ details{border-top:1px solid var(--line);padding:12px 0}
 summary{cursor:pointer}
 summary small{font:400 12px var(--system);float:right;color:var(--accent)}
 label{display:block;margin:12px 0}
+#swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:8px 0}
+#swatches button{background:transparent;border:0;padding:0;min-height:36px;min-width:0}
+#swatches button::before{content:"";display:block;width:16px;height:16px;border-radius:50%;margin:auto;background:var(--chip)}
+#swatches button[aria-pressed=true]::before{outline:2px solid var(--text);outline-offset:3px}
+[data-band=Red]{--chip:#db544a}[data-band=Orange]{--chip:#ed923b}
+[data-band=Yellow]{--chip:#efcd4c}[data-band=Green]{--chip:#67bb61}
+[data-band=Aqua]{--chip:#55c7c3}[data-band=Blue]{--chip:#4f85e7}
+[data-band=Purple]{--chip:#935ed2}[data-band=Magenta]{--chip:#e064b4}
+#mixer [data-range][hidden]{display:none}
 #point-graph{height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair}
 #curves .row{flex-wrap:wrap}
 #curves label:not(.row){flex:1;min-width:70px}
@@ -148,6 +157,28 @@ select{width:62%}
 {% endfor %}
 {% if not installed %}<p>Install <code>kehpt-render</code> to enable tone curves, vignettes and film grain. See the README for setup.</p>{% endif %}
 {% if session_tools %}
+<label><span class="row">Vibrance<output for="vibrance"></output></span>
+<input aria-label="Vibrance" id="vibrance" type="range" min="-100" max="100" step="1"></label>
+<details id="mixer">
+<summary>Colour mixer<small></small></summary>
+<div id="swatches" role="group" aria-label="Select colour range">
+{% for band in bands %}
+<button type="button" data-band="{{ band }}" title="{{ band }}" aria-label="{{ band }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"></button>
+{% endfor %}
+</div>
+{% for band in bands %}
+<div data-range="{{ band }}" {{ 'hidden' if not loop.first }}>
+<h3>{{ band }}</h3>
+{% for component in mix %}
+<label>
+<span class="row">{{ component }}<output for="{{ component|lower }}_{{ band|lower }}"></output></span>
+<input aria-label="{{ band }} {{ component|lower }}" id="{{ component|lower }}_{{ band|lower }}" type="range" min="-100" max="100" step="1">
+</label>
+{% endfor %}
+</div>
+{% endfor %}
+<button type="button" id="reset-colour">Reset selected colour</button>
+</details>
 <details id="backdrop">
 <summary>Studio backdrop<small id="backdrop-state"></small></summary>
 <p>Pick a plain background to replace connected colours on this photo. Check the mask around hair and clothing.</p>
@@ -468,7 +499,20 @@ function message(text,error=false){
   el('status').textContent=text;
   el('status').classList.toggle('error',error);
 }
+if(el('mixer')){
+  const tabs=el('swatches').querySelectorAll('button');
+  for(const tab of tabs)tab.onclick=()=>{
+    for(const button of tabs)button.setAttribute('aria-pressed',String(tab===button));
+    for(const range of document.querySelectorAll('[data-range]'))range.hidden=range.dataset.range!==tab.dataset.band;
+    refresh();
+  };
+  el('reset-colour').onclick=()=>{
+    for(const input of document.querySelectorAll('[data-range]:not([hidden]) input'))input.value=0;
+    comparing=false;schedule(0);remember();
+  };
+}
 function refresh(){
+  if(el('mixer'))el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
   el('download').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('reset').disabled=busy;

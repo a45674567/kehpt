@@ -2,6 +2,7 @@ use crate::{faces, photo::*, retouch::backdrop, storage::*};
 use anyhow::{ensure, Context, Result};
 use image::{imageops, RgbImage};
 use kehpt_render::lightcraft::Finish;
+use rayon::prelude::*;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
@@ -23,11 +24,42 @@ pub const CONTROLS: [(&str, &str, i32, i32); 12] = [
     ("grain_size", "Size", 0, 25),
     ("roughness", "Roughness", 0, 50),
 ];
+pub const BANDS: [&str; 8] = [
+    "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta",
+];
+pub const MIX: [&str; 3] = ["Hue", "Saturation", "Luminance"];
+pub fn colour_key(component: &str, band: &str) -> String {
+    format!("{component}_{band}").to_ascii_lowercase()
+}
+
+fn colour_keys() -> impl Iterator<Item = String> {
+    std::iter::once("vibrance".to_owned()).chain(
+        BANDS
+            .into_iter()
+            .flat_map(|band| MIX.map(|component| colour_key(component, band))),
+    )
+}
+
+// Keep neutral edits readable by versions that predate the colour mixer.
+pub fn stored(mut settings: Value) -> Value {
+    if let Some(object) = settings.as_object_mut() {
+        for key in colour_keys() {
+            if object.get(&key).and_then(Value::as_f64) == Some(0.) {
+                object.remove(&key);
+            }
+        }
+    }
+    settings
+}
+
 pub fn defaults() -> Value {
     let mut v =
         json!({"look":"neutral","exposure":0.0,"contrast":1.0,"saturation":1.0,"soften":0.0});
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
+    }
+    for key in colour_keys() {
+        v[key] = json!(0)
     }
     v
 }
@@ -52,6 +84,17 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .as_object_mut()
         .context("Invalid adjustments")?
         .remove("point_curves");
+    let mut colours = serde_json::Map::new();
+    for key in colour_keys() {
+        let value = v.as_object_mut().unwrap().remove(&key).unwrap_or(json!(0));
+        ensure!(
+            value
+                .as_f64()
+                .is_some_and(|n| (-100.0..=100.0).contains(&n) && n.fract() == 0.),
+            "Invalid {key}"
+        );
+        colours.insert(key, value);
+    }
     let legacy = v.as_object().unwrap().len() == 5;
     for (k, _, min, default) in CONTROLS {
         if legacy {
@@ -64,6 +107,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         );
     }
     ensure!(v.as_object().unwrap().len() == 17, "Unexpected adjustment");
+    v.as_object_mut().unwrap().extend(colours);
     if let Some(points) = curves {
         crate::curves::tables(&points)?;
         v["point_curves"] = points;
@@ -223,6 +267,15 @@ pub fn render(
             p.0 = p.0.map(|c| blend(lum, c, saturation));
         }
     }
+    let bands =
+        BANDS.map(|band| MIX.map(|component| number(&v[colour_key(component, band)]) as f32));
+    if let Some(mixer) = kehpt_render::colour::Mixer::new(number(&v["vibrance"]) as f32, bands) {
+        im.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
+            for p in chunk.as_chunks_mut::<3>().0 {
+                *p = mixer.apply(*p)
+            }
+        });
+    }
     let count = if number(&v["soften"]) > 0. {
         soften_faces(im, number(&v["soften"]))
     } else {
@@ -279,6 +332,9 @@ pub struct Controls {
     pub contrast: f64,
     #[arg(long, default_value_t = 1.)]
     pub saturation: f64,
+    /// LightCraft vibrance for muted colours (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub vibrance: i32,
     #[arg(long, default_value_t = 0.)]
     pub soften: f64,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
@@ -563,7 +619,7 @@ pub fn batch(
                 json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
             if title.is_none() {
                 entry["source"] = json!(path.strip_prefix(&dir)?);
-                entry["adjustments"] = settings;
+                entry["adjustments"] = stored(settings);
                 if *align {
                     entry["repair_reference"] = json!(args.track_repairs);
                     entry["matched_repairs"] = json!(spots.len());

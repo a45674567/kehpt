@@ -137,44 +137,55 @@ pub fn parse(xml: &str) -> Result<Value> {
         }
     }
     for (key, value) in fields {
-        let setting = match key {
-            "ToneCurve"
-            | "ToneCurvePV2012"
-            | "ToneCurvePV2012Red"
-            | "ToneCurvePV2012Green"
-            | "ToneCurvePV2012Blue"
-                if value.is_empty() =>
-            {
-                continue
-            }
-            "Exposure" | "Exposure2012" => "exposure",
-            "Contrast" | "Contrast2012" => "contrast",
-            "Saturation" => "saturation",
-            "Shadows2012" | "ParametricShadows" => "shadows",
-            "Highlights2012" | "ParametricHighlights" => "highlights",
-            "ParametricDarks" => "darks",
-            "ParametricLights" => "lights",
-            "PostCropVignetteAmount" => "vignette",
-            "PostCropVignetteMidpoint" => "midpoint",
-            "PostCropVignetteFeather" => "feather",
-            "PostCropVignetteRoundness" => "roundness",
-            "PostCropVignetteHighlightContrast" => "protect",
-            "GrainAmount" => "grain",
-            "GrainSize" => "grain_size",
-            "GrainFrequency" => "roughness",
-            "ConvertToGrayscale" => {
-                changes["look"] = match value {
-                    "True" | "true" | "1" => json!("mono"),
-                    "False" | "false" | "0" => json!("neutral"),
-                    _ => bail!("Invalid grayscale switch"),
-                };
-                continue;
-            }
-            "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "HasSettings"
-            | "HasCrop" => continue,
-            _ => {
-                skipped.insert(key);
-                continue;
+        let colour = crate::edit::MIX.iter().find_map(|component| {
+            let band = key.strip_prefix(component)?.strip_prefix("Adjustment")?;
+            crate::edit::BANDS
+                .contains(&band)
+                .then(|| crate::edit::colour_key(component, band))
+        });
+        let setting = if let Some(field) = colour.as_deref() {
+            field
+        } else {
+            match key {
+                "Vibrance" => "vibrance",
+                "ToneCurve"
+                | "ToneCurvePV2012"
+                | "ToneCurvePV2012Red"
+                | "ToneCurvePV2012Green"
+                | "ToneCurvePV2012Blue"
+                    if value.is_empty() =>
+                {
+                    continue
+                }
+                "Exposure" | "Exposure2012" => "exposure",
+                "Contrast" | "Contrast2012" => "contrast",
+                "Saturation" => "saturation",
+                "Shadows2012" | "ParametricShadows" => "shadows",
+                "Highlights2012" | "ParametricHighlights" => "highlights",
+                "ParametricDarks" => "darks",
+                "ParametricLights" => "lights",
+                "PostCropVignetteAmount" => "vignette",
+                "PostCropVignetteMidpoint" => "midpoint",
+                "PostCropVignetteFeather" => "feather",
+                "PostCropVignetteRoundness" => "roundness",
+                "PostCropVignetteHighlightContrast" => "protect",
+                "GrainAmount" => "grain",
+                "GrainSize" => "grain_size",
+                "GrainFrequency" => "roughness",
+                "ConvertToGrayscale" => {
+                    changes["look"] = match value {
+                        "True" | "true" | "1" => json!("mono"),
+                        "False" | "false" | "0" => json!("neutral"),
+                        _ => bail!("Invalid grayscale switch"),
+                    };
+                    continue;
+                }
+                "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "HasSettings"
+                | "HasCrop" => continue,
+                _ => {
+                    skipped.insert(key);
+                    continue;
+                }
             }
         };
         let number = value

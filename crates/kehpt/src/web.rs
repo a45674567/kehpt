@@ -539,7 +539,7 @@ pub fn review(
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
                             .replace("groups.items()", "groups"),
-                        json!({"session_tools":true,"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
+                        json!({"session_tools":true,"bands":edit::BANDS,"mix":edit::MIX,"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
                     )?);
                 }
                 if data["stamp"] != token || data["digest"] != hash {
@@ -586,7 +586,7 @@ pub fn review(
                     set_meta(
                         &tx,
                         &key,
-                        &json!({"sha256":hash,"revision":revision,"settings":settings,"spots":spots,"backdrop":background}),
+                        &json!({"sha256":hash,"revision":revision,"settings":edit::stored(settings),"spots":spots,"backdrop":background}),
                     )?;
                     tx.commit()?;
                     return json(json!({"revision":revision}));
