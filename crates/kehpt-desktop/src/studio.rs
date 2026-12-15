@@ -44,6 +44,10 @@ pub struct Studio {
     exposure: f32,
     detail: f32,
     point: Option<[f32; 2]>,
+    large_patch: bool,
+    picking: bool,
+    neutral: Option<[f32; 2]>,
+    strength: Option<u8>,
     zoom: bool,
     gpu: bool,
     float: bool,
@@ -63,6 +67,8 @@ impl Studio {
             self.mode = 4;
         }
         self.inputs = files;
+        self.neutral = None;
+        self.picking = false;
         self.point = None;
         self.ev.clear();
         self.refresh(true);
@@ -107,6 +113,17 @@ impl Studio {
                 format!("--exposure={}", self.exposure),
                 format!("--detail={}", self.detail),
             ]);
+            if !self.many() {
+                if let Some([x, y]) = self.neutral {
+                    args.push(format!("--neutral={x},{y}"));
+                }
+            }
+            if self.ai() {
+                args.push(format!(
+                    "--strength={}",
+                    f32::from(self.strength.unwrap_or(100)) / 100.
+                ));
+            }
             if self.gpu {
                 args.push("--gpu".into());
             }
@@ -121,6 +138,9 @@ impl Studio {
             args.push("--preview".into());
             if let Some([x, y]) = self.point.filter(|_| !self.many()) {
                 args.push(format!("--patch={x},{y}"));
+                if self.large_patch {
+                    args.push("--patch-size=384".into());
+                }
             }
         }
         args.push("--".into());
@@ -194,6 +214,18 @@ impl Studio {
         }
         Ok(())
     }
+    fn inspect(&mut self, at: [f32; 2]) {
+        if self.picking {
+            self.picking = false;
+            self.neutral = Some(at);
+            if !self.ai() {
+                self.refresh(false);
+                return;
+            }
+        }
+        self.point = Some(at);
+        self.refresh(true);
+    }
     pub fn stage(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         let height = if ui.available_height().is_finite() {
@@ -213,7 +245,8 @@ impl Studio {
                 theme::panel(ui)
             },
         );
-        let comparing = response.is_pointer_button_down_on() && self.after.is_some();
+        let comparing =
+            !self.picking && response.is_pointer_button_down_on() && self.after.is_some();
         let preview = if comparing {
             self.before.as_ref()
         } else {
@@ -254,6 +287,16 @@ impl Studio {
                 bold(11.),
                 egui::Color32::WHITE,
             );
+            if self.picking && response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
+            if self.point.is_none() && !self.many() && !comparing && self.error.is_empty() {
+                if let Some([x, y]) = self.neutral {
+                    let target = display.min + display.size() * egui::vec2(x, y) / 100.;
+                    p.circle_stroke(target, 7., egui::Stroke::new(3_f32, egui::Color32::BLACK));
+                    p.circle_stroke(target, 7., egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
+                }
+            }
             if !self.many()
                 && self.point.is_none()
                 && response.clicked()
@@ -264,8 +307,7 @@ impl Studio {
                     .filter(|p| display.contains(*p))
                 {
                     let v = (at - display.min) / display.size() * 100.;
-                    self.point = Some([v.x, v.y]);
-                    self.refresh(true);
+                    self.inspect([v.x, v.y]);
                 }
             }
         } else {
@@ -300,6 +342,10 @@ impl Studio {
             if self.point.is_some() && choice(ui, "Fill view", self.zoom) {
                 self.zoom = !self.zoom;
             }
+            if self.point.is_some() && choice(ui, "Larger area", self.large_patch) {
+                self.large_patch = !self.large_patch;
+                self.refresh(true);
+            }
             if self.point.is_some() && ui.button("Fit photo").clicked() {
                 self.point = None;
                 self.refresh(true);
@@ -307,10 +353,12 @@ impl Studio {
             if self.pending.is_some() {
                 ui.spinner();
                 ui.label("Rendering preview…");
+            } else if self.picking {
+                note(ui, "Click a neutral grey area to set white balance.");
             } else if self.after.is_some() {
                 note(ui, "Hold the image to see the original.");
             }
-            if !self.many() && self.point.is_none() && self.before.is_some() {
+            if !self.picking && !self.many() && self.point.is_none() && self.before.is_some() {
                 note(ui, "Click a detail to inspect it at 100%.");
             }
         });
@@ -338,6 +386,7 @@ impl Studio {
             });
         }
         if self.mode != old {
+            self.picking = false;
             self.point = None;
             self.refresh(true);
         }
@@ -349,7 +398,7 @@ impl Studio {
             4=>"Blend exposures into one balanced photo. Use a steady sequence.",
             5=>"Merge a bracket into a linear master. A 16-bit copy rolls off highlights.",
             6=>"Combine different focus distances. The first frame sets the framing.",
-            _=>"Add a level horizontal sequence in order with at least 20% textured overlap. Avoid rotation and parallax."
+            _=>"Choose a horizontal or vertical sweep in order. Overlap textured areas by at least 20%. Avoid rotation and parallax."
         });
         ui.add_space(6.);
         if action(
@@ -400,6 +449,9 @@ impl Studio {
                         } else {
                             self.inputs.remove(i);
                         }
+                        self.neutral = None;
+                        self.point = None;
+                        self.picking = false;
                         self.ev.clear();
                         self.refresh(true);
                     }
@@ -428,7 +480,18 @@ impl Studio {
                 self.refresh(false);
             }
         }
+        ui.spacing_mut().slider_width = (ui.available_width() - 175.).clamp(92., 345.);
         if self.ai() {
+            if ui
+                .add(
+                    egui::Slider::new(self.strength.get_or_insert(100), 0..=100)
+                        .text("AI strength")
+                        .suffix("%"),
+                )
+                .changed()
+            {
+                self.refresh(false);
+            }
             tools.choose_onnx(ui);
             note(ui,"AI may invent detail. Click a point in the original to test it first. Large photos can take hours on CPU.");
             if ui
@@ -444,8 +507,42 @@ impl Studio {
             }
         }
         ui.add_space(6.);
+        if !self.many() && self.ready() {
+            label(ui, "White balance");
+            if self.picking && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.picking = false;
+            }
+            ui.horizontal_wrapped(|ui| {
+                if choice(ui, "As shot", !self.picking && self.neutral.is_none()) {
+                    self.neutral = None;
+                    self.picking = false;
+                    self.refresh(false);
+                }
+                let picker_label = if self.picking {
+                    "Cancel picker"
+                } else if self.neutral.is_some() {
+                    "Pick again"
+                } else {
+                    "Pick grey"
+                };
+                if choice(ui, picker_label, self.picking) {
+                    self.picking = !self.picking;
+                    if self.point.take().is_some() {
+                        self.refresh(true);
+                    }
+                }
+                if self.picking && ui.button("Use centre").clicked() {
+                    self.inspect([50., 50.]);
+                }
+            });
+            if let Some([x, y]) = self
+                .neutral
+                .filter(|_| !self.picking && self.error.is_empty())
+            {
+                note(ui, format!("Sampled at {x:.1}% across, {y:.1}% down."));
+            }
+        }
         label(ui, "Finish");
-        ui.spacing_mut().slider_width = (ui.available_width() - 175.).clamp(92., 345.);
         let mut changed = ui
             .add(
                 egui::Slider::new(&mut self.exposure, -4.0..=4.0)
@@ -464,7 +561,7 @@ impl Studio {
         changed |= crate::theme::check(
             ui,
             &mut self.gpu,
-            "GPU finishing  ·  exposure, detail and highlights",
+            "GPU finishing  ·  colour, detail and highlights",
         )
         .changed();
         if changed {
@@ -474,7 +571,8 @@ impl Studio {
             if ui.button("Refresh preview").clicked() {
                 self.refresh(true);
             }
-            if self.ai()
+            if !self.many()
+                && !self.picking
                 && self.point.is_none()
                 && self.ready()
                 && ui.button("Inspect centre").clicked()
@@ -508,7 +606,12 @@ impl Studio {
                 "The display preview compresses highlights. The float TIFF preserves them.",
             );
         }
-        if action(ui, "Save new TIFF…", self.ready(), true) {
+        if action(
+            ui,
+            "Save new TIFF…",
+            self.ready() && !self.picking && (self.many() || self.error.is_empty()),
+            true,
+        ) {
             let stem = Path::new(&self.inputs[0])
                 .file_stem()
                 .unwrap_or_default()
@@ -532,18 +635,41 @@ impl Studio {
 mod tests {
     use super::*;
     #[test]
+    fn grey_point_adjusts_the_full_photo_and_resets_on_replacement() {
+        let mut studio = Studio::default();
+        studio.choose(vec!["a.tif".into()]);
+        studio.picking = true;
+        studio.inspect([20., 70.]);
+        assert_eq!(studio.neutral, Some([20., 70.]));
+        assert!(!studio.picking && studio.point.is_none());
+        studio.choose(vec!["b.tif".into()]);
+        assert_eq!(studio.neutral, None);
+    }
+    #[test]
     fn detail_region_is_only_applied_to_preview() {
         let s = Studio {
             mode: 3,
             point: Some([30., 80.]),
+            neutral: Some([10., 25.]),
+            strength: Some(65),
+            large_patch: true,
             inputs: vec!["/photo.jpg".to_string()],
             ..Default::default()
         };
         let preview = s.args("preview.png".into(), true, false);
         assert!(preview.contains(&"--patch=30,80".into()));
-        assert_eq!(s.args("preview.png".into(), true, true)[1], "develop");
+        assert!(preview.contains(&"--patch-size=384".into()));
+        let original = s.args("preview.png".into(), true, true);
+        assert_eq!(original[1], "develop");
+        assert!(original.contains(&"--patch-size=384".into()));
+        assert!(!original
+            .iter()
+            .any(|v| v.starts_with("--strength") || v.starts_with("--neutral")));
         let export = s.args("full.tif".into(), false, false);
         assert_eq!(export[1], "upscale");
+        for arg in ["--neutral=10,25", "--strength=0.65"] {
+            assert!(export.iter().any(|v| v == arg) && preview.iter().any(|v| v == arg));
+        }
         assert!(!export
             .iter()
             .any(|p| p.starts_with("--patch") || p == "--preview"));

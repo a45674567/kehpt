@@ -32,7 +32,7 @@ fn geometry_and_model_contract_precede_allocation() -> Result<()> {
 fn reject_wrong_scale_corruption_and_non_finite_samples() -> Result<()> {
     for value in [f32::NAN, 2.0] {
         let bad = Rgb32FImage::from_pixel(1, 1, Rgb([value, 0., 1.]));
-        let err = run(&bad, "enhance", None).unwrap_err();
+        let err = run_with_strength(&bad, "enhance", None, 1.0).unwrap_err();
         assert!(err.to_string().contains("SDR"));
     }
     let grid = Tiles::new(&[1, 3, 64, 64])?;
@@ -42,6 +42,60 @@ fn reject_wrong_scale_corruption_and_non_finite_samples() -> Result<()> {
     for bad in [f32::NAN, f32::INFINITY, 255.] {
         tile[0] = bad;
         assert!(grid.blend(&mut output, (0, 0), 1, 1, &tile).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn strength_validated_before_model_lookup_and_zero_bypasses_inference() -> Result<()> {
+    let image = Rgb32FImage::from_pixel(7, 5, Rgb([0.25, 0.5, 0.75]));
+    let dir = tempfile::tempdir()?;
+    let missing = dir.path().join("missing.onnx");
+    for invalid in [-0.1, 1.01, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let err = run_with_strength(&image, "denoise", Some(&missing), invalid).unwrap_err();
+        assert!(err.to_string().contains("strength"));
+    }
+    for mode in ["denoise", "enhance"] {
+        assert_eq!(run_with_strength(&image, mode, Some(&missing), 0.)?, image);
+        let err = run_with_strength(&image, mode, Some(&missing), 0.5).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("Cannot read the restoration model"));
+    }
+    assert!(run_with_strength(&image, "unknown", None, 0.).is_err());
+    Ok(())
+}
+
+#[test]
+fn partial_strength_combines_linear_light_samples() -> Result<()> {
+    let image = Rgb32FImage::from_pixel(1, 1, Rgb([0., 1., 0.25]));
+    let mut restored = Rgb32FImage::from_pixel(1, 1, Rgb([1., 0., 0.75]));
+    mix_original(&image, &mut restored, 0.25)?;
+    assert_eq!(restored[(0, 0)], Rgb([0.25, 0.75, 0.375]));
+    Ok(())
+}
+
+#[test]
+fn upscale_reference_matches_whole_frame_lanczos_across_tile_boundaries() -> Result<()> {
+    for (w, h) in [(1, 1), (1, 193), (194, 1), (199, 201)] {
+        let image = Rgb32FImage::from_fn(w, h, |x, y| {
+            Rgb([
+                x as f32 / w as f32,
+                y as f32 / h as f32,
+                ((x + y) % 2) as f32,
+            ])
+        });
+        let reference = imageops::resize(&image, 2 * w, 2 * h, imageops::Lanczos3);
+        let enlarged = run_with_strength(&image, "upscale", None, 0.)?;
+        assert_eq!(enlarged.dimensions(), reference.dimensions());
+        let mut mixed = Rgb32FImage::from_pixel(2 * w, 2 * h, Rgb([0.5; 3]));
+        mix_original(&image, &mut mixed, 0.25)?;
+        for ((&original, &zero), &partial) in
+            reference.iter().zip(enlarged.iter()).zip(mixed.iter())
+        {
+            assert!((original - zero).abs() < 1e-6);
+            assert!((original * 0.75 + 0.125 - partial).abs() < 1e-6);
+        }
     }
     Ok(())
 }
@@ -120,12 +174,24 @@ fn restoration_models_reduce_seeded_flat_field_noise() -> Result<()> {
     };
     let baseline = mse(&noisy);
     for (mode, scale) in [("denoise", 1), ("enhance", 1), ("upscale", 2)] {
-        let result = run(&noisy, mode, None)?;
+        let result = run_with_strength(&noisy, mode, None, 1.)?;
         assert_eq!(result.dimensions(), (69 * scale, 53 * scale));
         assert!(
             mse(&result) < baseline,
             "{mode} did not improve the test field"
         );
+        let index = if mode == "denoise" {
+            models::DENOISE
+        } else {
+            models::UPSCALE
+        };
+        let model = models::file(index, false)?;
+        let partial = run_with_strength(&noisy, mode, Some(&model), 0.5)?;
+        let original = run_with_strength(&noisy, mode, None, 0.)?;
+        assert_eq!(partial.dimensions(), result.dimensions());
+        for ((&src, &full), &half) in original.iter().zip(result.iter()).zip(partial.iter()) {
+            assert!(((src + full) * 0.5 - half).abs() < 1e-5, "{mode}");
+        }
     }
     Ok(())
 }

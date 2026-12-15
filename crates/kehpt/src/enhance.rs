@@ -3,7 +3,7 @@
 //! Custom ONNX graphs are trusted code and must use RGB sRGB, float32 NCHW.
 use crate::models;
 use anyhow::{bail, ensure, Context, Result};
-use image::Rgb32FImage;
+use image::{imageops, Rgb32FImage};
 use ort::{
     session::Session,
     value::{TensorElementType, TensorRef},
@@ -232,7 +232,18 @@ fn session(path: &Path) -> Result<Session> {
     Ok(model)
 }
 
-pub fn run(image: &Rgb32FImage, mode: &str, model: Option<&Path>) -> Result<Rgb32FImage> {
+/// Blend the restored and original photographs in linear light. At zero
+/// strength no model or runtime is needed, even for 2× enlargement.
+pub fn run_with_strength(
+    image: &Rgb32FImage,
+    mode: &str,
+    model: Option<&Path>,
+    strength: f32,
+) -> Result<Rgb32FImage> {
+    ensure!(
+        (0.0..=1.0).contains(&strength),
+        "Choose an AI strength between 0 and 1"
+    );
     let task = match mode {
         "denoise" => Task::Denoise,
         "upscale" => Task::Upscale,
@@ -248,6 +259,81 @@ pub fn run(image: &Rgb32FImage, mode: &str, model: Option<&Path>) -> Result<Rgb3
         "Restoration requires SDR image data. Develop HDR highlights before enhancement."
     );
     crate::studio::check_cancel()?;
+    let mut result = if strength == 0.0 {
+        output(width, height)?
+    } else {
+        infer(image, task, model, width, height)?
+    };
+    if strength < 1.0 {
+        mix_original(image, &mut result, strength)?;
+    }
+    Ok(result)
+}
+
+fn output(width: u32, height: u32) -> Result<Rgb32FImage> {
+    let samples = width as usize * height as usize * 3;
+    let mut pixels = Vec::new();
+    pixels
+        .try_reserve_exact(samples)
+        .context("Not enough memory for enhanced image")?;
+    pixels.resize(samples, 0.);
+    Rgb32FImage::from_raw(width, height, pixels).context("Bad output size")
+}
+
+fn mix_original(image: &Rgb32FImage, result: &mut Rgb32FImage, strength: f32) -> Result<()> {
+    let mix = |dst: &mut [f32], src: &[f32]| {
+        for (d, s) in dst.iter_mut().zip(src) {
+            *d = *d * strength + s * (1.0 - strength);
+        }
+    };
+    crate::transfer::progress("Blending original", 0, 0, 0);
+    let (width, height) = image.dimensions();
+    if result.dimensions() == (width, height) {
+        const CHUNK: usize = 3 * 256 * 256;
+        for (dst, src) in result.chunks_mut(CHUNK).zip(image.chunks(CHUNK)) {
+            crate::studio::check_cancel()?;
+            mix(dst, src);
+        }
+        return Ok(());
+    }
+
+    // Enlarge a bounded source region at a time, keeping three extra pixels
+    // for Lanczos3's support. Integer 2× scaling aligns the sample centres
+    // exactly with a whole-frame resize, including at partial edge tiles.
+    debug_assert_eq!(result.dimensions(), (2 * width, 2 * height));
+    const TILE: u32 = 192;
+    const HALO: u32 = 3;
+    let stride = 6 * width as usize;
+    for y in (0..height).step_by(TILE as usize) {
+        for x in (0..width).step_by(TILE as usize) {
+            crate::studio::check_cancel()?;
+            let (w, h) = (TILE.min(width - x), TILE.min(height - y));
+            let (left, top) = (x.saturating_sub(HALO), y.saturating_sub(HALO));
+            let cols = width.min(x + w + HALO) - left;
+            let rows = height.min(y + h + HALO) - top;
+            let crop = imageops::crop_imm(image, left, top, cols, rows);
+            let tile = imageops::resize(&*crop, 2 * cols, 2 * rows, imageops::Lanczos3);
+            let count = 6 * w as usize;
+            for row in 0..2 * h {
+                let dst = (2 * y + row) as usize * stride + 6 * x as usize;
+                let src = ((2 * (y - top) + row) * cols + x - left) as usize * 6;
+                mix(
+                    &mut result.as_mut()[dst..dst + count],
+                    &tile.as_raw()[src..src + count],
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn infer(
+    image: &Rgb32FImage,
+    task: Task,
+    model: Option<&Path>,
+    width: u32,
+    height: u32,
+) -> Result<Rgb32FImage> {
     task.progress(0, 0);
     let mut net = match model {
         Some(path) => session(path)?,
@@ -280,13 +366,7 @@ pub fn run(image: &Rgb32FImage, mode: &str, model: Option<&Path>) -> Result<Rgb3
     let total = cols * rows;
     task.progress(0, total);
     let mut input = vec![0.; 3 * grid.side * grid.side];
-    let samples = width as usize * height as usize * 3;
-    let mut pixels = Vec::new();
-    pixels
-        .try_reserve_exact(samples)
-        .context("Not enough memory for enhanced image")?;
-    pixels.resize(samples, 0.);
-    let mut result = Rgb32FImage::from_raw(width, height, pixels).context("Bad output size")?;
+    let mut result = output(width, height)?;
     let mut last = 0;
     for row in 0..rows {
         for col in 0..cols {

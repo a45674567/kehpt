@@ -1,4 +1,5 @@
 //! Local, non-destructive linear processing. Only publish a complete new file.
+mod balance;
 mod grade;
 use crate::{enhance, panorama, photo, stack, storage, transfer::progress};
 use anyhow::{ensure, Context, Result};
@@ -22,7 +23,13 @@ pub struct Options {
     /// Neighbour contrast, from 0 to 1.
     #[arg(long, default_value_t = 0.)]
     detail: f32,
-    /// Use the system compute adapter for linear detail, exposure and highlight rolloff.
+    /// Set white balance from a grey point in the original, in percent (e.g. --neutral=35,60).
+    #[arg(long, value_delimiter = ',')]
+    neutral: Vec<f32>,
+    /// AI blend from 0 (original or plain enlargement) to 1 (full model effect).
+    #[arg(long)]
+    strength: Option<f32>,
+    /// Use the system compute adapter for colour, detail, exposure and highlight rolloff.
     #[arg(long)]
     gpu: bool,
     /// Export linear 32-bit floating-point TIFF with HDR headroom.
@@ -34,6 +41,9 @@ pub struct Options {
     /// Detail centre in percent (e.g. --patch=35,60). Single-frame previews only.
     #[arg(long, value_delimiter = ',', requires = "preview")]
     patch: Vec<f32>,
+    /// Width and height of the detail area in source pixels (64–512, default 192).
+    #[arg(long, requires = "patch", value_parser = clap::value_parser!(u32).range(64..=512))]
+    patch_size: Option<u32>,
     /// Override the verified enhancement model with a trusted local ONNX file.
     #[arg(long)]
     model: Option<PathBuf>,
@@ -130,9 +140,9 @@ fn save_tiff(
 
 /// Retain neighbouring source pixels for the detail kernel and neural context.
 /// Remove the margin after grading, accounting for output scaling.
-fn patch(im: &Rgb32FImage, x: f32, y: f32) -> (Rgb32FImage, [u32; 4]) {
+fn patch(im: &Rgb32FImage, x: f32, y: f32, size: u32) -> (Rgb32FImage, [u32; 4]) {
     let region = |n: u32, c: f32| {
-        let span = n.min(192);
+        let span = n.min(size);
         let start = ((n as f32 * c / 100.).round() as u32)
             .saturating_sub(span / 2)
             .min(n - span);
@@ -190,6 +200,18 @@ pub fn run(args: Options) -> Result<Value> {
         (-8.0..=8.0).contains(&args.exposure) && (0.0..=1.0).contains(&args.detail),
         "Check exposure and detail"
     );
+    let strength = args.strength.unwrap_or(1.);
+    ensure!(
+        args.strength.is_none() || (ai && (0.0..=1.0).contains(&strength)),
+        "Choose a strength from 0 to 1 for denoise, enhance or upscale"
+    );
+    ensure!(
+        args.neutral.is_empty()
+            || (!many
+                && args.neutral.len() == 2
+                && args.neutral.iter().all(|n| (0.0..=100.0).contains(n))),
+        "Choose a grey point with two percentages on a single photo"
+    );
     ensure!(
         args.patch.is_empty()
             || (!many
@@ -219,6 +241,7 @@ pub fn run(args: Options) -> Result<Value> {
     ensure!(parent.is_dir(), "Choose an existing output directory");
     let ev = stops(&args)?;
     let mut inner = None;
+    let mut balance = [1.; 3];
     let mut images = vec![];
     let mut remaining = 240_000_000;
     let mut sources = Vec::<String>::new();
@@ -235,6 +258,9 @@ pub fn run(args: Options) -> Result<Value> {
                 .all(|v| v.is_finite() && *v >= 0.0 && *v <= 65535.),
             "Invalid linear RGB values"
         );
+        if let [x, y] = args.neutral[..] {
+            balance = balance::sample(&im, x, y)?;
+        }
         if !args.preview {
             sources.push(storage::digest(path)?);
             ensure!(
@@ -242,7 +268,7 @@ pub fn run(args: Options) -> Result<Value> {
                 "Original changed during processing"
             );
         } else if let [x, y] = args.patch[..] {
-            let (padded, region) = patch(&im, x, y);
+            let (padded, region) = patch(&im, x, y, args.patch_size.unwrap_or(192));
             inner = Some(region);
             im = padded;
         } else {
@@ -256,11 +282,11 @@ pub fn run(args: Options) -> Result<Value> {
         "panorama" => panorama::stitch(&images)?,
         "hdr" | "fusion" | "focus" => stack::merge(&images, mode, &ev)?,
         "develop" => images.pop().context("Choose an image")?,
-        _ => enhance::run(&images[0], mode, args.model.as_deref())?,
+        _ => enhance::run_with_strength(&images[0], mode, args.model.as_deref(), strength)?,
     };
     drop(images);
     let grade = grade::Grade {
-        gain: args.exposure.exp2(),
+        gain: balance.map(|g| g * args.exposure.exp2()),
         detail: args.detail,
         filmic: mode == "hdr" && (!args.float || args.preview),
     };
@@ -284,7 +310,14 @@ pub fn run(args: Options) -> Result<Value> {
     let (w, h) = image.dimensions();
     let mut recipe = json!({"engine":"Kehpt Studio","version":env!("CARGO_PKG_VERSION"),"mode":mode,"width":w,"height":h,
         "source_sha256":sources,"exposure":args.exposure,"detail":args.detail,"ev":ev,"float":args.float && !args.preview,"filmic":grade.filmic});
+    if !args.neutral.is_empty() {
+        recipe["neutral"] = json!(args.neutral);
+        recipe["white_balance_rgb"] = json!(balance);
+    }
     if ai {
+        recipe["strength"] = json!(strength);
+    }
+    if ai && strength > 0. {
         let hash = if let Some(path) = args.model.as_deref() {
             storage::digest(path)?
         } else {

@@ -1,5 +1,5 @@
 // A strip includes a row of neighbouring pixels on each internal edge.
-struct Parameters { width:u32, height:u32, start:u32, rows:u32, gain:f32, detail:f32, filmic:u32, pad:u32 }
+struct Parameters { width:u32, height:u32, start:u32, rows:u32, gain:vec3<f32>, detail:f32, filmic:u32 }
 @group(0) @binding(0) var<storage,read> inputPixels:array<f32>;
 @group(0) @binding(1) var<storage,read_write> outputPixels:array<f32>;
 @group(0) @binding(2) var<uniform> p:Parameters;

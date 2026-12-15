@@ -6,14 +6,14 @@ use wgpu::{util::DeviceExt, *};
 
 #[derive(Clone, Copy)]
 pub(super) struct Grade {
-    pub gain: f32,
+    pub gain: [f32; 3],
     pub detail: f32,
     pub filmic: bool,
 }
 
 impl Grade {
     pub fn cpu(self, image: &mut Rgb32FImage) -> Result<()> {
-        if self.gain == 1.0 && self.detail == 0.0 && !self.filmic {
+        if self.gain == [1.0; 3] && self.detail == 0.0 && !self.filmic {
             return Ok(());
         }
         let width = image.width() as usize;
@@ -31,7 +31,7 @@ impl Grade {
                             + src[line.saturating_sub(1) * row + x * 3 + k]
                             + src[(line + 1).min(src.len() / row - 1) * row + x * 3 + k])
                             * 0.25;
-                        *v = ((centre + self.detail * (centre - mean)) * self.gain).max(0.);
+                        *v = ((centre + self.detail * (centre - mean)) * self.gain[k]).max(0.);
                     }
                     let peak = pixel[0].max(pixel[1]).max(pixel[2]);
                     if self.filmic && peak > 0.65 {
@@ -62,7 +62,7 @@ impl Grade {
             source: ShaderSource::Wgsl(include_str!("grade.wgsl").into()),
         });
         let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some("Linear exposure, detail and highlight shoulder"),
+            label: Some("Linear white balance, exposure, detail and highlight shoulder"),
             layout: None,
             module: &shader,
             entry_point: Some("grade"),
@@ -81,9 +81,13 @@ impl Grade {
                 src.len() as u32 / (w * 3),
                 start as u32,
                 rows,
-                self.gain.to_bits(),
+                self.gain[0].to_bits(),
+                self.gain[1].to_bits(),
+                self.gain[2].to_bits(),
                 self.detail.to_bits(),
                 self.filmic as u32,
+                0,
+                0,
                 0,
             ];
             let upload = |contents: &[u8], usage| {

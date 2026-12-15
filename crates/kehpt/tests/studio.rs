@@ -229,12 +229,16 @@ fn cancelled_job_publishes_nothing() {
 fn compute_and_cpu_agree_over_stripe_boundary() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    fixture(&dir.join("photo.tif"));
+    let image = ImageBuffer::from_fn(350, 513, |x, y| {
+        Rgb([15000 + ((x * 86 + y * 23) % 45000) as u16, 32768, 41578])
+    });
+    image.save(dir.join("photo.tif")).unwrap();
     let load = |path: &str| -> Rgb32FImage { image::open(dir.join(path)).unwrap().into_rgb32f() };
     for (name, gpu) in [("gpu.tif", true), ("cpu.tif", false)] {
         let mut args = vec![
             "develop",
             "--detail=0.74",
+            "--neutral=25,75",
             "--exposure=1.25",
             "--float",
             "-o",
@@ -250,4 +254,102 @@ fn compute_and_cpu_agree_over_stripe_boundary() {
     for (a, b) in cpu.as_raw().iter().zip(gpu.as_raw()) {
         assert!((a - b).abs() < 0.00001);
     }
+}
+
+#[test]
+fn neutral_sample_is_taken_from_original_even_outside_the_preview() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let source = ImageBuffer::from_fn(1450, 400, |x, y| {
+        if x == 0 && y == 0 {
+            Rgb([65535u16; 3]) // Hot pixel inside the grey sample.
+        } else if !(10..=1100).contains(&x) {
+            Rgb([36000, 32000, 26000])
+        } else {
+            Rgb([0; 3])
+        }
+    });
+    source.save(dir.join("src.tif")).unwrap();
+    let info = |args: &[&str]| -> serde_json::Value {
+        serde_json::from_slice(&invoke(dir, args, true).stdout).unwrap()
+    };
+    let full = info(&[
+        "develop",
+        "--neutral=0,0",
+        "--float",
+        "-o",
+        "full.tif",
+        "src.tif",
+    ]);
+    let preview = info(&[
+        "develop",
+        "--neutral=0,0",
+        "--preview",
+        "--patch=100,50",
+        "--patch-size=384",
+        "-o",
+        "detail.png",
+        "src.tif",
+    ]);
+    assert_eq!(preview["white_balance_rgb"], full["white_balance_rgb"]);
+    assert_eq!(full["neutral"], serde_json::json!([0.0, 0.0]));
+    let result = image::open(dir.join("full.tif")).unwrap().into_rgb32f();
+    let [r, g, b] = result.get_pixel(1400, 200).0;
+    assert!((r - g).abs() < 1e-6 && (g - b).abs() < 1e-6);
+    assert!((0.19..0.23).contains(&r));
+    let detail = image::open(dir.join("detail.png")).unwrap().into_rgb8();
+    assert_eq!(detail.dimensions(), (384, 384));
+    let [r, g, b] = detail.get_pixel(340, 180).0;
+    assert!(r == g && g == b && r > 100);
+    for bad in [
+        "--neutral=50,50",
+        "--neutral=100,101",
+        "--neutral=NaN,0",
+        "--neutral=10",
+        "--strength=0.5",
+        "--patch-size=384",
+    ] {
+        invoke(dir, &["develop", bad, "-o", "bad.tif", "src.tif"], false);
+    }
+    assert!(!dir.join("bad.tif").exists());
+}
+
+#[test]
+fn strength_zero_never_loads_or_attributes_a_model() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fixture(&dir.join("src.tif"));
+    let output = invoke(
+        dir,
+        &[
+            "upscale",
+            "--model=missing.onnx",
+            "--strength=0",
+            "--preview",
+            "--patch=50,50",
+            "--patch-size=64",
+            "-o",
+            "proof.png",
+            "src.tif",
+        ],
+        true,
+    );
+    let recipe: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(recipe.get("model_sha256").is_none());
+    assert_eq!(recipe["strength"], 0.0);
+    assert_eq!(
+        image::image_dimensions(dir.join("proof.png")).unwrap(),
+        (128, 128)
+    );
+    let clipped = invoke(
+        dir,
+        &["develop", "--neutral=50,50", "-o", "bad.tif", "src.tif"],
+        false,
+    );
+    assert!(String::from_utf8_lossy(&clipped.stderr).contains("clipped highlights"));
+    for bad in ["--strength=NaN", "--strength=1.5"] {
+        let err = invoke(dir, &["enhance", bad, "-o", "bad.tif", "src.tif"], false);
+        assert!(String::from_utf8_lossy(&err.stderr).contains("strength"));
+    }
+    assert!(!dir.join("bad.tif").exists());
 }
