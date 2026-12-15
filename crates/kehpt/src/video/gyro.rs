@@ -1,5 +1,6 @@
 //! Short-clip roll correction for aligned Gyroflow GCSV sidecars.
 //! No external strings enter the FFmpeg filter graph or command file.
+mod sync;
 use super::{ffprobe, FORMATS};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -219,6 +220,7 @@ impl Plan {
     pub fn prepare(
         path: &Path,
         offset_ms: u32,
+        auto_sync: bool,
         video: &Path,
         info: &Value,
         stage: &Path,
@@ -238,6 +240,12 @@ impl Plan {
         let hash = format!("{:x}", Sha256::digest(&bytes));
         let track = Track::parse(std::str::from_utf8(&bytes)?)?;
         let times = timestamps(video)?;
+        let (offset_ms, correlation) = if auto_sync {
+            let (offset, score) = sync::estimate(&track, video, &times)?;
+            (offset, Some(score))
+        } else {
+            (offset_ms, None)
+        };
         let mut file = BufWriter::new(File::create_new(stage.join("roll.cmd"))?);
         let mut peak = 0.0_f64;
         for (i, &t) in times.iter().enumerate() {
@@ -280,7 +288,7 @@ impl Plan {
             filter,
             times,
             report: json!({"source_sha256":hash,"orientation":track.orientation,"offset_ms":offset_ms,
-            "axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
+            "sync_correlation":correlation,"axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
         })
     }
     pub fn verify(&self, log: &Path, output: &Path) -> Result<()> {

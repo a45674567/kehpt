@@ -74,7 +74,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-01 | Media browser with real-time playback | RC | Direct range playback for browser-supported files. Other local SDR clips can play through in 20-second FFmpeg sections, including individual AVCHD, DV and M2T clips with interlaced frame handling. Section changes may pause. |
 | VIEW-02 | RAW photo preview | RC | Embedded RAW previews or half-size fallback, cached offline. |
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
-| VIEW-04 | In-app stabilisation (Gyroflow-class) | PARTIAL | Two-pass image stabilisation with local FFmpeg and libvidstab. On main, [gyro roll](NATIVE.md#gyro-roll-on-main) accepts a manually synced GCSV log. Automatic sync, three-axis motion, lens calibration and rolling-shutter compensation remain open. |
+| VIEW-04 | In-app stabilisation (Gyroflow-class) | PARTIAL | Two-pass image stabilisation with local FFmpeg and libvidstab. On main, [gyro roll](NATIVE.md#gyro-roll-on-main) accepts a GCSV log with manual timing or experimental automatic offset matching. Clock drift, three-axis motion, lens calibration and rolling-shutter compensation remain open. |
 | VIEW-05 | LUT preview overlay | RC | Preview 3D .cube files on cached stills and alongside playing SDR video. Export graded JPEGs, proofs and MP4 review copies. |
 | VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | RC | Camera and exposure details on light or deep scans, including Canon CR3, Fujifilm RAF, Olympus ORF, Panasonic RW2 and plain Sigma X3F property lists. FFprobe adds available stream fields on deep scans. GPS requires opt-in. |
 

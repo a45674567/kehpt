@@ -85,7 +85,7 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 Build the latest source for [optional local subject selection and edge refinement](NATIVE.md#automatic-subject-masks-on-main). BiRefNet Lite selects the foreground. ViTMatte can refine an automatic, guided or painted mask. Saved masks render offline. This experiment is newer than the RC 5 installers.
 
-For short video clips with a synced Gyroflow log, [Gyro roll](NATIVE.md#gyro-roll-on-main) smooths brief tilts in **Deliver → Video**. Choose **Image motion** for footage without a log.
+For short video clips with a Gyroflow log, [Gyro roll](NATIVE.md#gyro-roll-on-main) smooths brief roll movements in **Deliver → Video**. Match timing from the footage or set the offset yourself. Choose **Image motion** for footage without a log.
 
 ## Build from source
 

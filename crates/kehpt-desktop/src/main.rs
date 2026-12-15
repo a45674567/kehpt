@@ -147,6 +147,11 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         }
     }
     let mut text = summary.join("     ·     ");
+    if let Some(ms) = v["matched_gyro_offset_ms"].as_u64() {
+        text.push_str(&format!(
+            "\nGyro timing matched   ·   First frame {ms} ms after log start"
+        ));
+    }
     if let Some(subtotal) = v["quote"].as_str() {
         text.push_str(&format!("Unpaid quote · {subtotal} subtotal"));
     }
@@ -405,6 +410,7 @@ struct Workspace {
     motion: Motion,
     gyro_file: String,
     gyro_offset_ms: u32,
+    gyro_auto_sync: bool,
     volume: String,
     drive: String,
     deep: bool,
@@ -649,6 +655,7 @@ impl Workspace {
             motion: Motion::Off,
             gyro_file: String::new(),
             gyro_offset_ms: 0,
+            gyro_auto_sync: false,
             volume: String::new(),
             drive: String::new(),
             deep: false,
@@ -843,7 +850,7 @@ impl Workspace {
                 Motion::Off => (),
                 Motion::Image => note(ui, "Two passes with automatic crop. Requires libvidstab."),
                 Motion::Roll => {
-                    note(ui,"Experimental · Smooths roll only. Use a synced Gyroflow log from this clip. The frame edges will be cropped.");
+                    note(ui, "Experimental · Smooths roll with a Gyroflow log from this clip and crops the frame edges.");
                     if ui.button("Choose gyro log…").clicked() {
                         if let Some(p) = rfd::FileDialog::new()
                             .add_filter("Gyroflow", &["gcsv"])
@@ -855,10 +862,17 @@ impl Workspace {
                     }
                     if !self.gyro_file.is_empty() {
                         ui.label(&self.gyro_file);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("First frame after log start");
-                            ui.add(egui::DragValue::new(&mut self.gyro_offset_ms).suffix(" ms"));
-                        });
+                        ui.checkbox(&mut self.gyro_auto_sync, "Match timing from clip movement");
+                        if self.gyro_auto_sync {
+                            note(ui, "The logger must start up to two seconds before the clip. Unclear matches stop the export.");
+                        } else {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("First frame after log start");
+                                ui.add(
+                                    egui::DragValue::new(&mut self.gyro_offset_ms).suffix(" ms"),
+                                );
+                            });
+                        }
                     }
                 }
             }
@@ -885,6 +899,9 @@ impl Workspace {
                 match self.motion {
                     Motion::Off => (),
                     Motion::Image => args.push("--stabilize"),
+                    Motion::Roll if self.gyro_auto_sync => {
+                        args.extend(["--gyro", &log, "--gyro-auto-sync"])
+                    }
                     Motion::Roll => args.extend(["--gyro", &log, "--gyro-offset-ms", &offset]),
                 }
                 self.launch(&args, false);

@@ -39,6 +39,9 @@ pub struct Video {
     /// Elapsed milliseconds in the gyro log at the first video frame
     #[arg(long, requires = "gyro")]
     gyro_offset_ms: Option<u32>,
+    /// Match roll in the first frames to the first two seconds of possible log offsets
+    #[arg(long, requires = "gyro", conflicts_with = "gyro_offset_ms")]
+    gyro_auto_sync: bool,
     #[command(flatten)]
     grade: lut::LutArgs,
 }
@@ -278,6 +281,7 @@ pub fn export(args: &Video) -> Result<Value> {
             gyro::Plan::prepare(
                 path,
                 args.gyro_offset_ms.unwrap_or_default(),
+                args.gyro_auto_sync,
                 &src,
                 &input,
                 stage.path(),
@@ -389,7 +393,11 @@ pub fn export(args: &Video) -> Result<Value> {
     publish_new(output, &dest.join("video.mp4"))?;
     let path = dest.join("manifest.json");
     write_json(&path, &manifest, false)?;
-    Ok(json!({"rendered":1,"manifest":path}))
+    let mut result = json!({"rendered":1,"manifest":path});
+    if args.gyro_auto_sync {
+        result["matched_gyro_offset_ms"] = manifest["gyro"]["offset_ms"].clone();
+    }
+    Ok(result)
 }
 
 fn poster(file: &std::path::Path, info: &Value) -> Result<Vec<u8>> {

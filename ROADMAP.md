@@ -43,14 +43,14 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 [Automatic masks](NATIVE.md#automatic-subject-masks-on-main) use optional BiRefNet Lite for selection and ViTMatte for edge refinement. Both run locally in the Rust editor. The [ten-composite check](RELEASE.md#automatic-mask-checks-on-main) shows lower average edge error after refinement, with substantial residual error in a busy scene. Real-hair validation and performance on target hardware remain open.
 
-[Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a manually aligned Gyroflow log. [Synthetic video tests](RELEASE.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
+[Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion in the first frames to a log that started up to two seconds early. [Synthetic video tests](RELEASE.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
 
 ## Remaining milestones
 
 1. Extend the [ten-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
 2. Extend the [synthetic and portrait cutout checks](RELEASE.md#subject-edge-checks) to real hair and complex backgrounds. The [camera profile assessment](RELEASE.md#camera-profile-assessment) covers independent ICC conversion checks and DCP feasibility. Verify DCP colour stages separately before offering import. Validate ICC transforms and learned styles on held-out, colour-managed reference shoots.
 3. Extend the [initial search and speech checks](RELEASE.md#offline-library-trials) using the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
-4. Extend the [authenticated local WebDAV and anonymous Internet Archive checks](RELEASE.md#offline-library-trials) to authenticated providers, including session renewal. Test synced logs on camera clips. Extend gyro support to automatic sync, pitch, yaw, lens calibration and rolling shutter. Extend codec coverage and review vendor SDK terms for professional RAW video.
+4. Extend the [authenticated local WebDAV and anonymous Internet Archive checks](RELEASE.md#offline-library-trials) to authenticated providers, including session renewal. Test synced logs on camera clips. Validate automatic matching, then extend gyro support to clock drift, pitch, yaw, lens calibration and rolling shutter. Extend codec coverage and review vendor SDK terms for professional RAW video.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
 See [the coverage table](GOALS.md) for feature-level scope.

@@ -789,7 +789,23 @@ fn synced_roll_correction_uses_frame_times_keeps_sound_and_rejects_short_logs() 
         let after = frame_difference(t, &format!("{mode}/video.mp4"), frames);
         println!("{mode}: frame difference {before:.3} -> {after:.3}");
         assert!(after < before * 0.6);
-        for opts in [&["--stabilize"][..], &["--gyro-offset-ms", "500"]] {
+        let synced = format!("{mode}-synced");
+        let out = export(&synced, &["--gyro-auto-sync"]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let offset = result["matched_gyro_offset_ms"].as_u64().unwrap();
+        assert!(offset.abs_diff(125) <= 2);
+        let auto = frame_difference(t, &format!("{synced}/video.mp4"), frames);
+        assert!(auto < before * 0.6);
+        for opts in [
+            &["--stabilize"][..],
+            &["--gyro-offset-ms", "500"],
+            &["--gyro-offset-ms", "125", "--gyro-auto-sync"],
+        ] {
             assert!(!export("invalid", opts).status.success());
             assert!(!t.join("invalid").exists());
         }
