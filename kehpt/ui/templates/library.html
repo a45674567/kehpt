@@ -70,6 +70,18 @@ footer{justify-content:center;margin-top:22px}
 .pin:hover,.pin:focus-visible{z-index:2;outline:2px solid var(--text)}
 .map-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .map-controls select{max-width:100%}
+#review{width:min(94vw,1000px);padding:18px;color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:14px}
+#review::backdrop{background:rgba(0,0,0,.72)}
+#review header{justify-content:space-between;margin-bottom:12px}
+#clip-name{overflow-wrap:anywhere;flex:1;font:700 18px var(--rounded)}
+#review video{max-height:55dvh;background:var(--photo-well);border-radius:8px;height:auto}
+#clip-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+#clip-start{width:100px}
+#review .continuous{display:flex;align-items:center;gap:8px;margin:12px 0}
+#continuous{min-height:0;width:18px;height:18px;accent-color:var(--accent)}
+#review small{color:var(--muted)}
+#clip-status{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-review]{margin:8px 0;display:block}
 </style>
 </head>
 <body>
@@ -179,6 +191,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
 {% if row.tags %}<small>{{ row.tags }}</small>{% endif %}</label>
 {% if row.preview %}<a href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% if row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>{% endif %}{% endif %}
+{% if row.review %}<button type="button" data-review="{{ row.id }}">Preview with FFmpeg</button>{% endif %}
 {% if row.transcribed %}<a href="{{ url_for('transcript',asset=row.id,q=filters.q or None) }}">View transcript</a>{% endif %}
 {% if info.get(row.id) %}<details><summary>Media details</summary>
 {% for key,value in info[row.id].items() %}<small>{{ key }} · {{ value }}</small>{% endfor %}
@@ -195,6 +208,114 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 </footer>
 </section>
 </main>
+{% if review_window %}
+<dialog id="review" aria-labelledby="clip-name">
+<header><strong id="clip-name"></strong><button type="button" id="close-review" autofocus>Close</button></header>
+<video controls playsinline hidden aria-label="Local video preview"></video>
+<p role="status" id="clip-status"></p>
+<form id="clip-form">
+<label>Start (seconds) <input id="clip-start" type="number" min="0" step="1" value="0" required></label>
+<button class="primary">Preview</button>
+<button id="clip-prev" type="button">← Previous</button>
+<button id="clip-next" type="button">Next →</button>
+</form>
+<label class="continuous"><input id="continuous" type="checkbox"> Play through · prepare the next section during playback</label>
+<small>Up to {{ review_window }} seconds of SDR video per preview · Local FFmpeg · No edits or LUT applied</small>
+</dialog>
+<script>
+(()=>{
+  const dialog=document.getElementById('review'),player=dialog.querySelector('video');
+  const status=document.getElementById('clip-status'),form=document.getElementById('clip-form');
+  const input=document.getElementById('clip-start'),prev=document.getElementById('clip-prev'),next=document.getElementById('clip-next');
+  const span={{ review_window }};
+  const continuous=document.getElementById('continuous');
+  let asset,offset=0,length=0,url,request,ahead,queue=Promise.resolve();
+  function clear(){
+    request=ahead=null;
+    player.pause();
+    player.hidden=true;
+    player.removeAttribute('src');
+    player.load();
+    if(url)URL.revokeObjectURL(url);
+    url=null;
+  }
+  function controls(){
+    for(const control of form.elements)control.disabled=!!request;
+    prev.disabled=!!request||offset===0;
+    next.disabled=!!request||offset+span>=length;
+  }
+  function clock(time){
+    return [Math.floor(time/3600),Math.floor(time/60)%60,Math.floor(time)%60].map(n=>String(n).padStart(2,'0')).join(':');
+  }
+  // Queue manual seeks behind a running conversion. Keep at most one
+  // additional section, and skip obsolete requests before they start.
+  function read(start){
+    const job={start,asset};
+    job.data=queue.then(async()=>{
+      if(job!==request&&job!==ahead)return;
+      const response=await fetch('/review/'+job.asset,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({start})});
+      if(!response.ok)throw Error((await response.json()).error);
+      return {clip:await response.blob(),length:Number(response.headers.get('X-Clip-Duration'))};
+    }).catch(error=>({error}));
+    queue=job.data.then(()=>{});
+    return job;
+  }
+  function prepare(){
+    if(continuous.checked&&!player.paused&&!ahead&&offset+span<length)ahead=read(offset+span);
+  }
+  async function load(start,resume=false){
+    const task=ahead?.start===start?ahead:read(start);
+    clear();
+    request=task;
+    input.value=start;
+    controls();
+    status.textContent='Preparing a local preview…';
+    try{
+      const result=await task.data;
+      if(request!==task||!dialog.open)return;
+      if(result.error)throw result.error;
+      const {clip}=result;
+      length=result.length;
+      input.max=Math.ceil(length)-1;
+      offset=start;
+      url=URL.createObjectURL(clip);
+      player.src=url;
+      player.hidden=false;
+      status.textContent=clock(start)+' – '+clock(Math.min(start+span,length))+' of '+clock(length);
+      if(resume&&continuous.checked){
+        const current=url;
+        player.play().catch(()=>{if(current===url&&!player.error)status.textContent+=' · Press play to continue'});
+      }
+    }catch(e){
+      if(request===task)status.textContent=e.message;
+    }finally{
+      if(request===task){request=null;controls()}
+    }
+  }
+  player.onplaying=prepare;
+  continuous.onchange=()=>{if(continuous.checked)prepare();else ahead=null};
+  player.onended=()=>{if(dialog.open&&continuous.checked&&offset+span<length)load(offset+span,true)};
+  player.onerror=()=>{if(url)status.textContent='This browser cannot play the H.264 preview. Try a browser with MP4 support.'};
+  form.onsubmit=e=>{e.preventDefault();load(input.valueAsNumber)};
+  prev.onclick=()=>load(Math.max(0,offset-span));
+  next.onclick=()=>load(offset+span);
+  document.getElementById('close-review').onclick=()=>dialog.close();
+  dialog.onclose=clear;
+  for(const button of document.querySelectorAll('[data-review]'))button.onclick=()=>{
+    for(const video of document.querySelectorAll('article video'))video.pause();
+    asset=button.dataset.review;
+    document.getElementById('clip-name').textContent=button.closest('article').querySelector('strong').textContent;
+    continuous.checked=false;
+    offset=length=0;
+    input.removeAttribute('max');
+    dialog.showModal();
+    load(0);
+  };
+})();
+</script>
+{% endif %}
+
 <script>
 const regions=document.getElementById('regions');
 if(regions)regions.onchange=()=>{if(regions.value)document.getElementById('pin-'+regions.value).click()};

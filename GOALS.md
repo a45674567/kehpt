@@ -71,7 +71,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | ALB-01 | Albums | RC | Local albums across indexed sources. |
 | ALB-02 | Gather: say which drives to plug in, then collect the files | RC | Missing-drive preflight and verified gathering. |
 | ALB-03 | Verified transfer to any destination | RC | SHA-256 verification and JSON manifests for local destinations. |
-| VIEW-01 | Media browser with real-time playback | PARTIAL | Range playback for browser-supported files. FFmpeg can make H.264 review copies. Additional codecs still require conversion. |
+| VIEW-01 | Media browser with real-time playback | RC | Direct range playback for browser-supported files. On main, other local SDR clips can play through in 20-second FFmpeg sections. Section changes may pause. |
 | VIEW-02 | RAW photo preview | RC | Embedded RAW previews or half-size fallback, cached offline. |
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | PARTIAL | On main, optional two-pass image stabilisation with local FFmpeg and libvidstab. Gyroscope sync, lens calibration and rolling-shutter compensation remain open. |

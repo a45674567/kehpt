@@ -209,3 +209,151 @@ fn clip_search_and_locations_work_after_disconnect() {
     assert_eq!(lib(&["find", "--place", "world"]), serde_json::json!([]));
     assert_eq!(lib(&["find", "h264"]).as_array().unwrap().len(), 2);
 }
+
+mod common;
+#[path = "common/session.rs"]
+#[allow(dead_code)]
+mod session;
+
+#[test]
+#[ignore = "requires FFmpeg with libx264, AAC and FFprobe"]
+fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source() {
+    use serde_json::json;
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let t = temp.path();
+    fs::create_dir(t.join("drive")).unwrap();
+    let source = "drive/day one.mkv";
+    ffmpeg(
+        t,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:size=160x90:rate=12:duration=20",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:size=160x90:rate=12:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=22",
+            "-filter_complex",
+            "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "2:a",
+            "-metadata",
+            "title=PRIVATE-TITLE",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "pcm_s16le",
+            source,
+        ],
+    );
+    let original = fs::read(t.join(source)).unwrap();
+    let engine = || {
+        let mut command = common::engine();
+        command
+            .current_dir(t)
+            .env("KEHPT_CATALOG", t.join("library"))
+            .arg("library");
+        command
+    };
+    let out = engine()
+        .args(["scan", "drive", "--name", "Local", "--depth", "light"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let start = |path: std::ffi::OsString| {
+        let mut child = engine()
+            .env("PATH", path)
+            .args(["browse", "--no-browser", "--port", "0"])
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stderr.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let host = line
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .strip_prefix("http://")
+            .unwrap()
+            .trim_end_matches('/')
+            .to_owned();
+        session::Server { child, host }
+    };
+    let request = json!({"start":20});
+    let path = "/review/1";
+    {
+        let no_tools = start("".into());
+        let err = no_tools.request(path, Some(&request), "", 400);
+        assert!(String::from_utf8_lossy(&err).contains("ffprobe"));
+    }
+    let server = start(std::env::var_os("PATH").unwrap());
+    assert!(String::from_utf8_lossy(&server.get("/")).contains("data-review=\"1\""));
+    server.request(path, None, "", 400);
+    server.request(path, Some(&request), "Origin: https://example.org\r\n", 403);
+    for v in [json!(-1), json!(0.1), json!(22), json!("10")] {
+        server.request(path, Some(&json!({"start":v})), "", 400);
+    }
+    let preview = server.post(path, &request);
+    assert!(!preview.windows(13).any(|b| b == b"PRIVATE-TITLE"));
+    fs::write(t.join("preview.mp4"), preview).unwrap();
+    let metadata = Command::new("ffprobe")
+        .current_dir(t)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name:format=duration",
+            "-of",
+            "json",
+            "preview.mp4",
+        ])
+        .output()
+        .unwrap();
+    let info: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+    assert_eq!(info["streams"][0]["codec_name"], "h264");
+    assert_eq!(info["streams"][1]["codec_name"], "aac");
+    let duration: f64 = info["format"]["duration"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((duration - 2.).abs() < 0.4);
+    let frame = ffmpeg(
+        t,
+        &[
+            "-i",
+            "preview.mp4",
+            "-an",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+    );
+    assert!(frame[0] > 230 && frame[1] < 15 && frame[2] < 15);
+    assert_eq!(fs::read(t.join(source)).unwrap(), original);
+    assert_eq!(fs::read_dir(t.join("drive")).unwrap().count(), 1);
+    fs::write(t.join(source), b"replacement").unwrap();
+    let error = server.request(path, Some(&request), "", 400);
+    assert!(String::from_utf8_lossy(&error).contains("Source changed"));
+}

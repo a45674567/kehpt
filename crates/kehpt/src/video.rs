@@ -32,8 +32,8 @@ fn run(command: &mut Command, step: &str) -> Result<Vec<u8>> {
 }
 const FORMATS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mxf";
 fn inspect(path: &std::path::Path) -> Result<Value> {
-    let raw=run(Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
-        "-show_entries","stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),"Inspecting video")?;
+    let raw=crate::bounded::output(Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
+        "-show_entries","stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),512*1024,"ffprobe","Cannot inspect this clip. Check the container and codec.")?;
     let data: Value = serde_json::from_slice(&raw)?;
     let streams = data["streams"].as_array().context("No media streams")?;
     let video = streams
@@ -61,6 +61,50 @@ pub fn supported(ext: &str) -> bool {
         ext,
         "mp4" | "webm" | "mov" | "avi" | "mkv" | "mxf" | "m4v" | "mpg" | "mpeg"
     )
+}
+
+pub const WINDOW: u64 = 20;
+
+/// Create a short, seekable SDR preview in memory. No permanent proxy or
+/// temporary file is written, even when the desktop session ends mid-encode.
+pub fn review(asset: &Value, start: u64) -> Result<crate::web::Reply> {
+    let path = crate::library::source(asset)?;
+    ensure!(supported(&ext(&path)), "Choose a local video file");
+    let info = inspect(&path)?;
+    let length = info["duration"]
+        .as_f64()
+        .filter(|d| d.is_finite() && *d > 0.)
+        .context("The clip duration is unavailable")?;
+    ensure!(
+        (start as f64) < length,
+        "Start time is past the end of the clip"
+    );
+    let bytes = crate::bounded::output(
+        Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
+                "-format_whitelist", FORMATS, "-threads", "2", "-ss", &start.to_string(), "-i"])
+            .arg(&path)
+            .args(["-t", &WINDOW.to_string(), "-map", "0:V:0", "-map", "0:a:0?",
+                "-map_metadata", "-1", "-map_chapters", "-1", "-filter_threads", "2",
+                "-vf", "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+                "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "23",
+                "-maxrate", "2M", "-bufsize", "4M", "-fpsmax", "30", "-g", "30", "-bf", "0", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-ac", "2", "-b:a", "128k",
+                "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+                "-f", "mp4", "pipe:1"]),
+        12 * 1024 * 1024, "ffmpeg", "Preview failed. Check the input codec and FFmpeg support for libx264 and AAC."
+    )?;
+    ensure!(
+        bytes.windows(4).any(|b| b == b"moof"),
+        "No playable frames at this position"
+    );
+    ensure!(
+        crate::library::source(asset)? == path,
+        "Source changed during preview"
+    );
+    let mut result = crate::web::reply("video/mp4", bytes);
+    result.headers.push(("X-Clip-Duration", length.to_string()));
+    Ok(result)
 }
 
 pub fn export(args: &Video) -> Result<Value> {

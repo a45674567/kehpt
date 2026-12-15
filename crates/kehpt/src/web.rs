@@ -19,7 +19,9 @@ pub struct ServerArgs {
     #[arg(long)]
     pub no_browser: bool,
 }
+type Worker = Box<dyn FnOnce() -> Result<Reply> + Send>;
 pub struct Reply {
+    worker: Option<Worker>,
     pub bytes: Vec<u8>,
     pub mime: &'static str,
     pub headers: Vec<(&'static str, String)>,
@@ -27,12 +29,22 @@ pub struct Reply {
 }
 pub fn reply(mime: &'static str, data: impl Into<Vec<u8>>) -> Reply {
     Reply {
+        worker: None,
         bytes: data.into(),
         mime,
         headers: Vec::new(),
         status: 200,
     }
 }
+// Move expensive, independent work off the catalogue thread. Callers
+// reserve a worker slot before handing off a request.
+pub fn background(worker: impl FnOnce() -> Result<Reply> + Send + 'static) -> Reply {
+    Reply {
+        worker: Some(Box::new(worker)),
+        ..reply("text/plain", "")
+    }
+}
+
 pub fn json(v: Value) -> Result<Reply> {
     Ok(reply("application/json", serde_json::to_vec(&v)?))
 }
@@ -134,41 +146,50 @@ pub fn serve(
             };
             handler(&req, &url, data)
         })();
-        let result = outcome.unwrap_or_else(|e| {
-            let mut r = reply(
-                "application/json",
-                json!({"error":e.to_string()}).to_string(),
-            );
-            r.status = status;
-            r
-        });
-        // The complete body is already in memory. Keep a known Content-Length
-        // even when embedded webfonts push a page past tiny_http's 32 KiB limit.
-        let mut response = Response::from_data(result.bytes)
-            .with_chunked_threshold(usize::MAX)
-            .with_status_code(result.status);
-        let policy = concat!(
-            "default-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; ",
+        match outcome {
+            Ok(mut r) if r.worker.is_some() => {
+                let worker = r.worker.take().unwrap();
+                std::thread::spawn(move || respond(req, worker(), 400));
+            }
+            result => respond(req, result, status),
+        }
+    }
+    Ok(Value::Null)
+}
+fn respond(req: Request, outcome: Result<Reply>, status: u16) {
+    let result = outcome.unwrap_or_else(|e| {
+        let mut r = reply(
+            "application/json",
+            json!({"error":e.to_string()}).to_string(),
+        );
+        r.status = status;
+        r
+    });
+    // The complete body is already in memory. Keep a known Content-Length
+    // even when embedded webfonts push a page past tiny_http's 32 KiB limit.
+    let mut response = Response::from_data(result.bytes)
+        .with_chunked_threshold(usize::MAX)
+        .with_status_code(result.status);
+    let policy = concat!(
+            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; ",
             "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; ",
             "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         );
-        for (k, v) in [
-            ("Content-Type", result.mime),
-            ("Cache-Control", "no-store"),
-            ("X-Frame-Options", "DENY"),
-            ("X-Content-Type-Options", "nosniff"),
-            ("Cross-Origin-Resource-Policy", "same-origin"),
-            ("Referrer-Policy", "same-origin"),
-            ("Content-Security-Policy", policy),
-        ]
-        .into_iter()
-        .chain(result.headers.iter().map(|(k, v)| (*k, v.as_str())))
-        {
-            response.add_header(Header::from_bytes(k, v).unwrap());
-        }
-        let _ = req.respond(response);
+    for (k, v) in [
+        ("Content-Type", result.mime),
+        ("Cache-Control", "no-store"),
+        ("X-Frame-Options", "DENY"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Cross-Origin-Resource-Policy", "same-origin"),
+        ("Referrer-Policy", "same-origin"),
+        ("Content-Security-Policy", policy),
+    ]
+    .into_iter()
+    .chain(result.headers.iter().map(|(k, v)| (*k, v.as_str())))
+    {
+        response.add_header(Header::from_bytes(k, v).unwrap());
     }
-    Ok(Value::Null)
+    let _ = req.respond(response);
 }
 pub fn rate(
     conn: &mut Connection,

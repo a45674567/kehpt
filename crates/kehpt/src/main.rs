@@ -1,4 +1,5 @@
 //! Native Kehpt executable.
+mod bounded;
 mod brand;
 mod browse;
 mod cloud;

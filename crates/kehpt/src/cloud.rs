@@ -1,25 +1,17 @@
 //! One explicit, read-only rclone session. Browser requests can refer only to
 //! opaque IDs from the current folder. No provider credentials in the UI.
 use crate::{browse, photo::ext, web::*};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    collections::HashMap,
-    io::Read,
-    path::Path,
-    process::{Command, Stdio},
-    thread,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, path::Path, process::Command};
 use uuid::Uuid;
 
 const IMAGE_LIMIT: u64 = 24 * 1024 * 1024;
 
 fn command(args: &[&str], limit: u64) -> Result<Vec<u8>> {
-    let mut child = Command::new("rclone")
-        .args(args)
-        .args([
+    crate::bounded::output(
+        Command::new("rclone").args(args).args([
             "--ask-password=false",
             "--contimeout",
             "10s",
@@ -29,42 +21,11 @@ fn command(args: &[&str], limit: u64) -> Result<Vec<u8>> {
             "1",
             "--low-level-retries",
             "1",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("Install rclone and make it available on PATH")?;
-    let stdout = child.stdout.take().unwrap();
-    let reader = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout.take(limit + 1).read_to_end(&mut bytes)?;
-        Ok::<_, std::io::Error>(bytes)
-    });
-    let start = Instant::now();
-    let status = loop {
-        if let Some(s) = child.try_wait()? {
-            break s;
-        }
-        if start.elapsed() > Duration::from_secs(45) {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("Cloud request timed out. Check the connection and retry.");
-        }
-        thread::sleep(Duration::from_millis(15));
-    };
-    let data = reader
-        .join()
-        .map_err(|_| anyhow::anyhow!("Cloud read failed"))??;
-    ensure!(
-        data.len() as u64 <= limit,
-        "Cloud response too large. Use a smaller folder or file."
-    );
-    ensure!(
-        status.success(),
-        "Cloud read failed. Check the remote, connection and rclone configuration."
-    );
-    Ok(data)
+        ]),
+        limit,
+        "rclone",
+        "Cloud read failed. Check the remote, connection and rclone configuration.",
+    )
 }
 
 fn valid_remote(name: &str) -> bool {

@@ -7,6 +7,7 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::Path,
+    sync::Arc,
 };
 
 fn render(src: &str, data: Value) -> Result<Reply> {
@@ -117,9 +118,12 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
     list.truncate(60);
     for r in &mut list {
         let p = Path::new(text(&r["path"])).to_owned();
+        let online = Path::new(text(&r["root"])).is_dir();
         r["ext"] = json!(ext(&p));
+        r["review"] =
+            json!(crate::video::supported(text(&r["ext"])) && r["present"] == 1 && online);
         r["filename"] = json!(file_name(&p)?);
-        r["online"] = json!(Path::new(text(&r["root"])).is_dir());
+        r["online"] = json!(online);
         r["details"] = serde_json::from_str(text(&r["info"])).unwrap_or_default();
         if let (Some(lat), Some(lon)) = (r["latitude"].as_f64(), r["longitude"].as_f64()) {
             r["details"]["GPS"] = json!(format!("{lat:.6}°, {lon:.6}°"));
@@ -148,7 +152,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
     let filters = json!({"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
-        json!({"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
+        json!({"review_window":list.iter().any(|r| r["review"]==true).then_some(crate::video::WINDOW),"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
     )
 }
 fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
@@ -227,6 +231,7 @@ pub fn run(
     grade: Option<crate::lut::Cube>,
 ) -> Result<Value> {
     let mut grid = None;
+    let review_slot = Arc::new(());
     serve(
         &ServerArgs {
             port,
@@ -328,6 +333,23 @@ pub fn run(
                     let lut = grade.as_ref().context("No LUT selected")?;
                     let pixels = grid.get_or_insert_with(|| lut.video_grid());
                     Ok(reply("application/octet-stream", pixels.clone()))
+                }
+                ("POST", ["review", id]) => {
+                    let start = data["start"]
+                        .as_u64()
+                        .context("Enter a start time in whole seconds")?;
+                    let r=rows(conn,"SELECT a.*,d.root FROM assets a JOIN drives d ON a.drive=d.id WHERE a.id=?",[id.parse::<i64>()?])?.pop().context("Missing asset")?;
+                    if Arc::strong_count(&review_slot) > 1 {
+                        return problem(
+                            409,
+                            "A preview is already being prepared. Try again shortly.",
+                        );
+                    }
+                    let slot = Arc::clone(&review_slot);
+                    Ok(background(move || {
+                        let _slot = slot;
+                        crate::video::review(&r, start)
+                    }))
                 }
                 ("GET", ["play", id]) => {
                     let r=rows(conn,"SELECT a.*,d.root FROM assets a JOIN drives d ON a.drive=d.id WHERE a.id=?",[id.parse::<i64>()?])?.pop().context("Missing asset")?;
