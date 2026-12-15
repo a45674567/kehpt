@@ -41,6 +41,10 @@ dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 #search{font:inherit;flex:1 1 180px;max-width:100%;min-width:0;min-height:44px;border:1px solid var(--border2);background:var(--surface);color:inherit;border-radius:8px;padding:8px 12px}
 .words{overflow-wrap:anywhere;font-size:13px}
+#people{display:flex;align-items:center;overflow-x:auto;gap:12px;padding:8px;margin-bottom:10px}
+#people button{flex:none;width:60px;height:60px;border-radius:50%;position:relative;overflow:hidden;background:var(--surface2);font-size:13px}
+#people button[aria-pressed=true]{outline:2px solid var(--text);outline-offset:3px}
+#people img{position:absolute;max-width:none;object-fit:fill}
 </style></head>
 <body>
 <header><div class="mast"><div class="signature" role="img" aria-label="Kehpt"></div><strong>Client proofs · {{ photos|length }} photographs</strong></div>
@@ -48,6 +52,7 @@ dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 <div><p>Mark your favourites with a heart. Save the list for your photographer.</p>
 <p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></div></div></header>
 <nav><input id="search" type="search" aria-label="Find proofs" maxlength="200" placeholder="Search by photo number"><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>
+<div hidden id="people" role="group" aria-label="Filter by person"><button id="all-people" aria-pressed="true">All</button></div>
 <p id="empty" hidden>No matching photographs. Try a different search or clear the filter.</p>
 <main>
 {% for photo in photos %}
@@ -55,6 +60,7 @@ dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 <button class="photo" aria-label="View {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
 <footer><span>#{{ photo.id }}</span><button class="pick" aria-label="Favourite photograph {{ photo.id }}" aria-pressed="false">♡</button>
 <a href="{{ photo.file }}" download>Download</a></footer>
+{% if photo.people %}{% for face in photo.people %}<span class="region" hidden data-group="{{ face.group }}" data-x="{{ face.x }}" data-y="{{ face.y }}" data-w="{{ face.w }}" data-h="{{ face.h }}"></span>{% endfor %}{% endif %}
 {% if photo.keywords %}<p class="words">{{ photo.keywords|join(" · ") }}</p>{% endif %}
 </article>
 {% endfor %}
@@ -72,6 +78,39 @@ if(parts.length===2){
   heading.replaceChildren(parts[0],amp,parts[1]);
 }
 const items = [...document.querySelectorAll('article')];
+const people=document.getElementById('people');
+const filters=new Map();
+let person=null;
+for(const item of items){
+  item.groups=new Set();
+  for(const region of item.querySelectorAll('.region')){
+    const [group,x,y,w,h]=['group','x','y','w','h'].map(key=>Number(region.dataset[key]));
+    if(!Number.isSafeInteger(group)||group<1||!(w>0&&h>0&&x>=0&&y>=0&&x+w<=1.001&&y+h<=1.001))continue;
+    item.groups.add(group);
+    if(filters.has(group))continue;
+    const button=document.createElement('button'),img=new Image();
+    img.src=item.dataset.file;
+    img.loading='lazy';
+    img.alt='';
+    Object.assign(img.style,{width:100/w+'%',height:100/h+'%',left:-100*x/w+'%',top:-100*y/h+'%'});
+    button.append(img);
+    button.setAttribute('aria-label','Filter by face '+group);
+    button.setAttribute('aria-pressed','false');
+    button.onclick=()=>chooseFace(person===group?null:group);
+    filters.set(group,button);
+    people.append(button);
+  }
+}
+function chooseFace(group){
+  person=group;
+  for(const [id,button] of filters)button.setAttribute('aria-pressed',String(id===person));
+  document.getElementById('all-people').setAttribute('aria-pressed',String(person===null));
+  draw();
+}
+if(filters.size){
+  people.hidden=false;
+  document.getElementById('all-people').onclick=()=>chooseFace(null);
+}
 const search=document.querySelector('#search');
 const normal=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
 if(document.querySelector('.words'))search.placeholder='Search keywords or photo number';
@@ -93,14 +132,14 @@ function draw(){
   for(const item of items){
     const fav = selected.has(item.dataset.file);
     const match=terms.every(t=>/^#?\d+$/.test(t)?Number(t.replace('#',''))===Number(item.dataset.id)||(!t.startsWith('#')&&item.words.includes(t)):item.words.includes(t));
-    item.hidden = (only && !fav)||!match;
+    item.hidden = (only && !fav)||!match||(person!==null&&!item.groups.has(person));
     if(!item.hidden)shown++;
     const pick = item.querySelector('.pick');
     pick.setAttribute('aria-pressed', String(fav));
     pick.textContent = fav ? '♥' : '♡';
   }
   document.querySelector('#empty').hidden=shown>0;
-  document.querySelector('#count').textContent = (terms.length?shown+' shown · ':'')+selected.size+' selected';
+  document.querySelector('#count').textContent = (terms.length||person!==null?shown+' shown · ':'')+selected.size+' selected';
   save.disabled = filter.disabled = !selected.size;
   filter.textContent = only ? 'Show all' : 'Show favourites';
 }

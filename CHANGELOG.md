@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Find faces in offline previews, confirm groups in People and optionally share face filters without private names in client proofs.
 - Explore opt-in photo and video locations on an offline world map. Search indexed camera and exposure details after unplugging drives.
 - Add searchable proof keywords in Review. Share them only when selected for a gallery. Clients can combine keyword or photo number searches with favourites.
 - Keep LibRaw loaded while the engine runs to prevent crashes when the standalone Linux CLI uses an OpenMP-enabled decoder.

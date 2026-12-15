@@ -45,7 +45,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
 | RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. No local mask transfer. |
 | GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
-| GAL-02 | Face search and keyword search for clients | PARTIAL | On main, opt-in keywords, photo numbers and favourite filters work offline. Face search remains open. |
+| GAL-02 | Face search and keyword search for clients | RC | On main, filter proofs by photographer-confirmed faces, shared keywords, photo numbers and favourites. No biometric uploads. |
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
 | PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
@@ -64,7 +64,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
 | SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash, colour or indexed CLIP content. No video matching. |
 | SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
-| SRCH-04 | Face detection and grouping into people | PLANNED | Check model licences |
+| SRCH-04 | Face detection and grouping into people | RC | On main, opt-in Haar detection on cached previews, visually similar crops, manual group confirmation, name search and drive-level removal. Test real-world recall. |
 | SRCH-05 | Places view on a world map from GPS | RC | On main, opt-in EXIF and QuickTime locations, local Natural Earth outlines, grouped pins, search and offline drill-down. |
 | SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo description searches rerun against current indexes. |
 | SRCH-07 | Custom tags | RC | Local tags via CLI and browser. |

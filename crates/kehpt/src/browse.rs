@@ -71,6 +71,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         query: text(&q["q"]).into(),
         duplicates: q["duplicates"] == "1",
         place: param("place"),
+        person: param("person"),
         drive: d.clone(),
         album: param("album"),
         folder: Some(folder.clone()),
@@ -136,7 +137,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         Some(area) if error.is_empty() => crate::places::view(area, map_points(conn, &f)?)?,
         _ => Value::Null,
     };
-    let filters = json!({"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
+    let filters = json!({"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
         json!({"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
@@ -216,10 +217,21 @@ pub fn run(
                 .collect::<Vec<_>>();
             match (req.method().as_str(), path.as_slice()) {
                 ("GET", [""]) => page(conn, &q, grade.as_ref().map(|g| g.strength)),
+                ("GET", ["people"]) => render(
+                    include_str!("../../../kehpt/ui/templates/people.html"),
+                    crate::people::page(conn, &q)?,
+                ),
+                ("GET", ["face", id]) => Ok(reply(
+                    "image/jpeg",
+                    crate::people::crop(dir, conn, id.parse()?)?,
+                )),
+                ("POST", ["people"]) => json(crate::people::assign(conn, &data)?),
                 ("POST", ["organize"]) => {
                     if data["kind"] == "search" {
                         ensure!(
-                            data["place"].is_null() && data["duplicates"] != "1",
+                            data["person"].is_null()
+                                && data["place"].is_null()
+                                && data["duplicates"] != "1",
                             "Only text queries can be saved"
                         );
                         save(
@@ -248,6 +260,7 @@ pub fn run(
                         "offset",
                         "duplicates",
                         "place",
+                        "person",
                     ] {
                         if let Some(v) = data[key].as_str() {
                             loc.append_pair(key, v);
@@ -264,25 +277,14 @@ pub fn run(
                         [id.parse::<i64>()?],
                         |r| r.get(0),
                     )?;
-                    let p = models::preview(dir, &name)?;
-                    ensure!(p.metadata()?.len() < 16_000_000, "Invalid thumbnail");
-                    let mut bytes = Vec::new();
-                    File::open(p)?.take(16_000_000).read_to_end(&mut bytes)?;
-                    ensure!(bytes.len() < 16_000_000, "Invalid thumbnail");
-                    if q["lut"] == "1" {
+                    let bytes = if q["lut"] == "1" {
                         let lut = grade.as_ref().context("No LUT selected")?;
-                        let mut reader = image::ImageReader::with_format(
-                            std::io::Cursor::new(bytes),
-                            image::ImageFormat::Jpeg,
-                        );
-                        let mut limits = image::Limits::default();
-                        limits.max_image_width = Some(2048);
-                        limits.max_image_height = Some(2048);
-                        reader.limits(limits);
-                        let mut im = reader.decode()?.into_rgb8();
+                        let mut im = models::cached_image(dir, &name)?;
                         lut.apply(&mut im);
-                        bytes = crate::photo::jpeg(&im, 90)?;
-                    }
+                        crate::photo::jpeg(&im, 90)?
+                    } else {
+                        models::cached_bytes(dir, &name)?
+                    };
                     Ok(reply("image/jpeg", bytes))
                 }
                 ("GET", ["play", id]) => {

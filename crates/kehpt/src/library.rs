@@ -42,6 +42,14 @@ enum Action {
         #[arg(long)]
         drive: Option<String>,
     },
+    /// Detect faces in cached previews for local, photographer-confirmed groups
+    Faces {
+        #[arg(long)]
+        drive: Option<String>,
+        /// Remove the chosen drive's face regions and names
+        #[arg(long, requires = "drive")]
+        clear: bool,
+    },
     Find(Find),
     Label {
         kind: String,
@@ -87,6 +95,9 @@ pub struct Find {
     /// Restrict to photos with GPS (world) or an area code from the map
     #[arg(long)]
     pub place: Option<String>,
+    /// Show photos assigned to a specific person
+    #[arg(long)]
+    pub person: Option<String>,
     #[arg(long)]
     pub drive: Option<String>,
     #[arg(long)]
@@ -441,6 +452,10 @@ fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
         filters.push("substr(a.path,1,length(?))=?");
         args.extend([json!(pre), json!(pre)]);
     }
+    if let Some(person) = &f.person {
+        filters.push("EXISTS(SELECT 1 FROM face_regions f JOIN face_scans s ON s.asset=f.asset WHERE f.asset=a.id AND s.preview=a.preview AND f.person=?)");
+        args.push(json!(person));
+    }
     let area = f.place.as_deref().map(crate::places::prefix).transpose()?;
     if let Some(area) = area {
         filters.push("a.present=1 AND p.place GLOB ?");
@@ -650,6 +665,9 @@ pub fn run(args: Library) -> Result<Value> {
             }
             Ok(report)
         }
+        Action::Faces { drive, clear } => {
+            crate::people::index(&dir, &mut conn, drive.as_deref(), clear)
+        }
         Action::IndexPhotos { drive } => models::index(&dir, &conn, drive.as_deref()),
         Action::Find(mut f) => {
             if let Some(name) = &f.saved {
@@ -664,7 +682,8 @@ pub fn run(args: Library) -> Result<Value> {
             let result = find(&conn, &f)?;
             if let Some(name) = &f.save {
                 ensure!(
-                    f.place.is_none()
+                    f.person.is_none()
+                        && f.place.is_none()
                         && !f.duplicates
                         && f.album.is_none()
                         && f.drive.is_none()

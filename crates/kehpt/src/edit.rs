@@ -392,7 +392,12 @@ pub fn keyword_key(id: i64) -> String {
     format!("proof-keywords:v1:{id}")
 }
 
-pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<Value> {
+pub fn batch(
+    args: &Batch,
+    title: Option<&str>,
+    share_keywords: bool,
+    face_search: bool,
+) -> Result<Value> {
     let dir = root(&args.project)?;
     let to = destination(&args.dest)?;
     ensure!(
@@ -442,6 +447,10 @@ pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<
         .map(|p| picks(&db, p))
         .transpose()?
         .unwrap_or_default();
+    let mut groups = face_search
+        .then(crate::people::ProofGroups::open)
+        .transpose()?;
+    let mut faces_by_id = HashMap::new();
     let mut files = Vec::new();
     for r in selections(&db)? {
         let id = int(&r["id"]);
@@ -468,6 +477,12 @@ pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<
         } else {
             base.clone()
         };
+        if let Some(groups) = &mut groups {
+            let faces = groups.for_photo(&hash)?;
+            if !faces.is_empty() {
+                faces_by_id.insert(id, faces);
+            }
+        }
         let words = if share_keywords {
             let tags = meta(&db, &keyword_key(id))?;
             ensure!(
@@ -484,6 +499,8 @@ pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<
         !files.is_empty() && (chosen.is_empty() || chosen.len() == files.len()),
         "Missing or ineligible keepers"
     );
+    drop(groups);
+    ensure!(!face_search||!faces_by_id.is_empty(),"No confirmed face groups for these keepers. Deep scan the shoot and name faces in People first.");
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent)?
     }
@@ -533,6 +550,9 @@ pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<
             } else {
                 if words.as_array().is_some_and(|w| !w.is_empty()) {
                     entry["keywords"] = words.clone();
+                }
+                if let Some(faces) = faces_by_id.remove(id) {
+                    entry["people"] = json!(faces);
                 }
                 issued[&name] = json!({"id":id,"digest":hash});
             }

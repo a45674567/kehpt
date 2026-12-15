@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>People · Kehpt</title>
+<!-- Horizon -->
+<style>
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--font);margin:0}
+header,nav,form,footer,.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{height:64px;padding-inline:24px;border-bottom:1px solid var(--line);justify-content:space-between}
+main{margin:auto;max-width:1580px;padding:24px clamp(14px,3vw,48px)}
+h1{font:700 26px var(--rounded);margin:0}
+p,small,output{color:var(--muted)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+nav{margin-bottom:16px}
+nav a,button,input,footer a{min-height:44px;border:1px solid var(--border2);color:var(--text);background:var(--surface2);font:inherit;cursor:pointer;border-radius:8px;padding:10px 14px;max-width:100%;overflow-wrap:anywhere}
+nav a[aria-current=true],button:hover{border-color:var(--accent)}
+nav small{margin-left:6px}
+form{border-block:1px solid var(--line);padding-block:14px;margin-bottom:20px;background:var(--bg);position:sticky;top:0;z-index:1}
+input[type=text]{cursor:text;flex:1;min-width:160px;background:var(--surface)}
+button:disabled{opacity:.55;cursor:default}
+button[type=submit]{background:var(--accent);color:var(--primitive-ink);font-weight:650;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(192px,100%),1fr));gap:16px}
+article{position:relative;padding:6px;border:1px solid transparent;border-radius:12px}
+article:has(:checked){border-color:var(--accent);background:var(--surface)}
+label{cursor:pointer}
+input[type=checkbox]{position:absolute;top:10px;left:10px;min-height:0;width:20px;height:20px;accent-color:var(--accent)}
+img{width:100%;display:block;aspect-ratio:1;object-fit:contain;border-radius:8px;background:var(--photo-well)}
+label strong,label small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+strong{margin-top:8px}
+.actions{margin-top:6px;font-size:13px;justify-content:space-between}
+footer{justify-content:center;margin:28px auto}
+@media(max-width:580px){form{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}}
+</style>
+</head>
+<body>
+<header><div class="signature" role="img" aria-label="Kehpt"></div><a href="/">← Library</a></header>
+<main>
+<h1>People</h1>
+<p>Choose faces that belong together and save a name. These groups stay in your local catalogue.</p>
+<nav aria-label="People">
+<a href="/people" aria-current="{{ 'true' if not person and not reference and not unnamed else 'false' }}">All faces</a>
+<a href="/people?unnamed=1" aria-current="{{ 'true' if unnamed else 'false' }}">Unnamed</a>
+{% for group in groups %}<a href="/people?person={{ group.name|urlencode }}" aria-current="{{ 'true' if person==group.name else 'false' }}">{{ group.name }} <small>{{ group.photos }}</small></a>{% endfor %}
+</nav>
+{% if person %}<p><a href="/?person={{ person|urlencode }}">Browse this group’s photos →</a></p>{% endif %}
+{% if reference %}<p>Sorted by visual similarity to face #{{ reference }}. Check each match before naming it.</p>{% endif %}
+{% if faces %}
+<form id="assign">
+<output id="count" aria-live="polite">0 selected</output>
+<input type="text" id="name" maxlength="80" list="names" required aria-label="Person name" placeholder="Choose or enter a name" autocomplete="off" value="{{ person or '' }}">
+<datalist id="names">{% for group in groups %}<option value="{{ group.name }}">{% endfor %}</datalist>
+<button type="submit" disabled>Save name</button>
+<button id="clear" type="button" disabled>Remove name</button>
+</form>
+<p role="alert" id="error"></p>
+<div class="grid">
+{% for face in faces %}
+<article>
+<label><input type="checkbox" data-revision="{{ face.revision }}" value="{{ face.id }}" aria-label="Select face {{ face.id }}">
+<img src="/face/{{ face.id }}" loading="lazy" alt="Face {{ face.id }}">
+<strong>{{ face.person or 'Unnamed' }}</strong>
+<small title="{{ face.path }}">#{{ face.id }} · {{ face.source }} · {{ face.path }}</small></label>
+<div class="actions"><a href="/people?like={{ face.id }}">Find similar</a><a href="/preview/{{ face.asset }}" target="_blank" rel="noopener">Full frame</a></div>
+</article>
+{% endfor %}
+</div>
+{% else %}
+<p>{% if person or unnamed or offset %}No matching faces. <a href="/people">Show all</a>{% else %}No faces indexed. In Library, scan a drive, then choose Find faces in previews. A deep scan provides larger previews.{% endif %}</p>
+{% endif %}
+<footer>
+{% if offset %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;offset={{ offset-60 }}">Previous</a>{% endif %}
+{% if more %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;offset={{ offset+60 }}">Next</a>{% endif %}
+</footer>
+</main>
+<script>
+const form=document.querySelector('form');
+if(form){
+ const selection=()=>Array.from(document.querySelectorAll('article input:checked'),item=>({id:Number(item.value),revision:Number(item.dataset.revision)}));
+ const error=document.getElementById('error');
+ let saving=false;
+ function refresh(){
+   const n=selection().length;
+   document.getElementById('count').textContent=n+' selected';
+   for(const button of form.querySelectorAll('button'))button.disabled=saving||!n;
+ }
+ document.addEventListener('change',refresh);
+ window.addEventListener('pageshow',refresh);
+ async function assign(name){
+   if(saving||!selection().length)return;
+   saving=true;refresh();error.textContent='';
+   try{
+     const response=await fetch('/people',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,selection:selection()})});
+     const result=await response.json();
+     if(!response.ok)throw new Error(result.error||'Unable to update group');
+     location.replace(name?'/people?person='+encodeURIComponent(name):'/people?unnamed=1');
+   }catch(e){error.textContent=e.message;saving=false;refresh()}
+ }
+ form.onsubmit=e=>{
+   e.preventDefault();
+   const name=document.getElementById('name').value.trim();
+   if(name)assign(name);else error.textContent='Enter a name.';
+ };
+ document.getElementById('clear').onclick=()=>assign('');
+ refresh();
+}
+</script>
+</body>
+</html>

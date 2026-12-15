@@ -57,7 +57,7 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 ## Build from source
 
-[New on main](NATIVE.md#editing-and-library-tools-on-main) since Desktop RC 4 — find exact duplicates on disconnected drives, preview 3D LUTs, copy edits between frames and meter exposure per photo. Browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to client proofs](NATIVE.md#make-proofs-searchable).
+[New on main](NATIVE.md#editing-and-library-tools-on-main) since Desktop RC 4 — find exact duplicates on disconnected drives, preview 3D LUTs, copy edits between frames and meter exposure per photo. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to client proofs](NATIVE.md#make-proofs-searchable).
 
 Use a current stable Rust toolchain. On Windows, use the MSVC toolchain with the Windows SDK for executable icons. Build both binaries together so the desktop app can find the engine.
 

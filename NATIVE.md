@@ -145,6 +145,28 @@ kehpt gallery SHOOT Proofs --share-keywords
 
 This includes the entered terms in the gallery HTML and manifest. Check the wording before sharing. Library tags, source filenames and GPS fields are excluded. A client can search by photo number, combine words and filter the results to favourites. **Save list** returns all selected frames, including those hidden by a filter. Existing galleries are snapshots. Create a new one to change the published words.
 
+### Group photos by person
+
+In **Library**, scan a named drive at light or deep depth. Choose **Find faces in previews** with that drive name, then **Browse library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.
+
+1. Select a face and choose **Find similar** to sort crops by visual resemblance. Use **Full frame** to check context.
+2. Tick matching faces, enter a distinct name and choose **Save name**. Reuse a name to add photos to that group. Use **Remove name** to correct a mistake.
+3. Open a name and choose **Browse this group’s photos** to search, tag or add the photos to an album.
+
+```sh
+kehpt library faces --drive Trip
+kehpt library browse
+kehpt library find --person "Sam"
+```
+
+The local Haar detector can miss small or turned faces and include non-faces. A perceptual hash sorts similar crops. Kehpt never assigns an identity automatically. Only include people you have permission to index. The catalogue stores crop positions, hashes and names. It discards assignments when a rescan changes the preview or file fingerprint. Run face detection again after changing scan depth. To remove a drive’s face index and all its assignments, use `kehpt library faces --drive Trip --clear`. This keeps the library previews and original photos. Previous backups and browser history may retain private information.
+
+### Let clients filter by face
+
+Choose **Share face filters from People** for a gallery or run `kehpt gallery SHOOT Proofs --face-search`. Kehpt matches original SHA-256 hashes to confirmed groups in the deep-scanned library, including matching copies on other drives. If you use a custom catalogue, set `KEHPT_CATALOG` to its directory. No extra model or client upload is required.
+
+A client selects a portrait to filter the proofs and chooses **All** to remove that filter. This works with text search and favourites. Anyone with the gallery can see which photos are linked, the face positions and gallery-specific group numbers. Treat these as sensitive. Private People names and similarity hashes stay out of the export. Check the gallery before sharing, especially when two people have the same name. The separate keyword option will share any names you type as proof keywords.
+
 ### Adjust a sequence
 
 In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.

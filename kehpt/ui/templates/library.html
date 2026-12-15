@@ -77,9 +77,10 @@ footer{justify-content:center;margin-top:22px}
 <main>
 <aside id="sources">
 <span class="library-title">Library</span>
-<a href="/" class="{{ 'active' if not filters.drive and not filters.album and not filters.duplicates and not filters.place }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
+<a href="/" class="{{ 'active' if not filters.drive and not filters.album and not filters.duplicates and not filters.place and not filters.person }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
 {% if filters.duplicates is defined %}<a href="/?duplicates=1" class="{{ 'active' if filters.duplicates }}">Exact duplicates</a>{% endif %}
 {% if places_map is defined %}<a href="/?place=world" class="{{ 'active' if filters.place }}">Places</a>{% endif %}
+{% if filters.person is defined %}<a href="/people" class="{{ 'active' if filters.person }}">People</a>{% endif %}
 <h2>Drives</h2>
 {% for d in drives %}
 <a href="{{ url_for('index',drive=d.name) }}" class="{{ 'active' if filters.drive==d.name }}" title="{{ d.root }}">
@@ -93,7 +94,7 @@ footer{justify-content:center;margin-top:22px}
 </aside>
 <section>
 <header>
-<h1>{{ 'Places' if filters.place else 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
+<h1>{{ filters.person or ('Places' if filters.place else 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files') }}</h1>
 <form method="get">
 {% for k,v in filters.items() if v and k not in ('q','mode','similar') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <select id="mode" name="mode" aria-label="Search mode">
@@ -143,7 +144,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <div class="tools">
 {% if lut_strength is defined and lut_strength is not none %}<button type="button" id="grade" aria-pressed="false">Preview LUT · {{ lut_strength }}%</button>{% endif %}
 <span id="count" aria-live="polite">0 selected</span>
-<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar or filters.duplicates or filters.place) %}<option value="search">Save search</option>{% endif %}</select>
+<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar or filters.duplicates or filters.place or filters.person) %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
 <button class="primary">Add</button><button name="remove">Remove</button>

@@ -355,3 +355,23 @@ impl Embedder {
             .collect())
     }
 }
+
+pub fn cached_bytes(dir: &Path, name: &str) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let file = fs::File::open(preview(dir, name)?)?;
+    let mut bytes = Vec::new();
+    file.take(16_000_000).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() < 16_000_000, "Invalid thumbnail");
+    Ok(bytes)
+}
+pub fn cached_image(dir: &Path, name: &str) -> Result<image::RgbImage> {
+    let mut reader = image::ImageReader::with_format(
+        std::io::Cursor::new(cached_bytes(dir, name)?),
+        image::ImageFormat::Jpeg,
+    );
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(2048);
+    limits.max_image_height = Some(2048);
+    reader.limits(limits);
+    Ok(reader.decode()?.into_rgb8())
+}

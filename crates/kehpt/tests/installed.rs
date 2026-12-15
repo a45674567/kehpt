@@ -643,3 +643,125 @@ fn keywords_are_opt_in_escaped_and_revision_checked() {
     server.post(url, &updated);
     assert_eq!(get()["words"], json!([]));
 }
+
+#[test]
+fn private_people_groups_require_confirmation_and_expire_with_changed_previews() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let scan = [
+        "library", "scan", "shoot", "--name", "Studio", "--depth", "deep",
+    ];
+    pkg.run(&scan);
+    let db = t.join("library/catalog.sqlite3");
+    let count = || {
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT count(*) FROM face_scans", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(count(), 0);
+    fs::rename(t.join("shoot"), t.join("offline")).unwrap();
+    let index = ["library", "faces", "--drive", "Studio"];
+    assert_eq!(pkg.run(&index)["indexed"], 1);
+    assert_eq!(pkg.run(&index)["indexed"], 0);
+    // Seed known rectangles without bundling a person's likeness.
+    rusqlite::Connection::open(&db).unwrap().execute_batch("DELETE FROM face_regions;
+    INSERT INTO face_regions(id,asset,x,y,width,height,signature) VALUES(1,1,10,10,30,30,314),(2,1,60,10,35,35,315)").unwrap();
+    let find = ["library", "find", "--person", "A & B"];
+    {
+        let server = pkg.start(&["library", "browse"]);
+        let page = String::from_utf8(server.get("/people?like=2")).unwrap();
+        assert!(
+            page.contains("Sorted by visual similarity")
+                && page.find("/face/2").unwrap() < page.find("/face/1").unwrap()
+        );
+        assert!(image::load_from_memory(&server.get("/face/1")).is_ok());
+        assert_eq!(pkg.run(&find), json!([]));
+        server.post(
+            "/people",
+            &json!({"name":"A & B","selection":[{"id":1,"revision":0}]}),
+        );
+        // Stale second row rolls back the entire update.
+        server.request(
+            "/people",
+            Some(
+                &json!({"name":"Wrong","selection":[{"id":2,"revision":0},{"id":1,"revision":0}]}),
+            ),
+            "",
+            400,
+        );
+        let unnamed = String::from_utf8(server.get("/people?unnamed=1")).unwrap();
+        assert!(unnamed.contains("/face/2") && !unnamed.contains("/face/1"));
+        assert_eq!(pkg.run(&find)[0]["path"], "portrait.jpg");
+        let photos = String::from_utf8(server.get("/?person=A%20%26%20B")).unwrap();
+        assert!(photos.contains("portrait.jpg") && photos.contains("Offline"));
+        server.post(
+            "/people",
+            &json!({"name":"","selection":[{"id":1,"revision":1}]}),
+        );
+        assert_eq!(pkg.run(&find), json!([]));
+    }
+    fs::rename(t.join("offline"), t.join("shoot")).unwrap();
+    pkg.run(&scan);
+    assert_eq!(count(), 1);
+    image::RgbImage::new(100, 100)
+        .save(t.join("shoot/portrait.jpg"))
+        .unwrap();
+    pkg.run(&scan);
+    assert_eq!(count(), 0);
+    pkg.run(&index);
+    pkg.run(&["library", "faces", "--drive", "Studio", "--clear"]);
+    assert_eq!(count(), 0);
+}
+
+#[test]
+fn proof_face_filters_share_only_confirmed_regions_by_digest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    pkg.run(&[
+        "library", "scan", "shoot", "--name", "Local", "--depth", "deep",
+    ]);
+    pkg.run(&["library", "faces"]);
+    let gallery = ["gallery", "shoot", "shared", "--face-search"];
+    let db = t.join("library/catalog.sqlite3");
+    rusqlite::Connection::open(&db).unwrap().execute_batch("DELETE FROM face_regions;
+        INSERT INTO face_regions(asset,x,y,width,height,signature,person) VALUES(1,40,30,32,24,5,'Private sitter'),(1,70,30,32,24,7,NULL)").unwrap();
+    pkg.run(&["gallery", "shoot", "default"]);
+    pkg.run(&gallery);
+    for name in ["default", "shared"] {
+        let data = fs::read_to_string(t.join(name).join("manifest.json")).unwrap();
+        let manifest: Value = serde_json::from_str(&data).unwrap();
+        let index = fs::read_to_string(t.join(name).join("index.html")).unwrap();
+        let page = String::from_utf8(pkg.start(&["proof", name]).get("/")).unwrap();
+        for text in [&data, &index, &page] {
+            assert!(!text.contains("Private sitter") && !text.contains("portrait.jpg"));
+        }
+        let groups = &manifest["entries"][0]["people"];
+        if name == "default" {
+            assert!(groups.is_null() && !index.contains("data-group="));
+        } else {
+            assert_eq!(
+                groups,
+                &json!([{"group":1,"x":0.25,"y":0.25,"w":0.2,"h":0.2}])
+            );
+            assert!(index.contains("data-group=\"1\"") && page.contains("data-group=\"1\""));
+        }
+    }
+    rusqlite::Connection::open(db)
+        .unwrap()
+        .execute("UPDATE assets SET digest='changed'", [])
+        .unwrap();
+    assert!(!pkg
+        .command()
+        .args(["gallery", "shoot", "stale", "--face-search"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(!t.join("stale").exists());
+}

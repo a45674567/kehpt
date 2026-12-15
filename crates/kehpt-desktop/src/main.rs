@@ -55,6 +55,7 @@ fn run(args: &[String]) -> Result<String, String> {
         ("skipped", "Skipped"),
         ("files", "Files"),
         ("located", "With GPS"),
+        ("faces", "Faces found"),
         ("new", "New photos"),
         ("duplicates", "In library"),
         ("duplicates_in_source", "Repeated on card"),
@@ -244,6 +245,7 @@ struct Workspace {
     fav: String,
     proof_title: String,
     share_keywords: bool,
+    face_search: bool,
     stars: u8,
     format: usize,
     edits: bool,
@@ -304,6 +306,7 @@ impl Workspace {
             fav: String::new(),
             proof_title: "Proofs".into(),
             share_keywords: false,
+            face_search: false,
             stars: 0,
             format: 0,
             edits: true,
@@ -628,6 +631,7 @@ impl Workspace {
                         ui.label("Gallery title");
                         ui.text_edit_singleline(&mut self.proof_title);
                     });
+                    ui.checkbox(&mut self.face_search,"Share face filters from People").on_hover_text("Share group membership and face positions for confirmed groups on deep-scanned photos. Names stay private.");
                     ui.checkbox(
                         &mut self.share_keywords,
                         "Share proof keywords with clients",
@@ -662,6 +666,10 @@ impl Workspace {
                         args.extend(["--favourites", &fav]);
                     }
                     let title = self.proof_title.trim().to_string();
+                    if self.format == 1 && self.face_search {
+                        args.push("--face-search");
+                        self.face_search = false;
+                    }
                     if self.format == 1 && self.share_keywords {
                         args.push("--share-keywords");
                         self.share_keywords = false;
@@ -800,6 +808,11 @@ impl Workspace {
                     }
                     self.launch(&args, false);
                 }
+                ui.separator();
+                if primary(ui, "Find faces in previews", !self.drive.trim().is_empty()) {
+                    self.launch(&["library", "faces", "--drive", &self.drive.clone()], false);
+                }
+                ui.weak("Optional. Detect faces on this named drive. Review and name groups under People in the library.");
             }
         }
     }

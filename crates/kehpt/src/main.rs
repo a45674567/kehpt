@@ -10,6 +10,7 @@ mod learning;
 mod library;
 mod lut;
 mod models;
+mod people;
 mod photo;
 mod places;
 mod recovery;
@@ -137,6 +138,9 @@ enum Command {
         /// Include keywords explicitly entered in Review in the shared proof gallery
         #[arg(long)]
         share_keywords: bool,
+        /// Share unnamed face filters using confirmed Library groups on deep-scanned photos
+        #[arg(long)]
+        face_search: bool,
     },
     /// Preview a completed proof gallery in the local browser.
     Proof {
@@ -302,13 +306,14 @@ fn run(command: Command) -> Result<Value> {
                 !no_csv,
             )
         }
-        Command::Develop(batch) => edit::batch(&batch, None, false),
+        Command::Develop(batch) => edit::batch(&batch, None, false, false),
         Command::Proof { folder, server } => web::proof(&folder, &server),
         Command::Gallery {
             batch,
             title,
             share_keywords,
-        } => edit::batch(&batch, Some(&title), share_keywords),
+            face_search,
+        } => edit::batch(&batch, Some(&title), share_keywords, face_search),
         Command::LearnStyle { output, pair } => edit::learn(&output, &pair),
         Command::Licenses => {
             println!(
