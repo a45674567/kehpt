@@ -188,17 +188,31 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         // Publish companions before the image. If interrupted, retrying can
         // reuse them without mistaking a partial group for a library duplicate.
         for (i, c) in photo.companions.iter().enumerate() {
+            // Retrying an interrupted import must include previously verified
+            // XMPs in the final report. An existing photo can have newer edits,
+            // so only include byte-identical sidecars and never publish to them.
+            let mut primary = companions.get(i).cloned();
+            let mut disposition = if status == "new" {
+                "new"
+            } else {
+                "image-skipped"
+            };
+            if status == "duplicate" {
+                if let Some(path) = existing_xmp(&target, c.full)? {
+                    let path = within(&dest, &path)?;
+                    if digest(&path)? == c.hash {
+                        primary = Some(path);
+                        disposition = "matching-sidecar";
+                    }
+                }
+            }
             add(
                 &c.path,
                 &c.hash,
                 "sidecar",
-                companions.get(i).cloned(),
+                primary,
                 secondary.get(i).cloned(),
-                if status == "new" {
-                    "new"
-                } else {
-                    "image-skipped"
-                },
+                disposition,
             )?;
         }
         add(path, &photo.hash, "image", Some(target), second, status)?;
@@ -218,6 +232,17 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         "duplicates_in_source":count("duplicate-in-source"),"bytes":bytes,
         "sidecars":plan.iter().filter(|i|i.kind=="sidecar" && i.status=="new").count(),
         "folders":folders,"dry_run":cmd.options.dry_run});
+    let matching = plan
+        .iter()
+        .filter(|i| i.status == "matching-sidecar")
+        .count();
+    let omitted = plan.iter().filter(|i| i.status == "image-skipped").count();
+    if matching > 0 {
+        outcome["matching_sidecars"] = json!(matching);
+    }
+    if omitted > 0 {
+        outcome["omitted_sidecars"] = json!(omitted);
+    }
     preflight(stop)?;
     if cmd.options.dry_run {
         return Ok(outcome);
@@ -278,6 +303,12 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         .as_object_mut()
         .unwrap()
         .extend(outcome.as_object().unwrap().clone());
+    // The persisted count covers all library XMP records, as expected by
+    // verify-import (including older clients). The UI counts new files alone.
+    summary["sidecars"] = json!(plan
+        .iter()
+        .filter(|i| i.kind == "sidecar" && i.primary.is_some())
+        .count());
     summary["finished"] = json!(now());
     summary["seconds"] = json!(start.elapsed().as_secs_f64());
     // The CLI counts all verified transfers. Keep separate image and backup
@@ -438,11 +469,27 @@ fn execute(
             let source = within(src, &i.source)?;
             let status = if let Some(target) = &i.primary {
                 let to = within(dest, target)?;
-                let copied = transfer(entries, &source, &to, &i.hash)?;
+                let copied = if i.status == "matching-sidecar" {
+                    // No copy fallback if the destination vanishes after planning.
+                    ensure!(
+                        to.is_file()
+                            && source.is_file()
+                            && digest(&to)? == i.hash
+                            && digest(&source)? == i.hash,
+                        "Sidecar changed during verification: {}",
+                        to.display()
+                    );
+                    entries.push(json!({"source":source,"dest":to,"sha256":i.hash,"bytes":i.size,"copied":false}));
+                    false
+                } else {
+                    transfer(entries, &source, &to, &i.hash)?
+                };
                 primary = utf(target)?;
                 verified += i.size;
                 progress("Verifying destination", entries.len(), total, verified);
-                if i.status != "new" {
+                if i.status == "matching-sidecar" {
+                    "verified-sidecar"
+                } else if i.status != "new" {
                     "skipped-duplicate"
                 } else if copied {
                     "copied"
@@ -568,6 +615,10 @@ mod tests {
         assert_eq!(resumed["duplicates"], 1);
         assert_eq!(resumed["new"], 1);
         assert_eq!(resumed["copied"], 4);
+        assert_eq!(resumed["matching_sidecars"], 1);
+        let complete: Value = serde_json::from_slice(&fs::read(text(&resumed["manifest"]))?)?;
+        assert_eq!(complete["sidecars"], 2);
+        assert_eq!(complete["entries"].as_array().unwrap().len(), 8);
         assert_eq!(fs::read(report)?, saved);
         for dir in [primary, &backup] {
             assert_eq!(fs::read_dir(dir)?.count(), 4);

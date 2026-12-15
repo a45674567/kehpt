@@ -140,6 +140,11 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         ("duplicates", "Already saved"),
         ("duplicates_in_source", "Repeated on card"),
         ("sidecars", "New sidecars"),
+        ("matching_sidecars", "Matching sidecars"),
+        (
+            "omitted_sidecars",
+            "Duplicate photo sidecars skipped at destination",
+        ),
         ("indexed", "Indexed"),
         ("unavailable_previews", "Previews unavailable"),
         ("missing", "Missing"),

@@ -508,8 +508,25 @@ fn import_keeps_both_sidecar_styles_and_leaves_edited_duplicates_alone() {
             );
         }
     }
+    let check_retry = |matching: u64| {
+        let retry = run(t, &args);
+        assert_eq!(retry["copied"], 0);
+        assert_eq!(retry["matching_sidecars"], matching);
+        let check = run(
+            t,
+            &[
+                "verify-import",
+                retry["manifest"].as_str().unwrap(),
+                "--library",
+                "library",
+            ],
+        );
+        assert_eq!(check["library_verified"], 1 + matching);
+        retry
+    };
+    check_retry(2);
     fs::write(primary.with_extension("XMP"), "later edits").unwrap();
-    assert_eq!(run(t, &args)["copied"], 0);
+    assert_eq!(check_retry(1)["omitted_sidecars"], 1);
     assert_eq!(
         fs::read_to_string(primary.with_extension("XMP")).unwrap(),
         "later edits"

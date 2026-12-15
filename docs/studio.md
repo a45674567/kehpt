@@ -8,7 +8,9 @@ Choose a card or drop a folder on Import. The first contact sheet starts filling
 
 The sheet is read-only. **Copy and Verify** still checks the whole import, including files outside the current page. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
 
-Choose **Stop** during an import check, copy or verification. Keep the card and backup drive connected until the job reports **Stopped**. During a copy, Kehpt finishes verifying the current photo, sidecars and requested backup and keeps a partial log. Repeat the import with the same destinations and options. Kehpt checks existing files and reuses verified copies. A stopped run is incomplete. Wait for a successful verification before clearing a card.
+Choose **Stop** during an import check, copy or verification. Keep the card and backup drive connected until the job reports **Stopped**. During a copy, Kehpt finishes verifying the current photo, sidecars and requested backup and keeps a partial log. Repeat the import with the same destinations and options. Kehpt checks existing files and reuses verified copies. The new report includes existing sidecars that match the card byte for byte. If a photo is already in the destination and its sidecar differs or is missing, Kehpt leaves that location alone and reports a skipped sidecar. Check skipped edits against your card or backup before clearing it.
+
+A stopped run is incomplete. Wait for a successful verification before clearing a card.
 
 ## Search by example and description
 
