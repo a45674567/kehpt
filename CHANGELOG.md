@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Speed up repeated culls and re-selection by reusing database queries and loading burst membership in one pass. Stop safely if a photo belongs to more than one burst.
 - Check a learned style on held-out pairs in Deliver or with `kehpt evaluate-style`. Compare the colour errors of the unedited original, global curves and adaptive style.
 - Adjust exposure and saturation locally in Develop. Add up to eight linear or radial gradients per frame, inspect each mask and include the edits in proofs and delivery.
 - Keep likely exposure brackets together during culling and compare the frames from dark to light in Survey. Fix Enter closing a photo as soon as it opens from the grid.

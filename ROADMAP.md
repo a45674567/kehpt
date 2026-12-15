@@ -34,7 +34,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Review and delivery** support optional creative variation detection and exposure bracket protection, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, local linear and radial gradients, spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg.
-- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. Linux browser checks exercise saved edits and video playback with generated media.
+- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
 ## Remaining milestones
 

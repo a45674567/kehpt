@@ -1,7 +1,7 @@
 use crate::{brackets, photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
 use rayon::prelude::*;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
@@ -293,7 +293,11 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                     let version = stamp(path)?;
                     let sha = digest(path)?;
                     let preview = thumbnail(path, &preview_dir, 1024, Some(&sha))?;
-                    let ex = exif(path);
+                    let ex = if ingest || opt.protect_brackets {
+                        exif(path)
+                    } else {
+                        Value::Null
+                    };
                     ensure!(stamp(path)? == version, "Source changed during ingest");
                     Ok((version, preview, ex, sha))
                 })
@@ -313,9 +317,12 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     for (path, (_, preview, _, _)) in photos.iter().zip(&prepared) {
         let mut cached = None;
         if scoring && !opt.force {
-            let data = rows(&conn, "SELECT id FROM images WHERE path=?", [utf(path)?])?;
-            if let Some(row) = data.first() {
-                let v = meta(&conn, &format!("native:score:{}", row["id"]))?;
+            let id = conn
+                .prepare_cached("SELECT id FROM images WHERE path=?")?
+                .query_row([utf(path)?], |r| r.get::<_, i64>(0))
+                .optional()?;
+            if let Some(id) = id {
+                let v = meta(&conn, &format!("native:score:{id}"))?;
                 if v["preview"] == utf(preview)? && v["backend"] == backend {
                     let signature = v
                         .get("signature")
@@ -375,9 +382,8 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         let original = utf(p)?;
         let ts = timestamp(p, &ex);
         if ingest {
-            tx.execute("INSERT INTO images(path,filename,ext,size_bytes,capture_ts,camera,lens,iso,shutter,aperture,focal_mm,preview_path)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size_bytes=excluded.size_bytes,capture_ts=coalesce(excluded.capture_ts,capture_ts),camera=coalesce(excluded.camera,camera),lens=coalesce(excluded.lens,lens),iso=coalesce(excluded.iso,iso),shutter=coalesce(excluded.shutter,shutter),aperture=coalesce(excluded.aperture,aperture),focal_mm=coalesce(excluded.focal_mm,focal_mm),preview_path=excluded.preview_path",
-            params![original,file_name(p)?,format!(".{}",ext(p)),size,ts,ex["camera"].as_str(),ex["lens"].as_str(),ex["iso"],ex["shutter"],ex["aperture"],ex["focal_mm"],utf(&preview)?])?;
+            tx.prepare_cached("INSERT INTO images(path,filename,ext,size_bytes,capture_ts,camera,lens,iso,shutter,aperture,focal_mm,preview_path)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size_bytes=excluded.size_bytes,capture_ts=coalesce(excluded.capture_ts,capture_ts),camera=coalesce(excluded.camera,camera),lens=coalesce(excluded.lens,lens),iso=coalesce(excluded.iso,iso),shutter=coalesce(excluded.shutter,shutter),aperture=coalesce(excluded.aperture,aperture),focal_mm=coalesce(excluded.focal_mm,focal_mm),preview_path=excluded.preview_path")?.execute(params![original,file_name(p)?,format!(".{}",ext(p)),size,ts,ex["camera"].as_str(),ex["lens"].as_str(),ex["iso"],ex["shutter"],ex["aperture"],ex["focal_mm"],utf(&preview)?])?;
         } else {
             ensure!(
                 tx.prepare_cached("SELECT 1 FROM images WHERE path=? AND size_bytes=?")?
@@ -385,7 +391,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 "New or changed photo. Include the ingest stage."
             );
         }
-        let (id,prior,prior_keep,ts,camera):(i64,Option<i64>,Option<bool>,Option<f64>,Option<String>)=tx.query_row("SELECT i.id,s.human_override,s.selected,i.capture_ts,i.camera FROM images i LEFT JOIN selections s ON s.image_id=i.id WHERE path=?",[original],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
+        let (id,prior,prior_keep,ts,camera):(i64,Option<i64>,Option<bool>,Option<f64>,Option<String>)=tx.prepare_cached("SELECT i.id,s.human_override,s.selected,i.capture_ts,i.camera FROM images i LEFT JOIN selections s ON s.image_id=i.id WHERE path=?")?.query_row([original],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
         crate::recovery::check(&tx, id, p, &sha)?;
         if ingest {
             set_meta(&tx, &crate::recovery::key(id), &json!(sha))?;
@@ -400,12 +406,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             let c = ((s[0] * w[0] + s[2] * w[1] + s[8] * w[3]) / (w[0] + w[1] + w[3])
                 - w[2] * s[7])
                 .clamp(0., 1.);
-            tx.execute("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite,min_ear)VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],rounded(c),(s[9]>=0.).then_some(s[9])])?;
+            tx.prepare_cached("INSERT OR REPLACE INTO scores(image_id,sharpness,lap_variance,exposure,mean_luminance,highlight_clip,shadow_clip,face_count,blink_flag,expression,composite,min_ear)VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")?.execute(params![id,s[0],s[1],s[2],s[3],s[4],s[5],s[6]as i32,s[7]as i32,s[8],rounded(c),(s[9]>=0.).then_some(s[9])])?;
         }
         let (c, quality) = if select || scoring {
-            tx.query_row(
-                "SELECT composite,sharpness,exposure,blink_flag,face_count FROM scores WHERE image_id=?",
-                [id],
+            tx.prepare_cached("SELECT composite,sharpness,exposure,blink_flag,face_count FROM scores WHERE image_id=?")?.query_row([id],
                 |r|Ok((r.get::<_,f64>(0)?,Quality{
                     sharpness:r.get(1)?,exposure:r.get(2)?,blink:r.get(3)?,faces:r.get(4)?
                 }))
@@ -445,11 +449,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     {
         crate::learning::apply(&tx, &dir, opt.taste_weight)?;
         for f in &mut frames {
-            f.score = tx.query_row(
-                "SELECT composite FROM scores WHERE image_id=?",
-                [f.id],
-                |r| r.get(0),
-            )?;
+            f.score = tx
+                .prepare_cached("SELECT composite FROM scores WHERE image_id=?")?
+                .query_row([f.id], |r| r.get(0))?;
         }
     }
     frames.sort_by(|a, b| {
@@ -533,10 +535,21 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         set_meta(&tx, "variation_groups:v1", &variations)?;
         tx.execute("DELETE FROM groups", [])?;
     } else if select {
+        // The primary key starts with group_id. A lookup per frame by
+        // image_id alone scanned the entire groups table on older projects.
+        let mut membership = std::collections::HashMap::with_capacity(frames.len());
+        let mut stmt = tx.prepare("SELECT image_id,group_id FROM groups")?;
+        let mut members = stmt.query([])?;
+        while let Some(row) = members.next()? {
+            let previous = membership.insert(row.get::<_, i64>(0)?, row.get::<_, i64>(1)?);
+            ensure!(
+                previous.is_none(),
+                "A frame belongs to multiple groups. Run the cluster stage again."
+            );
+        }
         let mut persisted = std::collections::BTreeMap::new();
         for f in &frames {
-            let group = rows(&tx, "SELECT group_id FROM groups WHERE image_id=?", [f.id])?;
-            let key = group.first().map(|v| int(&v["group_id"])).unwrap_or(-f.id);
+            let key = membership.get(&f.id).copied().unwrap_or(-f.id);
             persisted.entry(key).or_insert_with(Vec::new).push(f);
         }
         for (id, set) in brackets::read(&tx)? {
@@ -571,15 +584,13 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             continue;
         }
         for f in g {
-            tx.execute(
-                "INSERT INTO groups VALUES(?,?,?,?)",
-                params![
+            tx.prepare_cached("INSERT INTO groups VALUES(?,?,?,?)")?
+                .execute(params![
                     i + 1,
                     f.id,
                     top.is_some_and(|v| v.id == f.id),
                     format!("{:016x}", f.hash)
-                ],
-            )?;
+                ])?;
         }
     }
     if select {
@@ -660,7 +671,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             } else {
                 (confidence * 1000.).round_ties_even() / 1000.
             };
-            tx.execute("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)",params![f.id,keep,star,label,flag,reason,confidence])?;
+            tx.prepare_cached("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)")?.execute(params![f.id,keep,star,label,flag,reason,confidence])?;
         }
     }
     set_meta(&tx, "directory", &json!(dir))?;

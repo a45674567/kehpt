@@ -32,6 +32,18 @@ CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
 
 This checks the Develop controls, linear and radial masks, keyboard navigation, exposure bracket review and video player against the running Rust engine. The test generates a temporary studio image and an MKV clip, checks local playback across a section boundary and removes the catalogue after the run.
 
+### Repeatable large-shoot check
+
+The Linux package test generates 4,000 small JPEGs in 1,000 four-frame bursts. It runs a fresh cull, a second cull using the cache and two selection passes in separate processes. It checks the number of groups, keepers and previews and compares each frame’s group, pick, star rating and reason across passes. It prints timings, a decision fingerprint and the sizes of the database and previews.
+
+```sh
+cargo test --locked --release -p kehpt --test scale -- --ignored --nocapture
+```
+
+Set `KEHPT_TEST_PACKAGE` to the absolute directory containing an installed engine to test that build. Adjust `KEHPT_BENCH_FRAMES` in multiples of four. Allow room for both originals and previews. Alternate builds on the same machine and compare median timings and the decision SHA-256. A fresh cull starts without a project database. The operating system may still cache file reads.
+
+These 96 × 72 images exercise catalogue work with the Haar backend. Repeat on backed-up camera files for realistic decode costs, memory use, browser latency and culling quality.
+
 ### Full-resolution rendering
 
 The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft vibrance, shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.

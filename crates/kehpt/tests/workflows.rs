@@ -1319,3 +1319,24 @@ fn filtered_searches_refresh_preserve_scope_and_leave_albums_when_removed() {
         first[0]["id"]
     );
 }
+
+#[test]
+fn selection_rejects_ambiguous_groups_without_erasing_existing_picks() {
+    let tmp = fixture(4);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute("INSERT INTO groups(group_id,image_id) VALUES(99,1)", [])
+        .unwrap();
+    let decisions = || {
+        db.query_row("SELECT group_concat(image_id || '-' || selected, ',') FROM (SELECT image_id,selected FROM selections ORDER BY image_id)",[],|r|r.get::<_,String>(0)).unwrap()
+    };
+    let before = decisions();
+    let outcome = invoke(t, &["cull", "shoot", "--stages", "select", "--no-export"]);
+    assert!(!outcome.status.success());
+    assert!(String::from_utf8_lossy(&outcome.stderr).contains("multiple groups"));
+    assert_eq!(decisions(), before);
+    run(t, &["cull", "shoot", "--no-export"]);
+    run(t, &["cull", "shoot", "--stages", "select", "--no-export"]);
+    assert_eq!(decisions(), before);
+}

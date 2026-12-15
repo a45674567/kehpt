@@ -255,17 +255,14 @@ pub fn rows(db: &Connection, sql: &str, args: impl Params) -> Result<Vec<Value>>
 }
 pub fn meta(db: &Connection, key: &str) -> Result<Value> {
     let s: Option<String> = db
-        .query_row("SELECT value FROM project_meta WHERE key=?", [key], |r| {
-            r.get(0)
-        })
+        .prepare_cached("SELECT value FROM project_meta WHERE key=?")?
+        .query_row([key], |r| r.get(0))
         .optional()?;
     Ok(serde_json::from_str(s.as_deref().unwrap_or("null"))?)
 }
 pub fn set_meta(db: &Connection, key: &str, v: &Value) -> Result<()> {
-    db.execute(
-        "INSERT OR REPLACE INTO project_meta(key,value) VALUES(?,?)",
-        [key, &v.to_string()],
-    )?;
+    db.prepare_cached("INSERT OR REPLACE INTO project_meta(key,value) VALUES(?,?)")?
+        .execute([key, &v.to_string()])?;
     Ok(())
 }
 pub fn selections(db: &Connection) -> Result<Vec<Value>> {
