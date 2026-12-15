@@ -1,16 +1,26 @@
-# Kehpt Desktop RC 5 candidate and Python reference 0.5.0rc1
+# Kehpt Desktop RC 5 and Python reference 0.5.0rc1
+
+[Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) shipped from [9558e85](https://github.com/a45674567/kehpt/commit/9558e85895936eda37889babccd19b2f1438fe42). [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49500349930) passed on macOS, Windows and Ubuntu.
 
 [Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) shipped from 0c7556b with the Native edition interface. [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49447512473) passed on macOS, Windows and Ubuntu.
 
 [Desktop RC 3](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.3) shipped from e6b1346 with the Horizon identity. [Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
 
-## Native candidate
+## Desktop preview
 
-The Rust engine and desktop app now use 0.5.0-rc.5 on main. RC 4 remains the published preview. The [new editing and library tools](NATIVE.md#editing-and-library-tools-on-main) need field checks on mixed lighting, real camera files and large disconnected catalogues. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1, RC 3 and RC 4 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
+The Rust engine and desktop app use 0.5.0-rc.5. The [new editing and library tools](NATIVE.md#editing-and-library-tools) need field checks on mixed lighting, real camera files and large disconnected catalogues. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1, RC 3 and RC 4 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
 
 After RC 1, the Rust [Recovery workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive) was exercised on Linux with a relocated copy of the three-camera project. All three renders matched the release output byte for byte. The desktop drive test also preserved four indexed images. Automated checks cover dry runs, missing and changed files, rollback after a simulated second-row failure and SQLite snapshots with committed WAL records.
+
+### RC 5 validation on Linux
+
+The Linux installer produced byte-identical editor downloads and batch exports for Canon CR2, Nikon NEF and Sigma X3F samples. All six original and sidecar hashes were unchanged. The installed package passed 30 installation tests and 32 workflow tests, including 48 MP JPEG delivery in both orientations. In the native workspace, Import checked 12 sample files, recognised nine repeats and copied three distinct photos. The dated folder carried over to Cull and Review. Chromium checks covered a 4,000-frame grid, rating brush, burst comparisons, masks, editor history, mobile proofs and video playback.
+
+A separate 2,800-file import displayed progress throughout a duplicate-heavy source scan. Forcing ten unsupported exclusive renames on Linux still produced byte-identical primary and backup copies of three JPEGs and an XMP sidecar. All eight files passed an independent manifest recheck.
+
+Still test physical card detection, menu visibility and Dock sizing on Apple silicon. Verify the exclusive-copy fallback on the external drive that reported macOS error 45. The unit checks cover verified creation and existing-file protection.
 
 ### RC 4 validation on Linux
 

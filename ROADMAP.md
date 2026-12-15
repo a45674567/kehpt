@@ -29,9 +29,10 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Desktop progress since RC 1
 
-[Desktop RC 4](https://github.com/a45674567/kehpt/releases) is the public preview. The following work on main is for evaluation ahead of RC 5. See [NATIVE.md](NATIVE.md) for usage and limitations.
+[Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
-- **Import** can recheck a library or backup against a completed SHA-256 summary after disconnecting the card or moving the destination.
+- **Desktop** previews your photos before culling, estimates the shortlist, keeps the active shoot across Review and Deliver, and offers a star filter for delivery. Reconnect guides you through a whole-folder move.
+- **Import** shows transfer progress and can recheck a destination or backup after the card is disconnected. The [card assistant](NATIVE.md#card-suggestions) suggests destinations and a date layout from successful imports. The macOS menu bar offers to review newly mounted cards while Kehpt is running.
 - **Cull** can [pair RAW and JPEG files](NATIVE.md#review-raw-and-jpeg-together) for one review decision and verified delivery of both originals.
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), [solid and patterned background selection](RELEASE.md#subject-edge-checks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.

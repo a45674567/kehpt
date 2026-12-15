@@ -4,12 +4,13 @@ The desktop app starts the Rust engine installed beside it. The engine embeds th
 
 ## Native edition
 
-The screenshots in the [README](README.md) show [Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4).
+This guide covers [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5).
 
-- **Workspace** shows up to six cached frames in wide windows after you choose an existing shoot. Click a thumbnail to change the cover. This leaves your ratings and delivery choices alone. A folder without a cache still works for culling.
-- **Review** shows a Butter outline around the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
-- **Develop** opens in a separate tab. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page. Save before moving to another frame.
-- **Library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
+- **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. [Card suggestions](#card-suggestions) can fill in the destinations for you.
+- **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
+- **Review** outlines the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
+- **Develop** opens in the same tab. Save your edits and use the back arrow to return to the selected photo in Review. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page.
+- **Library** lists scanned folders and drives with their file counts. Select a source to reuse its scan settings. **Browse library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
 - **Proofs** use a separate light layout. Select the heart to mark a favourite, then choose **Save list**. The JSON file can be returned to the photographer for delivery.
 
 ## Desktop preview
@@ -22,13 +23,15 @@ Download the installer for your system and SHA256SUMS from [Releases](https://gi
 | Windows x64 | Run the EXE as your user, then open Kehpt from Start. Requires the Microsoft Visual C++ x64 runtime and OpenGL graphics drivers. | Use Installed apps. |
 | Ubuntu 24.04 amd64 | Run `sudo apt install ./Kehpt-Linux-amd64.deb` in Downloads, then select Kehpt in the launcher. Use an X11 or XWayland desktop with a file chooser portal. | Run `sudo apt remove kehpt`. |
 
-Open **Cull**, choose a copy of your shoot, set the genre and target, then click **Cull shoot**. Open **Review** and choose **Open review & editor**. The editor and media browser run on loopback in the default browser. Save changes before ending the session in the desktop window. Choose **Write XMP & CSV** to export decisions. In **Deliver**, choose an output parent outside the shoot, give the new folder a name and select JPEGs, a gallery or originals. To import a card, choose **Import** and set a second destination on another drive for backup. **Library** scans and opens the local catalogue. Closing the app leaves projects, backups and catalogues in place.
+1. In **Cull**, open a backed-up shoot, set the genre and target, then choose **Cull shoot**.
+2. In **Review**, choose **Open contact sheet**. Review, editing and library browsing use the default browser on a local connection. Save edits before choosing **End session**. Select **Write XMP & CSV** to export decisions.
+3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create delivery**.
 
-The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows. Advanced command-line options and optional model setup still use the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
+The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
 
 ## Upgrade or restore the desktop app
 
-The published preview is **0.5.0-rc.4**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+The published preview is **0.5.0-rc.5**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -38,7 +41,7 @@ The published preview is **0.5.0-rc.4**. Check the version by hovering over **Lo
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
 
-## Run the CLI included in Desktop RC 4
+## Run the CLI included in Desktop
 
 The desktop app and its command line use the same packaged RAW decoder. No extra LibRaw installation is needed for these commands. Use the full path when another version is on PATH.
 
@@ -88,11 +91,21 @@ kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 
 Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 
-**Check an import** in builds from main after Desktop RC 1. Choose **Import → Check import** or use `--dry-run`. Kehpt hashes the source, checks sidecars and plans names in capture order. It reports library duplicates, repeated photos on the card and the estimated size of new library files. Allow extra space for the backup and logs. A dry run creates no folders.
+### Card suggestions
 
-Each confirmed import creates a run under `kehpt_import_logs` in the library. The scan plan is saved to `scan_manifest.csv` before copying. The running `copy_log.csv` records each completed item or error, including verified backup paths. Check `summary.json` for `completed: true` and compare your disks before clearing a card. The Rust `copied` count includes backup files and sidecars. Use `images_copied` for new primary images, `backed_up` for verified backup files and `bytes` for new primary data. If a transfer stops, keep the card and inspect the logs. Correct the problem and repeat the import. Each run gets a separate log and checks existing files before reusing them.
+On macOS, the menu bar shows **Card ready** when Kehpt detects a mounted volume containing a DCIM folder. Keep Kehpt running, even if hidden. On any platform, use **Import → Card assistant → Check for cards** to check manually. Choose **Review import** to fill in the form or **Dismiss** to skip the offer. Connecting a card never starts a copy.
 
-**Recheck a previous import** on main. Keep a trusted copy of `summary.json` separate from the disks. In **Import**, select the current **Photo library** or **Backup destination**, then choose **Verify library…** or **Verify backup…** and open that summary. You can disconnect the card. To check both destinations together, use the CLI.
+With the assistant enabled, Kehpt keeps up to 12 successful import choices in `~/.kehpt/import-assistant.json`. It prefers the most common destination, backup and date layout for that card name, falling back to your other imports for a new name. If a destination is disconnected, choose the folders yourself. To stop learning, turn off the assistant. Use **Forget import history** to remove saved choices.
+
+### Copy and verify
+
+In **Import**, choose a source, set **Save photos to** and select a folder layout. For a separate backup, enable **Make a second copy** and choose a folder on another drive.
+
+Choose **Check import** or use `--dry-run`. Kehpt hashes the source, checks sidecars and plans names in capture order. It reports library duplicates, repeated photos on the card and the estimated size of new library files. Allow extra space for the backup and logs. A dry run creates no folders.
+
+Choose **Copy & verify** to start. Each confirmed import creates a run under `kehpt_import_logs` in the library. The scan plan is saved to `scan_manifest.csv` before copying. The running `copy_log.csv` records each completed item or error, including verified backup paths. Check `summary.json` for `completed: true` and compare your disks before clearing a card. The Rust `copied` count includes backup files and sidecars. Use `images_copied` for new primary images, `backed_up` for verified backup files and `bytes` for new primary data. If a transfer stops, keep the card and inspect the logs. Correct the problem and repeat the import. Each run gets a separate log and checks existing files before reusing them.
+
+Keep a trusted copy of `summary.json` separate from the disks. In **Import**, select the current destination or second copy. Expand **Recheck a previous import**, choose **Verify destination…** or **Verify backup…** and open that summary. You can disconnect the card. To check both destinations together, use the CLI.
 
 ```sh
 kehpt verify-import summary.json --library /media/Library --backup /media/Backup
@@ -101,21 +114,23 @@ kehpt verify-import summary.json --backup /media/Replacement
 
 The check reads each distinct recorded photo and XMP at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
 
+### Cull, export and proof
+
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.
 
-Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
+Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. The CLI normally writes XMP when culling. Desktop waits until you choose **Write XMP & CSV**. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
 
-**Protect sidecars** in RC 4 by checking the plan with `kehpt export SHOOT --dry-run`. Resolve ambiguous pairs such as two distinct files named `frame.xmp` and `frame.XMP` before you export. The application checks destinations before writing and rechecks each existing packet against its original SHA-256 after staging. If an editor saved a change in the meantime, review it before retrying. Stop other metadata writers while exporting. The filesystem cannot lock out a separate editor between the final check and rename. Earlier writes in a batch can remain if a later file changes.
+**Protect sidecars** by checking the plan with `kehpt export SHOOT --dry-run`. Resolve ambiguous pairs such as two distinct files named `frame.xmp` and `frame.XMP` before you export. The application checks destinations before writing and rechecks each existing packet against its original SHA-256 after staging. If an editor saved a change in the meantime, review it before retrying. Stop other metadata writers while exporting. The filesystem cannot lock out a separate editor between the final check and rename. Earlier writes in a batch can remain if a later file changes.
 
-**Preview proofs** with Desktop RC 2 or later. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
+**Preview proofs** with Desktop RC 2 or later. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Choose **Deliver → JPEGs → Load client favourites…** to use the downloaded list, or pass it to `develop --favourites`. This local preview does not publish the gallery.
 
 The editor checks for changes to originals and refuses stale saves from another tab. Reload the editor before retrying a conflict. A full-resolution download uses the same JPEG encoder and quality as a saved batch edit. To open originals externally, pass the full path of a trusted executable or a macOS application bundle to `review --editor`.
 
-Keep the SQLite project alongside its originals. Back up the whole directory with both applications closed, including hidden files. Use one version at a time. Before moving a folder, follow the recovery steps below. A re-cull replaces automated calls and preserves human decisions. Try `kehpt taste train SHOOT --project` after reviewing at least six frames. The local model activates on subsequent culls. Use `--no-taste` to bypass it. Keep a separate copy of trained models before retraining.
+Keep the SQLite project alongside its originals. Back up the whole directory with both applications closed, including hidden files. Use one version at a time. Before moving a folder, follow the [reconnect steps](#move-a-shoot-or-reconnect-a-drive). A re-cull replaces automated calls and preserves human decisions. Try `kehpt taste train SHOOT --project` after reviewing at least six frames. In Desktop, **Review → Train preferences… → Replace & train** replaces the previous project model. The local model activates on subsequent culls. Use `--no-taste` to bypass it. Keep a separate copy of trained models before retraining.
 
-## Editing and library tools on main
+<a id="editing-and-library-tools-on-main"></a>
 
-These features are in source builds after Desktop RC 4.
+## Editing and library tools
 
 ### Send a photo to another editor
 
@@ -137,7 +152,7 @@ Kehpt decodes each visible original on demand, after orientation and before edit
 
 ### Review RAW and JPEG together
 
-On main, choose **Cull → Pair RAW + JPEG** for a shoot that contains both versions of the same exposures. Check the filenames first. Two unrelated photos with the same name and no capture information can look like a pair.
+Choose **Cull → Pair RAW + JPEG** for a shoot that contains both versions of the same exposures. Check the filenames first. Two unrelated photos with the same name and no capture information can look like a pair.
 
 ```sh
 kehpt cull SHOOT --pair-raw-jpeg --dry-run
@@ -212,7 +227,7 @@ A saved search stores the query and filters. Its contents can change when you re
 
 ### Set up photo and speech search in Desktop
 
-On main, open **Library → Photo and speech search**. The model downloads and processing are optional. Use only trusted local programs and libraries. Installers do not include these extra tools.
+Open **Library → Search, video & faces → Photo and speech search**. The model downloads and processing are optional. Use only trusted local programs and libraries. Installers do not include these extra tools.
 
 1. Choose **Download CLIP** for visual search or **Download Whisper Tiny** for speech. Each button uses curl and HTTPS to fetch only the selected model files from Hugging Face. Kehpt checks SHA-256 and reuses verified files. It does not send media, filenames or transcripts to the model host.
 2. For CLIP, select the ONNX Runtime shared library supporting API 20. For speech, select the **whisper-cli** and **FFmpeg** executables. Choose **FFprobe** before a deep scan to read stream metadata and skip video clips without audio. You can skip tools already configured on your system. Picker choices last until you quit. **Clear** restores the system setting.
@@ -277,7 +292,7 @@ The browser handles up to 20,000 entries and 8 MiB of listing data per folder. D
 
 ### Browse a drive by place
 
-In **Library**, choose a folder and enable **Index GPS for the offline Places map** before scanning. Choose **Browse library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.
+In **Library**, choose a folder and enable **Include locations on the offline map** before scanning. Choose **Browse library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.
 
 ```sh
 kehpt library scan /Volumes/Trip --name Trip --depth deep --places
@@ -287,7 +302,7 @@ kehpt library browse
 
 Light and deep photo scans read EXIF camera, capture time, lens, ISO, aperture, shutter speed and focal length when available. Deep scans can also use FFprobe on PATH to read codec, bitrate, frame rate, timecode and signed decimal QuickTime location tags. Set a light or deep scan when using Places. Previously indexed drives need one rescan to collect the new details.
 
-On main, Kehpt reads Canon CR3 camera and exposure directories, the embedded JPEG metadata in Fujifilm RAF, and TIFF-based headers in Olympus ORF and Panasonic RW2. Files from different models vary. Run **Cull** again to update a shoot or repeat a **Light** or **Deep** scan to fill in missing library camera names. Existing previews stay cached on an unchanged drive. GPS indexing remains opt-in.
+Kehpt reads Canon CR3 camera and exposure directories, the embedded JPEG metadata in Fujifilm RAF, and TIFF-based headers in Olympus ORF and Panasonic RW2. Files from different models vary. Run **Cull** again to update a shoot or repeat a **Light** or **Deep** scan to fill in missing library camera names. Existing previews stay cached on an unchanged drive. GPS indexing remains opt-in.
 
 For Sigma X3F photos, Kehpt can read the camera model, lens ID, time, ISO, nominal aperture, shutter speed and focal length from plain version 2 property lists. The timestamp displays in UTC. A lens ID is the number recorded by the camera. Run another light or deep scan to fill in missing camera details on older library entries, or run a full cull to refresh a shoot. Some X3F variants omit these properties or use a different layout.
 
@@ -322,7 +337,7 @@ Use 1–12 products with unique codes, a name, `kind` of `print` or `digital` an
 
 ### Group photos by person
 
-In **Library**, scan a named drive at light or deep depth. Choose **Find faces in previews** with that drive name, then **Browse library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.
+In **Library**, scan a named drive at light or deep depth. Choose **Search, video & faces → Find faces in previews** with that drive name, then **Browse library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.
 
 1. Select a face and choose **Find similar** to sort crops by visual resemblance. Use **Full frame** to check context.
 2. Tick matching faces, enter a distinct name and choose **Save name**. Reuse a name to add photos to that group. Use **Remove name** to correct a mistake.
@@ -344,7 +359,7 @@ A client selects a portrait to filter the proofs and chooses **All** to remove t
 
 ### Apply a camera ICC to RAW delivery
 
-On main, open **Deliver**, choose JPEGs or a proof gallery and select **Choose camera ICC…**. Supply an RGB input-device profile for the camera model and lighting you used. Check a small proof before rendering the full set. The selection clears when you start the job or change shoot folders. Choose the same file again for the final delivery. Review previews and saved edits keep their usual colour pipeline.
+Open **Deliver**, choose JPEGs or a proof gallery and select **Choose camera ICC…**. Supply an RGB input-device profile for the camera model and lighting you used. Check a small proof before rendering the full set. The selection clears when you start the job or change shoot folders. Choose the same file again for the final delivery. Review previews and saved edits keep their usual colour pipeline.
 
 ```sh
 kehpt gallery shoot proof --camera-icc daylight.icc
@@ -489,7 +504,7 @@ Use a UTF-8 RGB `.cube` file designed for sRGB, up to 16 MiB, with 2–65 sample
 
 Kehpt prepares one section at a time in memory, up to 960 × 540 and 30 fps. Close the player to discard it. A conversion already in progress can take a moment to finish. This preview has no LUT and requires an available local drive and a known clip duration.
 
-**Review AVCHD and tape captures on main.** Scan a folder containing individual AVCHD (`.mts`, `.m2ts`), Digital Video (`.dv`) or MPEG transport stream (`.m2t`) files in Library, then select **Preview with FFmpeg**. Use **Deliver → Video** to create an MP4. Each camera segment stays separate. Playlists and automatic joining of spanned recordings are unsupported.
+**Review AVCHD and tape captures.** Scan a folder containing individual AVCHD (`.mts`, `.m2ts`), Digital Video (`.dv`) or MPEG transport stream (`.m2t`) files in Library, then select **Preview with FFmpeg**. Use **Deliver → Video** to create an MP4. Each camera segment stays separate. Playlists and automatic joining of spanned recordings are unsupported.
 
 Deep scans show field order and display aspect ratio when available. A 720 × 576 capture can display as 16:9. New video thumbnails use the display shape. Existing cached thumbnails keep their previous shape. For DV streams without a field order tag, Kehpt checks the interlacing flags on decoded frames. For streams tagged as interlaced, Kehpt uses FFmpeg’s `bwdif` filter to deinterlace marked frames before thumbnail extraction, preview, stabilisation or export, keeping the source frame rate. The MP4 manifest records the source codec and whether deinterlacing was enabled. Incorrect or missing field tags can leave combing visible. Check fast movement before sharing.
 
@@ -509,11 +524,11 @@ The new folder contains `video.mp4` and a manifest with the source and output ch
 
 ## Move a shoot or reconnect a drive
 
-Recovery is available in builds from main after Desktop RC 1. Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. It does not find individually renamed files.
+Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. It does not find individually renamed files.
 
-**Shoot.** In Recovery, choose Shoot and select the original folder. Use **Verify originals** before moving it. For older projects this records checksums for files without prior evidence. First check those files against a trusted backup. The first checksum cannot tell whether an earlier replacement occurred. New culls record SHA-256 automatically. Keep the original folder until the new copy has been tested.
+**Shoot.** In **Reconnect → Shoot**, select the **Original location**. Use **Verify originals** before moving it. For older projects this records checksums for files without prior evidence. First check those files against a trusted backup. The first checksum cannot tell whether an earlier replacement occurred. New culls record SHA-256 automatically. Keep the original folder until the new copy has been tested.
 
-After copying the whole folder, select its new location and choose **Check new location**. If the check succeeds, choose **Reconnect**. The CLI equivalents are below. The guided workflow offers the same checks for shoots.
+After copying the whole folder, select **New location** and choose **Check new location**. If the check succeeds, choose **Reconnect**. The CLI equivalents are below. The guided workflow offers the same checks for shoots.
 
 ```sh
 kehpt verify OLD_SHOOT
@@ -525,7 +540,7 @@ kehpt status NEW_SHOOT
 
 Kehpt verifies each original against its recorded checksum or saved edit digest, rebuilds previews and updates paths together. It keeps photo IDs, manual decisions, edits and proof selections. If the original folder was already moved and a checksum is missing, restore a trusted copy to the original path and verify it there first.
 
-**Library drive.** Run a deep scan before moving the drive. In **Recovery → Library drive**, enter its existing name and new location, check the location and reconnect it. The original catalogue stays in place. Albums, tags, transcripts, cached previews and saved searches keep their IDs. Files previously marked missing stay missing until a rescan. The operation verifies all files marked present. Repeated deep scans read the full file contents to detect changes even when size and timestamps match.
+**Library drive.** Run a deep scan before moving the drive. In **Reconnect → Library drive**, enter its existing name and new location, check the location and reconnect it. The original catalogue stays in place. Albums, tags, transcripts, cached previews and saved searches keep their IDs. Files previously marked missing stay missing until a rescan. The operation verifies all files marked present. Repeated deep scans read the full file contents to detect changes even when size and timestamps match.
 
 ```sh
 kehpt library scan OLD_FOLDER --name Travel --depth deep
@@ -538,7 +553,7 @@ kehpt library relink Travel NEW_FOLDER
 
 ## Format and model dependencies
 
-- JPEG and TIFF work with the built-in decoders. RAW development loads the LibRaw C library. Install LibRaw locally for a standalone CLI. If detection fails, set `KEHPT_LIBRAW` to the absolute path of a trusted shared library. The tested Linux build used LibRaw 0.22 with X3F tools. Desktop packages on main after RC 1 use LibRaw’s camera white balance mode, including its fallback for missing multipliers. With a stock LibRaw shared library, Kehpt uses available camera multipliers directly. The results can differ for files with missing or pre-applied white balance. Recheck earlier edits against the originals before delivering. Camera support varies by build.
+- JPEG and TIFF work with the built-in decoders. RAW development loads the LibRaw C library. Install LibRaw locally for a standalone CLI. If detection fails, set `KEHPT_LIBRAW` to the absolute path of a trusted shared library. The tested Linux build used LibRaw 0.22 with X3F tools. Desktop packages use LibRaw’s camera white balance mode, including its fallback for missing multipliers. With a stock LibRaw shared library, Kehpt uses available camera multipliers directly. The results can differ for files with missing or pre-applied white balance. Recheck earlier edits against the originals before delivering. Camera support varies by build.
 - Face scoring works offline with the built-in OpenCV Haar classifier data. For landmarks and blendshapes, run `kehpt setup` and set `KEHPT_MEDIAPIPE_1_4` to an absolute path to the trusted MediaPipe Tasks **1.4.0** C shared library. Use only that ABI. Linux testing used libmediapipe.so with EGL and GLESv2. Use `KEHPT_FACE_BACKEND=haar` to force the built-in detector or `mediapipe` to require landmarks.
 - For content search, set `ORT_DYLIB_PATH` to an absolute trusted ONNX Runtime shared library supporting API 20. Run `kehpt setup --search` with curl installed. Kehpt verifies and reuses the CLIP tokenizer and both encoders under the user's .kehpt/models directory.
 - For audio and video metadata, install FFprobe. For speech install FFmpeg and whisper.cpp's `whisper-cli` on PATH, or specify the executable with `KEHPT_WHISPER`. Run `kehpt setup --speech` to install the verified multilingual GGML Tiny model. Prior CTranslate2 weights are a different format. Existing transcripts remain readable. New transcription writes temporary PCM to disk, so allow roughly 115 MB per hour of audio plus working space.
