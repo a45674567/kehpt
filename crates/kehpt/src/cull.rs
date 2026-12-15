@@ -1,4 +1,4 @@
-use crate::{photo::*, storage::*};
+use crate::{photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
 use rayon::prelude::*;
 use rusqlite::{params, Connection};
@@ -27,6 +27,9 @@ pub struct Options {
     pub count: Option<usize>,
     #[arg(long,default_value_t=12,value_parser=clap::value_parser!(u32).range(..=64))]
     pub phash_threshold: u32,
+    /// Separate large changes in colour, brightness, framing and aspect ratio within bursts
+    #[arg(long)]
+    pub protect_variations: bool,
     #[arg(long, default_value_t = 3.)]
     pub timestamp_window: f64,
     #[arg(long, default_value_t = 0.05)]
@@ -205,6 +208,7 @@ struct Frame {
     id: i64,
     time: Option<f64>,
     hash: u64,
+    signature: Option<Signature>,
     vector: Option<Vec<f64>>,
     score: f64,
     manual: Option<bool>,
@@ -261,6 +265,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     let enabled = |key: &str| opt.stages.is_empty() || opt.stages.iter().any(|s| s == key);
     let ingest = enabled("ingest");
     let cluster = enabled("cluster");
+    ensure!(
+        !opt.protect_variations || cluster,
+        "Include the cluster stage with --protect-variations"
+    );
     let scoring = enabled("score");
     let select = enabled("select");
     let mut conn = db(&dir, false, ingest)?;
@@ -301,9 +309,15 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             if let Some(row) = data.first() {
                 let v = meta(&conn, &format!("native:score:{}", row["id"]))?;
                 if v["preview"] == utf(preview)? && v["backend"] == backend {
+                    let signature = v
+                        .get("signature")
+                        .filter(|v| !v.is_null())
+                        .map(|v| serde_json::from_value::<Signature>(v.clone()))
+                        .transpose()?;
                     cached = Some((
                         v["hash"].as_u64().context("Bad cached hash")?,
                         serde_json::from_value::<[f64; 10]>(v["values"].clone())?,
+                        signature,
                     ));
                 }
             }
@@ -326,23 +340,28 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 .par_iter()
                 .zip(reuse)
                 .map(|((_, preview, _, _), (cache, faces))| -> Result<_> {
-                    if let Some(data) = cache {
-                        return Ok(data);
+                    if let Some((hash, values, mut signature)) = cache {
+                        if opt.protect_variations && signature.is_none() {
+                            signature = Some(Signature::measure(&decode(preview)?));
+                        }
+                        return Ok((hash, values, signature));
                     }
                     if !cluster && !scoring {
-                        return Ok((0, [0.; 10]));
+                        return Ok((0, [0.; 10], None));
                     }
                     let im = decode(preview)?;
+                    let signature = opt.protect_variations.then(|| Signature::measure(&im));
                     Ok((
                         phash(&im),
                         if scoring { score(im, faces) } else { [0.; 10] },
+                        signature,
                     ))
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut frames = vec![];
-    for ((p, ((size, mtime), preview, ex, sha)), (hash, s)) in
+    for ((p, ((size, mtime), preview, ex, sha)), (hash, s, signature)) in
         photos.iter().zip(prepared).zip(results)
     {
         let original = utf(p)?;
@@ -368,7 +387,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             set_meta(
                 &tx,
                 &key,
-                &json!({"backend":backend,"preview":utf(&preview)?,"hash":hash,"values":s}),
+                &json!({"backend":backend,"preview":utf(&preview)?,"hash":hash,"values":s,"signature":signature}),
             )?;
             let c = ((s[0] * w[0] + s[2] * w[1] + s[8] * w[3]) / (w[0] + w[1] + w[3])
                 - w[2] * s[7])
@@ -398,6 +417,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             id,
             time: ts.map(|t| t + offset),
             hash,
+            signature,
             vector: encoder.as_mut().map(|e| e.vector(&preview)).transpose()?,
             score: c,
             manual: if prior == Some(1) { prior_keep } else { None },
@@ -428,6 +448,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     let mut groups: Vec<Vec<&Frame>> = vec![];
     let mut start = 0;
     if cluster {
+        let mut variations = json!({});
         for f in &frames {
             let Some(t) = f.time else {
                 groups.push(vec![f]);
@@ -438,25 +459,43 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             {
                 start += 1;
             }
+            let mut separate = None;
             let group = groups[start..].iter_mut().find(|g| {
-                if let Some(v) = &f.vector {
+                let related = if let Some(v) = &f.vector {
                     let anchor = g[0];
-                    return t - anchor.time.unwrap() <= opt.timestamp_window
+                    t - anchor.time.unwrap() <= opt.timestamp_window
                         && anchor.vector.as_ref().is_some_and(|a| {
                             a.iter().zip(v).map(|(x, y)| x * y).sum::<f64>() >= opt.similarity
-                        });
+                        })
+                } else {
+                    g.iter()
+                        .rev()
+                        .take_while(|m| t - m.time.unwrap() <= opt.timestamp_window)
+                        .any(|m| (m.hash ^ f.hash).count_ones() <= opt.phash_threshold)
+                };
+                if related && opt.protect_variations {
+                    if let Some(reason) = g[0]
+                        .signature
+                        .as_ref()
+                        .zip(f.signature.as_ref())
+                        .and_then(|(a, b)| a.difference(b))
+                    {
+                        separate = Some(reason);
+                        return false;
+                    }
                 }
-                g.iter()
-                    .rev()
-                    .take_while(|m| t - m.time.unwrap() <= opt.timestamp_window)
-                    .any(|m| (m.hash ^ f.hash).count_ones() <= opt.phash_threshold)
+                related
             });
             if let Some(g) = group {
                 g.push(f)
             } else {
+                if let Some(reason) = separate {
+                    variations[(groups.len() + 1).to_string()] = json!(reason);
+                }
                 groups.push(vec![f])
             }
         }
+        set_meta(&tx, "variation_groups:v1", &variations)?;
         tx.execute("DELETE FROM groups", [])?;
     } else if select {
         let mut persisted = std::collections::BTreeMap::new();
@@ -614,6 +653,9 @@ pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {
             |r| r.get::<_, i64>(0)
         )? - int(&v["maybe"])
     );
+    v["variation_groups"] = json!(meta(conn, "variation_groups:v1")?
+        .as_object()
+        .map_or(0, |m| m.len()));
     v["genre"] = meta(conn, "genre")?;
     v["genres"] = json!(GENRES);
     v["directory"] = json!(dir);

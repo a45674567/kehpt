@@ -22,6 +22,7 @@ mod retouch;
 mod storage;
 mod style;
 mod transfer;
+mod variation;
 mod video;
 mod web;
 
@@ -74,6 +75,9 @@ enum Command {
     Eval {
         directory: PathBuf,
         truth: PathBuf,
+        /// Require unique names, all reference picks present, complete selections and no manual overrides
+        #[arg(long)]
+        strict: bool,
         #[arg(long,default_value_t=0,value_parser=clap::value_parser!(u8).range(..=5))]
         min_stars: u8,
     },
@@ -295,7 +299,8 @@ fn run(command: Command) -> Result<Value> {
             directory,
             truth,
             min_stars,
-        } => reports::evaluate(&directory, &truth, min_stars),
+            strict,
+        } => reports::evaluate(&directory, &truth, min_stars, strict),
         Command::Taste { action } => learning::run(action),
 
         Command::Review {

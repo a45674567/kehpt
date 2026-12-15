@@ -108,6 +108,27 @@ Keep the SQLite project alongside its originals. Back up the whole directory wit
 
 These features are in source builds after Desktop RC 4.
 
+### Give creative variations a separate chance
+
+Turn on **Separate creative variations** in Cull or add `--protect-variations`. Within a potential burst, Kehpt checks each candidate against the first frame using aspect ratio and a 5 × 5 grid of preview colours. Large shifts in colour, brightness or composition can start a new group. Each group gets a separate chance at the shortlist. Your target and manual decisions still apply.
+
+Review shows the reason beside the frame’s score explanation. Lighting changes and motion can also split a burst. Subtle differences such as a glance or a gesture may stay together. Use Survey to compare the group. For staged runs, include the `cluster` stage when changing this option.
+
+### Measure a shortlist against delivered photos
+
+Use a fresh copy of a shoot and a folder of the photographer’s delivered files with matching filename stems. Compare the default and protected runs before rating any frames.
+
+```sh
+kehpt cull SHOOT --target 25 --no-export
+kehpt eval SHOOT DELIVERED --strict
+kehpt cull SHOOT --target 25 --protect-variations --no-export
+kehpt eval SHOOT DELIVERED --strict
+```
+
+**Recall** measures how many matched reference picks the shortlist included. **Precision** measures how many shortlisted frames appear in the reference picks. Inspect `multiple_reference_picks_per_group` for bursts where the photographer chose several frames and `missed_frame_reasons` for reasons a frame fell out of the shortlist.
+
+The normal report includes unmatched names, reference coverage and manual overrides. Strict mode stops on unmatched picks, missing selections, manual overrides or duplicate case-insensitive filename stems in either set. A RAW and JPEG with the same stem are ambiguous. Use one format per comparison, keep the reference folder outside the shoot and check that both sets refer to the same capture. The filename check cannot identify renamed or substituted photos.
+
 ### Check copies before reorganising drives
 
 Choose **Library → Deep scan with content hashes** for each drive. Open **Browse library → Exact duplicates** to see catalogue entries with matching SHA-256 hashes, even after you disconnect a drive. Search to narrow the list. The count still includes matching entries on other drives.

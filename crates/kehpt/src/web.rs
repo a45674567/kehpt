@@ -361,7 +361,14 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     .unwrap_or(0)
                     .clamp(0, 5);
                 let mut list = vec![];
+                let variations = meta(&conn, "variation_groups:v1")?;
                 for mut r in selections(&conn)? {
+                    if let Some(reason) = variations
+                        .get(r["group_id"].to_string())
+                        .and_then(Value::as_str)
+                    {
+                        r["variation"] = json!(reason);
+                    }
                     let kept = int(&r["selected"]) != 0;
                     if int(&r["star"]) < min
                         || match q.get("filter").map(|f| f.as_ref()) {

@@ -494,7 +494,7 @@ function renderLightbox() {
   document.getElementById('frame-number').textContent='Frame '+(lbIndex+1)+' of '+filteredImages.length+' · '+(img.selected?'Kept':img.maybe?'Maybe':'Rejected');
   document.getElementById('lb-stars').innerHTML=[1,2,3,4,5].map(n=>
     '<button class="'+(n>img.star?'off':'')+'" aria-label="'+(img.star===n?'Clear rating':n+' stars')+'" onclick="lbRate('+(n===img.star?0:n)+')">★</button>').join('');
-  document.getElementById('lb-reason').textContent=img.reason||'';
+  document.getElementById('lb-reason').textContent=[img.reason,img.variation?'Separate burst · '+img.variation+' change':''].filter(Boolean).join(' · ');
   document.getElementById('lb-meta').textContent=[img.camera,img.focal_mm&&img.focal_mm+' mm',img.aperture&&'ƒ/'+img.aperture,img.iso&&'ISO '+img.iso].filter(Boolean).join('  ·  ');
   document.getElementById('lb-scores').innerHTML=[['Quality',img.composite],['Sharpness',img.sharpness],['Exposure',img.exposure],['Confidence',img.ai_confidence]].map(([label,v])=>{
     const n=Math.round((v||0)*100);

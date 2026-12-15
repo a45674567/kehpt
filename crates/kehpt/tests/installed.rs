@@ -835,3 +835,79 @@ fn repairs_follow_only_the_edited_frame_through_save_and_delivery() {
         .contains("source_x"));
     assert!(fs::read(source).unwrap() == before);
 }
+
+#[test]
+fn variations_split_consistently_explain_why_and_keep_manual_overrides() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = Installation::new(t);
+    fs::create_dir(t.join("shoot")).unwrap();
+    for (index, colour) in [
+        [100, 100, 100],
+        [103, 104, 105],
+        [160, 160, 160],
+        [172, 172, 172],
+        [90, 100, 190],
+        [100, 100, 100],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        image::RgbImage::from_fn(100, 80, |x, _| {
+            image::Rgb(colour.map(|c| c + (x / 5) as u8))
+        })
+        .save(t.join(format!("shoot/IMG_{:04}.jpg", index + 1)))
+        .unwrap();
+    }
+    let mut args = vec![
+        "cull",
+        "shoot",
+        "--target",
+        "100",
+        "--no-export",
+        "--phash-threshold",
+        "64",
+        "--timestamp-window",
+        "8",
+    ];
+    let initial = pkg.run(&args);
+    assert_eq!(initial["total_groups"], 1);
+    assert_eq!(initial["variation_groups"], 0);
+    args.push("--protect-variations");
+    for _ in 0..2 {
+        let result = pkg.run(&args);
+        assert_eq!(result["total_groups"], 3);
+        assert_eq!(result["variation_groups"], 2);
+        assert_eq!(result["kept"], 3);
+    }
+    {
+        let server = pkg.start(&["review", "shoot"]);
+        let rows: Value = serde_json::from_slice(&server.get("/api/selections")).unwrap();
+        let find = |name: &str| {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["filename"] == name)
+                .unwrap()
+        };
+        assert_eq!(find("IMG_0004.jpg")["variation"], "brightness");
+        assert_eq!(find("IMG_0005.jpg")["variation"], "colour");
+        assert_eq!(
+            find("IMG_0006.jpg")["group_id"],
+            find("IMG_0001.jpg")["group_id"]
+        );
+        server.post(
+            &format!("/api/rate/{}", find("IMG_0002.jpg")["id"]),
+            &json!({"star":5}),
+        );
+    }
+    args.push("--force");
+    assert_eq!(pkg.run(&args)["variation_groups"], 2);
+    let server = pkg.start(&["review", "shoot"]);
+    let rows: Value = serde_json::from_slice(&server.get("/api/selections")).unwrap();
+    assert!(rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["filename"] == "IMG_0002.jpg" && r["star"] == 5 && r["human_override"] == true));
+}

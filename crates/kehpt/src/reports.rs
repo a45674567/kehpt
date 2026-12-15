@@ -2,7 +2,7 @@ use crate::{cull, storage::*};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -54,15 +54,22 @@ fn stem(p: &Path) -> String {
         .to_string_lossy()
         .to_lowercase()
 }
-pub fn evaluate(dir: &Path, truth: &Path, min: u8) -> Result<Value> {
+pub fn evaluate(dir: &Path, truth: &Path, min: u8, strict: bool) -> Result<Value> {
     let db = db(&root(dir)?, false, false)?;
     let mut actual = BTreeSet::new();
+    let mut duplicate_truth = BTreeSet::new();
+    let mut reference = |path: &Path| {
+        let name = stem(path);
+        if !actual.insert(name.clone()) {
+            duplicate_truth.insert(name);
+        }
+    };
     let mut predicted = BTreeSet::new();
     let mut all = BTreeSet::new();
     if truth.is_dir() {
         for p in walk(&root(truth)?)? {
             if crate::photo::photo(&p) {
-                actual.insert(stem(&p));
+                reference(&p);
             }
         }
     } else if crate::photo::ext(truth) == "csv" {
@@ -83,7 +90,7 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8) -> Result<Value> {
                     "1" | "true" | "keep" | "yes" | "pick"
                 )
             }) {
-                actual.insert(stem(Path::new(&r[name])));
+                reference(Path::new(&r[name]));
             }
         }
     } else {
@@ -92,22 +99,64 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8) -> Result<Value> {
             .map(str::trim)
             .filter(|s| !s.is_empty() && !s.starts_with('#'))
         {
-            actual.insert(stem(Path::new(s)));
+            reference(Path::new(s));
         }
     }
     ensure!(!actual.is_empty(), "No picks found in truth");
-    for r in selections(&db)? {
+    let mut ambiguous = BTreeSet::new();
+    let mut manual = 0;
+    let mut reasons = BTreeMap::<String, usize>::new();
+    let mut groups = BTreeMap::<i64, BTreeSet<String>>::new();
+    let selected = selections(&db)?;
+    let total: usize = db.query_row("SELECT COUNT(*) FROM images", [], |r| r.get(0))?;
+    for r in &selected {
         let key = stem(Path::new(text(&r["filename"])));
-        all.insert(key.clone());
+        if !all.insert(key.clone()) {
+            ambiguous.insert(key.clone());
+        }
+        if int(&r["human_override"]) != 0 {
+            manual += 1;
+        }
+        if actual.contains(&key) {
+            if let Some(group) = r["group_id"].as_i64() {
+                groups.entry(group).or_default().insert(key.clone());
+            }
+            if r["selected"] != 1 || int(&r["star"]) < min as i64 {
+                let reason = if r["selected"] == 1 {
+                    "below-min-stars"
+                } else {
+                    text(&r["reason"])
+                };
+                *reasons.entry(reason.to_string()).or_default() += 1;
+            }
+        }
         if r["selected"] == 1 && int(&r["star"]) >= min as i64 {
             predicted.insert(key);
         }
     }
     let tp = predicted.intersection(&actual).count();
     let matched = actual.intersection(&all).count();
-    Ok(
-        json!({"true_positives":tp,"predicted":predicted.len(),"matched":matched,"precision":tp as f64/predicted.len().max(1)as f64,"recall":tp as f64/matched.max(1)as f64,"f1":2.*tp as f64/(matched+predicted.len()).max(1)as f64,"missed":actual.intersection(&all).filter(|k|!predicted.contains(*k)).collect::<Vec<_>>(),"extra":predicted.difference(&actual).collect::<Vec<_>>(),"unmatched":actual.difference(&all).collect::<Vec<_>>() }),
-    )
+    let conflicts: Vec<_> = groups.into_values().filter(|g| g.len() > 1).collect();
+    let complete = selected.len() == total
+        && matched == actual.len()
+        && manual == 0
+        && duplicate_truth.is_empty()
+        && ambiguous.is_empty();
+    ensure!(!strict||complete,"Automatic comparison requires unique filename stems, complete results, no unmatched picks and no manual overrides. Run without --strict to inspect the report.");
+    Ok(json!({
+        "true_positives":tp,"predicted":predicted.len(),"matched":matched,
+        "precision":tp as f64/predicted.len().max(1)as f64,
+        "recall":tp as f64/matched.max(1)as f64,
+        "f1":2.*tp as f64/(matched+predicted.len()).max(1)as f64,
+        "missed":actual.intersection(&all).filter(|k|!predicted.contains(*k)).collect::<Vec<_>>(),
+        "extra":predicted.difference(&actual).collect::<Vec<_>>(),
+        "unmatched":actual.difference(&all).collect::<Vec<_>>(),
+        "reference_coverage":matched as f64/actual.len()as f64,
+        "automatic_comparison":complete,"manual_overrides":manual,
+        "unscored_or_unselected":total.saturating_sub(selected.len()),
+        "ambiguous_project_stems":ambiguous,"duplicate_reference_stems":duplicate_truth,
+        "multiple_reference_picks_per_group":conflicts,"missed_frame_reasons":reasons
+    }))
 }
 pub fn insights(p: &Path, apply: bool, reset: bool) -> Result<Value> {
     let dir = root(p)?;

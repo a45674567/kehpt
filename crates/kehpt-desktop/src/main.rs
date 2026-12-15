@@ -45,6 +45,7 @@ fn run(args: &[String]) -> Result<String, String> {
     for (key, label) in [
         ("total_images", "Photos"),
         ("kept", "Kept"),
+        ("variation_groups", "Variations separated"),
         ("maybe", "Maybes"),
         ("rejected", "Rejected"),
         ("copied", "Files copied"),
@@ -244,6 +245,7 @@ struct Workspace {
     shoot: String,
     genre: String,
     percent: u32,
+    protect_variations: bool,
     card: String,
     library: String,
     backup: String,
@@ -440,6 +442,7 @@ impl Workspace {
             shoot: String::new(),
             genre: "general".into(),
             percent: 25,
+            protect_variations: false,
             card: String::new(),
             library: String::new(),
             backup: String::new(),
@@ -673,6 +676,7 @@ impl Workspace {
                         });
                     });
                 ui.add_space(12.);
+                ui.checkbox(&mut self.protect_variations,"Separate creative variations").on_hover_text("Give strong changes in colour, brightness or framing their own shortlist candidate.");
                 ui.label("Keep manual decisions");
                 ui.weak("Your ratings and flags take priority over the target.");
                 ui.add_space(8.);
@@ -688,18 +692,21 @@ impl Workspace {
                     .inner
                     .clicked()
                 {
-                    self.launch(
-                        &[
-                            "cull",
-                            &shoot,
-                            "--target",
-                            &self.percent.to_string(),
-                            "--genre",
-                            &self.genre.clone(),
-                            "--no-export",
-                        ],
-                        false,
-                    );
+                    let percent = self.percent.to_string();
+                    let genre = self.genre.clone();
+                    let mut args = vec![
+                        "cull",
+                        &shoot,
+                        "--target",
+                        &percent,
+                        "--genre",
+                        &genre,
+                        "--no-export",
+                    ];
+                    if self.protect_variations {
+                        args.push("--protect-variations");
+                    }
+                    self.launch(&args, false);
                 }
                 ui.horizontal(|ui| {
                     if ui

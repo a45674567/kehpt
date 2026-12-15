@@ -1191,3 +1191,41 @@ fn offline_order_validates_issued_prices_quantities_and_originals() {
     fs::write(t.join("shoot/frame-1.jpg"), "changed").unwrap();
     reject(order);
 }
+
+#[test]
+fn strict_cull_evaluation_reports_group_conflicts_and_ambiguous_references() {
+    let temp = fixture(0);
+    let t = temp.path();
+    let shot = t.join("shoot");
+    let im = image::RgbImage::from_fn(80, 80, |x, y| image::Rgb([x as u8, y as u8, 110]));
+    for n in 1..=3 {
+        im.save(shot.join(format!("IMG_{n:04}.jpg"))).unwrap();
+    }
+    let cull = ["cull", "shoot", "--no-export", "--target", "100"];
+    assert_eq!(run(t, &cull)["total_groups"], 1);
+    let truth = t.join("picks.txt");
+    fs::write(&truth, "IMG_0001.jpg\nIMG_0002.jpg").unwrap();
+    let eval = ["eval", "shoot", "picks.txt", "--strict"];
+    let report = run(t, &eval);
+    assert_eq!(report["automatic_comparison"], true);
+    assert_eq!(report["recall"], 0.5);
+    assert_eq!(report["missed_frame_reasons"]["duplicate-inferior"], 1);
+    assert_eq!(
+        report["multiple_reference_picks_per_group"],
+        json!([["img_0001", "img_0002"]])
+    );
+    fs::write(&truth, "img_0001.tif\nIMG_0001.jpg\nunknown.jpg").unwrap();
+    assert!(!invoke(t, &eval).status.success());
+    let regular = run(t, &eval[..3]);
+    assert_eq!(regular["reference_coverage"], 0.5);
+    assert_eq!(regular["duplicate_reference_stems"], json!(["img_0001"]));
+    fs::write(&truth, "IMG_0001.jpg").unwrap();
+    fs::create_dir(shot.join("other")).unwrap();
+    im.save(shot.join("other/IMG_0001.jpg")).unwrap();
+    run(t, &cull);
+    assert!(!invoke(t, &eval).status.success());
+    assert_eq!(
+        run(t, &eval[..3])["ambiguous_project_stems"],
+        json!(["img_0001"])
+    );
+}
