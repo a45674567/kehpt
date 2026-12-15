@@ -191,6 +191,53 @@ async function brackets(page) {
   console.log('Passed bracket filter, explanations and dark-to-light survey order');
 }
 
+// Four-frame bursts on disk. Exercise the real selections and preview endpoints.
+async function largeReview(page) {
+  const count = 4000;
+  const folder = path.join(cwd, 'event');
+  fs.mkdirSync(folder);
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=96x72',
+    '-frames:v', '1', 'chart.jpg'], options);
+  const jpeg = fs.readFileSync(path.join(cwd, 'chart.jpg'));
+  for (let i = 0; i < count; i++) {
+    const stamp = Math.floor(i / 4) * 10 + i % 4;
+    fs.writeFileSync(path.join(folder, String(stamp).padStart(7, '0') + '.jpg'), jpeg);
+  }
+  execFileSync(app, ['cull', 'event', '--target', '25', '--no-export'], options);
+  const url = await serve('review', 'event');
+  const start = Date.now();
+  await page.goto(url);
+  await page.waitForSelector('.card:first-child .card-img:not(.loading)');
+  const cards = page.locator('#grid > .card');
+  assert.equal(await cards.count(), count);
+  const images = page.locator('#grid .card-img');
+  console.log('Initial grid on 4000 frames', Date.now() - start, 'ms,', await images.count(), 'image elements');
+  assert.ok(await images.count() < 200);
+  await cards.last().scrollIntoViewIfNeeded();
+  await page.waitForSelector('.card:last-child .card-img:not(.loading)');
+  await page.waitForFunction(() => !document.querySelector('.card:first-child .card-img'));
+  const name = await cards.last().locator('.card-name').innerText();
+  await cards.last().press('Enter');
+  await page.waitForSelector('#lightbox.open');
+  assert.equal(await page.innerText('#lb-name'), name);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#grid .card:nth-last-child(2):focus .card-name');
+  await page.click('[data-filter="kept"]');
+  await page.waitForSelector('#grid .card:first-child .card-name');
+  assert.equal(await cards.count(), count / 4);
+  assert.ok(await images.count() < 200);
+  await cards.first().hover();
+  await cards.first().locator('.reject-btn').click();
+  await page.waitForFunction(n => document.querySelectorAll('#grid .card').length === n, count / 4 - 1);
+  assert.ok(!(await page.locator('#lightbox').isVisible()));
+  await page.selectOption('#brush', '5');
+  await cards.first().click();
+  await page.waitForSelector('#grid .card:first-child .stars[aria-label="5 stars"]');
+  assert.ok(!(await page.locator('#lightbox').isVisible()));
+  console.log('Passed large grid scrolling, keyboard return, filtering, quick reject and rating brush');
+}
+
 async function playback(page) {
   fs.mkdirSync(path.join(cwd, 'drive'));
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=12:duration=24',
@@ -251,6 +298,7 @@ async function main() {
     });
     await editor(page);
     await brackets(page);
+    await largeReview(page);
     await playback(page);
     assert.deepEqual(failures, []);
   } finally {

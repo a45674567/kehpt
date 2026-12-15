@@ -36,6 +36,9 @@
   .grid-wrap {padding:12px clamp(12px,2vw,32px) 68px}
   .grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
   .card {border-radius:12px;padding:8px;min-width:0;background:var(--surface);border:1px solid var(--line);cursor:pointer;position:relative;scroll-margin-block:64px}
+  /* Reserve the image ratio and two lines of metadata before a thumbnail loads. */
+  .card:empty::before {content:"";display:block;aspect-ratio:3/2;background:var(--photo-well);border-radius:7px}
+  .card:empty::after {content:"";display:block;height:48px}
   .card:hover {border-color:var(--border2)}
   .card[aria-current=true] {border-color:var(--edge)}
   .card-img-wrap {position:relative;aspect-ratio:3/2;background:var(--photo-well);border-radius:7px;overflow:hidden}
@@ -55,7 +58,7 @@
   .painting .card-overlay { display: none; }
   .painting { user-select: none; }
   .card:focus-visible { outline: 2px solid var(--accent); }
-  .card-info {padding:8px 4px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;font:13px var(--system)}
+  .card-info {grid-auto-rows:minmax(16px,auto);padding:8px 4px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;font:13px var(--system)}
   .card-name,.lb-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .card-info small {color:var(--text2);text-align:right;font-size:12px}
   .stars,.lb-stars {letter-spacing:3px}
@@ -357,30 +360,23 @@ function applyFilterAndSort() {
   renderGrid(imgs);
 }
 
-function renderGrid(imgs) {
-  const grid = document.getElementById('grid');
-  document.getElementById('showing').textContent=imgs.length+' of '+allImages.length+' photos';
-  document.getElementById('stat-all').textContent=allImages.length;
-  document.getElementById('stat-uncertain').textContent=allImages.filter(i=>(i.ai_confidence||0)<.65).length;
-  document.querySelectorAll('.filter-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===currentFilter)));
-  if (!imgs.some(i=>i.id===activeId)) activeId=imgs[0]?.id;
-  const link=document.getElementById('grid-develop');
-  link.hidden=!imgs.length;
-  if (imgs.length) link.href='/edit/'+activeId;
-  else link.removeAttribute('href');
-  if (!imgs.length) {
-    grid.innerHTML = '<div class="empty"><h3>No images match filter</h3></div>';
-    return;
+// Keep a lightweight focus target for every photo, including off-screen
+// frames. Only nearby cards need thumbnails, badges and action buttons.
+const nearby=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target:card,isIntersecting} of entries){
+    if(!card.isConnected)continue;
+    if(isIntersecting)fillCard(card);
+    else if(!card.matches(':focus-within'))card.replaceChildren();
   }
+},{rootMargin:'900px 0px'}):null;
 
-  grid.innerHTML = imgs.map((img, idx) => {
-    const q = img.composite || 0;
-    const cardClass = img.selected ? 'kept' : (img.maybe ? 'maybe' : 'rejected');
-    const decision = img.selected ? 'Kept' : img.maybe ? 'Maybe' : 'Rejected';
-    const badgeText = img.selected ? '✓' : img.maybe ? '–' : '×';
-    return `
-    <div class="card ${cardClass}" aria-current="${activeId===img.id}" tabindex="0" data-id="${img.id}" data-idx="${idx}" onclick="if(!brush.value)openLightbox(${idx})"
-         onkeydown="if(event.target===this && event.key==='Enter'){event.preventDefault();openLightbox(${idx})}">
+function fillCard(card){
+  if(card.firstChild)return;
+  const img=filteredImages[Number(card.dataset.idx)];
+  const q=img.composite||0;
+  const decision=img.selected?'Kept':img.maybe?'Maybe':'Rejected';
+  const badgeText=img.selected?'✓':img.maybe?'–':'×';
+  card.innerHTML=`
       <div class="card-img-wrap">
         <img class="card-img loading" loading="lazy" draggable="false" src="/api/preview/${img.id}"
           onload="this.classList.remove('loading')"
@@ -398,12 +394,52 @@ function renderGrid(imgs) {
         <div class="stars" aria-label="${img.star||0} stars">${starsHtml(img.star)}</div>
         <small>${img.human_override?'Manual · ':''}${decision}</small>
       </div>
-    </div>`;
+  `;
+}
+
+function renderGrid(imgs) {
+  nearby?.disconnect();
+  const grid = document.getElementById('grid');
+  document.getElementById('showing').textContent=imgs.length+' of '+allImages.length+' photos';
+  document.getElementById('stat-all').textContent=allImages.length;
+  document.getElementById('stat-uncertain').textContent=allImages.filter(i=>(i.ai_confidence||0)<.65).length;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===currentFilter)));
+  if (!imgs.some(i=>i.id===activeId)) activeId=imgs[0]?.id;
+  const link=document.getElementById('grid-develop');
+  link.hidden=!imgs.length;
+  if (imgs.length) link.href='/edit/'+activeId;
+  else link.removeAttribute('href');
+  if (!imgs.length) {
+    grid.innerHTML = '<div class="empty"><h3>No images match filter</h3></div>';
+    return;
+  }
+
+  const defer=nearby&&imgs.length>200;
+  grid.innerHTML=imgs.map((img,idx)=>{
+    const state=img.selected?'kept':img.maybe?'maybe':'rejected';
+    return `<div class="card ${state}" aria-current="${activeId===img.id}" aria-label="${esc(img.filename)}" tabindex="0" data-id="${img.id}" data-idx="${idx}"></div>`;
   }).join('');
+  for(const card of grid.children){
+    if(defer)nearby.observe(card);
+    else fillCard(card);
+  }
 }
 
 const brush = document.getElementById('brush');
 const grid = document.getElementById('grid');
+grid.addEventListener('focusin',e=>{
+  if(e.target.matches('.card'))fillCard(e.target);
+});
+grid.addEventListener('click',e=>{
+  const card=e.target.closest('.card');
+  if(card&&!brush.value&&!e.target.closest('button'))openLightbox(Number(card.dataset.idx));
+});
+grid.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.matches('.card')){
+    e.preventDefault();
+    openLightbox(Number(e.target.dataset.idx));
+  }
+});
 const stroke = new Set();
 let painting = false;
 let saving = false;
