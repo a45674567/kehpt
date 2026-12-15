@@ -82,7 +82,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 | Milestone | Completion check |
 | --- | --- |
-| Renderer and editor | Rust implements adjustments, RAW and raster decoding, colour management, interactive previews, learned profiles, proof and delivery rendering. Compare output and resource use against reference images. |
+| Renderer and editor | Rust implements adjustments, RAW and raster decoding, colour management, interactive previews, learned profiles, proof and delivery rendering. Check both orientations at 48 MP in each installer and compare an edited chart against the previous releases. Representative camera comparisons still need field data. |
 | Storage and transfer | Open existing project and library SQLite files. Preserve ratings, private proof records, XMP backups and manifests. Verify interrupted transfers, collisions and rollback. Export checks cover newly created and changed XMP packets and ambiguous case variants. |
 | Catalogue and media | Reproduce offline scans, previews, metadata, albums, search, transcription and verified gathering. Validate upgrades on copies of existing databases. |
 | Culling and learning | Port scoring, grouping, model setup, inference, human overrides and preference training. Check the expected automatic pick on a fresh chart across installer versions. Compare rankings, overrides and keeper recall against representative shoots. |

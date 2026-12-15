@@ -18,6 +18,18 @@ The **Tests** workflow builds and checks desktop installers independently of the
 cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
 ```
 
+### Full-resolution rendering
+
+The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.
+
+To repeat only this check against an installed build, set `KEHPT_TEST_PACKAGE` to the absolute folder containing the installed engine. Use the Rust toolchain from the repository root.
+
+```sh
+cargo test --locked --release -p kehpt --test installed full_resolution_delivery -- --ignored --nocapture
+```
+
+The printed times include decoding, adjustments, encoding and delivery to disk. They exclude chart generation and culling. Check representative RAW files and measure peak memory separately on each target workstation.
+
 ### Desktop upgrade and rollback
 
 After building each installer, `tools/desktop/prepare-upgrade.sh` downloads the published Desktop RC 1 and RC 3 installers and verifies their pinned SHA-256 digests. It stages both previous installers, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
@@ -57,9 +69,9 @@ python -m twine check --strict dist/*
 
 Repeat in a separate environment with `.[dev,phase2,search,speech]`. Test the wheel outside the checkout, including `kehpt --version`, `kehpt library browse` and a gallery export. Inspect the library, transcript, editor and proof templates in the installed package. Confirm a tag matches the package version, including the leading v, before any GitHub Release. The release workflow runs the test matrix and Twine checks before the PyPI trusted publishing job. Publishing requires the repository's PyPI environment and trusted publisher registration.
 
-## Native renderer checks
+### Optional Python reference renderer checks
 
-Use the same checkout or extracted source distribution as the Python build. Install Rust 1.83 or later with rustfmt and clippy. Run these checks from the project root.
+Run these only to check the legacy Python-to-Rust RGB pipe. Install Rust 1.83 or later with rustfmt and clippy. Run these checks from the project root.
 
 ```sh
 cargo fmt --all --check
@@ -70,13 +82,13 @@ python -c "from kehpt.native import executable; assert executable() is not None"
 python -m pytest -q tests/test_develop.py
 ```
 
-Open a project edited before the Rust stage was introduced. Check the saved look, exposure, contrast, saturation and face softening. Compare a browser preview and JPEG download with `--saved-edits` and try `--match-edit ID`. Test low and high resolution, both orientations, neutral settings and extreme slider values. Verify a missing helper blocks only the effects that require it. Measure memory usage with large sensor files, including the host's RGB buffers. Confirm binary hashes and license notices in the per-platform CI artifacts. Build signing, clean-machine verification and a combined installer remain outstanding.
+Open a project edited before the Rust stage was introduced. Check the saved look, exposure, contrast, saturation and face softening. Compare a browser preview and JPEG download with `--saved-edits` and try `--match-edit ID`. Test low and high resolution, both orientations, neutral settings and extreme slider values. Verify a missing helper blocks only the effects that require it. Measure memory usage with large sensor files, including the host's RGB buffers. Confirm binary hashes and license notices in the per-platform CI artifacts. The standalone Python reference still requires the renderer for advanced controls.
 
 From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` and repeat with the dimensions reversed. Run each in a new process to isolate the high-water mark. The numbers include the Python process, input, output and transfer buffers. They exclude the separate Rust process, RAW decoder and JPEG encoder. Linux and macOS report peak resident memory. Record elapsed time and memory separately for an entire shoot on the target machine.
 
-## Optional model checks
+## Optional native model checks
 
-1. Install the extras above. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.
+1. Install the [native optional dependencies](NATIVE.md#format-and-model-dependencies) for ONNX Runtime, FFmpeg, FFprobe and whisper.cpp. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.
 2. Run `kehpt library scan SOURCE --name Test --depth light --semantic`. Repeat with `kehpt library index-photos` and verify zero additions. Search by description with `kehpt library find "a cup of coffee" --semantic --save Coffee` and rerun with `kehpt library find --bin Coffee`. Record top results and incorrect matches against known subjects.
 3. Run `kehpt library transcribe Test` twice. Verify speech and silence counts and cache reuse. Search for a known phrase. Open the corresponding transcript in the browser and check playback from a timestamp. Review word errors, alignment, memory use and processing time for long clips in the intended languages.
 4. Disconnect the source and repeat both searches. Verify transcripts and cached previews work offline. Reconnect, change a test file and rescan. Confirm its old result disappears before reindexing. Check interrupted indexing, a damaged model, a file without audio and a missing decoder.

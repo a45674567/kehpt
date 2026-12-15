@@ -301,3 +301,66 @@ fn proof_preview_serves_only_intact_issued_jpegs() {
         assert!(!server.child.wait().unwrap().success());
     }
 }
+
+/// Exercise the real CLI decoder, adjustment pipeline and encoder, rather
+/// than just the standalone RGB pipe. Process one orientation at a time.
+#[test]
+#[ignore = "48 MP full-resolution acceptance test for release packages"]
+fn full_resolution_delivery_in_both_orientations() {
+    for (width, height) in [(8000, 6000), (6000, 8000)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let pkg = Installation::new(root);
+        fs::create_dir(root.join("shoot")).unwrap();
+        let photo = root.join("shoot/frame.jpg");
+        image::RgbImage::from_pixel(width, height, image::Rgb([112, 162, 178]))
+            .save(&photo)
+            .unwrap();
+        let source = fs::read(&photo).unwrap();
+        pkg.run(&["cull", "shoot", "--no-export", "--count", "1"]);
+        let start = std::time::Instant::now();
+        let result = pkg.run(&[
+            "develop",
+            "shoot",
+            "prints",
+            "--grain",
+            "32",
+            "--shadows",
+            "65",
+            "--vignette",
+            "-50",
+            "--highlights",
+            "-40",
+        ]);
+        let duration = start.elapsed();
+        assert_eq!(result["rendered"], 1);
+        assert!(source == fs::read(&photo).unwrap(), "Original modified");
+        let output = image::open(root.join("prints/photo-000001.jpg"))
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(output.dimensions(), (width, height));
+        // Average small patches so grain and JPEG quantisation don't turn a
+        // single pixel into an unstable colour or vignette assertion.
+        let patch = |x, y| {
+            let mut sum = [0_u32; 3];
+            for row in y..y + 64 {
+                for col in x..x + 64 {
+                    for (total, channel) in sum.iter_mut().zip(output.get_pixel(col, row).0) {
+                        *total += u32::from(channel);
+                    }
+                }
+            }
+            sum.map(|n| n / 4096)
+        };
+        let centre = patch(width / 2 - 32, height / 2 - 32);
+        let corner = patch(0, 0);
+        println!("Delivery {width}x{height} in {duration:?}, centre {centre:?}, corner {corner:?}");
+        assert!(
+            centre[0] < centre[1] && centre[1] < centre[2],
+            "Lost colour channel order"
+        );
+        for (mid, edge) in centre.into_iter().zip(corner) {
+            assert!(mid > edge + 10, "Missing vignette");
+        }
+    }
+}
