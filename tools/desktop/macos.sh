@@ -23,11 +23,13 @@ codesign --verify --deep --strict --verbose "$app"
 ln -s /Applications build/disk/Applications
 dmg="build/installers/Kehpt-macOS-$(uname -m).dmg"
 hdiutil create -volname Kehpt -srcfolder build/disk -format UDZO -ov "$dmg"
-hdiutil verify "$dmg"
+bash tools/desktop/verify-dmg.sh "$dmg"
 mount=$(mktemp -d)
 hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
 trap 'hdiutil detach "$mount"' EXIT
 test -L "$mount/Applications"
+cmp "$resources/Kehpt.icns" "$mount/Kehpt.app/Contents/Resources/Kehpt.icns"
+test "$(plutil -extract CFBundleIconFile raw "$mount/Kehpt.app/Contents/Info.plist")" = Kehpt.icns
 codesign --verify --deep --strict "$mount/Kehpt.app"
 "$mount/Kehpt.app/Contents/MacOS/kehpt-desktop" --test-window
 KEHPT_TEST_PACKAGE="$mount/Kehpt.app/Contents/MacOS" cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored

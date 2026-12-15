@@ -43,6 +43,8 @@ deb=build/installers/Kehpt-Linux-amd64.deb
 dpkg-deb --root-owner-group --build "$root" "$deb"
 dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" build/unpacked
+grep -qx 'Icon=kehpt' build/unpacked/usr/share/applications/kehpt.desktop
+cmp tools/desktop/icon.png build/unpacked/usr/share/icons/hicolor/1024x1024/apps/kehpt.png
 build/unpacked/usr/bin/kehpt --version
 build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
 if [[ -n "${DISPLAY:-}" ]]; then

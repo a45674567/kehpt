@@ -199,12 +199,13 @@ impl Workspace {
         style.visuals.extreme_bg_color = Color32::from_rgb(29, 30, 32);
         style.visuals.override_text_color = Some(Color32::from_rgb(248, 248, 245));
         style.visuals.selection.bg_fill = Color32::from_rgb(73, 65, 25);
-        style.visuals.selection.stroke = egui::Stroke::new(1., ACCENT);
+        let outline = egui::Stroke::new(1.0_f32, ACCENT);
+        style.visuals.selection.stroke = outline;
         style.visuals.hyperlink_color = ACCENT;
         style.visuals.slider_trailing_fill = true;
         style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(45, 46, 48);
-        style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1., ACCENT);
-        style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1., ACCENT);
+        style.visuals.widgets.hovered.bg_stroke = outline;
+        style.visuals.widgets.active.bg_stroke = outline;
         style.visuals.error_fg_color = Color32::from_rgb(255, 171, 148);
         style.spacing.item_spacing = egui::vec2(10., 10.);
         style.spacing.button_padding = egui::vec2(14., 8.);

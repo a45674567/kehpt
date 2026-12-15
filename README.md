@@ -25,7 +25,7 @@ Start with a backed-up copy of a shoot. If you’re upgrading, [save the project
 1. **Import** from a card or start with a folder you already have. Preview the copy plan, choose a backup destination and verify copied files with SHA-256.
 2. **Cull** the folder. Choose a genre and a target percentage. Kehpt groups similar frames and suggests a shortlist. Review the rejects before you deliver.
 3. **Review** in your browser. Compare a burst, rate frames and open a photo to adjust exposure, colour and tone. Keep the desktop app open while you work. Save edits and end the session when you finish.
-4. **Deliver** JPEGs, selected originals or a proof gallery. To collect favourites, share the whole gallery folder. Your client opens `index.html`, selects frames and sends you the saved list. Use it to render the final JPEGs.
+4. **Deliver** JPEGs, selected originals or a proof gallery. To collect favourites, share a copy of `index.html` and its proof JPEGs in one folder. Keep `manifest.json` with your own copy. Your client opens `index.html`, selects frames and sends you the saved list. Use it to render the final JPEGs.
 
 Kehpt stores decisions in a hidden `.kehpt.db` file. Export XMP and CSV separately when you’re ready. Existing third-party sidecars are protected by default. Check your camera files and rating round trips in your usual editor before using this preview on a job.
 
