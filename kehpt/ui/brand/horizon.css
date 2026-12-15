@@ -15,14 +15,19 @@
   --amber:var(--semantic-feedback-warning);
   --blue:var(--semantic-feedback-info);
   --accent:var(--semantic-action-primary);
-  --font:Inter,system-ui,sans-serif;
+  --font:var(--font-sans),system-ui,sans-serif;
+  --rounded:var(--font-rounded),ui-rounded,system-ui,sans-serif;
+  --system:system-ui,sans-serif;
+  --photo-well:var(--primitive-ink);
+  --edge:var(--semantic-selection-outline);
+  font-variant-numeric:tabular-nums;
   --mono:ui-monospace,monospace;
   accent-color:var(--accent);
 }
 .signature {
   display:block;
   flex:none;
-  width:104px;
+  width:112px;
   aspect-ratio:3096/1024;
   background:url('Signature-Reverse.svg') center/contain no-repeat;
 }
@@ -30,6 +35,9 @@
 :focus-visible {outline:2px solid var(--component-focus-ring);outline-offset:3px}
 button,select,input {font-family:var(--font)}
 ::selection {color:var(--primitive-ink);background:var(--primitive-butter)}
+@media (prefers-contrast:more) {
+  :root {--line:var(--border2);--text3:var(--text);--muted:var(--text)}
+}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition:none!important;animation:none!important}
 }

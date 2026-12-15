@@ -25,20 +25,11 @@ impl Artwork {
             .get_mut(&FontFamily::Proportional)
             .unwrap()
             .insert(0, "Inter".into());
-        fonts.font_data.insert(
-            "Instrument Serif".into(),
-            egui::FontData::from_static(include_bytes!("../InstrumentSerif-Italic-Latin.ttf"))
-                .into(),
-        );
-        fonts.families.insert(
-            FontFamily::Name("Display".into()),
-            vec!["Instrument Serif".into()],
-        );
         ctx.set_fonts(fonts);
         let texture = |name, bytes: &[u8]| {
             let source = image::load_from_memory(bytes).expect("bundled Horizon PNG");
             let img = if name == "Kehpt" {
-                let height = (35. * ctx.pixels_per_point()).round() as u32;
+                let height = (37. * ctx.pixels_per_point()).round() as u32;
                 source
                     .resize(4 * height, height, image::imageops::FilterType::Lanczos3)
                     .into_rgba8()
@@ -76,7 +67,7 @@ impl Artwork {
             .rect;
         let painter = ui.painter_at(rect);
         let bottom = rect.left_bottom() + egui::vec2(24., -20.);
-        let font = (rect.width() * 0.115).clamp(32., 60.);
+        let font = (rect.width() * 0.108).clamp(32., 68.);
         let mut shade = egui::Mesh::default();
         let top = rect.left_bottom() - egui::vec2(0., 180.);
         let dark = Color32::from_black_alpha(205);
@@ -105,13 +96,13 @@ impl Artwork {
             bottom - egui::vec2(0., 24.),
             egui::Align2::LEFT_BOTTOM,
             "Salt & Dust",
-            FontId::new(font, FontFamily::Name("Display".into())),
+            FontId::proportional(font),
             paper,
         );
         painter.text(
             bottom,
             egui::Align2::LEFT_BOTTOM,
-            "Horizon   /   Sample artwork",
+            "Shark Bay, WA   /   Sample artwork",
             FontId::proportional(13.),
             paper,
         );

@@ -2,6 +2,16 @@
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
+## Native edition on main
+
+The screenshots in the [README](README.md) show the current source build. The public RC 3 preview predates this interface.
+
+- **Workspace** shows up to six cached frames in wide windows after you choose an existing shoot. Click a thumbnail to change the cover. This leaves your ratings and delivery choices alone. A folder without a cache still works for culling.
+- **Review** shows a Butter outline around the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
+- **Develop** opens in a separate tab. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page. Save before moving to another frame.
+- **Library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
+- **Proofs** use a separate light layout. Select the heart to mark a favourite, then choose **Save list**. The JSON file can be returned to the photographer for delivery.
+
 ## Desktop preview
 
 Download the installer for your system and SHA256SUMS from [Releases](https://github.com/a45674567/kehpt/releases). Check the installer digest with `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in Windows PowerShell or `sha256sum FILE` on Linux. Stop if it differs. The macOS app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews. Follow your organization's software policy.

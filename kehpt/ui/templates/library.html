@@ -9,27 +9,36 @@
 *{box-sizing:border-box}
 
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
-main{display:grid;grid-template-columns:226px minmax(0,1fr);min-height:100vh}
-aside{background:var(--panel);border-right:1px solid var(--line);padding:28px 16px}
+.mast{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;border-bottom:1px solid var(--line)}
+.mast strong{font-weight:500;padding:10px 18px;background:var(--surface2);border-radius:8px}
+main{display:grid;grid-template-columns:clamp(216px,21vw,288px) minmax(0,1fr);min-height:calc(100dvh - 64px)}
+main.collapsed{grid-template-columns:minmax(0,1fr)}
+#sidebar-toggle{background:none;border-color:transparent}
+#sidebar-toggle:hover{border-color:var(--border2)}
+#sidebar-toggle[aria-expanded=false]{color:var(--accent)}
+.media a{display:block;width:100%;height:100%}
+.media img{border-radius:8px}
+[hidden]{display:none!important}
+aside{background:var(--bg);border-right:1px solid var(--line);padding:24px 16px}
 
 .online{color:var(--green)}
-.signature{margin:0 10px 28px}
-h1{font-size:25px;letter-spacing:-.6px;margin:0;overflow-wrap:anywhere}
-h2{color:var(--muted);margin:26px 10px 8px;letter-spacing:1.5px;text-transform:uppercase;font-size:10px}
+.library-title{display:block;margin:0 10px 16px;font-size:24px;letter-spacing:-.04em;font-weight:500}
+h1{font:700 1.0625rem var(--rounded);margin:0;overflow-wrap:anywhere}
+h2{color:var(--muted);border-top:1px solid var(--line);padding-top:20px;margin:20px 10px 8px;letter-spacing:1.5px;text-transform:uppercase;font-size:10px}
 a{color:inherit;text-decoration:none}
-aside a{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;overflow-wrap:anywhere}
+aside a{min-height:44px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;overflow-wrap:anywhere}
 aside a:hover,.active{background:var(--surface2);color:var(--accent)}
 small,.offline,footer{color:var(--muted)}
 aside small{margin-left:auto}
-section{padding:30px clamp(16px,3vw,48px)}
+section{padding:24px clamp(16px,2vw,32px);min-width:0}
 header,.tools,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{justify-content:space-between;margin-bottom:22px}
-input,button,select,.action{border-radius:6px;background:var(--surface2);color:inherit;border:1px solid var(--border2);padding:9px 12px;font:inherit}
+input,button,select,.action{border-radius:6px;background:var(--surface2);color:inherit;border:1px solid var(--border2);min-height:44px;padding:8px 12px;font:13px var(--system)}
 button,.action{cursor:pointer}
 .primary{background:var(--accent);color:var(--primitive-ink);font-weight:650;border-color:transparent}
 button:hover,.action:hover,input:focus{border-color:var(--accent)}
 header form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1;justify-content:flex-end}
-#query{width:min(32vw,380px);min-width:140px}
+#query{flex:1;min-width:140px;max-width:640px}
 .hint{font-size:13px;color:var(--muted);margin:0 0 18px}
 .hint a,.hint code{color:var(--accent)}
 .info a+a{margin-left:12px}
@@ -37,25 +46,30 @@ button:disabled{opacity:.55;cursor:default}
 @media(max-width:900px){header form{flex-basis:100%;justify-content:flex-start}#query{flex:1}}
 .tools{padding:12px 0;border-block:1px solid var(--line);margin-bottom:20px}
 #count{margin-right:auto;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:16px}
-article{background:var(--panel);border-radius:9px;overflow:hidden;position:relative;border:1px solid var(--line)}
-article:has(:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,264px),1fr));gap:16px}
+article{border-radius:10px;overflow:hidden;position:relative;border:1px solid transparent;padding:3px;min-width:0}
+article:has(:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--edge)}
 article input{position:absolute;top:9px;left:9px;width:18px;height:18px;accent-color:var(--accent)}
-.media{display:flex;aspect-ratio:3/2;align-items:center;justify-content:center;background:#101112;color:var(--muted);font-size:19px;letter-spacing:1px}
+.media{display:flex;aspect-ratio:3/2;align-items:center;justify-content:center;background:var(--photo-well);border-radius:8px;color:var(--muted);font-size:19px;letter-spacing:1px}
 .media img,video{display:block;width:100%;height:100%;object-fit:contain;min-width:0}
-.info{padding:12px;overflow-wrap:anywhere}
+.info{padding:8px 4px;overflow-wrap:anywhere;font:13px/1.5 var(--system)}
 .info strong,.info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .info a{color:var(--accent);font-size:12px}
 .info label{cursor:pointer}
 .folders{display:flex;gap:8px;overflow:auto;padding:0 0 16px}.folders a{white-space:nowrap}summary{cursor:pointer;color:var(--accent);font-size:12px}details{margin-top:6px}.empty{color:var(--muted);padding:12vh 8px;text-align:center}
 footer{justify-content:center;margin-top:22px}
-@media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2,.signature{margin:0}header form select{width:100%}#query{width:55vw}.tools input{max-width:44vw}}
+@media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2{border:none;padding:0;margin:0}.library-title{display:none}.mast{padding-inline:12px}.mast strong{display:none}header form select{width:100%}#query{width:55vw}.tools input{max-width:44vw}}
 </style>
 </head>
 <body>
-<main>
-<aside>
+<div class="mast">
 <div class="signature" role="img" aria-label="Kehpt"></div>
+<strong>Library</strong>
+<button id="sidebar-toggle" aria-controls="sources" aria-expanded="true">Hide sidebar</button>
+</div>
+<main>
+<aside id="sources">
+<span class="library-title">Library</span>
 <a href="/" class="{{ 'active' if not filters.drive and not filters.album }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
 <h2>Drives</h2>
 {% for d in drives %}
@@ -137,6 +151,14 @@ footer{justify-content:center;margin-top:22px}
 </section>
 </main>
 <script>
+const sidebar=document.getElementById('sidebar-toggle');
+sidebar.onclick=()=>{
+  const hidden=sidebar.getAttribute('aria-expanded')==='true';
+  document.getElementById('sources').hidden=hidden;
+  document.querySelector('main').classList.toggle('collapsed',hidden);
+  sidebar.setAttribute('aria-expanded',String(!hidden));
+  sidebar.textContent=hidden?'Show sidebar':'Hide sidebar';
+};
 const mode = document.getElementById('mode');
 const query = document.getElementById('query');
 function searchMode(){

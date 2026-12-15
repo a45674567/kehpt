@@ -10,6 +10,7 @@ use std::{
 };
 
 mod horizon;
+mod strip;
 const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
 const INK: Color32 = Color32::from_rgb(19, 20, 21);
 const PAGES: [&str; 6] = ["Cull", "Review", "Deliver", "Import", "Library", "Recovery"];
@@ -128,6 +129,7 @@ fn folder(ui: &mut Ui, label: &str, path: &mut String) {
         ui.add(
             egui::TextEdit::singleline(path)
                 .hint_text("Choose a folder or paste its full path")
+                .margin(egui::Margin::symmetric(10, 9))
                 .desired_width((ui.available_width() - 110.).max(160.)),
         );
         if ui.button("Browse…").clicked() {
@@ -167,6 +169,7 @@ fn delivery_path(parent: &str, name: &str) -> Option<String> {
 
 struct Workspace {
     art: horizon::Artwork,
+    strip: strip::Strip,
     page: usize,
     shoot: String,
     genre: String,
@@ -209,9 +212,9 @@ impl Workspace {
         style.visuals.widgets.hovered.bg_stroke = outline;
         style.visuals.widgets.active.bg_stroke = outline;
         style.visuals.error_fg_color = Color32::from_rgb(255, 171, 148);
-        style.spacing.item_spacing = egui::vec2(8., 10.);
-        style.spacing.button_padding = egui::vec2(11., 7.);
-        style.spacing.interact_size.y = 32.;
+        style.spacing.item_spacing = egui::vec2(8., 8.);
+        style.spacing.button_padding = egui::vec2(10., 8.);
+        style.spacing.interact_size.y = 36.;
         for f in style.text_styles.values_mut() {
             f.size += 1.;
         }
@@ -221,6 +224,7 @@ impl Workspace {
         ctx.set_style(style);
         Self {
             art: horizon::Artwork::new(ctx),
+            strip: Default::default(),
             page: 0,
             shoot: String::new(),
             genre: "general".into(),
@@ -283,6 +287,7 @@ impl Workspace {
             self.error = result.is_err();
             self.message = result.unwrap_or_else(|e| e);
             self.job = None;
+            self.strip.invalidate();
         }
         if let Some(s) = &mut self.session {
             for line in s.messages.try_iter() {
@@ -310,18 +315,18 @@ impl Workspace {
         let (title, desc) = [
             (
                 "Choose a target",
-                "Choose how much of the shoot to shortlist. Kehpt groups similar frames for you to compare.",
+                "Choose how many frames to shortlist. Compare similar shots together.",
             ),
             (
                 "Review & edit",
                 "Rate frames and adjust photos in your browser. Keep Kehpt open while editing.",
             ),
             (
-                "Prepare a delivery",
+                "Prepare delivery",
                 "Render JPEGs, build a proof gallery or copy selected originals and sidecars.",
             ),
             (
-                "Import from a card",
+                "Import photos",
                 "Copy to dated folders and verify each file with SHA-256. Nothing is erased.",
             ),
             (
@@ -330,7 +335,8 @@ impl Workspace {
             ),
             ("Reconnect your files", "Restore links after moving an entire shoot or a catalogued drive. Keep the folder structure and filenames intact."),
         ][self.page];
-        ui.label(RichText::new(title).size(34.));
+        ui.add_space(12.);
+        ui.label(RichText::new(title).size(36.));
         ui.colored_label(Color32::from_rgb(182, 183, 186), desc);
         ui.add_space(16.);
         if self.page <= 2 {
@@ -354,6 +360,9 @@ impl Workspace {
                         let mut label = genre.to_owned();
                         label[..1].make_ascii_uppercase();
                         let chosen = self.genre == genre;
+                        if chosen {
+                            label.insert_str(0, "     ");
+                        }
                         let mut button = egui::Button::new(RichText::new(label).color(if chosen {
                             ACCENT
                         } else {
@@ -366,7 +375,15 @@ impl Workspace {
                                 .stroke(ui.visuals().selection.stroke)
                                 .fill(Color32::from_rgb(41, 38, 24));
                         }
-                        if ui.add(button).clicked() {
+                        let response = ui.add(button);
+                        if chosen {
+                            let p = response.rect.left_center() + egui::vec2(10., 0.);
+                            ui.painter().add(egui::Shape::line(
+                                vec![p, p + egui::vec2(3., 3.), p + egui::vec2(10., -4.)],
+                                egui::Stroke::new(1.5_f32, ACCENT),
+                            ));
+                        }
+                        if response.clicked() {
                             self.genre = genre.into();
                         }
                     }
@@ -377,9 +394,12 @@ impl Workspace {
                     .inner_margin(16)
                     .corner_radius(10)
                     .show(ui, |ui| {
+                        ui.label(RichText::new("Shortlist size").strong());
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Shortlist size").strong());
                             ui.visuals_mut().override_text_color = Some(ACCENT);
+                            ui.style_mut()
+                                .text_styles
+                                .insert(egui::TextStyle::Button, egui::FontId::proportional(30.));
                             ui.add(
                                 egui::DragValue::new(&mut self.percent)
                                     .range(1..=100)
@@ -388,32 +408,83 @@ impl Workspace {
                         });
                         ui.spacing_mut().slider_width = ui.available_width();
                         ui.visuals_mut().selection.bg_fill = ACCENT;
-                        ui.add(egui::Slider::new(&mut self.percent, 1..=100).show_value(false));
+                        ui.spacing_mut().slider_rail_height = 2.;
+                        ui.visuals_mut().widgets.inactive.bg_stroke =
+                            egui::Stroke::new(1.5_f32, ACCENT);
+                        let slider = ui.add(
+                            egui::Slider::new(&mut self.percent, 1..=100)
+                                .show_value(false)
+                                .handle_shape(egui::style::HandleShape::Rect {
+                                    aspect_ratio: 0.22,
+                                }),
+                        );
+                        let rail = slider.rect.shrink(3.);
+                        for step in 0..=50 {
+                            let x = egui::lerp(rail.x_range(), step as f32 / 50.);
+                            let length = if step % 5 == 0 { 9. } else { 5. };
+                            let y = rail.center().y;
+                            let at = 1. + 99. * step as f32 / 50.;
+                            if (at - self.percent as f32).abs() > 1. {
+                                let tone = if at < self.percent as f32 {
+                                    ACCENT
+                                } else {
+                                    Color32::from_gray(138)
+                                };
+                                ui.painter().vline(
+                                    x,
+                                    y - length..=y + length,
+                                    egui::Stroke::new(1.0_f32, tone),
+                                );
+                            }
+                        }
+                        ui.horizontal(|ui| {
+                            ui.weak("1%");
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.weak("All photos");
+                                },
+                            );
+                        });
                     });
                 ui.add_space(12.);
+                ui.label("Keep manual decisions");
+                ui.weak("Your ratings and flags take priority over the target.");
+                ui.add_space(8.);
+                if ui
+                    .vertical_centered(|ui| {
+                        ui.add_enabled(
+                            has,
+                            egui::Button::new(RichText::new("Cull shoot").color(INK).strong())
+                                .fill(ACCENT)
+                                .min_size(egui::vec2(ui.available_width(), 44.)),
+                        )
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.launch(
+                        &[
+                            "cull",
+                            &shoot,
+                            "--target",
+                            &self.percent.to_string(),
+                            "--genre",
+                            &self.genre.clone(),
+                            "--no-export",
+                        ],
+                        false,
+                    );
+                }
                 ui.horizontal(|ui| {
-                    if primary(ui, "Cull shoot", has) {
-                        self.launch(
-                            &[
-                                "cull",
-                                &shoot,
-                                "--target",
-                                &self.percent.to_string(),
-                                "--genre",
-                                &self.genre.clone(),
-                                "--no-export",
-                            ],
-                            false,
-                        );
-                    }
                     if ui
                         .add_enabled(has, egui::Button::new("Show status"))
                         .clicked()
                     {
                         self.launch(&["status", &shoot], false);
                     }
+                    ui.weak("Export XMP after review.");
                 });
-                ui.weak("Your manual ratings stay in place. Export XMP after review.");
             }
             1 => {
                 if primary(ui, "Open review & editor", has) {
@@ -638,15 +709,15 @@ impl eframe::App for Workspace {
         self.poll(ctx);
         let busy = self.session.is_some() || self.job.is_some();
         egui::TopBottomPanel::top("header")
-            .exact_height(70.)
+            .exact_height(60.)
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(12.);
                     ui.add(
                         egui::Image::new(&self.art.signature)
-                            .fit_to_exact_size(egui::vec2(106., 35.)),
+                            .fit_to_exact_size(egui::vec2(112., 37.)),
                     );
-                    ui.add_space((ui.available_width() * 0.08).min(110.));
+                    ui.add_space((ui.available_width() * 0.5 - 288.).max(12.));
                     ui.add_enabled_ui(!busy, |ui| {
                         for i in [3, 0, 1, 2, 4, 5] {
                             if horizon::tab(ui, PAGES[i], i == self.page) {
@@ -665,23 +736,36 @@ impl eframe::App for Workspace {
                 });
             });
         let width = ctx.available_rect().width();
-        if width >= 960. && self.page == 0 && self.shoot.is_empty() {
+        let wide = width >= 960.;
+        if wide && self.page <= 2 {
+            self.strip.update(ctx, &self.shoot);
+        }
+        let example = (self.page == 0 && self.shoot.is_empty())
+            || (self.page == 3 && self.card.is_empty())
+            || (self.page == 2 && self.shoot.is_empty());
+        if wide && (example || (self.page <= 2 && self.strip.available())) {
             egui::SidePanel::left("art")
-                .exact_width((width * 0.47).min(width - 510.))
+                .exact_width((width * 0.54).min(width - 510.))
                 .resizable(false)
                 .show_separator_line(false)
                 .frame(
                     egui::Frame::new()
                         .fill(ctx.style().visuals.panel_fill)
-                        .inner_margin(20),
+                        .inner_margin(24),
                 )
-                .show(ctx, |ui| self.art.cover(ui));
+                .show(ctx, |ui| {
+                    if example {
+                        self.art.cover(ui);
+                    } else {
+                        self.strip.show(ui);
+                    }
+                });
         }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(30),
+                    .inner_margin(24),
             )
             .show(ctx, |ui| {
                 let pad = ((ui.available_width() - 740.) * 0.5).max(0.);
@@ -703,6 +787,7 @@ impl eframe::App for Workspace {
                                 }
                                 if ui.button("End session").clicked() {
                                     self.session = None;
+                                    self.strip.invalidate();
                                     self.message.clear();
                                 }
                             }
@@ -746,7 +831,7 @@ fn main() -> eframe::Result {
     }
     let viewport = egui::ViewportBuilder::default()
         .with_icon(horizon::icon())
-        .with_inner_size([1120., 740.])
+        .with_inner_size([1240., 800.])
         .with_min_inner_size([760., 560.]);
     eframe::run_native(
         "Kehpt",

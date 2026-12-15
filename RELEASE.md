@@ -4,9 +4,11 @@ Treat this revision as a candidate for evaluation on backed-up material. A norma
 
 ## Desktop identity
 
-Check the installed icon in Finder, the Start menu and the Linux launcher against the [Horizon artwork](tools/desktop/icon.svg). The macOS build packages the supplied PNGs as an ICNS. Windows embeds the multi-size ICO in the installer and desktop executable. Linux installs all nine icon sizes in hicolor. Check the logo, keyboard focus and shortlist controls at the minimum window size and on a high-density display.
+Check the installed icon in Finder, the Start menu and the Linux launcher against the [Horizon Wide Native artwork](tools/desktop/icon.svg). The macOS build packages the supplied PNGs as an ICNS. Windows embeds the multi-size ICO in the installer and desktop executable. Linux installs all nine icon sizes in hicolor. Check the logo, keyboard focus and shortlist controls at the minimum window size and on a high-density display.
 
-Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder and open the page directly. Confirm that the Ink signature and fonts load and that saving favourites works. The HTML includes both font licenses.
+Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder and open the page directly. Confirm that the Ink signature and fonts load and that saving favourites works. The HTML includes the three font licenses. Check the Quicksand album and adjustment headings, Inter toolbar and Instrument Serif ampersand on a gallery titled Salt & Dust.
+
+Use a shoot with both orientations and a burst. Verify that cached previews fit the native panel without stretching. Return from Review with Esc and check the active thumbnail and scroll position. In Develop, compare both sides with B, hide the inspector and filmstrip with P and F, and switch between RGB, luma and waveform. Check undo, redo, saving and reloading, then repeat on a narrow viewport with reduced motion. Confirm the three sizes of the inspector remain scrollable.
 
 ## Native application
 

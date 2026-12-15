@@ -2,6 +2,9 @@
 
 ## Desktop 0.5.0-rc.4 · Unreleased
 
+- Apply the Native edition across the desktop, contact sheet, review, editor, catalogue and client proofs. Show cached project frames in wide windows and retain the active frame when returning to the grid.
+- Add side-by-side comparison, undo and redo, adjustable workspace sizing and RGB, luma and waveform scopes in Develop.
+
 - Check XMP destinations before export and verify the original packet again just before replacement. Preserve new sidecars and stop on ambiguous names.
 - Exercise 48-megapixel landscape and portrait exports through the installed Rust engine with no interpreter on PATH.
 - Test upgrade, rollback and reinstall against both RC 1 and RC 3. Compare automatic picks and rendered colour on a fresh four-frame chart during each transition.

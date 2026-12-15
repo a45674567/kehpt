@@ -22,7 +22,7 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 
 ![Kehpt desktop showing the shoot folder, genre and shortlist controls](docs/workspace.png)
 
-*Salt & Dust is generated campaign artwork. It appears on the welcome screen until you choose a shoot.*
+*The screenshots show the Native edition on `main`. The current RC 3 downloads use the earlier layout. Salt & Dust is a generated sample shoot.*
 
 Start with a backed-up copy of a shoot. If you’re upgrading, [save the project and catalogue first](NATIVE.md#upgrade-or-restore-the-desktop-app).
 
@@ -32,6 +32,22 @@ Start with a backed-up copy of a shoot. If you’re upgrading, [save the project
 4. **Deliver** JPEGs, selected originals or a proof gallery. To collect favourites, share a copy of `index.html` and its proof JPEGs in one folder. Keep `manifest.json` with your own copy. Your client opens `index.html`, selects frames and sends you the saved list. Use it to render the final JPEGs.
 
 Kehpt stores decisions in a hidden `.kehpt.db` file. Export XMP and CSV separately when you’re ready. Existing third-party sidecars are protected by default. Check your camera files and rating round trips in your usual editor before using this preview on a job.
+
+### Compare a frame and refine the edit
+
+![Review with the current photo, its scores and the other frames in the filmstrip](docs/review.jpg)
+
+Use the arrow keys to move between frames. Press **S** to compare a burst, **E** to develop the active frame and **Esc** to return to its place in the grid.
+
+![Develop with the RGB histogram, light controls and tone curve](docs/develop.jpg)
+
+In Develop, press **B** to see the original beside your edit. Press **P** to hide the inspector or **F** to hide the filmstrip. Save your edits before moving to another frame. [See the workspace guide](NATIVE.md#native-edition-on-main).
+
+### Share a proof gallery
+
+![Client proofs with a heart on a favourite photograph and the Save list control](docs/proofs.jpg)
+
+Your client can review the gallery offline. Their favourites stay separate from your ratings. Use the list they send back to create a delivery.
 
 ### Find a shoot later
 
@@ -64,4 +80,4 @@ The [Python reference guide](docs/python-reference.md) covers the earlier implem
 
 ## License
 
-Kehpt is [MIT licensed](LICENSE) © 2026 Andre De Jager. Redistributors should keep the copyright and permission notice with copies of the software. Bundled components retain their [own licenses and attribution](LICENSES-THIRD-PARTY.md), including LightCraft, the replaceable LibRaw shared library and the Inter and Instrument Serif fonts.
+Kehpt is [MIT licensed](LICENSE) © 2026 Andre De Jager. Redistributors should keep the copyright and permission notice with copies of the software. Bundled components retain their [own licenses and attribution](LICENSES-THIRD-PARTY.md), including LightCraft, the replaceable LibRaw shared library and the Quicksand, Inter and Instrument Serif fonts.

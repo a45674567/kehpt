@@ -11,178 +11,120 @@
   body { background: var(--bg); color: var(--text); font-family: var(--font);
          font-size: 14px; min-height: 100vh; }
 
-  .header { background: var(--surface); border-bottom: 1px solid var(--border);
-            padding: 0 1.5rem; height: 54px; display: flex; align-items: center;
-            gap: 1.5rem; position: sticky; top: 0; z-index: 100; }
-  #project-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .stats { display: flex; gap: 1.25rem; margin-left: auto; }
-  .stat { text-align: center; }
-  .stat .val { font-size: 18px; font-weight: 600; line-height: 1; }
-  .stat .lbl { font-size: 10px; color: var(--text3); letter-spacing: 0.06em;
-               text-transform: uppercase; margin-top: 2px; }
-  .stat.kept .val { color: var(--green); }
-  .stat.rejected .val { color: var(--red); }
-  .stat.maybe .val { color: var(--primitive-butter); }
-
-  .toolbar { background: var(--surface); border-bottom: 1px solid var(--border);
-             padding: 0.6rem 1.5rem; display: flex; gap: 0.75rem;
-             align-items: center; flex-wrap: wrap; }
-  .filter-btn { background: var(--surface2); border: 1px solid var(--border2);
-                color: var(--text2); padding: 5px 14px; border-radius: 6px;
-                font-size: 12px; cursor: pointer; transition: all 0.15s; }
-  .filter-btn:hover { border-color: var(--accent); color: var(--text); }
-  .filter-btn.active { background: var(--accent); border-color: var(--accent);
-                        color: var(--primitive-ink); }
-  .sort-select { background: var(--surface2); border: 1px solid var(--border2);
-                 color: var(--text2); padding: 5px 10px; border-radius: 6px;
-                 font-size: 12px; }
-  .kbd-guide { display: flex; align-items: center; gap: 6px; font-size: 11px;
-               color: var(--text3); margin-left: 0.5rem; }
-  .kbd { background: var(--surface2); border: 1px solid var(--border2);
-         border-radius: 4px; padding: 1px 6px; font-family: var(--mono);
-         font-size: 10px; color: var(--text2); }
-  .toolbar-right { margin-left: auto; display: flex; gap: 0.5rem; }
-  .btn { padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer;
-         border: none; font-family: var(--font); transition: all 0.15s; }
-  .btn-export { background: var(--accent); color: var(--primitive-ink); }
-  .btn-export:hover { opacity: 0.85; }
-
-  .grid-wrap { padding: 1.25rem 1.5rem; }
-  .grid { display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-          gap: 8px; }
-  .card { background: var(--surface); border: 1px solid var(--border);
-          border-radius: 8px; overflow: hidden; cursor: pointer;
-          transition: border-color 0.15s; position: relative; }
-  .card:hover { border-color: var(--border2); }
-  .card.kept { border-color: var(--green); }
-  .card.rejected { border-color: var(--red); }
-  .card.maybe { border-color: var(--amber); }
-
-  .card-img-wrap { position: relative; aspect-ratio: 3/2; background: #111;
-                   overflow: hidden; }
-  .card-img { width: 100%; height: 100%; object-fit: cover;
-              transition: opacity 0.2s; }
-  .card-img.loading { opacity: 0; }
-  .card-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-                  display: flex; align-items: flex-start;
-                  justify-content: space-between; padding: 6px; opacity: 0;
-                  transition: opacity 0.15s; background: rgba(0,0,0,0.4); }
-  .card:hover .card-overlay { opacity: 1; }
-  .keep-btn, .reject-btn { width: 30px; height: 30px; border-radius: 50%;
-                            border: none; cursor: pointer; font-size: 14px;
-                            display: flex; align-items: center; justify-content: center;
-                            transition: transform 0.1s; }
-  .keep-btn, .reject-btn { color: var(--primitive-ink); }
-  .keep-btn { background: var(--green); }
-  .keep-btn:hover { transform: scale(1.15); }
-  .reject-btn { background: var(--red); }
-  .reject-btn:hover { transform: scale(1.15); }
-
-  .card-badge { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); pointer-events: none; }
-  .card.marked { outline: 2px solid var(--accent); }
+  .header,.album,.toolbar,.actions,.review-bar,.statusbar {display:flex;align-items:center;gap:8px}
+  .header,.album,.toolbar,.statusbar {padding:0 clamp(12px,2vw,32px)}
+  .header,.album,.statusbar,.review-bar {border-bottom:1px solid var(--line)}
+  .header {height:60px;justify-content:space-between;color:var(--text2);font-size:13px}
+  .header strong {background:var(--surface2);padding:10px 18px;border-radius:8px;color:var(--text);font-weight:500}
+  .album {min-height:68px;gap:16px}
+  #project-path {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 1.0625rem var(--rounded)}
+  .stats,.stat {display:flex;gap:5px;color:var(--text2);font:13px var(--system)}
+  .stats {gap:16px}
+  .toolbar {padding-block:12px;flex-wrap:wrap}
+  button,.btn,select {font:500 13px var(--font);color:inherit;background:var(--surface);border:1px solid transparent;border-radius:8px;cursor:pointer;min-height:44px;padding:0 14px}
+  [hidden] {display:none!important}
+  .btn {display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+  .filter-btn {color:var(--text2);background:none}
+  .filter-btn.active {background:var(--surface2);color:var(--text)}
+  button:hover,.btn:hover,select:hover {border-color:var(--border2)}
+  .filter-btn span {margin-left:5px}
+  .sort-select {color:var(--text);border-color:var(--line)}
+  .actions,#brush {margin-left:auto}
+  .statusbar {position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);justify-content:space-between;font-size:12px;color:var(--text2);height:44px;z-index:2}
+  .kbd-guide {display:flex;align-items:center;gap:8px}
+  .kbd {border:1px solid var(--line);border-radius:4px;padding:2px 5px;color:var(--text)}
+  .grid-wrap {padding:12px clamp(12px,2vw,32px) 68px}
+  .grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
+  .card {border-radius:12px;padding:8px;min-width:0;background:var(--surface);border:1px solid var(--line);cursor:pointer;position:relative;scroll-margin-block:64px}
+  .card:hover {border-color:var(--border2)}
+  .card[aria-current=true] {border-color:var(--edge)}
+  .card-img-wrap {position:relative;aspect-ratio:3/2;background:var(--photo-well);border-radius:7px;overflow:hidden}
+  .card-img {width:100%;height:100%;object-fit:contain}
+  .card-img.loading {opacity:0}
+  .card-overlay {position:absolute;inset:auto 4px 4px;display:flex;justify-content:space-between;opacity:0}
+  .card:hover .card-overlay,.card:focus-within .card-overlay {opacity:1}
+  @media(hover:none){.card-overlay{display:none}}
+  .keep-btn,.reject-btn,.card-badge,.card-blink {background:rgb(19 20 21/.83);color:var(--text);border-radius:6px}
+  .keep-btn {color:var(--green)}
+  .reject-btn {color:var(--red)}
+  .card-badge,.card-blink {position:absolute;top:8px;padding:3px 7px;font-size:12px}
+  .card-badge {left:8px}
+  .card-blink {right:8px;color:var(--red)}
+  .card.marked {outline:2px solid var(--edge)}
   .painting .card { cursor: crosshair; }
   .painting .card-overlay { display: none; }
   .painting { user-select: none; }
   .card:focus-visible { outline: 2px solid var(--accent); }
-  @media(max-width:520px) {
-    .header .stats { overflow-x:auto; padding-block:6px; }
-    .stat .lbl { font-size:9px; }
-    .grid-wrap { padding:10px; }
-    .toolbar .toolbar-right { flex-wrap:wrap; margin:0; }
+  .card-info {padding:8px 4px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;font:13px var(--system)}
+  .card-name,.lb-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card-info small {color:var(--text2);text-align:right;font-size:12px}
+  .stars,.lb-stars {letter-spacing:3px}
+  .stars .off,.lb-stars .off {color:var(--text3)}
+  .lightbox {display:none;position:fixed;inset:0;background:var(--bg);z-index:200}
+  .lightbox.open {display:grid;grid-template-columns:minmax(0,1fr) clamp(275px,23vw,344px);grid-template-rows:auto minmax(0,1fr) auto;gap:16px;padding:0 24px 16px}
+  .review-bar {grid-column:1/-1;padding:8px 0}
+  .review-bar strong {font:700 17px var(--rounded);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .review-bar .actions {flex-shrink:0}
+  .primary {background:var(--accent);color:var(--primitive-ink);font-weight:600}
+  .lb-img-wrap {position:relative;min-height:0;min-width:0;background:var(--photo-well)}
+  .lb-img {width:100%;height:100%;object-fit:contain;border-radius:10px}
+  .lb-meta {position:absolute;inset:auto auto 12px 12px;max-width:90%;background:rgb(19 20 21/.8);padding:6px 10px;border-radius:6px;font:12px var(--system)}
+  .lb-meta:empty {display:none}
+  .lb-info {background:var(--surface);border-radius:12px;display:flex;flex-direction:column;padding:16px;gap:16px;overflow:auto;min-width:0}
+  .lb-info small {font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .lb-name {font-size:17px;margin:10px 0 2px}
+  .lb-stars button {min-width:44px;background:none;padding:0;font-size:19px}
+  #lb-reason {color:var(--text2);font:13px/1.5 var(--system);overflow-wrap:anywhere}
+  .lb-scores {display:grid;gap:12px;border-block:1px solid var(--line);padding-block:16px}
+  .lb-score {display:flex;gap:12px;align-items:center;justify-content:space-between;font:13px var(--system);color:var(--text2)}
+  .lb-score meter {flex:1;height:8px;min-width:0}
+  meter::-webkit-meter-optimum-value {background:var(--text)}
+  .lb-actions {display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+  .lb-actions button {flex:1;background:var(--surface2)}
+  .lb-keep {color:var(--green)}
+  .lb-reject {color:var(--red)}
+  .lb-strip {grid-column:1/-1;display:flex;gap:6px;padding:4px;overflow-x:auto;scrollbar-width:thin;min-width:0}
+  .lb-thumb {height:64px;width:92px;object-fit:contain;border-radius:6px;padding:2px;border:1px solid transparent;cursor:pointer;flex:none}
+  .lb-thumb.current {border-color:var(--edge);outline:1px solid var(--edge)}
+  .lb-nav {position:absolute;top:50%;transform:translateY(-50%);background:rgb(19 20 21/.74);width:44px;font-size:20px}
+  .lb-prev {left:8px}
+  .lb-next {right:8px}
+  @media(max-width:1000px){
+    #brush {margin-left:0}
+    .stats,.kbd-guide,.header span {display:none}
+    .grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:8px}
   }
-  @media(max-width:900px) {
-    .toolbar .kbd-guide, #project-path { display:none; }
-    .header { padding:0 12px; gap:8px; }
-    .header .stats { gap:10px; }
-    .toolbar { padding:10px; gap:6px; }
-    .lightbox .lb-info { flex-wrap:wrap; }
-    .lightbox .lb-scores { display:none; }
+  @media(max-width:760px){
+    .lightbox.open {padding:0 8px 8px;gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
+    .review-bar strong,.review-bar .btn-export {display:none}
+    .lb-info {padding:8px;gap:4px;max-height:29dvh;display:block}
+    .lb-scores,.lb-info small {display:none}
+    .lb-name {margin:0;font-size:14px}
+    .lb-thumb {width:68px;height:48px}
+    .lb-actions {margin-top:8px}
+    .album {gap:8px;flex-wrap:wrap;padding-block:8px}
+    .filter-btn,.btn,select,.lb-actions button {padding-inline:8px}
+    .filter-btn span {display:none}
+    .toolbar {gap:4px}
+    .statusbar {display:none}
+    .grid-wrap {padding-bottom:12px}
   }
-  .badge { display: inline-block; font-size: 10px; font-weight: 700;
-           padding: 2px 7px; border-radius: 10px; text-transform: uppercase;
-           letter-spacing: 0.05em; }
-  .badge-keep { background: var(--green); color: var(--primitive-ink); }
-  .badge-reject { background: var(--red); color: var(--primitive-ink); }
-  .badge-maybe { background: var(--amber); color: var(--primitive-ink); }
-  .badge-override { background: var(--blue); color: var(--primitive-ink); }
-
-  .card-blink { position: absolute; bottom: 6px; left: 6px;
-                background: var(--red); color: var(--primitive-ink);
-                font-size: 10px; padding: 2px 6px; border-radius: 4px; }
-
-  .card-info { padding: 8px 10px; }
-  .card-name { font-size: 11px; color: var(--text2); white-space: nowrap;
-               overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
-  .card-scores { display: flex; gap: 6px; flex-wrap: wrap; }
-  .score-chip { font-family: var(--mono); font-size: 10px; color: var(--text3);
-                background: var(--surface2); padding: 1px 5px; border-radius: 3px; }
-  .score-chip.good { color: var(--green); }
-  .score-chip.bad  { color: var(--red); }
-  .score-chip.mid  { color: var(--amber); }
-  .stars { color: var(--primitive-butter); font-size: 11px; }
-
-  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.93);
-              display: flex; flex-direction: column; align-items: center;
-              justify-content: center; z-index: 200; display: none; }
-  .lightbox.open { display: flex; }
-  .lb-img-wrap { flex: 1; display: flex; align-items: center;
-                 justify-content: center; padding: 1rem; width: 100%; }
-  .lb-img { max-width: 100%; max-height: 70vh; object-fit: contain;
-            border-radius: 4px; }
-  .lb-info { background: var(--surface); border-top: 1px solid var(--border);
-             width: 100%; padding: 1rem 2rem; display: flex;
-             align-items: center; gap: 2rem; }
-  .lb-name { font-size: 15px; font-weight: 500; }
-  .lb-scores { display: flex; gap: 1rem; }
-  .lb-score { text-align: center; }
-  .lb-score .v { font-size: 16px; font-weight: 600; }
-  .lb-score .l { font-size: 10px; color: var(--text3); text-transform: uppercase;
-                 letter-spacing: 0.06em; }
-  .lb-actions { margin-left: auto; display: flex; gap: 0.75rem; }
-  .lb-keep { background: var(--green); color: var(--primitive-ink); }
-  .lb-reject { background: var(--red); color: var(--primitive-ink); }
-  .lb-close { background: var(--surface2); color: var(--text2); }
-  .lb-strip { display: flex; gap: 6px; padding: 6px 1rem; overflow-x: auto;
-              width: 100%; justify-content: center; background: var(--surface);
-              border-top: 1px solid var(--border); }
-  .lb-strip:empty { display: none; }
-  .lb-thumb { height: 64px; width: 96px; object-fit: cover; border-radius: 4px;
-              border: 2px solid transparent; cursor: pointer; opacity: 0.7;
-              flex: 0 0 auto; }
-  .lb-thumb:hover { opacity: 1; }
-  .lb-thumb.current { border-color: var(--accent); opacity: 1; }
-  .lb-thumb.is-kept { box-shadow: 0 0 0 1px var(--green); }
-  .lb-thumb.is-rejected { box-shadow: 0 0 0 1px var(--red); }
-  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%);
-            background: rgba(255,255,255,0.08); border: none; color: var(--primitive-paper);
-            width: 44px; height: 44px; border-radius: 50%; font-size: 20px;
-            cursor: pointer; display: flex; align-items: center;
-            justify-content: center; }
-  .lb-prev { left: 1rem; }
-  .lb-next { right: 1rem; }
-  .lb-nav:hover { background: rgba(255,255,255,0.18); }
-  .lb-stars { color: var(--primitive-butter); font-size: 14px; letter-spacing: 2px; margin-top: 2px; }
-  .stars .off, .lb-stars .off { color: var(--text3); }
-
-  .survey { position: fixed; inset: 0; background: rgba(0,0,0,0.97);
+  .survey { position: fixed; inset: 0; background: var(--bg);
             z-index: 250; display: none; flex-direction: column; }
   .survey.open { display: flex; }
   .survey-head { display: flex; align-items: center; gap: 1.5rem;
                  padding: 0.75rem 1.5rem; background: var(--surface);
                  border-bottom: 1px solid var(--border); font-size: 13px; }
+  @media(max-width:960px){.survey-head .hint {display:none}.survey-head{flex-wrap:wrap;gap:8px}}
   .survey-head .hint { color: var(--text3); font-size: 11px; margin-left: auto; }
   .survey-grid { flex: 1; display: grid; gap: 10px; padding: 10px;
-                 grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-                 overflow: auto; align-content: center; }
+                 grid-template-columns: repeat(auto-fit, minmax(min(100%,320px), 1fr));
+                 overflow: auto; align-content: safe center; }
   .sv-tile { background: var(--surface); border: 2px solid transparent;
              border-radius: 6px; cursor: pointer; display: flex;
              flex-direction: column; overflow: hidden; }
-  .sv-tile.kept { box-shadow: 0 0 0 1px var(--green); }
-  .sv-tile.rejected { box-shadow: 0 0 0 1px var(--red); opacity: 0.8; }
-  .sv-tile.maybe { box-shadow: 0 0 0 1px var(--amber); }
   .sv-tile.focus { border-color: var(--accent); opacity: 1; }
-  .sv-img { width: 100%; height: 52vh; object-fit: contain; background: #000; }
+  .sv-img { width: 100%; height: 52vh; object-fit: contain; background: var(--photo-well); }
   .sv-meta { padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 10px;
              align-items: center; font-size: 11px; color: var(--text2); }
   .sv-name { color: var(--text); font-size: 12px; }
@@ -192,7 +134,7 @@
   .empty { text-align: center; padding: 4rem 2rem; color: var(--text3); }
   .empty h3 { font-size: 1.2rem; margin-bottom: 0.5rem; color: var(--text2); }
 
-  .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 300;
+  .toast { position: fixed; bottom: 4rem; right: 1.5rem; z-index: 300;
            background: var(--surface); border: 1px solid var(--border2);
            border-radius: 8px; padding: 0.75rem 1.25rem; font-size: 13px;
            opacity: 0; transform: translateY(8px); transition: all 0.25s;
@@ -214,38 +156,25 @@
 
 <div class="header">
   <div class="signature" role="img" aria-label="Kehpt"></div>
-  <div id="project-path" style="color:var(--text3);font-size:12px;"></div>
+  <strong>Review</strong><span>Local workspace</span>
+</div>
+<div class="album">
+  <h1 id="project-path"></h1>
   <div class="stats">
-    <div class="stat kept"><div class="val" id="stat-kept">-</div><div class="lbl">Kept</div></div>
-    <div class="stat maybe"><div class="val" id="stat-maybe">-</div><div class="lbl">Maybe</div></div>
-    <div class="stat rejected"><div class="val" id="stat-rejected">-</div><div class="lbl">Rejected</div></div>
-    <div class="stat"><div class="val" id="stat-total">-</div><div class="lbl">Total</div></div>
-    <div class="stat"><div class="val" id="stat-groups">-</div><div class="lbl">Groups</div></div>
+    <div class="stat"><span id="stat-total">–</span> photos</div>
+    <div class="stat"><span id="stat-groups">–</span> groups</div>
+  </div>
+  <div class="actions">
+    <button class="btn btn-export" onclick="exportXMP()">Export XMP</button>
+    <a class="btn primary" id="grid-develop" target="_blank" rel="noopener">Develop</a>
   </div>
 </div>
-
 <div class="toolbar">
-  <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
-  <button class="filter-btn" data-filter="kept" onclick="setFilter('kept')">Kept</button>
-  <button class="filter-btn" data-filter="maybe" onclick="setFilter('maybe')">Maybe</button>
-  <button class="filter-btn" data-filter="rejected" onclick="setFilter('rejected')">Rejected</button>
-  <button class="filter-btn" data-filter="uncertain" onclick="setFilter('uncertain')">Uncertain</button>
-  <select class="sort-select" id="star-filter" title="Minimum star rating"
-          onchange="setMinStars(this.value)">
-    <option value="0">Any rating</option>
-    <option value="1">1+ stars</option>
-    <option value="2">2+ stars</option>
-    <option value="3">3+ stars</option>
-    <option value="4">4+ stars</option>
-    <option value="5">5 stars</option>
-  </select>
-  <select class="sort-select" onchange="setSort(this.value)">
-    <option value="composite-desc">Quality desc</option>
-    <option value="composite-asc">Quality asc</option>
-    <option value="ts-asc">Time asc</option>
-    <option value="ts-desc">Time desc</option>
-    <option value="sharpness-desc">Sharpness desc</option>
-  </select>
+  <button class="filter-btn active" aria-pressed="true" data-filter="all" onclick="setFilter('all')">All <span id="stat-all"></span></button>
+  <button class="filter-btn" aria-pressed="false" data-filter="kept" onclick="setFilter('kept')">Kept <span id="stat-kept"></span></button>
+  <button class="filter-btn" aria-pressed="false" data-filter="maybe" onclick="setFilter('maybe')">Maybe <span id="stat-maybe"></span></button>
+  <button class="filter-btn" aria-pressed="false" data-filter="rejected" onclick="setFilter('rejected')">Rejected <span id="stat-rejected"></span></button>
+  <button class="filter-btn" aria-pressed="false" data-filter="uncertain" onclick="setFilter('uncertain')">Uncertain <span id="stat-uncertain"></span></button>
   <select id="brush" class="sort-select" aria-label="Rating brush" onchange="setBrush()">
     <option value="">Rating brush off</option>
     <option value="5">Brush · 5 stars</option>
@@ -255,19 +184,32 @@
     <option value="1">Brush · 1 star</option>
     <option value="0">Brush · Clear stars</option>
   </select>
-  <div class="kbd-guide" title="Keyboard shortcuts">
+  <select class="sort-select" aria-label="Minimum rating" id="star-filter" title="Minimum star rating"
+          onchange="setMinStars(this.value)">
+    <option value="0">Any rating</option>
+    <option value="1">1+ stars</option>
+    <option value="2">2+ stars</option>
+    <option value="3">3+ stars</option>
+    <option value="4">4+ stars</option>
+    <option value="5">5 stars</option>
+  </select>
+  <select class="sort-select" aria-label="Sort photos" onchange="setSort(this.value)">
+    <option value="composite-desc">Quality desc</option>
+    <option value="composite-asc">Quality asc</option>
+    <option value="ts-asc">Time asc</option>
+    <option value="ts-desc">Time desc</option>
+    <option value="sharpness-desc">Sharpness desc</option>
+  </select>
+</div>
+<div class="statusbar"><span>Select a photo to review</span><div class="kbd-guide" title="Keyboard shortcuts">
     <span class="kbd">K</span> Keep
     <span class="kbd">R</span> Reject
     <span class="kbd">0-5</span> Rate
     <span class="kbd">S</span> Survey
     <span class="kbd">&larr;&rarr;</span> Navigate
     <span class="kbd">Esc</span> Close
-  </div>
-  <div class="toolbar-right">
-    <button class="btn btn-export" onclick="exportXMP()">Export XMP</button>
-  </div>
+  </div><span id="showing"></span>
 </div>
-
 <div class="grid-wrap">
   <div class="grid" id="grid">
     <div class="loading-screen">
@@ -277,34 +219,41 @@
   </div>
 </div>
 
-<div class="lightbox" id="lightbox">
-  <button class="lb-nav lb-prev" onclick="lbNav(-1)">&lsaquo;</button>
-  <button class="lb-nav lb-next" onclick="lbNav(1)">&rsaquo;</button>
-  <div class="lb-img-wrap">
-    <img class="lb-img" id="lb-img" src="" alt="">
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame review">
+  <div class="review-bar">
+    <button onclick="closeLightbox()" aria-label="Close review">‹ Grid</button>
+    <strong id="frame-title"></strong>
+    <div class="actions">
+      <button class="btn lb-close" onclick="surveyOpen()" title="Compare this burst (S)">Survey</button>
+      <button class="btn btn-export" onclick="exportXMP()">Export XMP</button>
+      <a class="btn primary" id="develop" target="_blank" rel="noopener">Develop</a>
+    </div>
   </div>
-  <div class="lb-strip" id="lb-strip" title="Other frames from this burst"></div>
-  <div class="lb-info">
-    <div>
+  <div class="lb-img-wrap">
+    <img class="lb-img" id="lb-img" alt="">
+    <button class="lb-nav lb-prev" aria-label="Previous photo" onclick="lbNav(-1)">&lsaquo;</button>
+    <button class="lb-nav lb-next" aria-label="Next photo" onclick="lbNav(1)">&rsaquo;</button>
+    <div class="lb-meta" id="lb-meta"></div>
+  </div>
+  <aside class="lb-info">
+    <div><small id="frame-number"></small>
       <div class="lb-name" id="lb-name"></div>
       <div class="lb-stars" id="lb-stars"></div>
-      <div id="lb-reason" style="font-size:11px;color:var(--text3);margin-top:2px;"></div>
+      <div id="lb-reason"></div>
     </div>
     <div class="lb-scores" id="lb-scores"></div>
+    <button id="editor" hidden class="btn lb-close" onclick="openEditor()">Open in editor</button>
     <div class="lb-actions">
-      <a class="btn lb-close" id="develop" target="_blank" rel="noopener">Develop</a>
-      <button id="editor" hidden class="btn lb-close" onclick="openEditor()">Open in editor</button>
-      <button class="btn lb-keep" onclick="lbOverride(true)">Keep</button>
-      <button class="btn lb-reject" onclick="lbOverride(false)">Reject</button>
-      <button class="btn lb-close" onclick="surveyOpen()" title="Compare this burst side by side (S)">Survey</button>
-      <button class="btn lb-close" onclick="closeLightbox()">Close</button>
+      <button class="lb-reject" onclick="lbOverride(false)">× Reject</button>
+      <button class="lb-keep" onclick="lbOverride(true)">✓ Keep</button>
     </div>
-  </div>
+  </aside>
+  <div class="lb-strip" id="lb-strip" aria-label="Filmstrip"></div>
 </div>
 
 <div class="survey" id="survey">
   <div class="survey-head">
-    <strong id="sv-title">Survey</strong>
+    <button onclick="surveyClose()">‹ Review</button><strong id="sv-title">Survey</strong>
     <span id="sv-count"></span>
     <span class="hint">&larr;&rarr; move &middot; K keep &middot; R reject &middot; 0-5 rate &middot; Enter/S/Esc back</span>
   </div>
@@ -319,7 +268,7 @@ let filteredImages = [];
 let currentFilter = 'all';
 let minStars = 0;
 let currentSort = 'composite-desc';
-let lbIndex = -1;
+let lbIndex = -1, activeId;
 
 async function loadProject() {
   try {
@@ -332,8 +281,9 @@ async function loadProject() {
     document.getElementById('stat-maybe').textContent = proj.maybe || 0;
     document.getElementById('stat-total').textContent = proj.total_images;
     document.getElementById('stat-groups').textContent = proj.total_groups;
-    document.getElementById('project-path').textContent =
-      proj.directory.split('/').slice(-2).join('/');
+    const title = proj.directory.split(/[\\/]/).filter(Boolean).pop() || 'Review';
+    document.getElementById('project-path').textContent = title;
+    document.getElementById('frame-title').textContent = title;
 
     allImages = sels;
     applyFilterAndSort();
@@ -382,6 +332,15 @@ function applyFilterAndSort() {
 
 function renderGrid(imgs) {
   const grid = document.getElementById('grid');
+  document.getElementById('showing').textContent=imgs.length+' of '+allImages.length+' photos';
+  document.getElementById('stat-all').textContent=allImages.length;
+  document.getElementById('stat-uncertain').textContent=allImages.filter(i=>(i.ai_confidence||0)<.65).length;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===currentFilter)));
+  if (!imgs.some(i=>i.id===activeId)) activeId=imgs[0]?.id;
+  const link=document.getElementById('grid-develop');
+  link.hidden=!imgs.length;
+  if (imgs.length) link.href='/edit/'+activeId;
+  else link.removeAttribute('href');
   if (!imgs.length) {
     grid.innerHTML = '<div class="empty"><h3>No images match filter</h3></div>';
     return;
@@ -389,40 +348,28 @@ function renderGrid(imgs) {
 
   grid.innerHTML = imgs.map((img, idx) => {
     const q = img.composite || 0;
-    const qClass = q >= 0.7 ? 'good' : q >= 0.45 ? 'mid' : 'bad';
     const cardClass = img.selected ? 'kept' : (img.maybe ? 'maybe' : 'rejected');
-    const badgeClass = img.human_override ? 'badge-override'
-      : (img.selected ? 'badge-keep' : (img.maybe ? 'badge-maybe' : 'badge-reject'));
-    const badgeText  = img.human_override ? 'Override'
-      : (img.selected ? 'Keep' : (img.maybe ? 'Maybe' : 'Reject'));
-    const stars = img.star ? '*'.repeat(img.star) : '';
-
-    const expQ = (img.exposure||0) >= 0.65 ? 'good' : (img.exposure||0) >= 0.4 ? 'mid' : 'bad';
-    const shpQ = (img.sharpness||0) >= 0.6 ? 'good' : (img.sharpness||0) >= 0.35 ? 'mid' : 'bad';
-
+    const decision = img.selected ? 'Kept' : img.maybe ? 'Maybe' : 'Rejected';
+    const badgeText = img.selected ? '✓' : img.maybe ? '–' : '×';
     return `
-    <div class="card ${cardClass}" tabindex="0" data-id="${img.id}" data-idx="${idx}" onclick="if(!brush.value)openLightbox(${idx})"
+    <div class="card ${cardClass}" aria-current="${activeId===img.id}" tabindex="0" data-id="${img.id}" data-idx="${idx}" onclick="if(!brush.value)openLightbox(${idx})"
          onkeydown="if(event.target===this && event.key==='Enter')openLightbox(${idx})">
       <div class="card-img-wrap">
         <img class="card-img loading" loading="lazy" draggable="false" src="/api/preview/${img.id}"
           onload="this.classList.remove('loading')"
           onerror="this.classList.remove('loading');this.removeAttribute('src')"  alt="${esc(img.filename)}">
         <div class="card-overlay">
-          <button class="keep-btn" onclick="quickOverride(event,${img.id},true)">K</button>
-          <button class="reject-btn" onclick="quickOverride(event,${img.id},false)">R</button>
+          <button class="keep-btn" aria-label="Keep" onclick="quickOverride(event,${img.id},true)">K</button>
+          <button class="reject-btn" aria-label="Reject" onclick="quickOverride(event,${img.id},false)">R</button>
         </div>
-        <div class="card-badge"><span class="badge ${badgeClass}">${badgeText}</span></div>
+        <div class="card-badge"><span aria-hidden="true">${badgeText}</span></div>
         ${img.blink_flag ? '<div class="card-blink">Blink</div>' : ''}
       </div>
       <div class="card-info">
-        <div class="card-name">${esc(img.filename)}</div>
-        <div class="card-scores">
-          <span class="score-chip ${qClass}">Q ${(q*100).toFixed(0)}%</span>
-          <span class="score-chip ${shpQ}">Shp ${((img.sharpness||0)*100).toFixed(0)}%</span>
-          <span class="score-chip ${expQ}">Exp ${((img.exposure||0)*100).toFixed(0)}%</span>
-          ${img.face_count ? `<span class="score-chip">F${img.face_count}</span>` : ''}
-        </div>
-        ${stars ? `<div class="stars">${stars}</div>` : ''}
+        <div class="card-name" title="${esc(img.filename)}">${esc(img.filename)}</div>
+        <small>Quality ${Math.round(q*100)}%</small>
+        <div class="stars" aria-label="${img.star||0} stars">${starsHtml(img.star)}</div>
+        <small>${img.human_override?'Manual · ':''}${decision}</small>
       </div>
     </div>`;
   }).join('');
@@ -498,10 +445,17 @@ function openLightbox(idx) {
   lbIndex = idx;
   renderLightbox();
   document.getElementById('lightbox').classList.add('open');
+  document.querySelector('.review-bar button').focus();
+  document.body.style.overflow='hidden';
+  document.querySelectorAll('.header,.album,.toolbar,.grid-wrap').forEach(n=>n.inert=true);
 }
 
 function closeLightbox() {
   document.getElementById('lightbox').classList.remove('open');
+  document.body.style.overflow='';
+  document.querySelectorAll('.header,.album,.toolbar,.grid-wrap').forEach(n=>n.inert=false);
+  document.querySelector('.card[aria-current=true]')?.focus({preventScroll:true});
+  document.querySelector('.card[aria-current=true]')?.scrollIntoView({block:'nearest'});
 }
 
 function lbNav(dir) {
@@ -512,39 +466,36 @@ function lbNav(dir) {
 function renderLightbox() {
   const img = filteredImages[lbIndex];
   if (!img) return;
-  document.getElementById('develop').href = '/edit/' + img.id;
-  document.getElementById('lb-img').src = '/api/preview/' + img.id;
-  document.getElementById('lb-name').textContent = img.filename;
-  document.getElementById('lb-stars').innerHTML = starsHtml(img.star);
-  document.getElementById('lb-reason').textContent =
-    `${img.reason || ''} - Confidence: ${((img.ai_confidence||0)*100).toFixed(0)}%`;
+  activeId=img.id;
+  grid.querySelector('[aria-current=true]')?.removeAttribute('aria-current');
+  grid.querySelector('[data-id="'+img.id+'"]')?.setAttribute('aria-current','true');
+  document.getElementById('grid-develop').href=document.getElementById('develop').href='/edit/'+img.id;
+  const photo=document.getElementById('lb-img');
+  photo.src='/api/preview/'+img.id;
+  photo.alt=img.filename;
+  document.getElementById('lb-name').textContent=img.filename;
+  document.getElementById('frame-number').textContent='Frame '+(lbIndex+1)+' of '+filteredImages.length+' · '+(img.selected?'Kept':img.maybe?'Maybe':'Rejected');
+  document.getElementById('lb-stars').innerHTML=[1,2,3,4,5].map(n=>
+    '<button class="'+(n>img.star?'off':'')+'" aria-label="'+(img.star===n?'Clear rating':n+' stars')+'" onclick="lbRate('+(n===img.star?0:n)+')">★</button>').join('');
+  document.getElementById('lb-reason').textContent=img.reason||'';
+  document.getElementById('lb-meta').textContent=[img.camera,img.focal_mm&&img.focal_mm+' mm',img.aperture&&'ƒ/'+img.aperture,img.iso&&'ISO '+img.iso].filter(Boolean).join('  ·  ');
+  document.getElementById('lb-scores').innerHTML=[['Quality',img.composite],['Sharpness',img.sharpness],['Exposure',img.exposure],['Confidence',img.ai_confidence]].map(([label,v])=>{
+    const n=Math.round((v||0)*100);
+    return '<div class="lb-score">'+label+'<meter aria-label="'+label+'" max="100" value="'+n+'"></meter>'+n+'%</div>';
+  }).join('')+'<div class="lb-score">Faces '+(img.face_count||0)+' · Blink '+(img.blink_flag?'detected':'not detected')+'</div>';
   renderFilmstrip(img);
-  document.getElementById('lb-scores').innerHTML = `
-    <div class="lb-score"><div class="v">${((img.composite||0)*100).toFixed(0)}%</div><div class="l">Quality</div></div>
-    <div class="lb-score"><div class="v">${((img.sharpness||0)*100).toFixed(0)}%</div><div class="l">Sharp</div></div>
-    <div class="lb-score"><div class="v">${((img.exposure||0)*100).toFixed(0)}%</div><div class="l">Exposure</div></div>
-    <div class="lb-score"><div class="v">${img.face_count||0}</div><div class="l">Faces</div></div>
-    <div class="lb-score"><div class="v" style="color:${img.blink_flag?'var(--red)':'var(--green)'}">
-      ${img.blink_flag?'YES':'NO'}</div><div class="l">Blink</div></div>
-  `;
 }
 
-// Other frames from the same burst/duplicate group, so the photographer can
-// compare them side by side without leaving the lightbox.
 function renderFilmstrip(img) {
-  const strip = document.getElementById('lb-strip');
-  if (img.group_id === null || img.group_id === undefined) { strip.innerHTML = ''; return; }
-  const members = allImages
-    .filter(i => i.group_id === img.group_id)
-    .sort((a, b) => (a.capture_ts || 0) - (b.capture_ts || 0));
-  if (members.length < 2) { strip.innerHTML = ''; return; }
-  strip.innerHTML = members.map(m => {
-    const cls = ['lb-thumb', m.selected ? 'is-kept' : 'is-rejected',
-                 m.id === img.id ? 'current' : ''].join(' ');
-    return `<img class="${cls}" src="/api/preview/${m.id}" alt="${esc(m.filename)}"
-      title="${esc(m.filename)} - Q ${((m.composite||0)*100).toFixed(0)}%${m.selected ? ' (kept)' : ''}"
-      onclick="lbJump(${m.id})">`;
-  }).join('');
+  const strip=document.getElementById('lb-strip');
+  const start=Math.max(0,lbIndex-12);
+  strip.innerHTML=filteredImages.slice(start,lbIndex+13).map(m=>
+    '<img class="lb-thumb'+(m.id===img.id?' current':'')+'" src="/api/preview/'+m.id+'" alt="'+esc(m.filename)+'" role="button" tabindex="0" aria-current="'+(m.id===img.id)+'" onclick="lbJump('+m.id+')" onkeydown="if(event.key===&quot;Enter&quot;)this.click()">'
+  ).join('');
+  requestAnimationFrame(()=>{
+    const active=strip.querySelector('.current');
+    if(active)strip.scrollLeft=active.offsetLeft-strip.offsetLeft-(strip.clientWidth-active.clientWidth)/2;
+  });
 }
 
 function lbJump(imageId) {
@@ -672,11 +623,13 @@ function surveyOpen() {
   svIds = members.map(m => m.id);
   svFocus = Math.max(0, svIds.indexOf(cur.id));
   document.getElementById('survey').classList.add('open');
+  document.getElementById('lightbox').inert=true;
   renderSurvey();
 }
 
 function surveyClose() {
   document.getElementById('survey').classList.remove('open');
+  document.getElementById('lightbox').inert=false;
   lbJump(svIds[svFocus]);
 }
 
@@ -758,6 +711,7 @@ document.addEventListener('keydown', e => {
   const lb = document.getElementById('lightbox');
   if (lb.classList.contains('open')) {
     if (e.key === 'Escape') closeLightbox();
+    if (e.key.toLowerCase() === 'e') document.getElementById('develop').click();
     if (e.key === 'ArrowLeft')  lbNav(-1);
     if (e.key === 'ArrowRight') lbNav(1);
     if (e.key === 'k' || e.key === 'K') lbOverride(true);

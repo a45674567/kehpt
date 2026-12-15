@@ -580,6 +580,31 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     }
     Ok(result)
 }
+/// Return only cache entries belonging to this project, with keepers first.
+/// Selecting a folder in the desktop app must not initialise or upgrade it.
+pub fn previews(dir: &Path) -> Result<Value> {
+    let db = Connection::open_with_flags(
+        database_path(dir, false)?,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    let cache = dir.join(".kehpt_previews");
+    let mut frames = rows(
+        &db,
+        "SELECT i.filename, i.preview_path FROM images i JOIN selections s ON i.id=s.image_id
+         WHERE i.preview_path IS NOT NULL ORDER BY s.selected DESC, s.star DESC, i.id LIMIT 6",
+        [],
+    )?;
+    frames.retain(|frame| {
+        let p = Path::new(text(&frame["preview_path"]));
+        p.parent() == Some(cache.as_path())
+            && ext(p) == "jpg"
+            && within(dir, p).is_ok()
+            && p.is_file()
+    });
+    Ok(json!(frames))
+}
+
 pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {
     let mut v=rows(conn,"SELECT (SELECT count(*) FROM images) total_images,coalesce(sum(selected),0) kept,coalesce(sum(selected=0 AND colour_label='yellow' AND pick_flag='' AND human_override=0),0) maybe, coalesce(avg(ai_confidence),0) avg_confidence, (SELECT count(distinct group_id) FROM groups) total_groups FROM selections",[])?.remove(0);
     v["rejected"] = json!(

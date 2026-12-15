@@ -6,7 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11"] }
 rfd = "0.15"
 serde_json = "1"

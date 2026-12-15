@@ -101,6 +101,11 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Cached filmstrip for the desktop workspace. Never open originals or migrate a project.
+    #[command(hide = true)]
+    Previews {
+        directory: PathBuf,
+    },
     /// Inspect selections in a project.
     Status {
         directory: PathBuf,
@@ -270,6 +275,7 @@ fn run(command: Command) -> Result<Value> {
         Command::Cull { directory, options } => cull::run(&directory, &options),
         Command::Verify { directory, dry_run } => recovery::project(&directory, false, dry_run),
         Command::Relink { directory, dry_run } => recovery::project(&directory, true, dry_run),
+        Command::Previews { directory } => cull::previews(&root(&directory)?),
         Command::Status { directory } => {
             let dir = root(&directory)?;
             cull::status(&db(&dir, false, false)?, &dir)

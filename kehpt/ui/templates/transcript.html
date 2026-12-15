@@ -10,19 +10,19 @@
 
 body{background:var(--bg);color:var(--text);font:16px/1.55 var(--font);margin:0}
 main{max-width:850px;margin:auto;padding:30px clamp(16px,4vw,42px)}
-header{position:sticky;top:0;background:var(--bg);padding:14px 0;border-bottom:1px solid #37393c}
+header{position:sticky;top:0;background:var(--bg);padding:14px 0;border-bottom:1px solid var(--line)}
 a,button{color:var(--accent)}
 a{text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
-h1{font-size:25px;letter-spacing:-.6px;margin:15px 0 4px;overflow-wrap:anywhere}
+h1{font:700 1.0625rem var(--rounded);margin:15px 0 4px;overflow-wrap:anywhere}
 p,small{color:var(--muted)}
 video,audio{display:block;width:100%;max-height:36vh;border-radius:10px;margin:0 0 14px}
-video{background:#090a0b}
+video{background:var(--photo-well)}
 input{display:block;width:100%;background:var(--surface2);color:inherit;border:1px solid var(--border2);padding:10px 12px;border-radius:6px;font:inherit;margin:8px 0}
 ol{padding:0;list-style:none}
-li{display:grid;grid-template-columns:96px 1fr;align-items:start;gap:14px;padding:15px 0;border-bottom:1px solid #26282b;overflow-wrap:anywhere}
+li{display:grid;grid-template-columns:96px 1fr;align-items:start;gap:14px;padding:15px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 [hidden]{display:none}
-button,time{font:14px/1.6 monospace;padding:3px 6px;border:1px solid transparent;text-align:center}
+button,time{font:14px/1.6 var(--system);min-height:44px;padding:3px 6px;border:1px solid transparent;text-align:center}
 button{background:var(--surface2);cursor:pointer;border-radius:5px}
 button:hover,button[aria-current]{border-color:var(--accent)}
 time{color:var(--muted)}

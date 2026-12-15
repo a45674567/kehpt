@@ -9,38 +9,48 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);background:var(--bg);font:14px/1.5 var(--font);padding:0 5vw 5vw}
-header{padding:6vh 0 3vh}
-h1{font:italic 400 clamp(44px,6vw,84px)/1.1 "Instrument Serif",Georgia,serif;letter-spacing:-.025em;margin:28px 0 16px;overflow-wrap:anywhere}
+.mast,.heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.mast{padding:16px 0;border-bottom:1px solid var(--line);font-size:13px}
+.heading{padding:clamp(24px,5vw,64px) 0}
+.heading div{max-width:310px;flex-shrink:0}
+.heading p:first-child{font-size:16px;color:var(--text)}
+#notice{font-size:13px}
+@media(max-width:760px){.heading{display:block}.heading div{margin-top:16px}.mast{padding:12px 0}}
+h1 em{font:italic 400 1em/1 "Instrument Serif",Georgia,serif}
+article{position:relative}
+[hidden]{display:none!important}
+h1{font:500 clamp(44px,6.7vw,108px)/1.08 var(--font);letter-spacing:-.065em;margin:0;overflow-wrap:anywhere}
 p{margin:5px 0;color:var(--muted)}
 nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:1;background:var(--bg);padding:15px 0;border-top:1px solid var(--border)}
 button,a{font:inherit;background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;padding:0}
 button:hover,a:hover{text-decoration:underline}
-nav button{border:1px solid var(--border2);padding:9px 13px;border-radius:9px}
+nav button,dialog button{min-height:44px;padding:8px 12px;border-radius:8px}
 button:disabled{opacity:.5;cursor:default}
-#save{background:var(--primitive-ink);color:white;border-color:var(--primitive-ink);margin-left:auto}
-main{display:grid;gap:28px 16px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+#save{background:var(--primitive-ink);color:var(--primitive-paper);border-color:var(--primitive-ink);margin-left:auto}
+main{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:900px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){main{grid-template-columns:1fr}}
 .photo{display:block;background:var(--surface2);width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:8px}
 img{width:100%;height:100%;object-fit:contain}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
 footer button{font-weight:600}
-.pick{padding:7px 10px;border-radius:99px}
-.pick[aria-pressed=true]{color:var(--primitive-ink);background:var(--primitive-butter)}
-article:has(.pick[aria-pressed=true]) .photo{outline:3px solid var(--primitive-butter)}
+.pick{position:absolute;top:12px;right:12px;background:rgb(19 20 21/.75);color:var(--primitive-paper);width:44px;height:44px;border-radius:50%;font-size:23px;line-height:1}.pick:hover{text-decoration:none}
+.pick[aria-pressed=true]{color:var(--semantic-feedback-error);background:var(--primitive-paper)}
+article:has(.pick[aria-pressed=true]) .photo{outline:2px solid var(--primitive-butter)}
 dialog{background:var(--primitive-ink);color:white;border:0;width:96vw;padding:14px}
 dialog img{display:block;height:80vh}
 dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 </style></head>
 <body>
-<header><div class="signature" role="img" aria-label="Kehpt"></div><h1>{{ title }}</h1>
-<p>{{ photos|length }} photographs · Select your favourites, then save the list and send it to your photographer.</p>
-<p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></header>
+<header><div class="mast"><div class="signature" role="img" aria-label="Kehpt"></div><strong>Client proofs · {{ photos|length }} photographs</strong></div>
+<div class="heading"><h1>{{ title }}</h1>
+<div><p>Mark your favourites with a heart. Save the list for your photographer.</p>
+<p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></div></div></header>
 <nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>
 <main>
 {% for photo in photos %}
 <article data-file="{{ photo.file }}">
 <button class="photo" aria-label="View {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
-<footer><span>#{{ photo.id }}</span><button class="pick" aria-pressed="false">♡ Favourite</button>
+<footer><span>#{{ photo.id }}</span><button class="pick" aria-label="Favourite photograph {{ photo.id }}" aria-pressed="false">♡</button>
 <a href="{{ photo.file }}" download>Download</a></footer>
 </article>
 {% endfor %}
@@ -49,6 +59,14 @@ dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 <div><button id="prev">← Previous</button><button id="close">Close</button><button id="next">Next →</button></div>
 </dialog>
 <script>
+// Keep the supplied title as text, even when it contains markup.
+const heading=document.querySelector('h1');
+const parts=heading.textContent.split('&');
+if(parts.length===2){
+  const amp=document.createElement('em');
+  amp.textContent='&';
+  heading.replaceChildren(parts[0],amp,parts[1]);
+}
 const items = [...document.querySelectorAll('article')];
 const key = 'kehpt-{{ gallery_id }}';
 const dialog = document.querySelector('dialog');
@@ -66,7 +84,7 @@ function draw(){
     item.hidden = only && !fav;
     const pick = item.querySelector('.pick');
     pick.setAttribute('aria-pressed', String(fav));
-    pick.textContent = fav ? '♥ Favourite' : '♡ Favourite';
+    pick.textContent = fav ? '♥' : '♡';
   }
   document.querySelector('#count').textContent = selected.size + ' selected';
   save.disabled = filter.disabled = !selected.size;

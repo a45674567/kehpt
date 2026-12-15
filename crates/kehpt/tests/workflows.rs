@@ -981,3 +981,28 @@ fn distinct_upper_and_lower_case_sidecars_are_ambiguous() {
     assert_eq!(fs::read(&lower).unwrap(), b"lower");
     assert_eq!(fs::read(&upper).unwrap(), b"upper");
 }
+
+#[test]
+fn desktop_strip_only_reads_cached_project_frames() {
+    let tmp = fixture(7);
+    let t = tmp.path();
+    let db_path = t.join("shoot/.kehpt.db");
+    assert!(!invoke(t, &["previews", "shoot"]).status.success());
+    assert!(!db_path.exists());
+    run(t, &["cull", "shoot", "--no-export", "--count", "2"]);
+    let before = run(t, &["status", "shoot"]);
+    let frames = run(t, &["previews", "shoot"]);
+    assert_eq!(frames.as_array().unwrap().len(), 6);
+    for item in frames.as_array().unwrap() {
+        let p = Path::new(item["preview_path"].as_str().unwrap());
+        assert!(p.is_file() && p.parent().unwrap().ends_with(".kehpt_previews"));
+    }
+    assert_eq!(before, run(t, &["status", "shoot"]));
+    let db = Connection::open(db_path).unwrap();
+    db.execute("UPDATE images SET preview_path=path", [])
+        .unwrap();
+    assert_eq!(run(t, &["previews", "shoot"]), json!([]));
+    db.execute("UPDATE images SET preview_path=NULL", [])
+        .unwrap();
+    assert_eq!(run(t, &["previews", "shoot"]), json!([]));
+}

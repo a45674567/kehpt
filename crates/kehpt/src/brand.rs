@@ -15,6 +15,11 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     .to_owned();
     for (path, mime, bytes) in [
         (
+            "../Type/Quicksand.ttf",
+            "font/ttf",
+            &asset!("Quicksand.ttf")[..],
+        ),
+        (
             "../Type/Inter-Latin.woff2",
             "font/woff2",
             &asset!("Inter-Latin.woff2")[..],
@@ -42,6 +47,7 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     }
     let icon = base64::encode(asset!("favicon.svg"));
     let notices = concat!(
+        include_str!("../../../kehpt/ui/brand/OFL-Quicksand.txt"),
         include_str!("../../../kehpt/ui/brand/OFL-Inter.txt"),
         include_str!("../../../kehpt/ui/brand/OFL-InstrumentSerif.txt")
     );
@@ -70,6 +76,9 @@ mod tests {
             let page = embed(template);
             assert_eq!(page.matches("data:font/woff2;base64,").count(), 2);
             assert_eq!(page.matches("data:image/svg+xml;base64,").count(), 3);
+            assert_eq!(page.matches("data:font/ttf;base64,").count(), 1);
+            assert!(page.contains("--font-rounded: Quicksand"));
+            assert!(page.contains("The Quicksand Project Authors"));
             assert!(page.contains("SIL OPEN FONT LICENSE"));
             assert!(!page.contains("../Type/") && !page.contains("<!-- Horizon -->"));
         }

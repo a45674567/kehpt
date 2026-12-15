@@ -18,6 +18,10 @@ def test_theme_is_local_and_self_contained(name):
     assert "https://fonts." not in page
     assert page.count("data:font/woff2;base64,") == 2
     assert page.count("data:image/svg+xml;base64,") == 3
+    assert page.count("data:font/ttf;base64,") == 1
+    assert "--font-rounded: Quicksand" in page
+    assert "The Quicksand Project Authors" in page
+    assert "../Type/" not in page
     assert "SIL OPEN FONT LICENSE" in page
     theme = "light" if name == "proof" else "dark"
     assert f'data-theme="{theme}"' in page

@@ -1,4 +1,5 @@
 /* Generated from tokens by build.py. Keep Type and Design-system adjacent. */
+@font-face{font-family:Quicksand;src:url('../Type/Quicksand.ttf');font-weight:300 700;font-display:swap}
 @font-face{font-family:Inter;src:url('../Type/Inter-Latin.woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Instrument Serif';src:url('../Type/InstrumentSerif-Italic-Latin.woff2');font-style:italic;font-display:swap}
 :root, [data-theme="light"] {
@@ -108,6 +109,7 @@
   --ease-exit: cubic-bezier(0.4,0,1,1);
   --font-sans: Inter;
   --font-serif: Instrument Serif;
+  --font-rounded: Quicksand;
   --size-caption: 12.8px;
   --size-body: 16px;
   --size-lead: 20px;
@@ -124,7 +126,7 @@
   --style-lead-tracking: 0px;
   --style-title: 500 var(--size-title)/1.1 var(--font-sans);
   --style-title-tracking: -1px;
-  --style-heading: 500 var(--size-heading)/1.1 var(--font-sans);
+  --style-heading: 700 var(--size-heading)/1.1 var(--font-rounded);
   --style-heading-tracking: -1px;
   --style-display: italic 400 var(--size-display)/1.1 var(--font-serif);
   --style-display-tracking: -1px;

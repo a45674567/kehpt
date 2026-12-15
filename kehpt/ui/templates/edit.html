@@ -8,47 +8,68 @@
 <style>
 
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
-header,footer,.row,nav{display:flex;align-items:center;gap:12px}
-header{background:var(--surface);padding:14px 24px;border-bottom:1px solid var(--line)}
-output{color:var(--accent)}
-header strong{font-size:14px;padding-left:14px;border-left:1px solid var(--line)}
-header small{text-overflow:ellipsis;white-space:nowrap;overflow:hidden;flex:1}
-small,footer,p{color:var(--muted);font-size:13px}
-main{display:grid;grid-template-columns:minmax(0,1fr) 318px;height:calc(100dvh - 70px)}
-section{display:flex;flex-direction:column;min-height:0;padding:24px 28px 14px;gap:16px}
-figure{position:relative;margin:0;flex:1;min-height:0}
-img{display:block;width:100%;height:100%;position:absolute;object-fit:contain}img:not([src]){visibility:hidden}
-aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:24px}
-footer,.row{justify-content:space-between}
-button,select{font:inherit;color:inherit;padding:8px 12px;background:var(--surface2);border-radius:6px;border:1px solid var(--border2);cursor:pointer}
+body{--side:clamp(275px,23vw,344px);--unit:13px;--tile:90px;--space:16px;margin:0;background:var(--bg);color:var(--text);font:var(--unit)/1.45 var(--system);display:flex;flex-direction:column;height:100dvh}
+body[data-size=compact]{--side:254px;--tile:68px;--space:8px}
+body[data-size=large]{--side:clamp(320px,27vw,400px);--unit:16px;--tile:118px}
+header,footer,.row,nav,.rail,.scope,.ticks{display:flex;align-items:center;gap:8px}
+header{padding:8px 24px;border-bottom:1px solid var(--line);min-height:64px}
+header strong{font:500 14px var(--font);padding:10px 16px;background:var(--surface2);border-radius:8px;margin-inline:16px}
+header small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+small,footer,p,.ticks{color:var(--muted);font-size:var(--unit)}
+main{display:flex;flex:1;min-height:0}
+section{flex:1;display:flex;flex-direction:column;min-width:0;padding:var(--space) var(--space) 0;gap:8px}
+figure{display:flex;gap:var(--space);margin:0;flex:1;min-height:0}
+figure div{position:relative;flex:1;min-width:0}
+figure img{width:100%;height:100%;position:absolute;object-fit:contain}
+figure b{position:absolute;top:8px;left:8px;background:rgb(19 20 21/.8);border-radius:5px;padding:4px 8px}
+img:not([src]){visibility:hidden}
+#film{display:flex;overflow-x:auto;gap:6px;scrollbar-width:thin;flex:none;padding:4px}
+#film a{width:var(--tile);aspect-ratio:3/2;flex:none;border:1px solid transparent;padding:2px;border-radius:6px}
+#film a[aria-current=true]{border-color:var(--edge);outline:1px solid var(--edge)}
+#film img{width:100%;height:100%;object-fit:contain;border-radius:4px}
+aside{width:var(--side);background:var(--surface);border-radius:12px;overflow:auto;scrollbar-width:thin;padding:0 var(--space) var(--space);margin-top:var(--space)}
+.rail{flex-direction:column;flex:none;padding:var(--space) 4px;gap:4px}
+footer,.row,.ticks{justify-content:space-between}
+footer{border-top:1px solid var(--line);padding-block:6px}
+button,select{font:inherit;color:var(--text);padding:6px 12px;background:var(--surface2);border:1px solid transparent;border-radius:7px;cursor:pointer;min-height:44px}
 button:disabled{opacity:.5;cursor:default}
-button:enabled:hover,button[aria-pressed=true],select:hover{border-color:var(--accent)}
-button[aria-pressed=true]{color:var(--accent)}
-#save{background:var(--accent);color:var(--primitive-ink);border-color:transparent;font-weight:650}
-canvas{width:100%;height:88px;background:var(--bg);display:block;margin:8px 0 22px;border-radius:5px}
-h2{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:0}
-details{border-top:1px solid var(--line);padding:13px 0}
-details:last-of-type{border-bottom:1px solid var(--line)}
-summary{font-weight:600;cursor:pointer}
-summary small{font-weight:400;float:right;color:var(--accent)}
-details label{margin:12px 0 4px}
-#curve{height:130px;margin:12px 0}
-h3{font-size:16px;letter-spacing:-.3px;margin:0}
-label{display:block;margin:18px 0}
-output{font-variant-numeric:tabular-nums}
-input{accent-color:var(--accent);width:100%;margin:10px 0 0;cursor:pointer}
-select{width:60%}
-.smoothing{border-top:1px solid var(--line);padding-top:20px}
+button:enabled:hover,select:hover{border-color:var(--border2)}
+button[aria-pressed=true]{color:var(--accent);background:var(--surface2)}
+#save{background:var(--accent);color:var(--primitive-ink);font-weight:650}
+.rail button{padding:8px;width:44px;background:none}
+.rail button[aria-pressed=true]{background:var(--surface2)}
+svg{display:block;margin:auto;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
+canvas{width:100%;height:88px;background:var(--photo-well);display:block;border-radius:5px}
+.scope {background:var(--bg);padding:2px;border-radius:8px;gap:2px;margin-bottom:8px}
+.scope button{background:none;flex:1;min-height:32px;padding:4px}
+.ticks{font-size:11px;margin:4px 0 12px}
+h3,summary{font:700 max(.9375rem,var(--unit))/1.4 var(--rounded);margin:0}
+h3{font-size:1.0625rem}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer}
+summary small{font:400 12px var(--system);float:right;color:var(--accent)}
+label{display:block;margin:12px 0}
+#curve{height:124px;margin:12px 0}
+output{font-variant-numeric:tabular-nums;color:var(--muted)}
+input{display:block;accent-color:var(--text);width:100%;margin:2px 0 0;cursor:pointer}
+select{width:62%}
+.smoothing{border-top:1px solid var(--line);padding-top:12px}
 .smoothing small{display:block;font-size:12px}
-#reset{padding:3px 7px;font-size:12px}
+#reset{background:none;color:var(--accent);padding:0 4px}
 #status{overflow-wrap:anywhere}#status.error{color:var(--red)}
-nav{margin-left:auto}
+[hidden]{display:none!important}
+@media(max-height:740px){label{margin:8px 0}details{padding:8px 0}canvas{height:68px}}
+@media(max-width:980px){header{padding-inline:12px}header strong,#size{display:none}}
 @media(max-width:800px){
- header{padding:10px 14px;gap:8px;flex-wrap:wrap}header small{flex-basis:50%}nav{width:100%}nav button{flex:1}
- main{display:block;height:auto}section{height:47dvh;padding:14px;position:sticky;top:0;background:var(--bg);z-index:1}
- footer{gap:8px;font-size:12px}footer button{white-space:nowrap}
- aside{border:0;padding:20px}canvas{height:60px}
+ body{height:auto;--tile:60px;--space:8px}
+ header{gap:8px;flex-wrap:wrap}header small{flex-basis:45%}nav{width:100%}nav button{flex:auto;padding-inline:6px}#undo,#redo{flex:none;width:44px}
+ main{display:flex;flex-direction:column}section{height:50dvh;flex:none;position:sticky;top:0;background:var(--bg);z-index:1}
+ footer{gap:4px;font-size:12px}footer button{white-space:nowrap;padding-inline:8px}
+ .rail{flex-direction:row;justify-content:center;padding:0;order:1}
+ aside{width:auto;order:2;margin:8px;padding-inline:16px}
+ canvas{height:64px}
+ input[type=range]{height:36px}
+ .scope button,summary{min-height:44px}
 }
 </style>
 </head>
@@ -56,20 +77,32 @@ nav{margin-left:auto}
 <header>
 <div class="signature" role="img" aria-label="Kehpt"></div><strong>Develop</strong>
 <small title="{{ filename }}">#{{ image_id }} · {{ filename }}</small>
-<nav><button id="download" disabled>Download JPEG</button><button id="save" disabled>Save edits</button></nav>
+<nav>
+<button id="undo" aria-label="Undo" title="Undo" disabled>↶</button>
+<button id="redo" aria-label="Redo" title="Redo" disabled>↷</button>
+<button id="size" aria-label="Workspace size">Standard</button>
+<button id="download" disabled>Download JPEG</button><button id="save" disabled>Save edits</button></nav>
 </header>
 <main>
 <section>
-<figure><img alt="Preview of {{ filename }}" id="photo"></figure>
+<figure>
+  <div id="original-pane" hidden><img alt="Original" id="original"><b>Before</b></div>
+  <div><img alt="Preview of {{ filename }}" id="photo"><b id="after" hidden>After</b></div>
+</figure>
+<div id="film" aria-label="Project filmstrip" hidden></div>
 <footer><button id="before" aria-pressed="false">Show original</button><span role="status" id="status">Decoding original…</span></footer>
 </section>
-<aside>
-<h2>Histogram</h2>
-<canvas width="512" height="176" aria-label="Red, green and blue distribution of the preview"></canvas>
+<aside id="inspector">
 <div class="row"><h3>Adjustments</h3><button id="reset">Reset</button></div>
+<div class="scope" role="group" aria-label="Histogram">
+<button aria-pressed="true">RGB</button><button aria-pressed="false">Luma</button><button aria-pressed="false">Waveform</button>
+</div>
+<canvas width="512" height="176" aria-label="Preview histogram"></canvas>
+<div class="ticks" aria-hidden="true"><span>0</span><span>64</span><span>128</span><span>192</span><span>255</span></div>
 <label class="row">Look
 <select id="look"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="mono">Monochrome</option></select>
 </label>
+<h3>Light &amp; colour</h3>
 {% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2),('soften','Face softening',0,1)] %}
 <label class="{{ 'smoothing' if key == 'soften' }}">
 <span class="row">{{ title }}<output for="{{ key }}"></output></span>
@@ -93,6 +126,11 @@ nav{margin-left:auto}
 <p>Use <code>--saved-edits</code> to export individual edits or <code>--match-edit {{ image_id }}</code> to apply this look to all keepers.</p>
 {% if state.changed %}<p>The original has changed. Saving replaces the old adjustments for this file.</p>{% endif %}
 </aside>
+<div class="rail" role="group" aria-label="Workspace tools">
+<button id="panel" aria-pressed="true" aria-controls="inspector" aria-label="Inspector" title="Inspector (P)"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M3 12h11m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button>
+<button id="compare" aria-pressed="false" aria-label="Before and after" title="Before and after (B)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 2v20"/></svg></button>
+<button id="strip" aria-pressed="true" aria-controls="film" aria-label="Filmstrip" title="Filmstrip (F)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 14h20M9 14v6m6-6v6"/></svg></button>
+</div>
 </main>
 <script>
 const state={{ state|tojson }};
@@ -100,16 +138,36 @@ const el=id=>document.getElementById(id);
 const controls=Object.keys(state.defaults);
 const values=()=>Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)]));
 const dirty=()=>state.changed || controls.some(k=>state.settings[k]!==values()[k]);
+let scope='RGB', pair=false, loadingOriginal=false, originalURL, previous, historyIndex=-1;
+const revisions=[];
+function remember(){
+  const snapshot=values();
+  if(previous&&controls.every(k=>previous[k]===snapshot[k]))return;
+  revisions.splice(historyIndex+1);
+  revisions.push(snapshot);
+  if(revisions.length>50)revisions.shift();
+  historyIndex=revisions.length-1;
+  previous=snapshot;
+  refresh();
+}
+function travel(step){
+  if(busy||!revisions[historyIndex+step])return;
+  previous=revisions[historyIndex+=step];
+  apply(previous);
+}
 let comparing=false, busy=false, waiting=false, queued=false, timer, version=0, photoURL, ready=false;
 function message(text,error=false){
   el('status').textContent=text;
   el('status').classList.toggle('error',error);
 }
 function refresh(){
-  el('save').disabled=busy||waiting||!ready||!dirty()||comparing;
-  el('download').disabled=busy||waiting||!ready||comparing;
-  el('before').disabled=busy;
+  el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
+  el('download').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('reset').disabled=busy;
+  el('undo').disabled=busy||historyIndex<1;
+  el('redo').disabled=busy||historyIndex>=revisions.length-1;
+  el('compare').disabled=busy||loadingOriginal;
+  el('before').disabled=busy||pair;
   for(const k of controls){
     el(k).disabled=busy;
     if(k!=='look'){
@@ -127,7 +185,7 @@ function refresh(){
 function plotCurve(hex){
   const graph=el('curve').getContext('2d');
   graph.clearRect(0,0,512,260);
-  graph.strokeStyle='#37393b'; graph.lineWidth=2; graph.beginPath();
+  graph.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--line').trim(); graph.lineWidth=2; graph.beginPath();
   for(let i=1;i<=3;i++){
     graph.moveTo(128*i,0);graph.lineTo(128*i,260);
     graph.moveTo(0,65*i);graph.lineTo(512,65*i);
@@ -149,9 +207,19 @@ function histogram(img){
   const canvas=document.querySelector('canvas'), chart=canvas.getContext('2d');
   chart.clearRect(0,0,512,176);
   chart.globalCompositeOperation='lighter';
-  ['#cc5149','#54bd70','#4a7fd2'].forEach((color,c)=>{
+  const luma=i=>Math.round(.2126*data[i]+.7152*data[i+1]+.0722*data[i+2]);
+  let clipped=0;
+  for(let i=0;i<data.length;i+=4)if(luma(i)===0||luma(i)===255)clipped++;
+  canvas.setAttribute('aria-label',scope+' preview · '+(100*clipped/(data.length/4)).toFixed(1)+'% at black or white');
+  if(scope==='Waveform'){
+    chart.fillStyle='white';chart.globalAlpha=.09;
+    for(let i=0;i<data.length;i+=4) chart.fillRect(i/4%256*2,174-luma(i)*.68,2,1.5);
+    return;
+  }
+  const colors=scope==='RGB'?['#cc5149','#54bd70','#4a7fd2']:['white'];
+  colors.forEach((color,c)=>{
     const bins=new Uint32Array(256);
-    for(let i=c;i<data.length;i+=4) bins[data[i]]++;
+    for(let i=c;i<data.length;i+=4) bins[scope==='RGB'?data[i]:luma(i)]++;
     chart.fillStyle=color; chart.globalAlpha=.78;
     for(let i=0;i<256;i++) chart.fillRect(i*2,176,2,-Math.min(172,Math.sqrt(bins[i])*4));
   });
@@ -202,7 +270,75 @@ function apply(settings){
 }
 for(const k of controls)el(k).addEventListener('input',()=>{comparing=false;schedule()});
 el('before').onclick=()=>{comparing=!comparing;schedule(0)};
-el('reset').onclick=()=>apply(state.defaults);
+for(const key of controls)el(key).addEventListener('change',remember);
+el('reset').onclick=()=>{apply(state.defaults);remember()};
+el('undo').onclick=()=>travel(-1);
+el('redo').onclick=()=>travel(1);
+el('size').onclick=()=>{
+  const next=({standard:'large',large:'compact',compact:'standard'})[document.body.dataset.size||'standard'];
+  document.body.dataset.size=next;
+  el('size').textContent=next[0].toUpperCase()+next.slice(1);
+};
+for(const [button,target] of [['panel','inspector'],['strip','film']]){
+  el(button).onclick=()=>{
+    const hidden=el(button).getAttribute('aria-pressed')==='true';
+    el(button).setAttribute('aria-pressed',String(!hidden));
+    el(target).hidden=hidden;
+    if(!hidden&&target==='film')centerFilm();
+  };
+}
+for(const btn of document.querySelectorAll('.scope button'))btn.onclick=()=>{
+  scope=btn.textContent;
+  for(const other of btn.parentNode.children)other.setAttribute('aria-pressed',String(btn===other));
+  if(ready)histogram(el('photo'));
+};
+el('compare').onclick=async()=>{
+  pair=!pair;
+  el('compare').setAttribute('aria-pressed',String(pair));
+  if(pair&&comparing){comparing=false;schedule(0)}
+  refresh();
+  if(pair&&!originalURL){
+    loadingOriginal=true;refresh();
+    try{
+      const response=await request('preview',state.defaults);
+      originalURL=URL.createObjectURL(await response.blob());
+      el('original').src=originalURL;
+    }catch(e){pair=false;el('compare').setAttribute('aria-pressed','false');message(e.message,true)}
+    finally{loadingOriginal=false}
+  }
+  el('original-pane').hidden=el('after').hidden=!pair;
+  refresh();
+};
+function centerFilm(){
+  const active=el('film').querySelector('[aria-current=true]');
+  if(active)el('film').scrollLeft=active.offsetLeft-el('film').offsetLeft-(el('film').clientWidth-active.clientWidth)/2;
+}
+async function loadFilm(){
+  try{
+    const rows=await (await fetch('/api/selections')).json();
+    const id=Number(location.pathname.split('/').pop());
+    const index=rows.findIndex(r=>r.id===id);
+    if(index<0||rows.length<2)throw Error();
+    for(const row of rows.slice(Math.max(0,index-12),index+13)){
+      const link=document.createElement('a'),thumb=new Image();
+      thumb.alt=link.title=row.filename;
+      thumb.src='/api/preview/'+row.id;
+      link.href='/edit/'+row.id;
+      if(id===row.id){
+        link.setAttribute('aria-current','true');
+        link.onclick=e=>e.preventDefault();
+      }
+      link.append(thumb);el('film').append(link);
+    }
+    el('film').hidden=el('strip').getAttribute('aria-pressed')!=='true';
+    requestAnimationFrame(centerFilm);
+  }catch{el('strip').hidden=el('film').hidden=true}
+}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches('select,input'))return;
+  const action={b:'compare',p:'panel',f:'strip'}[e.key.toLowerCase()];
+  if(action)el(action).click();
+});
 async function commit(save){
   busy=true;refresh();
   message(save?'Saving adjustments…':'Rendering full resolution…');
@@ -226,7 +362,7 @@ async function commit(save){
 el('save').onclick=()=>commit(true);
 el('download').onclick=()=>commit(false);
 window.addEventListener('beforeunload',e=>{if(dirty()&&!state.changed){e.preventDefault();e.returnValue=''}});
-apply(state.settings);
+apply(state.settings);remember();loadFilm();
 </script>
 </body>
 </html>
