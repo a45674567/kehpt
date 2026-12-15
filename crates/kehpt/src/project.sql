@@ -70,3 +70,11 @@ CREATE TABLE IF NOT EXISTS project_meta (
 CREATE INDEX IF NOT EXISTS idx_images_ts ON images(capture_ts);
 CREATE INDEX IF NOT EXISTS idx_groups_gid ON groups(group_id);
 CREATE INDEX IF NOT EXISTS idx_selections_sel ON selections(selected);
+
+-- The RAW owns the single review decision. Both originals keep their own
+-- identity, digest and preview for recovery and switching back to file mode.
+CREATE TABLE IF NOT EXISTS raw_jpeg_pairs (
+    raw_id INTEGER PRIMARY KEY REFERENCES images(id),
+    jpeg_id INTEGER NOT NULL UNIQUE REFERENCES images(id),
+    CHECK(raw_id <> jpeg_id)
+);

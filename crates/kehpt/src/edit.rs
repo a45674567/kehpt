@@ -375,7 +375,11 @@ pub struct Controls {
     pub roughness: i32,
 }
 pub fn original(dir: &Path, db: &Connection, id: i64) -> Result<PathBuf> {
-    let path: String = db.query_row("SELECT path FROM images WHERE id=?", [id], |r| r.get(0))?;
+    let path: String = db.query_row(
+        "SELECT path FROM images WHERE id=? AND id NOT IN (SELECT jpeg_id FROM raw_jpeg_pairs)",
+        [id],
+        |r| r.get(0),
+    )?;
     let p = within(dir, Path::new(&path))?;
     ensure!(
         photo(&p) && p.is_file(),

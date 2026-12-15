@@ -395,7 +395,7 @@ function fillCard(card){
         ${img.blink_flag ? '<div class="card-blink">Blink</div>' : ''}
       </div>
       <div class="card-info">
-        <div class="card-name" title="${esc(img.filename)}">${esc(img.filename)}</div>
+        <div class="card-name" title="${esc(img.filename)}${img.paired_jpeg ? ' + '+esc(img.paired_jpeg) : ''}">${img.paired_jpeg ? 'RAW+JPEG · ' : ''}${esc(img.filename)}</div>
         <small>${img.bracket_size?esc(bracketLabel(img)):'Quality '+Math.round(q*100)+'%'}</small>
         <div class="stars" aria-label="${img.star||0} stars">${starsHtml(img.star)}</div>
         <small>${img.human_override?'Manual · ':''}${decision}</small>
@@ -545,7 +545,7 @@ function renderLightbox() {
   const photo=document.getElementById('lb-img');
   photo.src='/api/preview/'+img.id;
   photo.alt=img.filename;
-  document.getElementById('lb-name').textContent=img.filename;
+  document.getElementById('lb-name').textContent=img.filename+(img.paired_jpeg ? ' + '+img.paired_jpeg : '');
   document.getElementById('frame-number').textContent='Frame '+(lbIndex+1)+' of '+filteredImages.length+' · '+(img.selected?'Kept':img.maybe?'Maybe':'Rejected');
   document.getElementById('lb-stars').innerHTML=[1,2,3,4,5].map(n=>
     '<button class="'+(n>img.star?'off':'')+'" aria-label="'+(img.star===n?'Clear rating':n+' stars')+'" onclick="lbRate('+(n===img.star?0:n)+')">★</button>').join('');
@@ -785,7 +785,7 @@ function renderSurvey() {
     const tile=surveyGrid.children[n]||surveyTile(m,n);
     tile.className='sv-tile '+state+(n===svFocus?' focus':'');
     tile.lastElementChild.innerHTML=`
-        <span class="sv-name">${esc(m.filename)}</span>
+        <span class="sv-name">${m.paired_jpeg ? 'RAW+JPEG · ' : ''}${esc(m.filename)}</span>
         <span>${label}</span>
         <span class="stars" aria-label="${m.star||0} stars">${starsHtml(m.star)}</span>
         <span>Q ${((m.composite||0)*100).toFixed(0)}%</span>

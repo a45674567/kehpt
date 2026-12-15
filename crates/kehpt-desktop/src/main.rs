@@ -70,6 +70,7 @@ fn run(args: &[String]) -> Result<String, String> {
     let mut summary = Vec::new();
     for (key, label) in [
         ("total_images", "Photos"),
+        ("raw_jpeg_pairs", "RAW+JPEG pairs"),
         ("kept", "Kept"),
         ("variation_groups", "Variations separated"),
         ("bracket_sets", "Exposure brackets"),
@@ -281,6 +282,7 @@ struct Workspace {
     percent: u32,
     protect_variations: bool,
     protect_brackets: bool,
+    pair_raw_jpeg: bool,
     card: String,
     library: String,
     backup: String,
@@ -535,6 +537,7 @@ impl Workspace {
             percent: 25,
             protect_variations: false,
             protect_brackets: false,
+            pair_raw_jpeg: false,
             card: String::new(),
             library: String::new(),
             backup: String::new(),
@@ -778,6 +781,7 @@ impl Workspace {
                 ui.add_space(12.);
                 ui.checkbox(&mut self.protect_variations,"Separate creative variations").on_hover_text("Give strong changes in colour, brightness or framing their own shortlist candidate.");
                 ui.checkbox(&mut self.protect_brackets,"Keep exposure brackets together").on_hover_text("Keep every detected exposure in a set, even above the target. Manual rejects stay rejected.");
+                ui.checkbox(&mut self.pair_raw_jpeg,"Pair RAW + JPEG").on_hover_text("Match identical names in one folder. Review and develop the RAW once. Copy both originals together. Keep this enabled when re-culling.");
                 ui.weak("Your ratings and flags take priority over the target.");
                 ui.add_space(8.);
                 if ui
@@ -803,6 +807,9 @@ impl Workspace {
                         &genre,
                         "--no-export",
                     ];
+                    if self.pair_raw_jpeg {
+                        args.push("--pair-raw-jpeg");
+                    }
                     if self.protect_brackets {
                         args.push("--protect-brackets");
                     }

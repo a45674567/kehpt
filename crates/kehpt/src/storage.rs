@@ -266,7 +266,18 @@ pub fn set_meta(db: &Connection, key: &str, v: &Value) -> Result<()> {
     Ok(())
 }
 pub fn selections(db: &Connection) -> Result<Vec<Value>> {
-    rows(db,"SELECT i.*,s.*,sel.*,g.group_id FROM images i JOIN scores s ON i.id=s.image_id JOIN selections sel ON i.id=sel.image_id LEFT JOIN groups g ON i.id=g.image_id ORDER BY sel.selected DESC,s.composite DESC,i.id",[])
+    rows(
+        db,
+        "SELECT i.*,s.*,sel.*,g.group_id,j.id AS jpeg_id,j.filename AS paired_jpeg
+        FROM images i
+        LEFT JOIN raw_jpeg_pairs p ON p.raw_id=i.id
+        LEFT JOIN images j ON j.id=p.jpeg_id
+        JOIN scores s ON i.id=s.image_id
+        JOIN selections sel ON i.id=sel.image_id
+        LEFT JOIN groups g ON i.id=g.image_id
+        ORDER BY sel.selected DESC,s.composite DESC,i.id",
+        [],
+    )
 }
 pub fn number(v: &Value) -> f64 {
     v.as_f64().unwrap_or_default()

@@ -109,7 +109,11 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8, strict: bool) -> Result<Value
     let mut groups = BTreeMap::<i64, BTreeSet<String>>::new();
     let sets = crate::brackets::read(&db)?;
     let selected = selections(&db)?;
-    let total: usize = db.query_row("SELECT COUNT(*) FROM images", [], |r| r.get(0))?;
+    let total: usize = db.query_row(
+        "SELECT COUNT(*) FROM images WHERE id NOT IN (SELECT jpeg_id FROM raw_jpeg_pairs)",
+        [],
+        |r| r.get(0),
+    )?;
     for r in &selected {
         let key = stem(Path::new(text(&r["filename"])));
         if !all.insert(key.clone()) {

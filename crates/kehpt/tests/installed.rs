@@ -1752,3 +1752,124 @@ fn cached_raw_scan_restores_plain_camera_name_and_preserves_preview() {
         assert_eq!(restored["info"], first["info"]);
     }
 }
+
+#[test]
+#[ignore = "requires the LibRaw shared library from the desktop package"]
+fn paired_captures_share_review_and_keep_both_verified_originals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
+    let t = pkg.path();
+    let raw = test_negative();
+    let jpg = fs::read(t.join("shoot/portrait.jpg")).unwrap();
+    fs::write(t.join("shoot/portrait.DNG"), &raw).unwrap();
+    let paired = ["cull", "shoot", "--pair-raw-jpeg", "--no-export"];
+    let dry = pkg.run(&["cull", "shoot", "--pair-raw-jpeg", "--dry-run"]);
+    assert_eq!(dry["captures"], 1);
+    assert!(!t.join("shoot/.kehpt.db").exists());
+    let result = pkg.run(&paired);
+    assert_eq!(result["total_images"], 1);
+    assert_eq!(result["total_files"], 2);
+    assert_eq!(result["raw_jpeg_pairs"], 1);
+    fs::write(t.join("refs.txt"), "portrait.jpg\n").unwrap();
+    assert_eq!(
+        pkg.run(&["eval", "shoot", "refs.txt", "--strict"])["true_positives"],
+        1
+    );
+    let server = pkg.start(&["review", "shoot"]);
+    let list: Value = serde_json::from_slice(&server.get("/api/selections")).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["filename"], "portrait.DNG");
+    assert_eq!(list[0]["paired_jpeg"], "portrait.jpg");
+    let id = list[0]["id"].as_i64().unwrap();
+    server.post(&format!("/api/rate/{id}"), &json!({"star":5}));
+    drop(server);
+    assert_eq!(
+        pkg.run(&["cull", "shoot", "--stages", "select", "--no-export"])["raw_jpeg_pairs"],
+        1
+    );
+    assert_eq!(pkg.run(&paired)["kept"], 1);
+    let export = pkg.run(&["export", "shoot"]);
+    assert_eq!(export["written"], 1);
+    assert_eq!(export["skipped"], 0);
+    let sidecar = fs::read_to_string(t.join("shoot/portrait.xmp")).unwrap();
+    assert!(sidecar.contains("xmp:Rating=\"5\""));
+    fs::write(t.join("shoot/portrait.jpg.xmp"), "JPEG edits").unwrap();
+    fs::write(t.join("shoot/portrait.DNG.xmp"), "RAW edits").unwrap();
+    assert_eq!(
+        pkg.run(&["gallery", "shoot", "proof", "--min-stars", "5"])["rendered"],
+        1
+    );
+    fs::create_dir(t.join("out")).unwrap();
+    fs::write(t.join("out/Client-0001.jpg"), "prior photo").unwrap();
+    let copy = [
+        "copy-picks",
+        "shoot",
+        "out",
+        "--min-stars",
+        "5",
+        "--rename",
+        "Client-{seq}",
+    ];
+    assert_eq!(pkg.run(&copy)["copied"], 5);
+    assert_eq!(pkg.run(&copy)["already_present"], 5);
+    for (ext, expected) in [
+        ("DNG", raw.as_slice()),
+        ("jpg", jpg.as_slice()),
+        ("jpg.xmp", b"JPEG edits"),
+        ("DNG.xmp", b"RAW edits"),
+        ("xmp", sidecar.as_bytes()),
+    ] {
+        assert_eq!(
+            fs::read(t.join(format!("out/Client-0001_1.{ext}"))).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(
+        fs::read(t.join("out/Client-0001.jpg")).unwrap(),
+        b"prior photo"
+    );
+    let jpeg = t.join("shoot/portrait.jpg");
+    let missing = t.join("temporarily-offline.jpg");
+    fs::rename(&jpeg, &missing).unwrap();
+    assert!(!pkg
+        .command()
+        .args(["copy-picks", "shoot", "blocked"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    fs::rename(missing, &jpeg).unwrap();
+    fs::write(&jpeg, vec![0; jpg.len()]).unwrap();
+    for args in [
+        &["copy-picks", "shoot", "blocked"][..],
+        &["export", "shoot"],
+    ] {
+        assert!(!pkg.command().args(args).output().unwrap().status.success());
+    }
+    assert!(!t.join("blocked").exists());
+    assert_eq!(
+        fs::read_to_string(t.join("shoot/portrait.xmp")).unwrap(),
+        sidecar
+    );
+    fs::write(jpeg, &jpg).unwrap();
+    // Unpairing exposes the JPEG as a separate file. Pairing again must
+    // never hide its subsequent human decision or change the RAW rating.
+    assert_eq!(
+        pkg.run(&["cull", "shoot", "--no-export"])["total_images"],
+        2
+    );
+    let server = pkg.start(&["review", "shoot"]);
+    let j = list[0]["jpeg_id"].as_i64().unwrap();
+    server.post(&format!("/api/rate/{j}"), &json!({"star":4}));
+    let result = pkg.command().args(paired).output().unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("manual decision"));
+    let list: Vec<Value> = serde_json::from_slice(&server.get("/api/selections")).unwrap();
+    assert_eq!(list.len(), 2);
+    for (image, stars) in [(id, 5), (j, 4)] {
+        assert_eq!(
+            list.iter().find(|v| v["id"] == image).unwrap()["star"],
+            stars
+        );
+    }
+}

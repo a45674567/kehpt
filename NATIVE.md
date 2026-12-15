@@ -135,6 +135,26 @@ In Review, open a photo and press **S**. Select **Pick detail** and click a feat
 
 Kehpt decodes each visible original on demand, after orientation and before edits. It sends up to 320 × 320 pixels as a lossless PNG to the local viewer. Near an edge the crop shifts inward. A narrow window may scale it down. The point stays fixed across the burst, so a moving subject may leave the crop. Reconnect missing originals to compare them. If a file has changed, check it against your backup.
 
+### Review RAW and JPEG together
+
+On main, choose **Cull → Pair RAW + JPEG** for a shoot that contains both versions of the same exposures. Check the filenames first. Two unrelated photos with the same name and no capture information can look like a pair.
+
+```sh
+kehpt cull SHOOT --pair-raw-jpeg --dry-run
+kehpt cull SHOOT --pair-raw-jpeg --count 100 --no-export
+kehpt review SHOOT
+kehpt export SHOOT
+kehpt copy-picks SHOOT DELIVERY --rename "Event-{seq}"
+```
+
+The dry run counts names only. Each pair needs exactly one RAW and one JPEG in the same folder with an identical stem, such as `IMG_0042.CR3` and `IMG_0042.JPG`. A full cull checks for ambiguous names, conflicting camera models or capture times when both files supply them, and existing JPEG decisions, saved edits or proof keywords. Resolve conflicts before pairing or keep the files separate. If import split the names or date folders, these files stay separate.
+
+- **Review** counts each pair once towards the shortlist. The RAW supplies the score, preview and shared decision. Open the card to see both names.
+- **Export** writes one CSV row and one shared stem-based XMP per capture. Sidecar protection still applies. It leaves embedded JPEG metadata and full-name sidecars such as `IMG_0042.JPG.xmp` alone.
+- **Develop and Gallery** render the RAW once. **Deliver → Originals** includes both source files, preserves separate full-name sidecars and uses the same sequence number and collision suffix for both files. Check the delivery manifest before moving originals.
+
+Keep pairing enabled on each full cull. A full cull without it restores separate file review and retains manual RAW decisions. Staged runs reuse existing pairs. Earlier releases do not understand pairs. Back up the complete project before changing versions.
+
 ### Keep exposure brackets together
 
 In Cull, enable **Keep exposure brackets together** or run `kehpt cull SHOOT --protect-brackets --no-export`. The option is off by default. Kehpt keeps every frame in a likely set, counting those frames towards the target even if the whole set takes you over it. Your manual keeps and rejects take precedence.
@@ -162,7 +182,7 @@ kehpt eval SHOOT DELIVERED --strict
 
 **Recall** measures how many matched reference picks the shortlist included. **Precision** measures how many shortlisted frames appear in the reference picks. Inspect `multiple_reference_picks_per_group` for bursts where the photographer chose several frames and `missed_frame_reasons` for reasons a frame fell out of the shortlist.
 
-The normal report includes unmatched names, reference coverage and manual overrides. Strict mode stops on unmatched picks, missing selections, manual overrides or duplicate case-insensitive filename stems in either set. A RAW and JPEG with the same stem are ambiguous. Use one format per comparison, keep the reference folder outside the shoot and check that both sets refer to the same capture. The filename check cannot identify renamed or substituted photos.
+The normal report includes unmatched names, reference coverage and manual overrides. Strict mode stops on unmatched picks, missing selections, manual overrides or duplicate case-insensitive filename stems in either set. An unpaired RAW and JPEG with the same stem are ambiguous. [Paired files](#review-raw-and-jpeg-together) count as one project capture. Supply one reference per capture, keep the reference folder outside the shoot and check that both sets refer to the same capture. The filename check cannot identify renamed or substituted photos.
 
 ### Check copies before reorganising drives
 

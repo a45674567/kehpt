@@ -78,6 +78,16 @@ The packaged Linux engine read these seven CC0 samples from [raw.pixls.us](https
 
 Rescanning restored the missing camera models for CR3, RAF, ORF and RW2 and kept the cached previews. A separate file listed as DNG (3839) began with a JPEG header and failed RAW decoding. It is excluded from the seven successful checks. Single files cannot establish model-wide compatibility, white-balance accuracy or culling quality.
 
+#### Mixed-camera and pairing trials
+
+The Linux package processed all ten public RAW files together. Auto-exposure proofs and delivery JPEGs matched byte for byte at an 800-pixel maximum edge. A mixed-camera ICC batch stopped before writing. A 100-file run with ten links per original gave identical scores, ratings and decisions on repeat. This measures repeatability on ten distinct inputs.
+
+For the paired trial, place an 800-pixel JPEG render beside each RAW under the same stem. With `--count 10`, separate file review picked six distinct captures. With `--pair-raw-jpeg`, the same target covered all ten. A staged 50% selection kept five. Export wrote ten sidecars with zero skips. Copying with `--rename "Client-{seq}"` preserved the hashes of all twenty originals and ten sidecars under ten stems. The installed-package test uses a generated DNG and JPEG to exercise ratings, sidecar conflicts, collision suffixes, retry, damaged or absent companions and unpairing.
+
+A separate test grouped each JPEG with two blurred variants at one-second intervals, with fifteen seconds between sets. A ten-pick cull kept all ten sharp frames. Removing capture metadata from those filenames produced 30 separate groups and nine sharp picks. These are artificial labels. Measure keeper recall against photographers’ choices separately.
+
+For style transfer, use each of the ten auto-exposure renders as input and its Warm render as the reference. Train on nine pairs and hold the remaining camera out, rotating through all ten cameras. Mean CIEDE2000 across the ten trials fell from 3.13 to 1.29 with global curves and 1.28 with adaptive curves. This checks recovery of a built-in look. It gives little evidence of an adaptive advantage or calibrated colour accuracy.
+
 ### Camera video checks
 
 Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, AAC, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.
@@ -164,6 +174,10 @@ A local Linux trial used three sample photos (cat, coffee and rocket) and six la
 A separate run used Whisper Tiny with English selected and five English sentences synthesised with FFmpeg’s Flite voices. Each voice read the same 47 words. The transcription contained 59 word errors out of 235 reference words (25.1%). Errors varied by voice, with 3 for slt, 21 for kal, 2 for rms, 2 for awb and 31 for kal16. Treat transcripts as search aids and check the recording before quoting it. Natural speech, noise and People rankings need separate evaluation.
 
 On an isolated loopback WebDAV server, rclone read a JPEG and a 7.7 MB H.264 clip. Three byte ranges matched the source exactly, including a range crossing 4 MiB. Chromium displayed the photo and resumed playback after seeks to 21, 1 and 17 seconds. No catalogue was created. Repeat against live accounts to assess provider limits, latency and reconnect behaviour.
+
+For an offline People check, render five tonal variants each of two public-domain paintings (*Mona Lisa* and *Girl with a Pearl Earring*). Haar detected the ten expected faces plus two background regions. After manually excluding those regions and labelling the crops by painting, the top result matched the painting in all ten cases. Rankings repeated with the source disconnected. This small near-duplicate test cannot measure identity recognition on photographs.
+
+A live read-only trial used the anonymous Internet Archive rclone backend and [Big Buck Bunny](https://archive.org/details/BigBuckBunny_328) (`BigBuckBunny_512kb.mp4`). Three 1,024-byte ranges starting at offsets 0, 34,068,700 and 4,051,234 matched direct downloads. Chromium resumed at 23, 451 and 125 seconds without creating a catalogue. Account sign-in and token renewal remain untested.
 
 ## Review and delivery checks
 

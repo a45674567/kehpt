@@ -1,3 +1,4 @@
+mod pairs;
 use crate::{brackets, photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
 use rayon::prelude::*;
@@ -33,6 +34,9 @@ pub struct Options {
     /// Keep complete shutter brackets together, even above the target. Manual flags win.
     #[arg(long)]
     pub protect_brackets: bool,
+    /// Review matching same-folder RAW and JPEG files as one capture. Copy both originals.
+    #[arg(long)]
+    pub pair_raw_jpeg: bool,
     #[arg(long, default_value_t = 3.)]
     pub timestamp_window: f64,
     #[arg(long, default_value_t = 0.05)]
@@ -232,7 +236,17 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         .into_iter()
         .filter(|p| photo(p) && (!opt.no_recursive || p.parent() == Some(&dir)))
         .collect();
+    let pairs = if opt.pair_raw_jpeg {
+        pairs::plan(&photos)?
+    } else {
+        Vec::new()
+    };
     if opt.dry_run {
+        if opt.pair_raw_jpeg {
+            return Ok(
+                json!({"files":photos.len(),"raw_jpeg_pairs":pairs.len(),"captures":photos.len()-pairs.len(),"dry_run":true}),
+            );
+        }
         return Ok(json!({"files":photos.len(),"dry_run":true}));
     }
     ensure!(!photos.is_empty(), "No supported photos");
@@ -279,6 +293,11 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     );
     let scoring = enabled("score");
     let select = enabled("select");
+    let full = ingest && cluster && scoring && select;
+    ensure!(
+        !opt.pair_raw_jpeg || full,
+        "Use a full cull to enable RAW+JPEG pairing. Staged runs reuse existing pairs."
+    );
     let mut conn = db(&dir, false, ingest)?;
     // Decode and score outside the writer transaction. Only small records
     // survive these bounded worker pools. Commit in stable source order.
@@ -303,6 +322,18 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
+    for &(r, j) in &pairs {
+        let a = &prepared[r].2;
+        let b = &prepared[j].2;
+        for key in ["capture_ts", "camera"] {
+            ensure!(
+                a[key].is_null() || b[key].is_null() || a[key] == b[key],
+                "Conflicting {key} for {} and {}. Check these files or disable RAW+JPEG pairing.",
+                photos[r].display(),
+                photos[j].display()
+            );
+        }
+    }
     let mut detector = if scoring {
         crate::landmarks::Detector::configured()?
     } else {
@@ -442,6 +473,12 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         });
     }
     ensure!(tx.query_row("SELECT COUNT(*) FROM images",[],|r|r.get::<_,usize>(0))?==photos.len(),"Project includes missing or excluded originals. Restore them before re-culling, or use relink for a moved project.");
+    if full {
+        let ids: Vec<_> = frames.iter().map(|f| f.id).collect();
+        pairs::replace(&tx, &pairs, &ids)?;
+    }
+    let companions = pairs::companions(&tx)?;
+    frames.retain(|f| !companions.contains(&f.id));
     if scoring
         && (opt.taste || opt.taste_weight.is_some() || dir.join(".kehpt_taste.json").exists())
         && !opt.no_taste
@@ -603,8 +640,8 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         });
         let target = opt
             .count
-            .unwrap_or(((photos.len() as f64 * pct / 100.) as usize).max(1))
-            .min(photos.len());
+            .unwrap_or(((frames.len() as f64 * pct / 100.) as usize).max(1))
+            .min(frames.len());
         let quota = target
             .saturating_sub(
                 frames
@@ -721,6 +758,12 @@ pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {
             |r| r.get::<_, i64>(0)
         )? - int(&v["maybe"])
     );
+    let pairs: i64 = conn.query_row("SELECT COUNT(*) FROM raw_jpeg_pairs", [], |r| r.get(0))?;
+    if pairs > 0 {
+        v["total_files"] = v["total_images"].clone();
+        v["total_images"] = json!(int(&v["total_images"]) - pairs);
+        v["raw_jpeg_pairs"] = json!(pairs);
+    }
     v["bracket_sets"] = json!(brackets::read(conn)?.len());
     v["variation_groups"] = json!(meta(conn, "variation_groups:v1")?
         .as_object()

@@ -84,6 +84,28 @@ fn owned(s: &str) -> Option<bool> {
         ),
     )
 }
+// Never reconstruct an original from the sidecar name. Resolve the indexed
+// companion, then check its relationship and digest before publishing anything.
+fn paired_path(db: &Connection, dir: &Path, row: &Value, raw: &Path) -> Result<Option<PathBuf>> {
+    let Some(id) = row["jpeg_id"].as_i64() else {
+        return Ok(None);
+    };
+    let path: String = db
+        .prepare_cached("SELECT path FROM images WHERE id=?")?
+        .query_row([id], |r| r.get(0))?;
+    let path = within(dir, Path::new(&path))?;
+    ensure!(
+        raw_photo(raw)
+            && raw.is_file()
+            && path.is_file()
+            && matches!(ext(&path).as_str(), "jpg" | "jpeg")
+            && raw.parent() == path.parent()
+            && raw.file_stem() == path.file_stem(),
+        "Missing or inconsistent RAW+JPEG pair for {}",
+        raw.display()
+    );
+    Ok(Some(path))
+}
 pub fn export(
     dir: &Path,
     conn: &Connection,
@@ -115,6 +137,12 @@ pub fn export(
     let selected = selections(conn)?;
     for v in &selected {
         let p = within(dir, Path::new(text(&v["path"])))?;
+        if let Some(jpeg) = paired_path(conn, dir, v, &p)? {
+            ensure!(
+                crate::recovery::check(conn, int(&v["jpeg_id"]), &jpeg, &digest(&jpeg)?)?,
+                "Missing paired JPEG checksum"
+            );
+        }
         if p.is_file() {
             crate::recovery::check(conn, int(&v["id"]), &p, &digest(&p)?)?;
         }
@@ -431,50 +459,95 @@ impl<'a> PhotoCopy<'a> {
     ) -> Result<(PathBuf, Vec<PathBuf>)> {
         let mut targets = vec![];
         let target = unique_if(desired, &self.hash, |photo| {
-            targets.clear();
-            if reserved.contains_key(&utf(photo)?.to_lowercase()) {
-                return Ok(false);
-            }
-            for full in [false, true] {
-                let companion = self.companions.iter().find(|c| c.full == full);
-                // A renamed RAW and JPEG can share a stem. Only share an XMP
-                // when both sources expect the same edits (or both have none).
-                let key = utf(&xmp_name(photo, full, "xmp")?)?.to_lowercase();
-                let expected = companion.map_or("", |c| c.hash.as_str());
-                if reserved.get(&key).is_some_and(|hash| hash != expected) {
-                    return Ok(false);
-                }
-                let existing = existing_xmp(photo, full)?;
-                match (companion, existing) {
-                    (Some(c), Some(path)) if digest(&path)? == c.hash => targets.push(path),
-                    (Some(c), None) => targets.push(xmp_name(
-                        photo,
-                        full,
-                        c.path
-                            .extension()
-                            .and_then(|s| s.to_str())
-                            .context("Missing sidecar extension")?,
-                    )?),
-                    (None, None) => (),
-                    // Reuse an identical photo even when sidecars were opted out.
-                    (None, Some(_)) if photo.is_file() => (),
-                    _ => return Ok(false),
-                }
-            }
-            Ok(true)
+            self.accepts(photo, reserved, &mut targets)
         })?;
         Ok((target, targets))
     }
 
-    fn copy(&self, entries: &mut Vec<Value>, desired: &Path) -> Result<PathBuf> {
-        let (target, targets) = self.targets(desired, &HashMap::new())?;
-        // Publish the photo last. A retry can reuse completed companions
-        // without classifying an interrupted group as an imported photo.
-        for (c, path) in self.companions.iter().zip(targets) {
-            transfer(entries, &c.path, &path, &c.hash)?;
+    fn accepts(
+        &self,
+        photo: &Path,
+        reserved: &HashMap<String, String>,
+        targets: &mut Vec<PathBuf>,
+    ) -> Result<bool> {
+        targets.clear();
+        if reserved.contains_key(&utf(photo)?.to_lowercase()) {
+            return Ok(false);
         }
-        transfer(entries, self.source, &target, &self.hash)?;
-        Ok(target)
+        for full in [false, true] {
+            let companion = self.companions.iter().find(|c| c.full == full);
+            // A renamed RAW and JPEG can share a stem. Only share an XMP
+            // when both sources expect the same edits (or both have none).
+            let key = utf(&xmp_name(photo, full, "xmp")?)?.to_lowercase();
+            let expected = companion.map_or("", |c| c.hash.as_str());
+            if reserved.get(&key).is_some_and(|hash| hash != expected) {
+                return Ok(false);
+            }
+            let existing = existing_xmp(photo, full)?;
+            match (companion, existing) {
+                (Some(c), Some(path)) if digest(&path)? == c.hash => targets.push(path),
+                (Some(c), None) => targets.push(xmp_name(
+                    photo,
+                    full,
+                    c.path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .context("Missing sidecar extension")?,
+                )?),
+                (None, None) => (),
+                // Reuse an identical photo even when sidecars were opted out.
+                (None, Some(_)) if photo.is_file() => (),
+                _ => return Ok(false),
+            }
+        }
+        Ok(true)
+    }
+
+    fn publish(
+        &self,
+        entries: &mut Vec<Value>,
+        target: &Path,
+        targets: Vec<PathBuf>,
+        shared: bool,
+    ) -> Result<()> {
+        for (c, path) in self.companions.iter().zip(targets) {
+            if !shared || c.full {
+                transfer(entries, &c.path, &path, &c.hash)?;
+            }
+        }
+        transfer(entries, self.source, target, &self.hash)?;
+        Ok(())
+    }
+
+    fn copy(
+        &self,
+        entries: &mut Vec<Value>,
+        desired: &Path,
+        jpeg: Option<&PhotoCopy<'_>>,
+    ) -> Result<()> {
+        let reserved = HashMap::new();
+        let mut targets = vec![];
+        let mut jpeg_targets = vec![];
+        let target = unique_if(desired, &self.hash, |path| {
+            if !self.accepts(path, &reserved, &mut targets)? {
+                return Ok(false);
+            }
+            let Some(jpeg) = jpeg else { return Ok(true) };
+            let other =
+                path.with_extension(jpeg.source.extension().context("Missing JPEG extension")?);
+            ensure!(!other.is_symlink(), "Unsafe paired destination");
+            if other.try_exists()? && (!other.is_file() || digest(&other)? != jpeg.hash) {
+                return Ok(false);
+            }
+            jpeg.accepts(&other, &reserved, &mut jpeg_targets)
+        })?;
+        self.publish(entries, &target, targets, false)?;
+        if let Some(jpeg) = jpeg {
+            let other =
+                target.with_extension(jpeg.source.extension().context("Missing JPEG extension")?);
+            jpeg.publish(entries, &other, jpeg_targets, true)?;
+        }
+        Ok(())
     }
 }
 
@@ -496,15 +569,39 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
     frames.sort_by(|a, b| number(&a["capture_ts"]).total_cmp(&number(&b["capture_ts"])));
     let paths = frames
         .iter()
-        .map(|v| within(&dir, Path::new(text(&v["path"]))))
+        .map(|v| -> Result<_> {
+            let raw = within(&dir, Path::new(text(&v["path"])))?;
+            let jpeg = paired_path(&db, &dir, v, &raw)?;
+            Ok((raw, jpeg))
+        })
         .collect::<Result<Vec<_>>>()?;
     let copies = frames
         .iter()
         .zip(&paths)
-        .map(|(v, path)| -> Result<_> {
+        .map(|(v, (path, jpeg))| -> Result<_> {
             let photo = PhotoCopy::read(path, !cmd.no_sidecars)?;
             crate::recovery::check(&db, int(&v["id"]), path, &photo.hash)?;
-            Ok(photo)
+            let paired = if let Some(jpeg) = jpeg {
+                let paired = PhotoCopy::read(jpeg, !cmd.no_sidecars)?;
+                ensure!(
+                    crate::recovery::check(&db, int(&v["jpeg_id"]), jpeg, &paired.hash)?,
+                    "Missing paired JPEG checksum"
+                );
+                let shared = |p: &PhotoCopy<'_>| {
+                    p.companions
+                        .iter()
+                        .find(|c| !c.full)
+                        .map(|c| c.hash.clone())
+                };
+                ensure!(
+                    shared(&photo) == shared(&paired),
+                    "Shared XMP changed during copy planning"
+                );
+                Some(paired)
+            } else {
+                None
+            };
+            Ok((photo, paired))
         })
         .collect::<Result<Vec<_>>>()?;
     if cmd.dry_run {
@@ -514,7 +611,7 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
     let mut entries = vec![];
     let (mut scene, mut prev) = (0, None);
     let result = (|| -> Result<()> {
-        for (i, (v, photo)) in frames.iter().zip(&copies).enumerate() {
+        for (i, (v, (photo, jpeg))) in frames.iter().zip(&copies).enumerate() {
             let path = photo.source;
             let time = date(path, v)?;
             if prev.is_none_or(|t: i64| time.timestamp() - t > cmd.scene_gap as i64) {
@@ -540,7 +637,11 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
                 folder.push(format!("Scene_{scene:03}"))
             }
             let name = renamed(path, cmd.rename.as_deref(), time, v, i + 1, tier, scene)?;
-            photo.copy(&mut entries, &within(&dest, &folder.join(name))?)?;
+            photo.copy(
+                &mut entries,
+                &within(&dest, &folder.join(name))?,
+                jpeg.as_ref(),
+            )?;
         }
         Ok(())
     })();
