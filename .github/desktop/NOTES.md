@@ -1,21 +1,26 @@
-Kehpt Desktop is a local photography workspace built in Rust. The installer includes the desktop window, the Kehpt engine and LibRaw. No Python installation is required.
+Kehpt Desktop RC 2 is a local photography workspace for Apple silicon Macs, Windows x64 and Ubuntu 24.04 amd64. Each installer includes the Rust desktop app, the command-line engine and LibRaw. No Python installation is required.
+
+**This is a preview.** The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your operating system may block these builds. Check the installer against **SHA256SUMS** before installing. Back up the full project, including hidden files, and the catalogue before upgrading.
 
 ### Choose your download
 
 | System | Install |
 | --- | --- |
-| Apple silicon Mac | Open **Kehpt-macOS-arm64.dmg**, drag Kehpt into Applications and eject the disk image. |
-| Windows x64 | Run **Kehpt-Windows-x64.exe** and open Kehpt from Start. The Microsoft Visual C++ x64 runtime and OpenGL graphics drivers are required. |
-| Ubuntu 24.04 amd64 | From Downloads run `sudo apt install ./Kehpt-Linux-amd64.deb`. Start Kehpt from the app launcher. Use X11 or XWayland. |
+| Apple silicon Mac | Open **Kehpt-macOS-arm64.dmg**, drag Kehpt to Applications, eject the disk image and open the app. |
+| Windows x64 | Run **Kehpt-Windows-x64.exe** as your user and open Kehpt from Start. The Microsoft Visual C++ x64 runtime and OpenGL graphics drivers are required. |
+| Ubuntu 24.04 amd64 | From Downloads run `sudo apt install ./Kehpt-Linux-amd64.deb`. Open Kehpt from the desktop launcher or run `kehpt` in a terminal. Use X11 or XWayland. |
 
-Check the installer against **SHA256SUMS**. This is a preview. The macOS app is ad hoc signed and has no Apple notarization. The Windows installer has no publisher signature. Your operating system may block these builds.
+### Changes since RC 1
 
-### Try a shoot
+- **Import** checks planned filenames, repeat photos and library duplicates before copying. A scan plan, running copy log and summary help you recover from interrupted imports.
+- **Recovery** verifies original files and reconnects moved shoots or deep-scanned drives. Verify older projects before moving them. Keep their folder structure intact.
+- **Deliver** lets you title and preview proof galleries locally. Choose **Save list** before closing the browser session. Use the downloaded favourites file to export the selected images.
+- **RAW development** uses the bundled decoder from the desktop and command line. Camera white balance now handles files with missing multipliers. Recheck prior RAW edits before delivery because colour can change.
 
-1. Select a backed-up shoot in **Cull**, choose a genre and set the target percentage.
-2. Choose **Review** to rate frames and edit individual photos. Keep Kehpt open while the local browser session is active. Save your changes before ending the session.
-3. Use **Deliver** for JPEGs, a proof gallery or verified originals. Use **Import** for a card and a separate backup, or **Library** to index drives for offline browsing.
+### Start with a copy of a shoot
 
-Camera support varies. Optional search, speech and landmark models need separate setup. Clean-machine upgrades, real-shoot accuracy and Lightroom Classic and Capture One compatibility still need field validation. Keep the original shoot and database backups.
+In **Cull**, choose the folder, genre and target percentage. Open **Review** to rate and develop frames in the local browser. Keep Kehpt open until you save your edits. Choose **Deliver** for JPEGs, proofs or verified originals.
 
-[Setup, checksums and recovery](https://github.com/a45674567/kehpt/blob/cfb3fcfa759f83c6139fa0936c09acefacf9e339/NATIVE.md) · [Feature coverage](https://github.com/a45674567/kehpt/blob/cfb3fcfa759f83c6139fa0936c09acefacf9e339/GOALS.md)
+Installer checks cover upgrading from RC 1, rolling back and reinstalling. Camera coverage varies. Optional local search, speech and landmark models require separate setup. Real-shoot accuracy, Lightroom Classic and Capture One interoperability, and interactive Mac and Windows workstation checks remain open.
+
+[Setup and rollback](https://github.com/a45674567/kehpt/blob/a6bfa44d69b0163ef6b06eaac679e00139c57aed/NATIVE.md) · [Feature coverage](https://github.com/a45674567/kehpt/blob/a6bfa44d69b0163ef6b06eaac679e00139c57aed/GOALS.md) · [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49428364285)
