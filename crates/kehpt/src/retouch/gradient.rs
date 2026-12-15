@@ -12,14 +12,111 @@ use std::sync::LazyLock;
 enum Shape {
     Linear,
     Radial,
+    Brush,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stroke {
+    // Radius in thousandths of the short edge. Coordinates are in ten-thousandths
+    // of the oriented width and height, independent of preview size.
+    radius: u16,
+    erase: bool,
+    points: Vec<[u16; 2]>,
+}
+
+struct Segment {
+    start: [f32; 2],
+    delta: [f32; 2],
+    length2: f32,
+    radius: f32,
+    erase: bool,
+}
+
+impl Segment {
+    fn compile(strokes: &[Stroke], w: u32, h: u32) -> Vec<Self> {
+        let pos = |[x, y]: [u16; 2]| [x as f32 * w as f32 / 10000., y as f32 * h as f32 / 10000.];
+        let mut segments = Vec::new();
+        for stroke in strokes {
+            let mut start = pos(stroke.points[0]);
+            let radius = stroke.radius as f32 * w.min(h) as f32 / 1000.;
+            for &point in stroke
+                .points
+                .iter()
+                .skip(usize::from(stroke.points.len() > 1))
+            {
+                let end = pos(point);
+                let delta = [end[0] - start[0], end[1] - start[1]];
+                segments.push(Self {
+                    start,
+                    delta,
+                    length2: delta[0] * delta[0] + delta[1] * delta[1],
+                    radius,
+                    erase: stroke.erase,
+                });
+                start = end;
+            }
+        }
+        segments
+    }
+
+    // Visit only the strip of the capsule intersecting this scanline.
+    // Max/min coverage keeps a dense set of pointer events from darkening
+    // the edge more than a sparse set along the same line.
+    fn paint(&self, offset: usize, y: f32, row: &mut [f32], feather: f32) {
+        let [sx, sy] = self.start;
+        let sx = sx - offset as f32;
+        let [dx, dy] = self.delta;
+        let r = self.radius;
+        let v = y - sy;
+        if v < dy.min(0.) - r || v > dy.max(0.) + r {
+            return;
+        }
+        let [a, b] = if dy == 0. {
+            [0., 1.]
+        } else {
+            [(v - r) / dy, (v + r) / dy].map(|t| t.clamp(0., 1.))
+        };
+        let lo = (sx + (a * dx).min(b * dx) - r).floor() as usize;
+        let hi = ((sx + (a * dx).max(b * dx) + r).ceil() as usize).min(row.len());
+        if lo >= hi {
+            return;
+        }
+        for (i, coverage) in row[lo..hi].iter_mut().enumerate() {
+            let u = (lo + i) as f32 + 0.5 - sx;
+            let t = if self.length2 == 0. {
+                0.
+            } else {
+                ((u * dx + v * dy) / self.length2).clamp(0., 1.)
+            };
+            let d2 = (u - t * dx).powi(2) + (v - t * dy).powi(2);
+            if d2 >= r * r {
+                continue;
+            }
+            let amount = smooth((1. - d2.sqrt() / r) * feather);
+            *coverage = if self.erase {
+                coverage.min(1. - amount)
+            } else {
+                coverage.max(amount)
+            };
+        }
+    }
+}
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gradient {
     shape: Shape,
-    start: [f64; 2],
-    end: [f64; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    strokes: Vec<Stroke>,
     invert: bool,
     feather: u8,
     exposure: f64,
@@ -32,26 +129,45 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
     };
     ensure!(
         data.as_array().is_some_and(|v| v.len() <= 8),
-        "Expected up to 8 gradients"
+        "Expected up to 8 local masks"
     );
     let gradients: Vec<Gradient> = serde_json::from_value(data.clone())?;
+    let mut points = 0;
+    let mut strokes = 0;
     for g in &gradients {
+        for s in &g.strokes {
+            points += s.points.len();
+            strokes += 1;
+            ensure!(
+                strokes <= 96
+                    && points <= 1200
+                    && !s.points.is_empty()
+                    && (3..=150).contains(&s.radius)
+                    && s.points.iter().flatten().all(|v| *v <= 10000),
+                "Invalid brush stroke or mask limit exceeded"
+            );
+        }
+        let valid = match (g.shape, g.start, g.end) {
+            (Shape::Brush, None, None) => !g.strokes.is_empty(),
+            (Shape::Linear | Shape::Radial, Some(a), Some(b)) => {
+                a.iter().chain(&b).all(|v| (0.0..=1.0).contains(v))
+                    && (a[0] - b[0]).hypot(a[1] - b[1]) >= 0.005
+            }
+            _ => false,
+        };
         ensure!(
-            g.start
-                .iter()
-                .chain(&g.end)
-                .all(|v| (0.0..=1.0).contains(v))
-                && (g.start[0] - g.end[0]).hypot(g.start[1] - g.end[1]) >= 0.005
+            valid
                 && (1..=100).contains(&g.feather)
                 && (-4.0..=4.0).contains(&g.exposure)
                 && (-100..=100).contains(&g.saturation),
-            "Invalid gradient. Check both points and the adjustment range."
+            "Invalid local mask. Check the geometry and adjustments."
         );
     }
     Ok(gradients)
 }
 
 struct Mask {
+    segments: Vec<Segment>,
     shape: Shape,
     origin: [f32; 2],
     delta: [f32; 2],
@@ -64,11 +180,12 @@ struct Mask {
 impl Mask {
     fn new(g: &Gradient, w: u32, h: u32) -> Self {
         let scale = |[x, y]: [f64; 2]| [x as f32 * w as f32, y as f32 * h as f32];
-        let origin = scale(g.start);
-        let [x, y] = scale(g.end);
+        let origin = scale(g.start.unwrap_or([0., 0.]));
+        let [x, y] = scale(g.end.unwrap_or([1., 1.]));
         let delta = [x - origin[0], y - origin[1]];
         Self {
             shape: g.shape,
+            segments: Segment::compile(&g.strokes, w, h),
             origin,
             delta,
             norm: 1. / (delta[0] * delta[0] + delta[1] * delta[1]),
@@ -78,14 +195,32 @@ impl Mask {
             saturation: g.saturation as f32 / 100.,
         }
     }
-    fn weight(&self, x: f32, y: f32) -> f32 {
+    fn base(&self, x: f32, y: f32) -> f32 {
         let (x, y) = (x - self.origin[0], y - self.origin[1]);
         let t = match self.shape {
             Shape::Linear => 1. - (x * self.delta[0] + y * self.delta[1]) * self.norm,
             Shape::Radial => 1. - ((x * x + y * y) * self.norm).sqrt(),
+            Shape::Brush => 0.,
         };
-        let t = (t * self.width).clamp(0., 1.);
-        let weight = t * t * (3. - 2. * t);
+        smooth(t * self.width)
+    }
+    fn scanline(&self, offset: usize, y: f32, w: usize) -> Vec<f32> {
+        if self.segments.is_empty() {
+            return Vec::new();
+        }
+        let mut line: Vec<_> = (offset..offset + w)
+            .map(|x| self.base(x as f32 + 0.5, y))
+            .collect();
+        for s in &self.segments {
+            s.paint(offset, y, &mut line, self.width)
+        }
+        line
+    }
+    fn weight(&self, offset: usize, x: usize, y: f32, line: &[f32]) -> f32 {
+        let weight = line
+            .get(x)
+            .copied()
+            .unwrap_or_else(|| self.base((offset + x) as f32 + 0.5, y));
         if self.invert {
             1. - weight
         } else {
@@ -122,23 +257,34 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
         .par_chunks_exact_mut(3 * w as usize)
         .enumerate()
         .for_each(|(y, row)| {
-            for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
-                if let Some(i) = inspect {
-                    p.fill((masks[i].weight(x, y) * 255.).round() as u8);
-                    continue;
-                }
-                let mut rgb = p.map(|b| decode[b as usize]);
-                for m in &masks {
-                    let a = m.weight(x, y);
-                    if a == 0. {
+            let y = y as f32 + 0.5;
+            // Bound scratch memory even when the source is a wide panorama.
+            const STRIP: usize = 4096;
+            for (chunk, strip) in row.as_chunks_mut::<3>().0.chunks_mut(STRIP).enumerate() {
+                let offset = chunk * STRIP;
+                let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
+                    Some(m) if inspect.is_none_or(|index| index == i) => {
+                        m.scanline(offset, y, strip.len())
+                    }
+                    _ => Vec::new(),
+                });
+                for (x, p) in strip.iter_mut().enumerate() {
+                    if let Some(i) = inspect {
+                        p.fill((masks[i].weight(offset, x, y, &lines[i]) * 255.).round() as u8);
                         continue;
                     }
-                    let gain = 1. + m.gain * a;
-                    let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-                    rgb = rgb.map(|c| (c + (c - luma) * m.saturation * a) * gain);
+                    let mut rgb = p.map(|b| decode[b as usize]);
+                    for (m, line) in masks.iter().zip(&lines) {
+                        let a = m.weight(offset, x, y, line);
+                        if a == 0. {
+                            continue;
+                        }
+                        let gain = 1. + m.gain * a;
+                        let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+                        rgb = rgb.map(|c| (c + (c - luma) * m.saturation * a) * gain);
+                    }
+                    *p = rgb.map(|c| encode[(c.clamp(0., 1.) * 65535.).round() as usize]);
                 }
-                *p = rgb.map(|c| encode[(c.clamp(0., 1.) * 65535.).round() as usize]);
             }
         });
     Ok(())
@@ -149,8 +295,91 @@ mod tests {
     use super::*;
     use image::Rgb;
     use serde_json::json;
+    fn brush() -> Value {
+        json!({"shape":"brush","invert":false,"feather":60,"exposure":1.,"saturation":0,"strokes":[
+            {"radius":100,"erase":false,"points":[[1000,5000],[9000,5000]]},
+            {"radius":60,"erase":true,"points":[[5000,5000]]}
+        ]})
+    }
+
+    fn mask(g: &Value, w: u32, h: u32) -> RgbImage {
+        let layers = read(&json!({"gradients":[g]})).unwrap();
+        let mut out = RgbImage::new(w, h);
+        apply(&mut out, &layers, Some(0)).unwrap();
+        out
+    }
+
+    #[test]
+    fn brush_capsules_erase_repaint_and_keep_their_position_at_export_size() {
+        let mut g = brush();
+        let preview = mask(&g, 151, 101);
+        let full = mask(&g, 453, 303);
+        for (x, y, p) in preview.enumerate_pixels() {
+            assert!(p[0].abs_diff(full[(3 * x + 1, 3 * y + 1)][0]) <= 1);
+        }
+        assert_eq!(preview[(25, 50)][0], 255);
+        assert_eq!(preview[(75, 50)][0], 0);
+        assert_eq!(preview[(25, 61)][0], 0);
+        assert!((1..255).contains(&preview[(25, 58)][0]));
+        g["strokes"][0]["points"] = json!([[9000, 5000], [5000, 5000], [1000, 5000]]);
+        assert!(mask(&g, 151, 101) == preview);
+        g["strokes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"radius":50,"erase":false,"points":[[5000,5000]]}));
+        assert_eq!(mask(&g, 151, 101)[(75, 50)][0], 255);
+        g["invert"] = json!(true);
+        assert_eq!(mask(&g, 151, 101)[(75, 50)][0], 0);
+    }
+
+    #[test]
+    fn brush_stays_continuous_across_render_strips() {
+        let mut g = brush();
+        g["strokes"] = json!([{"radius":100,"erase":false,"points":[[2000,5000],[8000,5000]]}]);
+        let image = mask(&g, 11000, 21);
+        assert!((2200..8800).all(|x| image[(x, 10)][0] == 255));
+        assert_eq!(image[(10500, 10)][0], 0);
+    }
+    #[test]
+    fn brush_clips_at_edges_and_diagonal_direction_does_not_change_the_result() {
+        let mut g = brush();
+        g["strokes"] = json!([{"radius":120,"erase":false,"points":[[0,10000],[10000,0]]}]);
+        let first = mask(&g, 201, 101);
+        assert_eq!(first[(0, 100)][0], 255);
+        assert_eq!(first[(200, 0)][0], 255);
+        assert_eq!(first[(100, 50)][0], 255);
+        assert_eq!(first[(0, 0)][0], 0);
+        g["strokes"][0]["points"] = json!([[10000, 0], [0, 10000]]);
+        let second = mask(&g, 201, 101);
+        assert!(first
+            .pixels()
+            .zip(second.pixels())
+            .all(|(a, b)| a[0].abs_diff(b[0]) <= 1));
+    }
+
+    #[test]
+    fn invalid_stroke_geometry_and_total_budgets_are_checked_before_rendering() {
+        let g = brush();
+        let s = &g["strokes"][0];
+        for strokes in [
+            json!([]),
+            json!(vec![s; 97]),
+            json!([{"radius":50,"erase":false,"points":[]}]),
+            json!([{"radius":151,"erase":false,"points":[[1,1]]}]),
+            json!([{"radius":40,"erase":true,"points":[[0,10001]]}]),
+            json!([{"radius":40,"erase":false,"points":vec![[1,1];601]}]),
+        ] {
+            let mut invalid = g.clone();
+            invalid["strokes"] = strokes;
+            assert!(read(&json!({"gradients":[invalid,invalid]})).is_err())
+        }
+        let legacy = sample();
+        let layers = read(&json!({"gradients":[legacy]})).unwrap();
+        assert_eq!(json!(layers[0]), legacy);
+    }
+
     fn sample() -> Value {
-        json!({"shape":"linear","start":[0.25,0.5],"end":[0.75,0.5],"feather":100,"invert":false,"exposure":1,"saturation":0})
+        json!({"shape":"linear","start":[0.25,0.5],"end":[0.75,0.5],"feather":100,"invert":false,"exposure":1.0,"saturation":0})
     }
     #[test]
     fn gradients_have_bounded_geometry_and_adjustments() {
@@ -171,47 +400,47 @@ mod tests {
     }
     #[test]
     fn linear_light_and_overlaps_preserve_unaffected_pixels() {
-        let mut g = read(&json!({"gradients":[sample()]})).unwrap()[0];
+        let mut g = read(&json!({"gradients":[sample()]})).unwrap().remove(0);
         let mut image = RgbImage::from_pixel(101, 25, Rgb([100, 120, 200]));
-        apply(&mut image, &[g], None).unwrap();
+        apply(&mut image, std::slice::from_ref(&g), None).unwrap();
         assert_eq!(image[(0, 0)].0, [138, 165, 255]);
         assert_eq!(image[(100, 0)].0, [100, 120, 200]);
         assert!(image[(50, 0)][0] > 100 && image[(50, 0)][0] < 138);
         let original = RgbImage::from_fn(256, 1, |x, _| Rgb([x as u8; 3]));
         let mut im = original.clone();
         g.exposure = 0.;
-        apply(&mut im, &[g], None).unwrap();
+        apply(&mut im, std::slice::from_ref(&g), None).unwrap();
         assert_eq!(original, im);
-        let mut other = g;
+        let mut other = g.clone();
         g.exposure = 3.;
         other.exposure = -3.;
         g.invert = true;
         other.invert = true;
-        apply(&mut im, &[g, other], None).unwrap();
+        apply(&mut im, &[g.clone(), other], None).unwrap();
         assert_eq!(im[(230, 0)], original[(230, 0)]);
         g.saturation = -100;
         g.exposure = 0.;
-        apply(&mut image, &[g], None).unwrap();
+        apply(&mut image, std::slice::from_ref(&g), None).unwrap();
         let [r, b, c] = image[(100, 0)].0;
         assert!(r == b && b == c);
     }
     #[test]
     fn radial_masks_are_round_in_non_square_photos_and_invert() {
-        let mut g = read(&json!({"gradients":[sample()]})).unwrap()[0];
+        let mut g = read(&json!({"gradients":[sample()]})).unwrap().remove(0);
         g.shape = Shape::Radial;
-        g.start = [0.5, 0.5];
+        g.start = Some([0.5, 0.5]);
         let mut im = RgbImage::new(101, 61);
-        apply(&mut im, &[g], Some(0)).unwrap();
+        apply(&mut im, std::slice::from_ref(&g), Some(0)).unwrap();
         assert_eq!(im[(50, 30)].0, [255; 3]);
         assert_eq!(im[(50, 60)].0, [0; 3]);
         let mid = im[(63, 30)][0];
         assert_eq!(im[(50, 17)][0], mid);
         g.invert = true;
-        apply(&mut im, &[g], Some(0)).unwrap();
+        apply(&mut im, std::slice::from_ref(&g), Some(0)).unwrap();
         assert_eq!(im[(63, 30)][0], 255 - mid);
         g.feather = 10;
-        apply(&mut im, &[g], Some(0)).unwrap();
+        apply(&mut im, std::slice::from_ref(&g), Some(0)).unwrap();
         assert_eq!(im[(63, 30)][0], 0);
-        assert!(apply(&mut im, &[g], Some(1)).is_err());
+        assert!(apply(&mut im, std::slice::from_ref(&g), Some(1)).is_err());
     }
 }

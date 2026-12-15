@@ -86,6 +86,10 @@ select{width:62%}
  .scope button,summary{min-height:44px}
 }
 .sampling{cursor:crosshair}
+#photo.painting{touch-action:none;cursor:crosshair}
+#ink{position:absolute;display:none;pointer-events:none;opacity:.56;overflow:hidden}
+#pen-options[hidden]{display:none}
+#gradients .row button{padding-inline:9px}
 .ring{position:absolute;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 1px #151516;pointer-events:none;transform:translate(-50%,-50%)}
 #sample-ring{border-color:var(--accent);border-style:dashed}
 #after{pointer-events:none}
@@ -118,7 +122,7 @@ select{width:62%}
 <section>
 <figure>
   <div id="original-pane" hidden><img alt="Original" id="original"><b>Before</b></div>
-  <div><img alt="Preview of {{ filename }}" id="photo"><span class="ring" hidden id="sample-ring"></span><span class="ring" hidden id="brush-ring"></span><span hidden id="guide"><i></i></span><b id="after" hidden>After</b></div>
+  <div><img alt="Preview of {{ filename }}" id="photo"><svg id="ink" aria-hidden="true"><polyline/></svg><span class="ring" hidden id="sample-ring"></span><span class="ring" hidden id="brush-ring"></span><span hidden id="guide"><i></i></span><b id="after" hidden>After</b></div>
 </figure>
 <div id="film" aria-label="Project filmstrip" hidden></div>
 <footer><button id="before" aria-pressed="false">Show original</button><span role="status" id="status">Decoding original…</span></footer>
@@ -185,12 +189,15 @@ select{width:62%}
 <button type="button" id="reset-colour">Reset selected colour</button>
 </details>
 <details id="gradients">
-<summary>Local gradients<small id="gradient-count"></small></summary>
-<p>Adjust part of this photo. Click twice to set the direction or radius.</p>
-<div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button></div>
+<summary>Local masks<small id="gradient-count"></small></summary>
+<p>Click twice for a gradient or paint a freehand mask.</p>
+<div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button><button id="add-brush">+ Brush</button></div>
+<label id="pen-options" hidden><span class="row">Brush radius<output id="pen-radius"></output></span>
+<input id="pen-size" type="range" min="3" max="150" value="45"></label>
 <p id="gradient-help" aria-live="polite"></p>
 <div id="gradient-tools" hidden>
-<div class="row"><select id="layer" aria-label="Selected gradient"></select><button id="remove-gradient">Remove</button></div>
+<div class="row"><select id="layer" aria-label="Selected mask"></select><button id="remove-gradient">Remove</button></div>
+<div class="row"><button id="paint" aria-pressed="false">Paint</button><button id="erase" aria-pressed="false">Erase</button></div>
 <div class="row"><button id="invert" aria-pressed="false">Invert</button><button id="redraw">Reposition</button></div>
 <label><span class="row">Exposure<output id="local-ev-value"></output></span>
 <input id="local-ev" type="range" min="-4" max="4" step="0.05"></label>
@@ -295,18 +302,98 @@ function photoBounds(){
 function drawBrush(){
   if(!el('repairs'))return;
   const {width,height,left,top}=photoBounds();
-  const diameter=2*radius()*Math.min(width,height)+'px';
+  const diameter=2*(pen?brushRadius()/1000:radius())*Math.min(width,height)+'px';
   for(const [id,point] of [['sample-ring',sample],['brush-ring',pointer]]){
     const ring=el(id);
-    ring.hidden=!point||!repairing||!ready||comparing||busy;
+    ring.hidden=!point||(!pen&&(!repairing||!ready))||comparing||busy;
     if(!ring.hidden)Object.assign(ring.style,{left:left+point.x*width+'px',top:top+point.y*height+'px',width:diameter,height:diameter});
   }
 }
 function stopRepair(){
+  pen=null;discardStroke();
   drawing=null;
   repairing=picking=false;sample=pointer=null;
 }
 let gradients=state.gradients||[],layer=0,drawing=null,inspect=false;
+// Freehand paths are stored in oriented photo coordinates, independent of zoom.
+let pen=null,stroke=null;
+const brushRadius=()=>Number(el('pen-size').value);
+function discardStroke(){
+  stroke=null;
+  el('ink').style.display='none';
+}
+function selectPen(mode){
+  const next=mode===pen?null:mode;
+  stopRepair();
+  pen=next;
+  if(showMask||(inspect&&pen==='new')){showMask=inspect=false;schedule(0)}
+  else refresh();
+}
+function budget(){
+  const strokes=gradients.flatMap(g=>g.strokes||[]);
+  return {strokes:96-strokes.length,points:1200-strokes.reduce((n,s)=>n+s.points.length,0)};
+}
+function penControls(lock){
+  el('photo').classList.toggle('painting',!!pen);
+  el('gradient-tools').hidden||=pen==='new';
+  const limit=budget();
+  const full=limit.strokes===0||limit.points===0;
+  for(const [button,mode] of [['add-brush','new'],['paint','paint'],['erase','erase']]){
+    el(button).disabled=lock||(pen!==mode&&(full||!ready||(mode==='new'&&gradients.length>=8)));
+    el(button).setAttribute('aria-pressed',String(pen===mode));
+  }
+  el('add-brush').textContent=pen==='new'?'Cancel':'+ Brush';
+  el('pen-options').hidden=!pen;
+  el('pen-size').disabled=lock;
+  el('pen-radius').textContent=(brushRadius()/10).toFixed(1)+'%';
+  if(full)el('gradient-help').textContent='Brush limit reached. Undo a stroke or remove a mask to continue.';
+  else if(pen)el('gradient-help').textContent=(pen==='erase'?'Erase from the mask.':'Paint on the photo.')+
+    ' Esc stops. '+limit.points+' points left.';
+}
+function drawStroke(){
+  const ink=el('ink');
+  const {left,top,width,height}=photoBounds();
+  Object.assign(ink.style,{display:'block',left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+  const trail=ink.firstElementChild;
+  trail.style.strokeWidth=2*stroke.radius*Math.min(width,height)/1000;
+  trail.style.stroke=pen==='erase'?'var(--red)':'var(--accent)';
+  const coords=stroke.points.map(([x,y])=>x*width/10000+','+y*height/10000);
+  if(coords.length===1)coords.push(coords[0]);
+  trail.setAttribute('points',coords.join(' '));
+}
+function extendStroke(p,finish=false){
+  const points=stroke.points;
+  const next=[Math.round(p.x*10000),Math.round(p.y*10000)];
+  const last=points.at(-1);
+  if(last){
+    const {width,height}=photoBounds();
+    const d=Math.hypot((next[0]-last[0])*width,(next[1]-last[1])*height)/10000;
+    if(!d||(!finish&&d<Math.max(1.5,Math.min(width,height)*stroke.radius/4000)))return;
+  }
+  if(points.length>=stroke.limit){stroke.overflow=true;return}
+  points.push(next);
+  drawStroke();
+}
+function finishStroke(){
+  const {radius,points,overflow}=stroke;
+  discardStroke();
+  if(overflow){
+    message('Not enough brush points. Use a shorter stroke or remove a mask.',true);
+    return;
+  }
+  if(pen==='new'){
+    layer=gradients.length;
+    gradients=[...gradients,{shape:'brush',invert:false,feather:60,exposure:-0.5,saturation:0,
+      strokes:[{radius,points,erase:false}]}];
+    pen='paint';schedule(0);
+  }else{
+    const g=gradients[layer];
+    // Inversion follows all refinements. Keep Paint and Erase intuitive on an inverted mask.
+    const erase=(pen==='erase')!==g.invert;
+    updateGradient({strokes:[...(g.strokes||[]),{radius,points,erase}]});
+  }
+  remember();
+}
 function gradientGuide(){
   const guide=el('guide');
   if(!guide)return;
@@ -343,10 +430,12 @@ function gradientControls(){
     (drawing.start?(radial?'Click the outer edge.':'Click where the effect ends.'):
     (radial?'Click the centre.':'Click where the effect is strongest.'))+' Esc cancels.':
     inspect?'White shows full effect. Black protects the photo.':'';
-  if(!g)return;
   for(const item of document.querySelectorAll('#gradient-tools button,#gradient-tools input,#layer'))item.disabled=lock;
+  penControls(lock);
+  if(!g)return;
+  el('redraw').hidden=g.shape==='brush';
   const select=el('layer');
-  const labels=gradients.map((m,i)=>(i+1)+' · '+(m.shape==='linear'?'Linear':'Radial'));
+  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush'}[m.shape]));
   if(select.dataset.labels!==labels.join()){
     select.replaceChildren(...labels.map((s,i)=>new Option(s,i)));
     select.dataset.labels=labels.join();
@@ -392,16 +481,16 @@ function placeGradient(point){
 if(el('gradients')){
   for(const shape of ['linear','radial'])el('add-'+shape).onclick=()=>beginGradient(shape);
   el('redraw').onclick=()=>beginGradient(gradients[layer].shape,true);
-  el('layer').onchange=e=>{layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
+  el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
   el('invert').onclick=()=>{updateGradient({invert:!gradients[layer].invert});remember()};
   el('remove-gradient').onclick=()=>{
-    gradients=gradients.filter((g,i)=>i!==layer);
+    stopRepair();gradients=gradients.filter((g,i)=>i!==layer);
     inspect=false;schedule(0);remember();
   };
-  el('inspect-gradient').onclick=()=>{stopRepair();showMask=false;inspect=!inspect;schedule(0)};
+  el('inspect-gradient').onclick=()=>{if(!pen)stopRepair();showMask=false;inspect=!inspect;schedule(0)};
   el('gradients').ontoggle=()=>{
     if(!el('gradients').open){
-      if(drawing)stopRepair();
+      if(drawing||pen)stopRepair();
       if(inspect){inspect=false;schedule(0)}else refresh();
     }
   };
@@ -467,7 +556,7 @@ function repairControls(){
   el('clear-repairs').disabled=busy||!spots.length;
   el('repair').textContent=repairing?'Cancel':'Pick source';
   el('repair').setAttribute('aria-pressed',String(repairing));
-  el('photo').classList.toggle('sampling',(repairing||picking||!!drawing)&&!comparing);
+  el('photo').classList.toggle('sampling',(repairing||picking||!!drawing||!!pen)&&!comparing);
   el('brush-help').textContent=spots.length>=96?'Repair limit reached. Undo or clear to continue.':
     sample?'Click the spot to repair on the edited photo. Press Esc to cancel.':
     repairing?'Click a clean area on the edited photo to sample. Press Esc to cancel.':
@@ -485,7 +574,37 @@ if(el('repairs')){
   el('repair').onclick=()=>{const next=!repairing;stopRepair();repairing=next;if(showMask||inspect){inspect=showMask=false;schedule(0)}else refresh()};
   el('repairs').ontoggle=()=>{if(!el('repairs').open&&repairing){stopRepair();refresh()}};
   el('radius').oninput=el('opacity').oninput=repairControls;
-  photo.onpointermove=e=>{if(repairing||drawing){pointer=point(e);drawBrush();gradientGuide()}};
+  el('add-brush').onclick=()=>selectPen('new');
+  el('paint').onclick=()=>selectPen('paint');
+  el('erase').onclick=()=>selectPen('erase');
+  el('pen-size').oninput=()=>{penControls(false);drawBrush()};
+  photo.onpointerdown=e=>{
+    if(!pen||busy||comparing||loadingOriginal||stroke||e.button!==0||!e.isPrimary)return;
+    const p=point(e),left=budget();
+    if(!p||!left.points||!left.strokes)return;
+    e.preventDefault();
+    photo.setPointerCapture(e.pointerId);
+    stroke={id:e.pointerId,radius:brushRadius(),limit:left.points,points:[]};
+    extendStroke(p);
+  };
+  photo.onpointermove=e=>{
+    if(stroke&&e.pointerId!==stroke.id)return;
+    if(repairing||drawing||pen){pointer=point(e);drawBrush();gradientGuide()}
+    if(stroke){
+      if(pointer)extendStroke(pointer);
+      else finishStroke();
+    }
+  };
+  photo.onpointerup=e=>{
+    if(stroke?.id!==e.pointerId)return;
+    const p=point(e);
+    if(p)extendStroke(p,true);
+    finishStroke();
+  };
+  photo.onlostpointercapture=photo.onpointercancel=e=>{
+    if(stroke?.id===e.pointerId)discardStroke();
+  };
+
   photo.onpointerleave=()=>{pointer=null;drawBrush();gradientGuide()};
   photo.onclick=e=>{
     if(drawing){placeGradient(point(e));return}
@@ -503,7 +622,7 @@ if(el('repairs')){
   };
   el('clear-repairs').onclick=()=>{spots=[];stopRepair();schedule(0);remember()};
   new ResizeObserver(()=>{drawBrush();gradientGuide()}).observe(photo);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(repairing||picking||drawing)){stopRepair();refresh()}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(repairing||picking||drawing||pen)){stopRepair();refresh()}});
 }
 let points={},drawPoints=()=>{};
 if(el('curves')){
@@ -739,7 +858,7 @@ async function preview(){
     histogram(el('photo'));
     plotCurve(result.headers.get('X-Kehpt-Curve'));
     ready=true;
-    message(comparing?'Original · preview':inspect?'Gradient mask · preview only':showMask?'Backdrop mask · preview only':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
+    message(comparing?'Original · preview':inspect?'Local mask · preview only':showMask?'Backdrop mask · preview only':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
   }catch(e){
     if(current===version)message(e.message,true);
   }finally{

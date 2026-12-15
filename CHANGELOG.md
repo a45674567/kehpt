@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Paint or erase local exposure and saturation adjustments in Develop. Refine existing gradients, inspect masks and undo individual strokes.
 - Read camera and exposure details from plain Sigma X3F property lists in Cull and Library. Refresh missing camera details on rescan without rebuilding existing previews.
 - Compare original detail across a burst in Survey. Pick a point or press D for a centre crop, then rate and switch frames without decoding them again.
 - Load thumbnails and controls near the visible rows when reviewing more than 200 photos. Keep keyboard focus and navigation across the full shoot.

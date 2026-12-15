@@ -98,6 +98,47 @@ async function editor(page) {
   await mark(0);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#guide', {state:'hidden'});
+  await page.click('#inspect-gradient');
+  await ready();
+  await page.click('#erase');
+  await mark(0);
+  await ready();
+  assert.ok((await pixels())[1].every(c => c < 15));
+  await page.click('#undo');
+  await ready();
+  assert.deepEqual(await pixels(), radial);
+  await page.click('#add-brush');
+  await ready();
+  const r = await page.locator('#photo').boundingBox();
+  const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+  const dx = Math.min(r.width, r.height * 1.5) * 0.37;
+  await page.mouse.move(cx - dx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + dx, cy, {steps: 16});
+  await page.waitForSelector('#ink:visible');
+  await page.mouse.up();
+  await ready();
+  assert.equal(await page.inputValue('#layer'), '2');
+  await page.click('#inspect-gradient');
+  await ready();
+  assert.ok((await pixels()).flat().every(c => c > 240));
+  await page.click('#erase');
+  await mark(0);
+  await ready();
+  const brushed = await pixels();
+  assert.ok(brushed[0][0] > 240 && brushed[1][0] < 15 && brushed[2][0] > 240);
+  await page.click('#undo');
+  await ready();
+  assert.ok((await pixels())[1][0] > 240);
+  await page.click('#redo');
+  await ready();
+  assert.deepEqual(await pixels(), brushed);
+  await page.click('#paint');
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await pixels(), brushed);
   await page.click('#gradients summary');
   const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24">
@@ -132,7 +173,7 @@ async function editor(page) {
   await Promise.all([page.waitForResponse(r => r.url().endsWith('/save') && r.ok()), page.click('#save')]);
   await page.reload();
   await ready();
-  assert.equal(await page.locator('#layer option').count(), 2);
+  assert.equal(await page.locator('#layer option').count(), 3);
   assert.equal(await page.getAttribute('#invert', 'aria-pressed'), 'true');
   assert.equal(await page.inputValue('#luminance_blue'), '1');
   assert.equal(await page.inputValue('#vibrance'), '47');
@@ -141,7 +182,7 @@ async function editor(page) {
   assert.equal(await page.inputValue('#point-y'), '130');
   assert.deepEqual(await pixels(), edited);
   assert.ok(await page.isDisabled('#save'));
-  console.log('Passed backdrop selection, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
+  console.log('Passed backdrop selection, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 
 // Generate a second shoot from the editor chart. Only the exposure metadata
