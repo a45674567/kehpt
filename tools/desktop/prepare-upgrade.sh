@@ -30,12 +30,19 @@ else
   echo "$expected  $baseline" | shasum -a 256 -c -
 fi
 cp "build/installers/$file" "$out/candidate.$ext"
-harness=$(cargo test --release --locked --offline --workspace --test upgrade --no-run --message-format=json |
-  jq -r 'select(.target.name=="upgrade" and .executable!=null) | .executable' | tr -d '\r')
-if [[ $ext == exe ]]; then harness=$(cygpath -u "$harness"); fi
-test -f "$harness"
-if [[ $ext == exe ]]; then
-  cp "$harness" "$out/check.exe"
-else
-  install -m 755 "$harness" "$out/check"
+stage_check() {
+  local suite="$1" target="$2" harness
+  harness=$(cargo test --release --locked --offline --workspace --test "$suite" --no-run --message-format=json |
+    jq -r --arg name "$suite" 'select(.target.name==$name and .executable!=null) | .executable' | tr -d '\r')
+  if [[ $ext == exe ]]; then
+    harness=$(cygpath -u "$harness")
+    cp "$harness" "$out/$target.exe"
+  else
+    install -m 755 "$harness" "$out/$target"
+  fi
+}
+stage_check upgrade check
+if [[ $ext == deb ]]; then
+  stage_check installed installed
+  stage_check workflows workflows
 fi

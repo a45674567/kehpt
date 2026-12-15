@@ -47,12 +47,41 @@ pub fn photo(p: &Path) -> bool {
     )
 }
 
+// Anchor the decoder to the installed executable, even when launched through
+// a symlink. A standalone CLI must never search the shoot or working folder.
+fn packaged_raw(executable: &Path) -> Option<PathBuf> {
+    let dir = executable.parent()?;
+    if cfg!(windows) {
+        return Some(dir.join("libraw.dll"));
+    }
+    if !dir.join("kehpt-desktop").is_file() {
+        return None;
+    }
+    if cfg!(target_os = "macos") && dir.ends_with("Contents/MacOS") {
+        let contents = dir.parent()?;
+        if contents.join("Info.plist").is_file() {
+            return Some(contents.join("Frameworks/libraw_r.dylib"));
+        }
+    }
+    if cfg!(target_os = "linux") && dir.ends_with("usr/lib/kehpt") {
+        return Some(dir.join("libraw_r.so"));
+    }
+    None
+}
+
 fn raw_library() -> Result<libloading::Library> {
     let mut candidates = vec![];
     if let Some(v) = std::env::var_os("KEHPT_LIBRAW") {
         let p = PathBuf::from(v);
         ensure!(p.is_absolute(), "KEHPT_LIBRAW must be absolute");
         candidates.push(p)
+    } else if let Some(path) = packaged_raw(&std::env::current_exe()?) {
+        ensure!(
+            path.is_file(),
+            "Missing LibRaw at {}. Reinstall the package or set KEHPT_LIBRAW.",
+            path.display()
+        );
+        candidates.push(path);
     } else {
         for dir in [
             "/opt/homebrew/lib",
@@ -75,14 +104,10 @@ fn raw_library() -> Result<libloading::Library> {
                 candidates.push(Path::new(dir).join(name));
             }
         }
-        #[cfg(windows)]
-        if let Some(dir) = std::env::current_exe()?.parent() {
-            candidates.push(dir.join("libraw.dll"));
-        }
     }
     for p in candidates {
         if p.is_absolute() && p.is_file() {
-            // Only the explicitly trusted installation or known system locations.
+            // Only the explicit override, the installed package or known system locations.
             return Ok(unsafe { libloading::Library::new(p) }?);
         }
     }

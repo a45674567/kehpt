@@ -20,7 +20,7 @@ The native workflow exercises RC 1, upgrade, rollback and reinstallation on a si
 
 - On macOS the check copies the signed bundle to a private Applications directory, ejects the DMG and opens a window after each change. The signature is ad hoc. Gatekeeper and Apple notarization still require separate validation.
 - On Windows a disposable GitHub-hosted runner runs the per-user installers and uninstaller. The desktop startup check verifies the engine. Interactive window behavior, file dialogs, SmartScreen and signing still need a Windows workstation.
-- On Linux a fresh Ubuntu 24.04 container uses APT to install both packages and remove Kehpt. The test runs the app as an ordinary user on a virtual display and checks that Python is absent. To reproduce after staging, run the following from the repository root.
+- On Linux a fresh Ubuntu 24.04 container uses APT to install both packages and remove Kehpt. The test runs the app as an ordinary user on a virtual display, checks that Python is absent and runs both installed workflow suites after upgrading. RC 2 must find its bundled RAW decoder without an environment override. To reproduce after staging, run the following from the repository root.
 
 ```sh
 docker run --rm -i -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 bash -se < tools/desktop/upgrade-linux.sh

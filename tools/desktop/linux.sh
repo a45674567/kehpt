@@ -3,6 +3,8 @@ set -euo pipefail
 root=build/debian
 bin="$root/usr/lib/kehpt"
 mkdir -p "$bin" "$root/DEBIAN" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/1024x1024/apps" build/installers
+mkdir -p "$root/usr/bin"
+ln -sfn ../lib/kehpt/kehpt "$root/usr/bin/kehpt"
 install -m 755 target/release/{kehpt,kehpt-desktop} build/libraw_r.so "$bin/"
 # Keep the declared Ubuntu 24.04 baseline even when build images change.
 for file in "$bin"/{kehpt,kehpt-desktop,libraw_r.so}; do
@@ -41,6 +43,7 @@ deb=build/installers/Kehpt-Linux-amd64.deb
 dpkg-deb --root-owner-group --build "$root" "$deb"
 dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" build/unpacked
+build/unpacked/usr/bin/kehpt --version
 build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
 if [[ -n "${DISPLAY:-}" ]]; then
   build/unpacked/usr/lib/kehpt/kehpt-desktop --test-window

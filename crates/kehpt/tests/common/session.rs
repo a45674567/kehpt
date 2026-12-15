@@ -54,9 +54,16 @@ impl Installation {
                 "Missing packaged LibRaw at {}",
                 raw.display()
             );
-            // Match the desktop launcher's library location without accepting
-            // a system installation or an override from the build machine.
-            cmd.env("KEHPT_LIBRAW", raw);
+            // Only RC 1 needed its GUI to pass the decoder location. Exercise
+            // the candidate directly, with no override from the build host.
+            if matches!(
+                std::env::var("KEHPT_UPGRADE_PHASE").as_deref(),
+                Ok("initial" | "rollback")
+            ) {
+                cmd.env("KEHPT_LIBRAW", raw);
+            } else {
+                cmd.env_remove("KEHPT_LIBRAW");
+            }
         }
         cmd.current_dir(t)
             .env("HOME", t)

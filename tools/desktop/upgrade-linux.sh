@@ -26,11 +26,24 @@ for phase in initial upgrade rollback reinstall; do
   esac
   check_no_python
   test -f /usr/share/applications/kehpt.desktop
+  if [[ $phase == upgrade || $phase == reinstall ]]; then
+    test "$(readlink -f /usr/bin/kehpt)" = "$KEHPT_TEST_PACKAGE/kehpt"
+    runuser -u photographer -- kehpt --version
+  else
+    test ! -L /usr/bin/kehpt
+  fi
   runuser -u photographer -- xvfb-run -a "$KEHPT_TEST_PACKAGE/kehpt-desktop" --test-window
+  if [[ $phase == upgrade ]]; then
+    for suite in installed workflows; do
+      install -m 755 "/trial/$suite" "/usr/local/bin/check-$suite"
+      runuser -u photographer -- "check-$suite" --include-ignored
+    done
+  fi
   runuser -u photographer -- env KEHPT_UPGRADE_PHASE="$phase" check-upgrade --ignored --nocapture
 done
 apt-get purge -y kehpt
 test ! -e /usr/share/applications/kehpt.desktop
+test ! -L /usr/bin/kehpt
 test ! -e "$KEHPT_TEST_PACKAGE/kehpt-desktop"
 test ! -e "$KEHPT_TEST_PACKAGE/kehpt"
 test ! -e "$KEHPT_TEST_PACKAGE/libraw_r.so"

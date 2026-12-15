@@ -17,16 +17,6 @@ fn engine() -> std::io::Result<Command> {
     let binary =
         std::env::current_exe()?.with_file_name(if cfg!(windows) { "kehpt.exe" } else { "kehpt" });
     let mut command = Command::new(&binary);
-    #[cfg(unix)]
-    if std::env::var_os("KEHPT_LIBRAW").is_none() {
-        #[cfg(target_os = "macos")]
-        let lib = binary.with_file_name("../Frameworks/libraw_r.dylib");
-        #[cfg(not(target_os = "macos"))]
-        let lib = binary.with_file_name("libraw_r.so");
-        if lib.is_file() {
-            command.env("KEHPT_LIBRAW", lib);
-        }
-    }
     command.stdin(Stdio::null());
     #[cfg(windows)]
     {

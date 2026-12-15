@@ -28,6 +28,16 @@ Main builds identify themselves as **0.5.0-rc.2**. Check the version in the desk
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
 
+## Run the CLI included in Desktop RC 2
+
+The desktop app and its command line use the same packaged RAW decoder. No extra LibRaw installation is needed for these commands. Use the full path when another version is on PATH.
+
+| Platform | Check the packaged engine |
+| --- | --- |
+| Apple silicon Mac | `/Applications/Kehpt.app/Contents/MacOS/kehpt --version` |
+| Windows PowerShell, default installation | `& "$env:LOCALAPPDATA\Programs\Kehpt\kehpt.exe" --version` |
+| Ubuntu | `/usr/bin/kehpt --version` |
+
 ## Install the CLI
 
 Use the matching native artifact from the Tests workflow on main or build from this checkout with current stable Rust and the platform C toolchain. The first build fetches the locked dependencies. On Windows use the MSVC toolchain.
@@ -113,7 +123,7 @@ kehpt library relink Travel NEW_FOLDER
 
 ## Format and model dependencies
 
-- JPEG and TIFF work with the built-in decoders. RAW development loads the LibRaw C library. Install LibRaw locally. If detection fails, set `KEHPT_LIBRAW` to the absolute path of a trusted shared library. The tested Linux build used LibRaw 0.22 with X3F tools. Desktop packages on main after RC 1 use LibRaw’s camera white balance mode, including its fallback for missing multipliers. With a stock LibRaw shared library, Kehpt uses available camera multipliers directly. The results can differ for files with missing or pre-applied white balance. Recheck earlier edits against the originals before delivering. Camera support varies by build.
+- JPEG and TIFF work with the built-in decoders. RAW development loads the LibRaw C library. Install LibRaw locally for a standalone CLI. If detection fails, set `KEHPT_LIBRAW` to the absolute path of a trusted shared library. The tested Linux build used LibRaw 0.22 with X3F tools. Desktop packages on main after RC 1 use LibRaw’s camera white balance mode, including its fallback for missing multipliers. With a stock LibRaw shared library, Kehpt uses available camera multipliers directly. The results can differ for files with missing or pre-applied white balance. Recheck earlier edits against the originals before delivering. Camera support varies by build.
 - Face scoring works offline with the built-in OpenCV Haar classifier data. For landmarks and blendshapes, run `kehpt setup` and set `KEHPT_MEDIAPIPE_1_4` to an absolute path to the trusted MediaPipe Tasks **1.4.0** C shared library. Use only that ABI. Linux testing used libmediapipe.so with EGL and GLESv2. Use `KEHPT_FACE_BACKEND=haar` to force the built-in detector or `mediapipe` to require landmarks.
 - For content search, set `ORT_DYLIB_PATH` to an absolute trusted ONNX Runtime shared library supporting API 20. Run `kehpt setup --search` with curl installed. Kehpt verifies and reuses the CLIP tokenizer and both encoders under the user's .kehpt/models directory.
 - For audio and video metadata, install FFprobe. For speech install FFmpeg and whisper.cpp's `whisper-cli` on PATH, or specify the executable with `KEHPT_WHISPER`. Run `kehpt setup --speech` to install the verified multilingual GGML Tiny model. Prior CTranslate2 weights are a different format. Existing transcripts remain readable. New transcription writes temporary PCM to disk, so allow roughly 115 MB per hour of audio plus working space.
