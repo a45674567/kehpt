@@ -441,6 +441,10 @@ Use a UTF-8 RGB `.cube` file designed for sRGB, up to 16 MiB, with 2–65 sample
 
 Kehpt prepares one section at a time in memory, up to 960 × 540 and 30 fps. Close the player to discard it. A conversion already in progress can take a moment to finish. This preview has no LUT and requires an available local drive and a known clip duration.
 
+**Review AVCHD on main.** Scan a folder containing individual `.MTS` or `.M2TS` clips in Library, then select **Preview with FFmpeg**. Use **Deliver → Video** to create an MP4. Each camera segment stays separate. Playlists and automatic joining of spanned recordings are unsupported.
+
+Deep scans show field order when available. For streams tagged as interlaced, Kehpt uses FFmpeg’s `bwdif` filter to deinterlace marked frames before thumbnail extraction, preview, stabilisation or export, keeping the source frame rate. The MP4 manifest records the source codec and whether deinterlacing was enabled. Incorrect or missing field tags can leave combing visible. Check fast movement before sharing.
+
 **Check a look.** Choose a 3D LUT before opening the library, enable **Preview LUT** and play a browser-compatible SDR clip. A graded view appears under the player. Play, pause and seek in the original. The comparison uses the browser’s video decoder, scales the longer edge to at most 512 pixels and may drop preview frames on slower machines. The original stays unchanged.
 
 **Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. Optionally select a LUT and enable **Stabilise motion**. The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges. This is optical stabilisation with no gyroscope or camera calibration input.
@@ -451,7 +455,7 @@ kehpt library browse --lut dusk.cube --lut-strength 70
 kehpt video "Handheld take.mov" Review --stabilize --lut dusk.cube --lut-strength 70
 ```
 
-Video indexing, converted previews and export require FFmpeg and FFprobe on PATH. Install a build with libx264 and AAC for MP4 output, libvidstab for stabilisation and the lut3d filter for grading. Kehpt invokes your local executables. It does not bundle these codecs. Supported input containers include MP4, MOV, WebM, AVI, MKV, MXF and MPEG when the decoder is available. Use standard dynamic range footage. Files tagged PQ or HLG are rejected.
+Video indexing, converted previews and export require FFmpeg and FFprobe on PATH. Install a build with libx264 and AAC for MP4 output, libvidstab for stabilisation and the lut3d filter for grading. Kehpt invokes your local executables. It does not bundle these codecs. Supported input containers include MP4, MOV, WebM, AVI, MKV, MXF, MTS, M2TS and MPEG when the decoder is available. Use standard dynamic range footage. Files tagged PQ or HLG are rejected.
 
 The new folder contains `video.mp4` and a manifest with the source and output checksums. The export keeps the first video stream and, when present, the first audio stream as AAC. It omits subtitles, chapters and additional tracks. The browser and renderer interpolate the same 65-sample-per-axis display LUT. Decoder colour conversion and compression can change the final appearance. Keep your original for mastering.
 

@@ -875,7 +875,8 @@ impl Workspace {
                             .add_filter(
                                 "Video",
                                 &[
-                                    "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg", "mpeg",
+                                    "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg",
+                                    "mpeg", "mts", "m2ts",
                                 ],
                             )
                             .pick_file()

@@ -62,6 +62,10 @@ After importing the same three files and one test XMP to a library and backup, t
 
 This checks file handling on three examples. The matching files establish that the render paths agree. Mask accuracy around hair and other difficult boundaries still needs visual review. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
 
+### Camera video checks
+
+Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, AAC, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.
+
 ### Full-resolution rendering
 
 The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft vibrance, shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.

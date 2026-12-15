@@ -33,7 +33,7 @@ fn run(command: &mut Command, step: &str) -> Result<Vec<u8>> {
 const FORMATS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mxf";
 fn inspect(path: &std::path::Path) -> Result<Value> {
     let raw=crate::bounded::output(Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
-        "-show_entries","stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),512*1024,"ffprobe","Cannot inspect this clip. Check the container and codec.")?;
+        "-show_entries","stream=codec_type,codec_name,width,height,color_transfer,field_order,duration:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),512*1024,"ffprobe","Cannot inspect this clip. Check the container and codec.")?;
     let data: Value = serde_json::from_slice(&raw)?;
     let streams = data["streams"].as_array().context("No media streams")?;
     let video = streams
@@ -51,19 +51,33 @@ fn inspect(path: &std::path::Path) -> Result<Value> {
         "Unsupported video dimensions"
     );
     let audio = streams.iter().any(|v| v["codec_type"] == "audio");
+    let interlaced = matches!(text(&video["field_order"]), "tt" | "bb" | "tb" | "bt");
     Ok(
-        json!({"width":width,"height":height,"audio":audio,"codec":video["codec_name"],"duration":text(&data["format"]["duration"]).parse::<f64>().ok()}),
+        json!({"interlaced":interlaced,"width":width,"height":height,"audio":audio,
+               "codec":video["codec_name"],"duration":text(&data["format"]["duration"]).parse::<f64>().ok(),
+               "picture_duration":text(&video["duration"]).parse::<f64>().ok()}),
     )
 }
 
 pub fn supported(ext: &str) -> bool {
     matches!(
         ext,
-        "mp4" | "webm" | "mov" | "avi" | "mkv" | "mxf" | "m4v" | "mpg" | "mpeg"
+        "mp4" | "webm" | "mov" | "avi" | "mkv" | "mxf" | "m4v" | "mpg" | "mpeg" | "mts" | "m2ts"
     )
 }
 
 pub const WINDOW: u64 = 20;
+
+// Keep the source frame cadence. Only enable field processing when the
+// decoder reports an interlaced stream, before scaling or motion analysis.
+const DEINTERLACE: &str = "bwdif=mode=send_frame:parity=auto:deint=interlaced";
+fn video_filter(info: &Value, filter: &str) -> String {
+    if info["interlaced"] == true {
+        format!("{DEINTERLACE},{filter}")
+    } else {
+        filter.to_owned()
+    }
+}
 
 /// Create a short, seekable SDR preview in memory. No permanent proxy or
 /// temporary file is written, even when the desktop session ends mid-encode.
@@ -71,28 +85,94 @@ pub fn review(asset: &Value, start: u64) -> Result<crate::web::Reply> {
     let path = crate::library::source(asset)?;
     ensure!(supported(&ext(&path)), "Choose a local video file");
     let info = inspect(&path)?;
-    let length = info["duration"]
+    // Audio padding can extend beyond the final frame in camera streams.
+    let length = info["picture_duration"]
         .as_f64()
+        .filter(|d| d.is_finite() && *d > 0.)
+        .or_else(|| info["duration"].as_f64())
         .filter(|d| d.is_finite() && *d > 0.)
         .context("The clip duration is unavailable")?;
     ensure!(
         (start as f64) < length,
         "Start time is past the end of the clip"
     );
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args([
+        "-nostdin",
+        "-v",
+        "error",
+        "-xerror",
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        FORMATS,
+        "-threads",
+        "2",
+    ]);
+    if matches!(ext(&path).as_str(), "mts" | "m2ts") {
+        // Transport streams can start with a nonzero clock. Seek a few
+        // seconds early to recover the reference frames, then trim on the
+        // original timeline to avoid repeating footage at section joins.
+        cmd.args(["-copyts", "-start_at_zero"]);
+        if start > 4 {
+            cmd.args(["-ss", &(start - 4).to_string()]);
+        }
+        cmd.arg("-i").arg(&path).args(["-ss", &start.to_string()]);
+    } else {
+        cmd.args(["-ss", &start.to_string(), "-i"]).arg(&path);
+    }
+    let scale=video_filter(&info,"scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2");
     let bytes = crate::bounded::output(
-        Command::new("ffmpeg")
-            .args(["-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
-                "-format_whitelist", FORMATS, "-threads", "2", "-ss", &start.to_string(), "-i"])
-            .arg(&path)
-            .args(["-t", &WINDOW.to_string(), "-map", "0:V:0", "-map", "0:a:0?",
-                "-map_metadata", "-1", "-map_chapters", "-1", "-filter_threads", "2",
-                "-vf", "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-                "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "23",
-                "-maxrate", "2M", "-bufsize", "4M", "-fpsmax", "30", "-g", "30", "-bf", "0", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-ac", "2", "-b:a", "128k",
-                "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-                "-f", "mp4", "pipe:1"]),
-        12 * 1024 * 1024, "ffmpeg", "Preview failed. Check the input codec and FFmpeg support for libx264 and AAC."
+        cmd.args([
+            "-t",
+            &WINDOW.to_string(),
+            "-map",
+            "0:V:0",
+            "-map",
+            "0:a:0?",
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-filter_threads",
+            "2",
+            "-vf",
+            &scale,
+            "-c:v",
+            "libx264",
+            "-threads",
+            "2",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "23",
+            "-maxrate",
+            "2M",
+            "-bufsize",
+            "4M",
+            "-fpsmax",
+            "30",
+            "-g",
+            "30",
+            "-bf",
+            "0",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "frag_keyframe+empty_moov+default_base_moof",
+            "-f",
+            "mp4",
+            "pipe:1",
+        ]),
+        12 * 1024 * 1024,
+        "ffmpeg",
+        "Preview failed. Check the input codec and FFmpeg support for libx264 and AAC.",
     )?;
     ensure!(
         bytes.windows(4).any(|b| b == b"moof"),
@@ -143,12 +223,18 @@ pub fn export(args: &Video) -> Result<Value> {
         cmd
     };
     let mut filters = Vec::new();
+    if input["interlaced"] == true {
+        filters.push(DEINTERLACE);
+    }
     if args.stabilize {
         run(
             ffmpeg().args([
                 "-an",
                 "-vf",
-                "vidstabdetect=shakiness=6:accuracy=15:result=motion.trf",
+                &video_filter(
+                    &input,
+                    "vidstabdetect=shakiness=6:accuracy=15:result=motion.trf",
+                ),
                 "-f",
                 "null",
                 "-",
@@ -220,7 +306,7 @@ pub fn export(args: &Video) -> Result<Value> {
         ensure!((a - b).abs() <= 0.5, "Unexpected change in video duration");
     }
     let sha = digest(&output)?;
-    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize,
+    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize,"deinterlaced":input["interlaced"],"source_codec":input["codec"],
         "lut_sha256":grade.as_ref().map(|g|&g.sha256),"lut_strength":grade.as_ref().map(|g|g.strength),"video":info});
     fs::create_dir(&dest)?;
     output.persist_noclobber(dest.join("video.mp4"))?;
@@ -259,7 +345,7 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         let name = format!("clip-v1-{hash}.jpg");
         let target = models::preview(dir, &name)?;
         if !target.is_file() {
-            inspect(&file)?;
+            let info = inspect(&file)?;
             let jpeg = run(
                 Command::new("ffmpeg")
                     .args([
@@ -283,7 +369,10 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
                         "-frames:v",
                         "1",
                         "-vf",
-                        "scale=640:640:force_original_aspect_ratio=decrease,thumbnail=30",
+                        &video_filter(
+                            &info,
+                            "scale=640:640:force_original_aspect_ratio=decrease,thumbnail=30",
+                        ),
                         "-map_metadata",
                         "-1",
                         "-c:v",

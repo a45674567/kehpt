@@ -139,26 +139,10 @@ pub struct Find {
     pub offset: i64,
 }
 pub fn media(s: &str) -> bool {
-    matches!(
-        s,
-        "mp4"
-            | "webm"
-            | "mov"
-            | "mp3"
-            | "wav"
-            | "ogg"
-            | "m4a"
-            | "flac"
-            | "avi"
-            | "mkv"
-            | "mxf"
-            | "m4v"
-            | "mpg"
-            | "mpeg"
-    )
+    crate::video::supported(s) || matches!(s, "mp3" | "wav" | "ogg" | "m4a" | "flac")
 }
 fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
-    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
+    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
     let v: Value = serde_json::from_slice(&data.stdout)?;
     let mut info = json!({});
     for item in v["streams"].as_array().context("No streams")? {
@@ -166,6 +150,14 @@ fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
             info["Video"] = item["codec_name"].clone();
             info["Dimensions"] = json!(format!("{} × {}", item["width"], item["height"]));
             info["Pixel format"] = item["pix_fmt"].clone();
+            if let Some(order) = item["field_order"].as_str() {
+                info["Field order"] = json!(match order {
+                    "tt" | "bt" => "Interlaced · top field first",
+                    "bb" | "tb" => "Interlaced · bottom field first",
+                    "progressive" => "Progressive",
+                    _ => "Unknown",
+                });
+            }
             info["Frame rate"] = item["avg_frame_rate"].clone();
         } else if item["codec_type"] == "audio" {
             info["Audio"] = item["codec_name"].clone();

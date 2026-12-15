@@ -218,11 +218,6 @@ mod session;
 #[test]
 #[ignore = "requires FFmpeg with libx264, AAC and FFprobe"]
 fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source() {
-    use serde_json::json;
-    use std::{
-        io::{BufRead, BufReader},
-        process::Stdio,
-    };
     let temp = tempfile::tempdir().unwrap();
     let t = temp.path();
     fs::create_dir(t.join("drive")).unwrap();
@@ -257,9 +252,89 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
             source,
         ],
     );
+    check_review_interval(t, source);
+}
+
+#[test]
+#[ignore = "requires FFmpeg with libx264, AC-3, bwdif and FFprobe"]
+fn interlaced_avchd_keeps_time_and_audio_across_review_and_export() {
+    let temp = tempfile::tempdir().unwrap();
+    let t = temp.path();
+    fs::create_dir(t.join("drive")).unwrap();
+    let source = "drive/00123.MTS";
+    ffmpeg(
+        t,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:size=160x96:rate=50:duration=20",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:size=160x96:rate=50:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=22",
+            "-filter_complex",
+            "[0:v][1:v]concat=n=2:v=1:a=0,tinterlace=mode=interleave_top[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "2:a",
+            "-c:v",
+            "libx264",
+            "-flags",
+            "+ildct+ilme",
+            "-x264-params",
+            "tff=1",
+            "-g",
+            "25",
+            "-c:a",
+            "ac3",
+            "-mpegts_m2ts_mode",
+            "1",
+            "-f",
+            "mpegts",
+            source,
+        ],
+    );
+    let original = fs::read(t.join(source)).unwrap();
+    fs::copy(t.join(source), t.join("second.m2ts")).unwrap();
+    let out = common::engine()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .current_dir(t)
+        .args(["video", "second.m2ts", "export"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(t.join("export/manifest.json")).unwrap()).unwrap();
+    assert_eq!(report["deinterlaced"], true);
+    assert_eq!(report["source_codec"], "h264");
+    assert_eq!(report["video"]["interlaced"], false);
+    assert_eq!(report["video"]["audio"], true);
+    assert!((report["video"]["duration"].as_f64().unwrap() - 22.).abs() < 0.4);
+    assert!(fs::read(t.join("second.m2ts")).unwrap() == original);
+    check_review_interval(t, source);
+}
+
+fn check_review_interval(t: &Path, source: &str) {
+    use serde_json::json;
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+
     let original = fs::read(t.join(source)).unwrap();
     let engine = || {
         let mut command = common::engine();
+        command.env("PATH", std::env::var_os("PATH").unwrap());
         command
             .current_dir(t)
             .env("KEHPT_CATALOG", t.join("library"))
@@ -267,13 +342,23 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
         command
     };
     let out = engine()
-        .args(["scan", "drive", "--name", "Local", "--depth", "light"])
+        .args(["scan", "drive", "--name", "Local", "--depth", "deep"])
         .output()
         .unwrap();
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
+    );
+    let index = engine().args(["index-videos", "Local"]).output().unwrap();
+    assert!(
+        index.status.success(),
+        "{}",
+        String::from_utf8_lossy(&index.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&index.stdout).unwrap()["indexed"],
+        1
     );
     let start = |path: std::ffi::OsString| {
         let mut child = engine()
@@ -304,7 +389,11 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
         assert!(String::from_utf8_lossy(&err).contains("ffprobe"));
     }
     let server = start(std::env::var_os("PATH").unwrap());
-    assert!(String::from_utf8_lossy(&server.get("/")).contains("data-review=\"1\""));
+    let page = String::from_utf8(server.get("/")).unwrap();
+    assert!(page.contains("data-review=\"1\""));
+    if source.ends_with(".MTS") {
+        assert!(page.contains("top field first"));
+    }
     server.request(path, None, "", 400);
     server.request(path, Some(&request), "Origin: https://example.org\r\n", 403);
     for v in [json!(-1), json!(0.1), json!(22), json!("10")] {
@@ -334,7 +423,7 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
         .unwrap()
         .parse()
         .unwrap();
-    assert!((duration - 2.).abs() < 0.4);
+    assert!((duration - 2.).abs() < 0.4, "Preview duration {duration}");
     let frame = ffmpeg(
         t,
         &[
@@ -351,9 +440,93 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
         ],
     );
     assert!(frame[0] > 230 && frame[1] < 15 && frame[2] < 15);
-    assert_eq!(fs::read(t.join(source)).unwrap(), original);
+    assert!(fs::read(t.join(source)).unwrap() == original);
     assert_eq!(fs::read_dir(t.join("drive")).unwrap().count(), 1);
     fs::write(t.join(source), b"replacement").unwrap();
     let error = server.request(path, Some(&request), "", 400);
     assert!(String::from_utf8_lossy(&error).contains("Source changed"));
+}
+
+#[test]
+#[ignore = "requires FFmpeg with 10-bit libx265, ProRes, libx264 and FFprobe"]
+fn ten_bit_sdr_camera_codecs_and_hdr_guard() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    for (source, codec, transfer, flags) in [
+        (
+            "sdr.mov",
+            "prores",
+            "bt709",
+            &[
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "2",
+                "-pix_fmt",
+                "yuv422p10le",
+            ][..],
+        ),
+        (
+            "sdr.mp4",
+            "hevc",
+            "bt709",
+            &[
+                "-c:v",
+                "libx265",
+                "-x265-params",
+                "pools=1:frame-threads=1",
+                "-pix_fmt",
+                "yuv420p10le",
+            ],
+        ),
+        ("pq.mp4", "h264", "smpte2084", &["-c:v", "libx264"]),
+        ("hlg.mp4", "h264", "arib-std-b67", &["-c:v", "libx264"]),
+    ] {
+        ffmpeg(
+            t,
+            &[
+                &[
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=192x108:rate=24:duration=0.5",
+                    "-threads",
+                    "1",
+                    "-vf",
+                    &format!("setparams=color_trc={transfer}"),
+                    "-color_trc",
+                    transfer,
+                ][..],
+                flags,
+                &[source],
+            ]
+            .concat(),
+        );
+        let bytes = fs::read(t.join(source)).unwrap();
+        let dest = format!("{source}.review");
+        let output = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+            .current_dir(t)
+            .args(["video", source, &dest])
+            .output()
+            .unwrap();
+        assert!(bytes == fs::read(t.join(source)).unwrap());
+        let err = String::from_utf8_lossy(&output.stderr);
+        if transfer != "bt709" {
+            assert!(
+                !output.status.success() && err.contains("HDR"),
+                "{source} {err}"
+            );
+            assert!(!t.join(dest).exists());
+            continue;
+        }
+        assert!(output.status.success(), "{source} {err}");
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(t.join(dest).join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["source_codec"], codec);
+        assert_eq!(manifest["deinterlaced"], false);
+        assert_eq!(manifest["video"]["codec"], "h264");
+        assert_eq!(manifest["video"]["width"], 192);
+        assert_eq!(manifest["video"]["height"], 108);
+        assert_eq!(manifest["video"]["audio"], false);
+    }
 }
