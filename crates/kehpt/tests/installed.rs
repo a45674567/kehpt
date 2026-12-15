@@ -1099,3 +1099,52 @@ fn rendered_editor_handoff_is_new_equal_to_saved_download_and_outside_shoot() {
     server.request("/api/open/1", Some(&json!({})), "", 400);
     assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
 }
+
+#[test]
+fn point_curves_roundtrip_across_editor_preset_delivery_and_proof() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description>
+    <crs:ToneCurve><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurve>
+    <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 10</rdf:li><rdf:li>128, 160</rdf:li><rdf:li>255, 248</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+    <crs:ToneCurvePV2012Blue><rdf:Seq><rdf:li>0, 255</rdf:li><rdf:li>255, 0</rdf:li></rdf:Seq></crs:ToneCurvePV2012Blue>
+    </rdf:Description></rdf:RDF>"#;
+    fs::write(t.join("curves.xmp"), xmp).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let parsed = pkg.run(&["inspect-preset", "curves.xmp"]);
+    assert_eq!(parsed["skipped"], json!(["ToneCurve"]));
+    let points = json!({"rgb":[[0,10],[128,160],[255,248]],"blue":[[0,255],[255,0]]});
+    assert_eq!(parsed["changes"]["point_curves"], points);
+    for bad in ["0, 200", "-1, 2", "128, 300", "10", "1, 2, 3"] {
+        server.request(
+            "/api/preset",
+            Some(&json!({"xmp":xmp.replace("128, 160",bad)})),
+            "",
+            400,
+        );
+    }
+    let mut frame = server.state();
+    let original = server.post("/edit/1/download", &frame);
+    frame["settings"]["point_curves"] = json!({"red":[[1,0],[1,1]]});
+    server.request("/edit/1/save", Some(&frame), "", 400);
+    frame["settings"]["point_curves"] = points.clone();
+    let jpeg = server.post("/edit/1/download", &frame);
+    assert!(jpeg != original);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"]["point_curves"], points);
+    server.post("/edit/1/copy", &frame);
+    let pasted: Value = serde_json::from_slice(&server.post("/edit/1/paste", &frame)).unwrap();
+    assert_eq!(pasted["settings"]["point_curves"], points);
+    for (mode, folder, option) in [
+        ("develop", "saved", vec!["--saved-edits"]),
+        ("develop", "match", vec!["--match-edit", "1"]),
+        ("gallery", "proof", vec!["--preset", "curves.xmp"]),
+    ] {
+        let mut args = vec![mode, "shoot", folder];
+        args.extend(option);
+        pkg.run(&args);
+        assert!(fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == jpeg);
+    }
+}

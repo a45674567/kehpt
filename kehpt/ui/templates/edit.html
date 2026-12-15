@@ -49,6 +49,11 @@ details{border-top:1px solid var(--line);padding:12px 0}
 summary{cursor:pointer}
 summary small{font:400 12px var(--system);float:right;color:var(--accent)}
 label{display:block;margin:12px 0}
+#point-graph{height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair}
+#curves .row{flex-wrap:wrap}
+#curves label:not(.row){flex:1;min-width:70px}
+#curves input{font:inherit;background:var(--surface2);color:var(--text);border-radius:6px;border:1px solid var(--border2);padding:8px;cursor:text}
+#curves button{padding:5px 8px}
 #curve{height:124px;margin:12px 0}
 output{font-variant-numeric:tabular-nums;color:var(--muted)}
 input{display:block;accent-color:var(--text);width:100%;margin:2px 0 0;cursor:pointer}
@@ -154,6 +159,17 @@ select{width:62%}
 <p id="brush-help" aria-live="polite">Sample a clean area, then click the spot to repair. Repairs stay on this photo.</p>
 </details>
 {% endif %}
+{% if session_tools %}
+<details id="curves">
+<summary>Point curves<small id="curve-count"></small></summary>
+<label class="row">Channel<select id="channel"><option value="rgb">RGB</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option></select></label>
+<canvas width="544" height="544" id="point-graph" aria-label="Point curve graph. Use the point controls below to adjust values."></canvas>
+<p>Click to add a point. Drag to adjust, or use the values below.</p>
+<div class="row"><button id="prev-point" aria-label="Previous point">←</button><span id="point-index"></span><button id="next-point" aria-label="Next point">→</button></div>
+<div class="row"><label>Input<input type="number" id="point-x" min="0" max="255"></label><label>Output<input type="number" id="point-y" min="0" max="255"></label></div>
+<div class="row"><button id="add-point">Add point</button><button id="remove-point">Remove</button><button id="reset-channel">Reset channel</button></div>
+</details>
+{% endif %}
 {% for group,keys in groups.items() %}
 <details {{ 'hidden' if not installed }}>
 <summary>{{ group }}<small></small></summary>
@@ -179,14 +195,15 @@ select{width:62%}
 const state={{ state|tojson }};
 const el=id=>document.getElementById(id);
 const controls=Object.keys(state.defaults);
-const values=()=>Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)]));
+const values=()=>({...Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)])),...(Object.keys(points).length?{point_curves:points}:{})});
 let spots=state.spots||[];
-const dirty=()=>state.changed || JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
+const samePoints=(a,b)=>JSON.stringify(a||{})===JSON.stringify(b||{});
+const dirty=()=>state.changed || !samePoints(points,state.settings.point_curves)|| JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
 let scope='RGB', pair=false, loadingOriginal=false, originalURL, previous, historyIndex=-1;
 const revisions=[];
 function remember(){
   const snapshot={...values(),spots};
-  if(previous&&previous.spots===spots&&controls.every(k=>previous[k]===snapshot[k]))return;
+  if(previous&&previous.spots===spots&&samePoints(previous.point_curves,points)&&controls.every(k=>previous[k]===snapshot[k]))return;
   revisions.splice(historyIndex+1);
   revisions.push(snapshot);
   if(revisions.length>50)revisions.shift();
@@ -262,6 +279,124 @@ if(el('repairs')){
   new ResizeObserver(drawBrush).observe(photo);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&repairing){stopRepair();repairControls()}});
 }
+let points={},drawPoints=()=>{};
+if(el('curves')){
+  const canvas=el('point-graph'),channel=el('channel'),x=el('point-x'),y=el('point-y');
+  const current=()=>points[channel.value]||[[0,0],[255,255]];
+  let index=0,drag=null;
+  function change(nodes){
+    points={...points,[channel.value]:nodes};
+    comparing=false;
+    schedule();
+  }
+  function gap(nodes){
+    let best=1,start=-1;
+    for(let i=1;i<nodes.length;i++){
+      const width=nodes[i][0]-nodes[i-1][0];
+      if(width>best){best=width;start=i}
+    }
+    if(nodes[0][0]>best){best=nodes[0][0];start=0}
+    if(255-nodes.at(-1)[0]>best)start=nodes.length;
+    if(start<0&&nodes.length<256)return nodes[0][0]?0:nodes.length;
+    return start;
+  }
+  // Mirror the shape-preserving cubic interpolant in curves.rs.
+  function trace(nodes,ctx){
+    const slopes=nodes.slice(1).map(([u,v],i)=>(v-nodes[i][1])/(u-nodes[i][0]));
+    function tangent(i){
+      const a=slopes[Math.max(0,i-1)],b=slopes[Math.min(i,slopes.length-1)];
+      return a*b<=0?0:2*a*b/(a+b);
+    }
+    ctx.beginPath();ctx.moveTo(0,nodes[0][1]);ctx.lineTo(...nodes[0]);
+    for(let i=1;i<nodes.length;i++){
+      const [u,a]=nodes[i-1],[v,b]=nodes[i],d=(v-u)/3;
+      ctx.bezierCurveTo(u+d,a+d*tangent(i-1),v-d,b-d*tangent(i),v,b);
+    }
+    ctx.lineTo(255,nodes.at(-1)[1]);ctx.stroke();
+  }
+  drawPoints=()=>{
+    const nodes=current();
+    index=Math.max(0,Math.min(index,nodes.length-1));
+    const ctx=canvas.getContext('2d');
+    ctx.setTransform(2,0,0,-2,17,527);
+    ctx.clearRect(-9,-9,274,274);
+    ctx.strokeStyle='#44464a';ctx.lineWidth=.65;ctx.beginPath();
+    for(let i=0;i<=4;i++){
+      const n=255*i/4;
+      ctx.moveTo(n,0);ctx.lineTo(n,255);ctx.moveTo(0,n);ctx.lineTo(255,n);
+    }
+    ctx.moveTo(0,0);ctx.lineTo(255,255);ctx.stroke();
+    ctx.strokeStyle=({rgb:'#ffe569',red:'#ff8585',green:'#80df9c',blue:'#8dbbff'})[channel.value];
+    ctx.lineWidth=2;trace(nodes,ctx);
+    const dot=(n,r)=>{ctx.beginPath();ctx.arc(...n,r,0,2*Math.PI);ctx.fill();ctx.stroke()};
+    ctx.fillStyle='#141516';nodes.forEach((n,i)=>{if(i!==index)dot(n,3)});
+    ctx.fillStyle='#fff';dot(nodes[index],5);
+    el('curve-count').textContent=Object.keys(points).map(k=>k.toUpperCase()).join(' · ');
+    el('point-index').textContent=(index+1)+' / '+nodes.length;
+    x.min=index?nodes[index-1][0]+1:0;
+    x.max=index<nodes.length-1?nodes[index+1][0]-1:255;
+    if(document.activeElement!==x)x.value=nodes[index][0];
+    if(document.activeElement!==y)y.value=nodes[index][1];
+    channel.disabled=x.disabled=y.disabled=busy;
+    el('prev-point').disabled=busy||!index;
+    el('next-point').disabled=busy||index===nodes.length-1;
+    el('add-point').disabled=busy||nodes.length>=256;
+    el('remove-point').disabled=busy||nodes.length<=2;
+    el('reset-channel').disabled=busy||!points[channel.value];
+  };
+  function update(u,v){
+    const nodes=current().slice();
+    const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(n)));
+    nodes[index]=[clamp(u,+x.min,+x.max),clamp(v,0,255)];
+    change(nodes);
+  }
+  channel.onchange=()=>{index=0;drawPoints()};
+  el('prev-point').onclick=()=>{index--;drawPoints()};
+  el('next-point').onclick=()=>{index++;drawPoints()};
+  x.onchange=y.onchange=()=>{
+    if(Number.isFinite(x.valueAsNumber)&&Number.isFinite(y.valueAsNumber)){
+      update(+x.value,+y.value);remember();
+    }
+    [x.value,y.value]=current()[index];
+  };
+  el('add-point').onclick=()=>{
+    const nodes=current().slice();
+    index=gap(nodes);
+    const [a,b]=nodes[index-1]||[0,nodes[0][1]],[c,d]=nodes[index]||[255,nodes.at(-1)[1]];
+    const u=index===0?0:index===nodes.length?255:Math.round((a+c)/2);
+    nodes.splice(index,0,[u,Math.round((b+d)/2)]);change(nodes);remember();
+  };
+  el('remove-point').onclick=()=>{
+    const nodes=current().slice();nodes.splice(index,1);change(nodes);remember();
+  };
+  el('reset-channel').onclick=()=>{
+    points={...points};delete points[channel.value];index=0;comparing=false;schedule(0);remember();
+  };
+  function coords(e){
+    const rect=canvas.getBoundingClientRect();
+    const axis=n=>Math.min(255,Math.max(0,Math.round(n*272-8.5)));
+    return [axis((e.clientX-rect.left)/rect.width),axis((rect.bottom-e.clientY)/rect.height)];
+  }
+  canvas.onpointerdown=e=>{
+    if(busy||e.button!==0||drag!==null)return;
+    const nodes=current().slice(),[u,v]=coords(e);
+    let closest=12;
+    index=-1;
+    nodes.forEach(([a,b],i)=>{
+      const d=Math.hypot(u-a,v-b);
+      if(d<closest){closest=d;index=i}
+    });
+    if(index<0){
+      index=nodes.findIndex(([a])=>a>=u);
+      if(index<0)index=nodes.length;
+      if(nodes[index]?.[0]!==u)nodes.splice(index,0,[u,v]);else nodes[index]=[u,v];
+      change(nodes);
+    }
+    drag=e.pointerId;canvas.setPointerCapture(drag);drawPoints();
+  };
+  canvas.onpointermove=e=>{if(drag===e.pointerId)update(...coords(e))};
+  canvas.onlostpointercapture=e=>{if(drag===e.pointerId){drag=null;remember()}};
+}
 function message(text,error=false){
   el('status').textContent=text;
   el('status').classList.toggle('error',error);
@@ -283,8 +418,8 @@ function refresh(){
       document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : Math.round(n*100)+'%';
     }
   }
-  repairControls();
-  for(const section of document.querySelectorAll('details:not(#repairs)')){
+  repairControls();drawPoints();
+  for(const section of document.querySelectorAll('details:not(#repairs):not(#curves)')){
     const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
     section.querySelector('small').textContent=edited?'Edited':'';
   }
@@ -374,6 +509,7 @@ function schedule(delay=130){
   timer=setTimeout(preview,delay);
 }
 function apply(settings){
+  points=settings.point_curves||{};
   stopRepair();
   for(const k of controls)el(k).value=settings[k];
   comparing=false;schedule(0);
@@ -411,7 +547,7 @@ if(el('preset-file')){
       const result=await r.json();
       if(!r.ok)throw new Error(result.error||'Unable to read preset');
       changes=result.changes;
-      el('preset-changes').textContent=Object.entries(changes).map(([key,value])=>key.replaceAll('_',' ')+'   '+value).join('\n');
+      el('preset-changes').textContent=Object.entries(changes).map(([key,value])=>key==='point_curves'?Object.entries(value).map(([ch,nodes])=>ch.toUpperCase()+' curve · '+nodes.length+' points').join('\n'):key.replaceAll('_',' ')+'   '+value).join('\n');
       el('preset-skipped').textContent=result.skipped.length?'Skipped fields · '+result.skipped.join(', '):'All recognised adjustment fields mapped.';
       dialog.showModal();message('Review imported adjustments');
     }catch(err){message(err.message,true)}
@@ -419,6 +555,7 @@ if(el('preset-file')){
   };
   el('preset-apply').onclick=()=>{
     dialog.close();
+    if(changes.point_curves)changes.point_curves={...points,...changes.point_curves};
     apply({...values(),...changes});remember();
   };
   dialog.onclose=()=>{if(ready)message(dirty()?'Unsaved edits':'Ready')};

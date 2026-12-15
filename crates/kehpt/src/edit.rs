@@ -48,7 +48,11 @@ pub fn validate(settings: &Value) -> Result<Value> {
             "Invalid {key}"
         );
     }
-    let legacy = v.as_object().context("Invalid adjustments")?.len() == 5;
+    let curves = v
+        .as_object_mut()
+        .context("Invalid adjustments")?
+        .remove("point_curves");
+    let legacy = v.as_object().unwrap().len() == 5;
     for (k, _, min, default) in CONTROLS {
         if legacy {
             v[k] = json!(default)
@@ -60,6 +64,10 @@ pub fn validate(settings: &Value) -> Result<Value> {
         );
     }
     ensure!(v.as_object().unwrap().len() == 17, "Unexpected adjustment");
+    if let Some(points) = curves {
+        crate::curves::tables(&points)?;
+        v["point_curves"] = points;
+    }
     Ok(v)
 }
 fn gray(p: [u8; 3]) -> u8 {
@@ -170,6 +178,10 @@ pub fn render(
     let v = validate(v)?;
     let k = 2f64.powf(number(&v["exposure"]));
     let look = text(&v["look"]);
+    let points = v
+        .get("point_curves")
+        .map(crate::curves::tables)
+        .transpose()?;
     let mut lut = [[0u8; 256]; 3];
     for (i, table) in lut.iter_mut().enumerate() {
         for (j, entry) in table.iter_mut().enumerate() {
@@ -182,6 +194,9 @@ pub fn render(
             let mut b = (s * 255.).round_ties_even() as u8;
             if let Some(curves) = style {
                 b = curves[i][b as usize]
+            }
+            if let Some(maps) = &points {
+                b = maps[i][b as usize];
             }
             if look == "warm" {
                 b = (b as f64 * [1.05, 1., 0.93][i]).round_ties_even() as u8;

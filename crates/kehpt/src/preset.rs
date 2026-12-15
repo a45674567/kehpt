@@ -23,6 +23,34 @@ pub fn load(path: &Path) -> Result<Value> {
     parse(&data)
 }
 
+fn read_points(node: roxmltree::Node<'_, '_>) -> Result<Value> {
+    let mut elements = node.children().filter(|n| n.is_element());
+    let sequence = elements
+        .next()
+        .filter(|n| n.has_tag_name((RDF, "Seq")))
+        .context("Expected an XMP point sequence")?;
+    ensure!(elements.next().is_none(), "Ambiguous XMP curve");
+    let mut points = Vec::new();
+    for child in sequence.children().filter(|c| c.is_element()) {
+        ensure!(
+            points.len() < 256
+                && child.has_tag_name((RDF, "li"))
+                && !child.children().any(|c| c.is_element()),
+            "Invalid XMP curve sequence"
+        );
+        let (x, y) = child
+            .text()
+            .unwrap_or_default()
+            .split_once(',')
+            .context("Expected an input, output curve pair")?;
+        points.push([
+            x.trim().parse::<u8>().context("Invalid curve input")?,
+            y.trim().parse::<u8>().context("Invalid curve output")?,
+        ]);
+    }
+    Ok(json!(points))
+}
+
 pub fn parse(xml: &str) -> Result<Value> {
     ensure!(xml.len() <= LIMIT, "XMP exceeds 512 KiB");
     let doc = roxmltree::Document::parse_with_options(
@@ -33,6 +61,7 @@ pub fn parse(xml: &str) -> Result<Value> {
         },
     )
     .context("Invalid XMP document")?;
+    let mut curves = BTreeMap::new();
     let mut fields = BTreeMap::new();
     let mut skipped = BTreeSet::new();
     for node in doc.descendants().filter(|n| {
@@ -47,6 +76,25 @@ pub fn parse(xml: &str) -> Result<Value> {
             .attributes()
             .filter(|a| a.namespace() == Some(CRS))
             .map(|a| (a.name(), a.value()));
+        for child in node
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().namespace() == Some(CRS))
+        {
+            let key = child.tag_name().name();
+            if matches!(
+                key,
+                "ToneCurve"
+                    | "ToneCurvePV2012"
+                    | "ToneCurvePV2012Red"
+                    | "ToneCurvePV2012Green"
+                    | "ToneCurvePV2012Blue"
+            ) {
+                let points = read_points(child)?;
+                if let Some(previous) = curves.insert(key, points.clone()) {
+                    ensure!(previous == points, "Conflicting XMP curves for {key}");
+                }
+            }
+        }
         let children = node
             .children()
             .filter(|c| c.is_element() && c.tag_name().namespace() == Some(CRS))
@@ -59,6 +107,18 @@ pub fn parse(xml: &str) -> Result<Value> {
         }
     }
     let mut changes = json!({});
+    if curves.contains_key("ToneCurvePV2012") && curves.remove("ToneCurve").is_some() {
+        skipped.insert("ToneCurve");
+    }
+    for (field, points) in curves {
+        let channel = match field {
+            "ToneCurvePV2012Red" => "red",
+            "ToneCurvePV2012Green" => "green",
+            "ToneCurvePV2012Blue" => "blue",
+            _ => "rgb",
+        };
+        changes["point_curves"][channel] = points;
+    }
     // Camera Raw sometimes includes both the older and current field.
     for (old, new) in [
         ("Exposure", "Exposure2012"),
@@ -78,6 +138,15 @@ pub fn parse(xml: &str) -> Result<Value> {
     }
     for (key, value) in fields {
         let setting = match key {
+            "ToneCurve"
+            | "ToneCurvePV2012"
+            | "ToneCurvePV2012Red"
+            | "ToneCurvePV2012Green"
+            | "ToneCurvePV2012Blue"
+                if value.is_empty() =>
+            {
+                continue
+            }
             "Exposure" | "Exposure2012" => "exposure",
             "Contrast" | "Contrast2012" => "contrast",
             "Saturation" => "saturation",

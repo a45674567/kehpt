@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Import and edit Camera Raw RGB and channel point curves in Develop. Drag points or enter precise values, then use the saved curves in proofs and exports.
 - Keep drive, folder, album and duplicate filters when saving library searches. Remove a search without changing files or albums.
 - Choose an external editor from Desktop. Send a full-resolution JPEG with saved edits or explicitly open the original.
 - Optionally track spot repairs across unedited keepers in the same burst during export. Skip uncertain matches and keep the project unchanged.

@@ -3,6 +3,7 @@ mod brand;
 mod browse;
 mod cloud;
 mod cull;
+mod curves;
 mod edit;
 mod faces;
 mod handoff;
