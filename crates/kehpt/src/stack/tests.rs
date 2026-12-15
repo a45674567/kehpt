@@ -163,3 +163,90 @@ fn invalid_stacks_and_incompatible_scenes_are_rejected() {
     assert!(merge(&[a.clone(), solid([0., f32::INFINITY, 0.])], "fusion", &[]).is_err());
     assert!(merge(&[a, solid([0.8, 0.1, 0.])], "focus", &[]).is_err());
 }
+
+// Sample an analytic texture in two focus planes. A Gaussian point spread
+// attenuates each spatial frequency by exp(-variance * frequency² / 2).
+fn focus_chart(shift: (f32, f32), magnification: f32, soft_left: Option<bool>) -> Rgb32FImage {
+    Rgb32FImage::from_fn(321, 241, |x, y| {
+        let x = (x as f32 - 160. - shift.0) / magnification + 160.;
+        let y = (y as f32 - 120. - shift.1) / magnification + 120.;
+        let variance = if soft_left == Some(x < 160.) {
+            3.0_f32
+        } else {
+            0.
+        };
+        let attenuation = |a: f32, b: f32| (-0.5 * variance * (a * a + b * b)).exp();
+        let value = 0.5
+            + 0.12 * (0.257 * x + 0.14 * y).sin() * attenuation(0.257, 0.14)
+            + 0.135 * (0.11 * x - 0.39 * y).cos() * attenuation(0.11, 0.39)
+            + 0.11 * (0.51 * x + 0.091 * y).sin() * attenuation(0.51, 0.091)
+            + 0.085 * (0.27 * x + 0.31 * y).cos() * attenuation(0.27, 0.31);
+        Rgb([value; 3])
+    })
+}
+
+fn breathing(a: &Rgb32FImage, b: &Rgb32FImage) -> Option<align::Warp> {
+    let reference = align::Pyramid::new(a);
+    let target = align::Pyramid::new(b);
+    reference
+        .breathing(&target, reference.offset(&target))
+        .unwrap()
+}
+
+#[test]
+fn focus_fits_translation_and_both_directions_of_breathing() {
+    let a = focus_chart((0., 0.), 1., Some(true));
+    for (shift, scale) in [((6.4, -2.1), 1.023), ((-4., 3.), 0.975)] {
+        let b = focus_chart(shift, scale, Some(false));
+        let fit = breathing(&a, &b).expect("supported by both focus planes");
+        for (x, y) in [(24, 24), (160, 120), (296, 216)] {
+            let (u, v) = fit.map(&a, x, y).unwrap();
+            let tx = (x as f32 - 160.) * scale + 160. + shift.0;
+            let ty = (y as f32 - 120.) * scale + 120. + shift.1;
+            assert!((u - tx).hypot(v - ty) < 0.25, "{fit:?} at {x}, {y}");
+        }
+    }
+}
+
+#[test]
+fn breathing_compensated_stack_recovers_detail_without_warping_borders() {
+    let a = focus_chart((0., 0.), 1., Some(true));
+    let b = focus_chart((5., -3.), 1.021, Some(false));
+    let truth = focus_chart((0., 0.), 1., None);
+    let merged = merge(&[a.clone(), b], "focus", &[]).unwrap();
+    let error = |image: &Rgb32FImage| {
+        image
+            .enumerate_pixels()
+            .filter(|(x, y, _)| (20..140).contains(x) && (20..220).contains(y))
+            .map(|(x, y, p)| (p[0] - truth.get_pixel(x, y)[0]).abs())
+            .sum::<f32>()
+    };
+    assert!(error(&merged) < 0.65 * error(&a));
+    for (x, y) in [(0, 0), (319, 100), (320, 240)] {
+        assert_eq!(merged.get_pixel(x, y), a.get_pixel(x, y));
+    }
+}
+
+#[test]
+fn focus_avoids_resampling_identity_plain_translation_and_uncertain_scale() {
+    let a = focus_chart((0., 0.), 1., None);
+    assert!(breathing(&a, &a).is_none());
+    assert_eq!(merge(&[a.clone(), a.clone()], "focus", &[]).unwrap(), a);
+    for b in [
+        focus_chart((8., 0.), 1., None),
+        focus_chart((5., -3.), 1.05, None),
+    ] {
+        assert!(breathing(&a, &b).is_none());
+    }
+    let mut flat = Rgb32FImage::from_pixel(321, 241, Rgb([0.4; 3]));
+    let mut other = flat.clone();
+    let scaled = focus_chart((0., 0.), 1.025, None);
+    // A moving, detailed subject in one corner is not a lens scale change.
+    for y in 0..120 {
+        for x in 0..160 {
+            flat.put_pixel(x, y, *a.get_pixel(x, y));
+            other.put_pixel(x, y, *scaled.get_pixel(x, y));
+        }
+    }
+    assert!(breathing(&flat, &other).is_none());
+}

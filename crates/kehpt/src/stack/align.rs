@@ -1,6 +1,8 @@
 //! Integer registration for a small tripod bump or handheld drift. Correlating
 //! gradient directions keeps a change in shutter speed from counting as motion.
+mod breathing;
 use super::luma;
+pub(super) use breathing::Warp;
 use image::Rgb32FImage;
 
 type Offset = (i32, i32);

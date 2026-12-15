@@ -20,6 +20,7 @@ fn luma([r, g, b]: Pixel) -> f32 {
 struct Frame<'a> {
     image: &'a Rgb32FImage,
     offset: (i32, i32),
+    breathing: Option<align::Warp>,
     // Multipliers to take this frame and the reference into the brighter
     // exposure's units. Clipping is only comparable in those units.
     lift: f32,
@@ -37,6 +38,26 @@ impl Frame<'_> {
     fn sample(&self, x: u32, y: u32) -> Option<Pixel> {
         let (tx, ty) = self.position(x, y)?;
         Some(self.image.get_pixel(tx, ty).0)
+    }
+
+    fn focus_patch(&self, x: u32, y: u32) -> Option<Patch> {
+        let gain = self.lift / self.lift_ref;
+        let Some(warp) = self.breathing else {
+            let (tx, ty) = self.position(x, y)?;
+            return Some(patch(self.image, tx, ty, gain));
+        };
+        let (u, v) = warp.map(self.image, x, y)?;
+        // Score the native detail first. Resampling all the neighbours would
+        // artificially suppress sharpness near a half-pixel displacement.
+        let mut result = patch(self.image, u.round() as u32, v.round() as u32, gain);
+        let (x0, y0) = (u as u32, v as u32);
+        let x1 = (x0 + 1).min(self.image.width() - 1);
+        let y1 = (y0 + 1).min(self.image.height() - 1);
+        let (dx, dy) = (u - x0 as f32, v - y0 as f32);
+        let row =
+            |y, k| self.image.get_pixel(x0, y)[k] * (1. - dx) + self.image.get_pixel(x1, y)[k] * dx;
+        result.colour = std::array::from_fn(|k| (row(y0, k) * (1. - dy) + row(y1, k) * dy) * gain);
+        Some(result)
     }
 
     // An exposure pair can disagree because the bright frame clipped or
@@ -162,6 +183,7 @@ fn focus(frames: &[Frame<'_>], x: u32, y: u32) -> Pixel {
     let reference = patch(frames[0].image, x, y, 1.);
     let mut sum = [0.; 3];
     let mut weights = 0.;
+    let mut changed = false;
     let mut add = |p: &Patch| {
         let weight = (0.01 + p.detail).powi(4);
         for (s, c) in sum.iter_mut().zip(p.colour) {
@@ -171,30 +193,34 @@ fn focus(frames: &[Frame<'_>], x: u32, y: u32) -> Pixel {
     };
     add(&reference);
     for frame in &frames[1..] {
-        let Some((tx, ty)) = frame.position(x, y) else {
+        let Some(other) = frame.focus_patch(x, y) else {
             continue;
         };
-        let other = patch(frame.image, tx, ty, frame.lift / frame.lift_ref);
         if compatible(&reference, &other) {
+            changed |= other.colour != reference.colour;
             add(&other);
         }
     }
-    sum.map(|v| v / weights)
+    if changed {
+        sum.map(|v| v / weights)
+    } else {
+        reference.colour
+    }
 }
 
 fn check_scene(reference: &Rgb32FImage, frame: &Frame<'_>, focus_mode: bool) -> Result<()> {
     let (mut agree, mut count) = (0, 0);
     for (x, y) in samples(reference) {
-        let Some((tx, ty)) = frame.position(x, y) else {
-            continue;
-        };
         let stable = if focus_mode {
-            compatible(
-                &patch(reference, x, y, 1.),
-                &patch(frame.image, tx, ty, frame.lift / frame.lift_ref),
-            )
+            let Some(other) = frame.focus_patch(x, y) else {
+                continue;
+            };
+            compatible(&patch(reference, x, y, 1.), &other)
         } else {
-            frame.agrees(reference.get_pixel(x, y).0, frame.image.get_pixel(tx, ty).0)
+            let Some(other) = frame.sample(x, y) else {
+                continue;
+            };
+            frame.agrees(reference.get_pixel(x, y).0, other)
         };
         count += 1;
         agree += usize::from(stable);
@@ -262,14 +288,22 @@ pub fn merge(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> Result<Rgb32FIma
     let mut frames = Vec::with_capacity(images.len());
     for i in std::iter::once(anchor).chain((0..images.len()).filter(|i| *i != anchor)) {
         check_cancel()?;
-        let offset = if i == anchor {
-            (0, 0)
+        let (offset, breathing) = if i == anchor {
+            ((0, 0), None)
         } else {
-            pyramid.offset(&align::Pyramid::new(&images[i]))
+            let other = align::Pyramid::new(&images[i]);
+            let shift = pyramid.offset(&other);
+            let breathing = if mode == "focus" && (ev.is_empty() || ev[i] == ev[anchor]) {
+                pyramid.breathing(&other, shift)?
+            } else {
+                None
+            };
+            (shift, breathing)
         };
         let mut frame = Frame {
             image: &images[i],
             offset,
+            breathing,
             lift: 1.,
             lift_ref: 1.,
             to_radiance: (-ev.get(i).copied().unwrap_or_default()).exp2(),

@@ -1,4 +1,4 @@
-//! Horizontal panoramas from overlapping, rectified frames in capture order.
+//! Horizontal or vertical panoramas from rectified frames in capture order.
 //! This model estimates translations only. It does not project a wide-angle
 //! sweep or correct rotation, parallax, moving objects or focus changes.
 
@@ -9,16 +9,47 @@ use image::Rgb32FImage;
 use rayon::prelude::*;
 use registration::Pyramid;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+impl Axis {
+    fn detect(dx: i32, dy: i32, (w, h): (u32, u32)) -> Result<Self> {
+        // Compare the fraction traversed on each axis, independent of aspect
+        // ratio. Near-diagonal steps cannot establish a reliable sweep.
+        let x = i64::from(dx.abs()) * i64::from(h);
+        let y = i64::from(dy.abs()) * i64::from(w);
+        ensure!(
+            x.max(y) * 4 > x.min(y) * 5,
+            "Unclear sweep direction. Use a single horizontal or vertical sequence"
+        );
+        Ok(if x > y {
+            Self::Horizontal
+        } else {
+            Self::Vertical
+        })
+    }
+
+    // Convert between image (x,y) and sweep (along,across) coordinates.
+    fn order<T>(self, x: T, y: T) -> (T, T) {
+        match self {
+            Self::Horizontal => (x, y),
+            Self::Vertical => (y, x),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Frame {
-    x: i32,
-    y: i32,
+    along: i32,
+    across: i32,
     gain: f32,
 }
 
-/// Register either sweep direction, match exposure to the first frame, and
-/// trim the top and bottom to the rows covered by every input. Work in
-/// linear light throughout, retaining highlights for the output tone curve.
+/// Match exposure to the first frame and trim to the common rows (horizontal)
+/// or columns (vertical). Work in linear light and retain HDR highlights.
 pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
     ensure!(
         (2..=32).contains(&images.len()),
@@ -42,21 +73,23 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
         );
     }
     crate::studio::check_cancel()?;
-    let frames = register(images)?;
-    // Frame zero is always at the origin.
-    let (mut left, mut right, mut top, mut bottom) = (0_i32, 0_i32, 0_i32, h as i32);
+    let (axis, frames) = register(images)?;
+    let (length, span) = axis.order(w, h);
+    // Union along the sweep, intersection across it. Frame zero is at (0,0).
+    let (mut start, mut end) = (0_i32, length as i32);
+    let (mut near, mut far) = (0_i32, span as i32);
     for frame in &frames {
-        left = left.min(frame.x);
-        right = right.max(frame.x);
-        top = top.max(frame.y);
-        bottom = bottom.min(frame.y + h as i32);
+        start = start.min(frame.along);
+        end = end.max(frame.along + length as i32);
+        near = near.max(frame.across);
+        far = far.min(frame.across + span as i32);
     }
     ensure!(
-        bottom - top >= h as i32 / 2,
-        "Too much vertical drift. Use a more level sequence"
+        (far - near) * 2 >= span as i32,
+        "Too much drift across the sweep. Use a straighter sequence"
     );
-    let width = (right - left) as u32 + w;
-    let height = (bottom - top) as u32;
+    let extent = (end - start) as u32;
+    let (width, height) = axis.order(extent, (far - near) as u32);
     ensure!(
         u64::from(width) * u64::from(height) <= 250_000_000,
         "Panorama exceeds 250 MP. Use smaller frames or a shorter sequence"
@@ -69,13 +102,13 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
     data.resize(len, 0.0);
 
     // A squared tent gives a soft cross-fade, also for triple overlaps.
-    // All rows share the same weights because we crop to the common height.
-    let tent: Vec<f32> = (0..w)
-        .map(|x| ((x + 1).min(w - x) as f32).powi(2))
+    // Cropping across the sweep lets us keep only one line of weights.
+    let tent: Vec<f32> = (0..length)
+        .map(|x| ((x + 1).min(length - x) as f32).powi(2))
         .collect();
-    let mut coverage = vec![0.0; width as usize];
+    let mut coverage = vec![0.0; extent as usize];
     for frame in &frames {
-        let offset = (frame.x - left) as usize;
+        let offset = (frame.along - start) as usize;
         for (sum, weight) in coverage[offset..].iter_mut().zip(&tent) {
             *sum += weight;
         }
@@ -88,14 +121,32 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
                 crate::studio::check_cancel()?;
             }
             for (image, frame) in images.iter().zip(&frames) {
-                let offset = (frame.x - left) as usize;
-                let source_y = y + (top - frame.y) as usize;
-                let source = &image.as_raw()[source_y * w as usize * 3..];
-                for (x, &weight) in tent.iter().enumerate() {
-                    let gain = frame.gain * (weight / coverage[offset + x]);
-                    let dst = 3 * (offset + x);
-                    for c in 0..3 {
-                        row[dst + c] += source[3 * x + c] * gain;
+                let offset = (frame.along - start) as usize;
+                let crop = (near - frame.across) as usize;
+                match axis {
+                    Axis::Horizontal => {
+                        let source = &image.as_raw()[(y + crop) * w as usize * 3..];
+                        for (x, &weight) in tent.iter().enumerate() {
+                            let gain = frame.gain * (weight / coverage[offset + x]);
+                            let dst = 3 * (offset + x);
+                            for c in 0..3 {
+                                row[dst + c] += source[3 * x + c] * gain;
+                            }
+                        }
+                    }
+                    Axis::Vertical => {
+                        // One weight per row. Read the cropped span in place,
+                        // avoiding a full-frame transpose in either direction.
+                        if !(offset..offset + h as usize).contains(&y) {
+                            continue;
+                        }
+                        let source_y = y - offset;
+                        let first = (source_y * w as usize + crop) * 3;
+                        let gain = frame.gain * (tent[source_y] / coverage[y]);
+                        let source = &image.as_raw()[first..first + stride];
+                        for (dst, &value) in row.iter_mut().zip(source) {
+                            *dst += value * gain;
+                        }
                     }
                 }
             }
@@ -105,16 +156,16 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
     Rgb32FImage::from_raw(width, height, data).context("Invalid panorama dimensions")
 }
 
-fn register(images: &[Rgb32FImage]) -> Result<Vec<Frame>> {
+fn register(images: &[Rgb32FImage]) -> Result<(Axis, Vec<Frame>)> {
     let mut previous = Pyramid::new(&images[0]);
     let mut frames = Vec::with_capacity(images.len());
     let mut frame = Frame {
-        x: 0,
-        y: 0,
+        along: 0,
+        across: 0,
         gain: 1.0,
     };
     frames.push(frame);
-    let mut direction = 0;
+    let mut direction = None;
     for (i, image) in images.iter().enumerate().skip(1) {
         crate::studio::check_cancel()?;
         crate::transfer::progress("Matching frames", i, images.len(), 0);
@@ -125,14 +176,19 @@ fn register(images: &[Rgb32FImage]) -> Result<Vec<Frame>> {
                 i + 1
             )
         })?;
+        let axis = Axis::detect(dx, dy, image.dimensions())?;
+        let (step, drift) = axis.order(dx, dy);
+        // Search both axes even after locking. A reversed or off-axis frame
+        // must not force a weaker match in the expected direction.
+        let motion = (axis, step.signum());
         ensure!(
-            direction == 0 || dx.signum() == direction,
+            direction.is_none_or(|locked| locked == motion),
             "The sweep changes direction at frame {}. Put frames in capture order",
             i + 1
         );
-        direction = dx.signum();
-        frame.x += dx;
-        frame.y += dy;
+        direction = Some(motion);
+        frame.along += step;
+        frame.across += drift;
         frame.gain *= gain;
         ensure!(
             (0.0625..=16.0).contains(&frame.gain),
@@ -142,7 +198,7 @@ fn register(images: &[Rgb32FImage]) -> Result<Vec<Frame>> {
         frames.push(frame);
         previous = current;
     }
-    Ok(frames)
+    Ok((direction.context("No sweep direction found")?.0, frames))
 }
 
 #[cfg(test)]

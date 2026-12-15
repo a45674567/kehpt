@@ -17,9 +17,9 @@ fn crop(w: u32, h: u32, left: u32, top: u32, exposure: f32) -> Rgb32FImage {
     })
 }
 
-fn check_render(image: &Rgb32FImage, top: u32) {
+fn check_render(image: &Rgb32FImage, left: u32, top: u32) {
     for (x, y, p) in image.enumerate_pixels() {
-        for (actual, expected) in p.0.iter().zip(scene(x, top + y)) {
+        for (actual, expected) in p.0.iter().zip(scene(left + x, top + y)) {
             assert!((actual - expected).abs() < 0.00001, "Mismatch at {x}, {y}");
         }
     }
@@ -34,7 +34,7 @@ fn registers_odd_offsets_matches_exposure_and_crops_vertical_drift() -> Result<(
     ];
     let result = stitch(&inputs)?;
     assert_eq!(result.dimensions(), (686, 141));
-    check_render(&result, 8);
+    check_render(&result, 0, 8);
     Ok(())
 }
 
@@ -47,7 +47,7 @@ fn reverse_sweep_preserves_orientation_and_normalises_triple_overlap() -> Result
     ];
     let result = stitch(&inputs)?;
     assert_eq!(result.dimensions(), (143, 42));
-    check_render(&result, 3);
+    check_render(&result, 0, 3);
     Ok(())
 }
 
@@ -126,4 +126,71 @@ fn exact_overlaps_need_no_exposure_correction_even_without_midtones() -> Result<
     let image = stitch(&[binary(0), binary(40)])?;
     assert_eq!(image.dimensions(), (104, 32));
     Ok(())
+}
+
+#[test]
+fn downward_sweep_matches_exposures_and_crops_to_common_columns() -> Result<()> {
+    let inputs = [
+        crop(97, 201, 4, 0, 1.0),
+        crop(97, 201, 10, 111, 0.75),
+        crop(97, 201, 0, 237, 1.5),
+    ];
+    let result = stitch(&inputs)?;
+    assert_eq!(result.dimensions(), (87, 438));
+    check_render(&result, 10, 0);
+    Ok(())
+}
+
+#[test]
+fn upward_sweep_keeps_orientation_and_normalises_triple_overlap() -> Result<()> {
+    let inputs = [
+        crop(45, 92, 1, 51, 1.0),
+        crop(45, 92, 0, 26, 1.5),
+        crop(45, 92, 3, 0, 0.75),
+    ];
+    let result = stitch(&inputs)?;
+    assert_eq!(result.dimensions(), (42, 143));
+    check_render(&result, 3, 0);
+    Ok(())
+}
+
+#[test]
+fn vertical_blend_feathers_across_rows_at_minimum_overlap() -> Result<()> {
+    let a = crop(64, 60, 0, 0, 1.0);
+    let mut b = crop(64, 60, 0, 48, 1.0);
+    for p in b.pixels_mut() {
+        p[1] -= 0.03 * 0.0722 / 0.7152;
+        p[2] += 0.03;
+    }
+    let result = stitch(&[a, b])?;
+    assert_eq!(result.dimensions(), (64, 108));
+    let residual = |y| result.get_pixel(10, y)[2] - scene(10, y)[2];
+    assert!(residual(48) < 0.001);
+    assert!(residual(59) > 0.029);
+    for y in 49..60 {
+        assert!(residual(y) > residual(y - 1));
+    }
+    Ok(())
+}
+
+#[test]
+fn rejects_reversals_axis_changes_and_ambiguous_diagonals() {
+    let frame = |x, y| crop(40, 40, x, y, 1.0);
+    for inputs in [
+        [frame(0, 0), frame(0, 24), frame(0, 12)],
+        [frame(0, 0), frame(0, 24), frame(24, 24)],
+        [frame(0, 0), frame(24, 0), frame(24, 24)],
+    ] {
+        let error = stitch(&inputs).unwrap_err();
+        assert!(error.to_string().contains("direction"), "{error:#}");
+    }
+    let error = stitch(&[frame(0, 0), frame(5, 5)]).unwrap_err();
+    assert!(error.to_string().contains("direction"), "{error:#}");
+}
+
+#[test]
+fn rejects_excessive_lateral_drift_over_a_long_vertical_sequence() {
+    let inputs: Vec<_> = (0..5).map(|i| crop(40, 32, i * 6, i * 16, 1.0)).collect();
+    let error = stitch(&inputs).unwrap_err();
+    assert!(error.to_string().contains("drift"), "{error:#}");
 }

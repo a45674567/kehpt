@@ -44,10 +44,15 @@ impl<'a> Pyramid<'a> {
         let mut peaks: Vec<Peak> = Vec::new();
         for (i, (a, b)) in self.0.iter().zip(&next.0).enumerate().rev() {
             let mut candidates = Vec::new();
-            let max_x = a.w * 4 / 5;
-            let max_y = a.h * 3 / 20;
+            // One cross-shaped search. Keep at least 20% overlap along
+            // the sweep and limit drift to 15% of the other dimension.
+            let (max_x, max_y) = (a.w * 4 / 5, a.h * 4 / 5);
+            let (drift_x, drift_y) = (a.w * 3 / 20, a.h * 3 / 20);
             let mut evaluate = |dx: i32, dy: i32| {
-                if dx.abs() <= max_x && dy.abs() <= max_y {
+                if dx.abs() <= max_x
+                    && dy.abs() <= max_y
+                    && (dx.abs() <= drift_x || dy.abs() <= drift_y)
+                {
                     if let Some(score) = a.score(b, dx, dy, i == 0) {
                         candidates.push(Peak { dx, dy, score });
                     }
@@ -65,7 +70,8 @@ impl<'a> Pyramid<'a> {
                 }
             } else {
                 for dy in -max_y..=max_y {
-                    for dx in -max_x..=max_x {
+                    let reach = if dy.abs() <= drift_y { max_x } else { drift_x };
+                    for dx in -reach..=reach {
                         evaluate(dx, dy);
                     }
                 }
@@ -88,7 +94,7 @@ impl<'a> Pyramid<'a> {
             ensure!(!peaks.is_empty(), "No matching texture in the overlap");
         }
         let best = peaks.first().context("No alignment found")?;
-        ensure!(best.dx != 0, "No horizontal movement between frames");
+        ensure!(best.dx != 0 || best.dy != 0, "No movement between frames");
         ensure!(best.score >= 0.60, "Weak match between frames");
         if let Some(alternate) = peaks.get(1) {
             ensure!(
