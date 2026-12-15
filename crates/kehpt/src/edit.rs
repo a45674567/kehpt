@@ -309,6 +309,9 @@ pub struct Batch {
     pub min_stars: u8,
     #[arg(long)]
     pub style: Option<PathBuf>,
+    /// Input-device ICC for linear white-balanced RGB from one RAW camera model
+    #[arg(long, conflicts_with_all=["saved_edits","match_edit"])]
+    pub camera_icc: Option<PathBuf>,
     /// Apply supported global XMP adjustments (see inspect-preset)
     #[arg(long,conflicts_with_all=["match_edit","auto_exposure","saved_edits","style"])]
     pub preset: Option<PathBuf>,
@@ -482,6 +485,12 @@ pub fn batch(
         args.style.is_none() || !args.saved_edits,
         "Choose a style or saved settings"
     );
+    let camera_profile = args
+        .camera_icc
+        .as_deref()
+        .map(CameraProfile::load)
+        .transpose()?;
+    let mut camera_model = None::<String>;
     let style = args
         .style
         .as_deref()
@@ -513,6 +522,21 @@ pub fn batch(
             continue;
         }
         let p = original(&dir, &db, id)?;
+        if camera_profile.is_some() {
+            ensure!(
+                raw_photo(&p),
+                "Camera ICC requires RAW files only. Check the selected photos."
+            );
+            let model = text(&r["camera"]).trim();
+            ensure!(
+                !model.is_empty(),
+                "Camera model missing. Re-cull or remove the camera ICC."
+            );
+            ensure!(
+                camera_model.get_or_insert_with(|| model.to_owned()) == model,
+                "Use a separate camera ICC batch for each camera model."
+            );
+        }
         let hash = digest(&p)?;
         crate::recovery::check(&db, id, &p, &hash)?;
         if let Some(h) = chosen.get(&id) {
@@ -581,6 +605,9 @@ pub fn batch(
     if let Some(p) = &preset {
         manifest["preset_sha256"] = p["sha256"].clone();
     }
+    if let Some(profile) = &camera_profile {
+        manifest["camera_icc_sha256"] = json!(profile.sha256);
+    }
     manifest["completed"] = json!(false);
     manifest["entries"] = json!([]);
     manifest["max_edge"] = json!(edge);
@@ -599,7 +626,7 @@ pub fn batch(
     let process = (|| -> Result<()> {
         for (id, path, hash, settings, meter, words, spots, background, gradients, align) in &files
         {
-            let mut image = decode(path)?;
+            let mut image = decode_with_profile(path, camera_profile.as_ref())?;
             ensure!(
                 digest(path)? == *hash,
                 "Original changed during development"

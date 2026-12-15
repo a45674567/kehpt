@@ -289,6 +289,19 @@ Choose **Share face filters from People** for a gallery or run `kehpt gallery SH
 
 A client selects a portrait to filter the proofs and chooses **All** to remove that filter. This works with text search and favourites. Anyone with the gallery can see which photos are linked, the face positions and gallery-specific group numbers. Treat these as sensitive. Private People names and similarity hashes stay out of the export. Check the gallery before sharing, especially when two people have the same name. The separate keyword option will share any names you type as proof keywords.
 
+### Apply a camera ICC to RAW delivery
+
+On main, open **Deliver**, choose JPEGs or a proof gallery and select **Choose camera ICC…**. Supply an RGB input-device profile for the camera model and lighting you used. Check a small proof before rendering the full set. The selection clears when you start the job or change shoot folders. Choose the same file again for the final delivery. Review previews and saved edits keep their usual colour pipeline.
+
+```sh
+kehpt gallery shoot proof --camera-icc daylight.icc
+kehpt develop shoot delivery --camera-icc daylight.icc --auto-exposure
+```
+
+Kehpt checks that every selected file is RAW and has the same recorded camera model. It cannot determine whether your calibration matches that model. Use an ICC or ICM file up to 4 MiB with the RGB input-device class (`scnr`). Display profiles, Adobe DCP files, mixed models, missing models and JPEG or TIFF inputs are incompatible. Use a separate delivery for saved edits or `--match-edit`.
+
+LibRaw supplies linear, white-balanced 16-bit camera RGB with automatic brightening disabled. Kehpt converts through the profile to sRGB before metering, applying adjustments or grading. The desktop decoder can estimate missing white balance. A standalone decoder without that fallback needs valid camera multipliers. The manifest records the profile’s SHA-256 digest and omits its path. Keep your profile with your project to reproduce the conversion.
+
 ### Import a Camera Raw preset
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.

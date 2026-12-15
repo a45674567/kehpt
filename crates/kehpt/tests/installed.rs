@@ -1523,3 +1523,91 @@ fn survey_details_use_original_pixels_and_check_the_source() {
     fs::write(&file, small).unwrap();
     server.request("/api/detail/1/5000/5000", None, "", 400);
 }
+
+#[test]
+#[ignore = "requires the LibRaw shared library from the desktop package"]
+fn packaged_camera_profile_for_raw_proofs_and_delivery() {
+    use moxcms::{ColorProfile, ProfileClass};
+    use sha2::{Digest, Sha256};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = Installation::new(t);
+    fs::create_dir(t.join("shoot")).unwrap();
+    let source = t.join("shoot/capture.dng");
+    fs::write(&source, test_negative()).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let mut p = ColorProfile::new_srgb();
+    fs::write(t.join("display.icc"), p.encode().unwrap()).unwrap();
+    p.profile_class = ProfileClass::InputDevice;
+    p.cicp = None;
+    for (name, gamma) in [("linear.icc", 1.), ("dark.icm", 1.8)] {
+        p.red_trc = Some(moxcms::curve_from_gamma(gamma));
+        p.green_trc = p.red_trc.clone();
+        p.blue_trc = p.red_trc.clone();
+        fs::write(t.join(name), p.encode().unwrap()).unwrap();
+    }
+    let hash = format!(
+        "{:x}",
+        Sha256::digest(fs::read(t.join("linear.icc")).unwrap())
+    );
+    for command in ["develop", "gallery"] {
+        pkg.run(&[command, "shoot", command, "--camera-icc", "linear.icc"]);
+        let manifest = fs::read_to_string(t.join(command).join("manifest.json")).unwrap();
+        assert!(!manifest.contains("linear.icc"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&manifest).unwrap()["camera_icc_sha256"],
+            hash
+        );
+    }
+    let output = fs::read(t.join("develop/photo-000001.jpg")).unwrap();
+    assert!(output == fs::read(t.join("gallery/photo-000001.jpg")).unwrap());
+    let image = image::load_from_memory(&output).unwrap().into_rgb8();
+    let [r, g, b] = image.get_pixel(82, 60).0;
+    assert!(
+        r.abs_diff(g) < 10 && g.abs_diff(b) < 10 && g > 100 && g < 220,
+        "linear camera midtone {r}/{g}/{b}"
+    );
+    pkg.run(&["develop", "shoot", "dark", "--camera-icc", "dark.icm"]);
+    let dark = image::open(t.join("dark/photo-000001.jpg"))
+        .unwrap()
+        .into_rgb8();
+    assert!(g.saturating_sub(dark.get_pixel(82, 60)[1]) > 20);
+    assert!(fs::read(source).unwrap() == test_negative());
+
+    let reject = |shoot: &str, options: &[&str], expected: &str| {
+        let result = pkg
+            .command()
+            .args(["develop", shoot, "rejected", "--camera-icc"])
+            .args(options)
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && error.contains(expected),
+            "{error}"
+        );
+        assert!(!t.join("rejected").exists());
+    };
+    reject("shoot", &["display.icc"], "input-device");
+    reject("shoot", &["linear.icc", "--saved-edits"], "--saved-edits");
+    reject(
+        "shoot",
+        &["linear.icc", "--match-edit", "1"],
+        "--match-edit",
+    );
+    fs::create_dir(t.join("raster")).unwrap();
+    image.save(t.join("raster/sample.jpg")).unwrap();
+    pkg.run(&["cull", "raster", "--no-export"]);
+    reject("raster", &["linear.icc"], "RAW files only");
+    let mut other = test_negative();
+    other[518] = b'B'; // different EXIF model
+    fs::write(t.join("shoot/other.dng"), other).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let review = pkg.start(&["review", "shoot"]);
+    let frames: Vec<Value> = serde_json::from_slice(&review.get("/api/selections")).unwrap();
+    assert_eq!(frames.len(), 2);
+    let ids: Vec<_> = frames.iter().map(|r| &r["id"]).collect();
+    review.post("/api/rate", &json!({"ids":ids,"star":5}));
+    reject("shoot", &["linear.icc"], "each camera model");
+}

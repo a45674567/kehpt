@@ -1,3 +1,5 @@
+mod camera;
+pub use camera::CameraProfile;
 mod x3f;
 use crate::storage::*;
 use anyhow::{bail, ensure, Context, Result};
@@ -115,7 +117,7 @@ fn raw_library() -> Result<libloading::Library> {
     bail!("Install LibRaw or set KEHPT_LIBRAW to its absolute shared library path")
 }
 
-fn decode_raw(path: &Path) -> Result<RgbImage> {
+fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> {
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
     #[repr(C)]
@@ -155,6 +157,19 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
         let clear = lib.get::<unsafe extern "C" fn(*mut Bitmap)>(b"libraw_dcraw_clear_mem")?;
         let get = lib.get::<unsafe extern "C" fn(Handle, c_int) -> f32>(b"libraw_get_cam_mul")?;
         let set = lib.get::<unsafe extern "C" fn(Handle, c_int, f32)>(b"libraw_set_user_mul")?;
+        // Resolve the optional controls before allocating a decoder handle.
+        type SetInt = unsafe extern "C" fn(Handle, c_int);
+        type Gamma = unsafe extern "C" fn(Handle, c_int, f32);
+        let custom = if profile.is_some() {
+            Some((
+                lib.get::<SetInt>(b"libraw_set_output_color")?,
+                lib.get::<SetInt>(b"libraw_set_output_bps")?,
+                lib.get::<SetInt>(b"libraw_set_no_auto_bright")?,
+                lib.get::<Gamma>(b"libraw_set_gamma")?,
+            ))
+        } else {
+            None
+        };
         let h = init(0);
         ensure!(!h.is_null(), "LibRaw allocation failed");
         let result = (|| -> Result<RgbImage> {
@@ -175,6 +190,15 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
                     let m = get(h, i);
                     set(h, i, if m > 0. { m } else { get(h, 1) });
                 }
+            } else if profile.is_some() {
+                bail!("Camera white balance unavailable. Use the desktop package for automatic fallback.");
+            }
+            if let Some((colour, bits, brightness, gamma)) = &custom {
+                colour(h, 0); // camera RGB, no built-in colour matrix
+                bits(h, 16);
+                brightness(h, 1); // disable automatic histogram brightening
+                gamma(h, 0, 1.);
+                gamma(h, 1, 1.);
             }
             ensure!(process(h) == 0, "RAW development failed");
             let mut status = 0;
@@ -182,23 +206,27 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
             ensure!(!ptr.is_null(), "LibRaw output error {status}");
             let b = &*ptr;
             let n = b.width as usize * b.height as usize;
+            let expected = if profile.is_some() { 16 } else { 8 };
             let rgb = if b.kind == 2
                 && b.colors == 3
-                && b.bits == 8
+                && b.bits == expected
                 && n > 0
                 && n <= 250_000_000
-                && n * 3 == b.size as usize
+                && n * 3 * (expected as usize / 8) == b.size as usize
             {
-                RgbImage::from_raw(
-                    b.width.into(),
-                    b.height.into(),
-                    std::slice::from_raw_parts(b.data.as_ptr(), n * 3).to_vec(),
-                )
+                let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
+                let (w, h) = (b.width.into(), b.height.into());
+                match profile {
+                    Some(input) => input.convert(w, h, bytes),
+                    None => RgbImage::from_raw(w, h, bytes.to_vec()).context("Invalid RGB data"),
+                }
             } else {
-                None
+                Err(anyhow::anyhow!(
+                    "Invalid RAW bitmap or unsupported channel layout"
+                ))
             };
             clear(ptr);
-            rgb.context("Invalid RAW bitmap")
+            rgb
         })();
         close(h);
         result
@@ -206,13 +234,20 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
 }
 
 pub fn decode(path: &Path) -> Result<RgbImage> {
+    decode_with_profile(path, None)
+}
+pub fn raw_photo(path: &Path) -> bool {
+    photo(path) && !matches!(ext(path).as_str(), "jpg" | "jpeg" | "tif" | "tiff")
+}
+pub fn decode_with_profile(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> {
     ensure!(
         path.is_file() && !path.is_symlink() && photo(path),
         "Unsupported or missing original"
     );
-    if !matches!(ext(path).as_str(), "jpg" | "jpeg" | "tif" | "tiff") {
-        return decode_raw(path).with_context(|| format!("Reading {}", path.display()));
+    if raw_photo(path) {
+        return decode_raw(path, profile).with_context(|| format!("Reading {}", path.display()));
     }
+    ensure!(profile.is_none(), "A camera ICC requires a RAW original");
     let mut decoder = ImageReader::open(path)?
         .with_guessed_format()?
         .into_decoder()?;

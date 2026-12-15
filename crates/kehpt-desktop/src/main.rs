@@ -297,6 +297,7 @@ struct Workspace {
     auto_exposure: bool,
     delivery_grade: Grade,
     style: String,
+    camera_icc: String,
     examples: Vec<(String, String)>,
     test_pairs: Vec<(String, String)>,
     adaptive: bool,
@@ -550,6 +551,7 @@ impl Workspace {
             auto_exposure: false,
             delivery_grade: Grade::default(),
             style: String::new(),
+            camera_icc: String::new(),
             examples: Vec::new(),
             test_pairs: Vec::new(),
             adaptive: true,
@@ -660,7 +662,11 @@ impl Workspace {
         ui.colored_label(Color32::from_rgb(182, 183, 186), desc);
         ui.add_space(16.);
         if self.page < 2 || (self.page == 2 && self.format != 3) {
+            let previous = self.shoot.clone();
             folder(ui, "Shoot folder", &mut self.shoot);
+            if self.shoot != previous {
+                self.camera_icc.clear();
+            }
         }
         let shoot = self.shoot.clone();
         let has = !shoot.is_empty();
@@ -902,9 +908,42 @@ impl Workspace {
                 }
                 ui.add(egui::Slider::new(&mut self.stars, 0..=5).text("Minimum stars"));
                 if self.format != 2 {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .button("Choose camera ICC…")
+                            .on_hover_text(
+                                "Optional input profile for linear, white-balanced RAW data",
+                            )
+                            .clicked()
+                        {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("Camera input ICC", &["icc", "icm"])
+                                .pick_file()
+                            {
+                                self.camera_icc = path.display().to_string();
+                                self.edits = false;
+                                self.track_repairs = false;
+                            }
+                        }
+                        if !self.camera_icc.is_empty() {
+                            ui.label(
+                                Path::new(&self.camera_icc)
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy(),
+                            )
+                            .on_hover_text(&self.camera_icc);
+                            if ui.button("Clear ICC").clicked() {
+                                self.camera_icc.clear();
+                            }
+                        }
+                    });
+                    if !self.camera_icc.is_empty() {
+                        ui.weak("Use RAW files from one camera model. Match the profile to linear, white-balanced camera RGB. Applies to this delivery only and skips saved edits.");
+                    }
                     self.style_controls(ui);
                     ui.add_enabled(
-                        self.style.is_empty(),
+                        self.style.is_empty() && self.camera_icc.is_empty(),
                         egui::Checkbox::new(&mut self.edits, "Apply saved edits where available"),
                     );
                     if self.edits {
@@ -984,6 +1023,11 @@ impl Workspace {
                             args.extend(["--track-repairs", &reference]);
                             self.track_repairs = false;
                         }
+                    }
+                    let camera_icc = self.camera_icc.clone();
+                    if self.format != 2 && !camera_icc.is_empty() {
+                        args.extend(["--camera-icc", &camera_icc]);
+                        self.camera_icc.clear();
                     }
                     let style = self.style.clone();
                     if self.format != 2 && !style.is_empty() {

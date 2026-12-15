@@ -56,6 +56,8 @@ On a Linux workspace limited to two CPUs, three alternating runs of the 4,000-fr
 
 The Linux engine also repeated the same decisions over four passes on 8,000 generated frames. A separate manual check used one Canon EOS 40D sRAW CR2, one Nikon D3S NEF and one Sigma SD9 X3F. Each original produced a 320 × 320 focus crop. With guided subject masks, brush strokes and both gradient types on each photo, full-size editor JPEGs matched the corresponding saved-edit deliveries byte for byte. The originals retained their SHA-256 hashes. Rescanning a catalogue with missing Sigma metadata restored the camera details and reused all three previews.
 
+A separate check applied a synthetic linear RGB input ICC to those three RAW files with the packaged Linux engine. At a 1,600-pixel long edge, each proof matched its delivery byte for byte. Changing the profile curve changed each JPEG. The manifests recorded the selected profile digest and the original file hashes stayed unchanged. The package test also checks the neutral ramp in a generated DNG, rejects display profiles and stops mixed-model or non-RAW batches before creating a destination.
+
 This checks file handling on three examples. The matching files establish that the render paths agree. Mask accuracy around hair and other difficult boundaries still needs visual review. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
 
 ### Full-resolution rendering
