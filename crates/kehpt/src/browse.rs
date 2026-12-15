@@ -70,6 +70,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
     let f = Find {
         query: text(&q["q"]).into(),
         duplicates: q["duplicates"] == "1",
+        place: param("place"),
         drive: d.clone(),
         album: param("album"),
         folder: Some(folder.clone()),
@@ -111,6 +112,9 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         r["filename"] = json!(file_name(&p)?);
         r["online"] = json!(Path::new(text(&r["root"])).is_dir());
         r["details"] = serde_json::from_str(text(&r["info"])).unwrap_or_default();
+        if let (Some(lat), Some(lon)) = (r["latitude"].as_f64(), r["longitude"].as_f64()) {
+            r["details"]["GPS"] = json!(format!("{lat:.6}°, {lon:.6}°"));
+        }
         r["indexed"] = json!(conn
             .prepare_cached(
                 "SELECT 1 FROM photo_vectors WHERE asset=? AND preview=? AND version=?"
@@ -128,10 +132,14 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         .rsplit_once('/')
         .map(|(s, _)| format!("{s}/"))
         .unwrap_or_default();
-    let filters = json!({"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
+    let map = match &f.place {
+        Some(area) if error.is_empty() => crate::places::view(area, map_points(conn, &f)?)?,
+        _ => Value::Null,
+    };
+    let filters = json!({"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
-        json!({"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
+        json!({"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
     )
 }
 fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
@@ -210,7 +218,10 @@ pub fn run(
                 ("GET", [""]) => page(conn, &q, grade.as_ref().map(|g| g.strength)),
                 ("POST", ["organize"]) => {
                     if data["kind"] == "search" {
-                        ensure!(data["duplicates"] != "1", "Only text queries can be saved");
+                        ensure!(
+                            data["place"].is_null() && data["duplicates"] != "1",
+                            "Only text queries can be saved"
+                        );
                         save(
                             conn,
                             text(&data["name"]),
@@ -236,6 +247,7 @@ pub fn run(
                         "similar",
                         "offset",
                         "duplicates",
+                        "place",
                     ] {
                         if let Some(v) = data[key].as_str() {
                             loc.append_pair(key, v);

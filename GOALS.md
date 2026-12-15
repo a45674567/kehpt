@@ -20,7 +20,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 3. Parity map
 
-**RC** means implemented in 0.5.0rc1 pending field validation. Other statuses are **SHIPPED** (in `v0.4.0`), **PARTIAL** (a foundation exists), **PLANNED**, **RISK** (licence or feasibility question, see section 5).
+**RC** means implemented in a candidate build pending field validation. Rows marked “on main” may be newer than the public preview. Other statuses are **SHIPPED** (in `v0.4.0`), **PARTIAL** (a foundation exists), **PLANNED**, **RISK** (licence or feasibility question, see section 5).
 
 ### 3a. Aftershoot parity
 
@@ -45,7 +45,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
 | RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. No local mask transfer. |
 | GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
-| GAL-02 | Face search and keyword search for clients | PLANNED | Reuses SRCH-04 |
+| GAL-02 | Face search and keyword search for clients | PARTIAL | On main, opt-in keywords, photo numbers and favourite filters work offline. Face search remains open. |
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
 | PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
@@ -65,7 +65,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash, colour or indexed CLIP content. No video matching. |
 | SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
 | SRCH-04 | Face detection and grouping into people | PLANNED | Check model licences |
-| SRCH-05 | Places view on a world map from GPS | PLANNED | |
+| SRCH-05 | Places view on a world map from GPS | RC | On main, opt-in EXIF and QuickTime locations, local Natural Earth outlines, grouped pins, search and offline drill-down. |
 | SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo description searches rerun against current indexes. |
 | SRCH-07 | Custom tags | RC | Local tags via CLI and browser. |
 | ALB-01 | Albums | RC | Local albums across indexed sources. |
@@ -76,7 +76,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
 | VIEW-05 | LUT preview overlay | PARTIAL | On main, preview 3D .cube files on cached stills and apply them to proofs and delivery. Video grading remains open. |
-| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | Camera statistics plus FFprobe stream details in deep scans. GPS browsing pending. |
+| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | RC | On main, camera and exposure details on light or deep scans. FFprobe adds available stream fields on deep scans. GPS requires opt-in. |
 
 ## 4. Full Rust migration
 

@@ -388,7 +388,11 @@ pub fn proof_page(title: &str, photos: &Value, gallery_id: &str) -> Result<Strin
     Ok(crate::brand::embed(&page))
 }
 
-pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
+pub fn keyword_key(id: i64) -> String {
+    format!("proof-keywords:v1:{id}")
+}
+
+pub fn batch(args: &Batch, title: Option<&str>, share_keywords: bool) -> Result<Value> {
     let dir = root(&args.project)?;
     let to = destination(&args.dest)?;
     ensure!(
@@ -464,7 +468,17 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
         } else {
             base.clone()
         };
-        files.push((id, p, hash, settings, args.auto_exposure && !saved));
+        let words = if share_keywords {
+            let tags = meta(&db, &keyword_key(id))?;
+            ensure!(
+                tags.is_null() || tags["sha256"] == hash,
+                "Original changed since tagging"
+            );
+            tags["words"].clone()
+        } else {
+            Value::Null
+        };
+        files.push((id, p, hash, settings, args.auto_exposure && !saved, words));
     }
     ensure!(
         !files.is_empty() && (chosen.is_empty() || chosen.len() == files.len()),
@@ -491,7 +505,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter) in &files {
+        for (id, path, hash, settings, meter, words) in &files {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
@@ -517,6 +531,9 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
                 entry["source"] = json!(path.strip_prefix(&dir)?);
                 entry["adjustments"] = settings;
             } else {
+                if words.as_array().is_some_and(|w| !w.is_empty()) {
+                    entry["keywords"] = words.clone();
+                }
                 issued[&name] = json!({"id":id,"digest":hash});
             }
             manifest["entries"].as_array_mut().unwrap().push(entry);

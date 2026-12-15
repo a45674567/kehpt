@@ -150,6 +150,13 @@
              border-top-color: var(--accent); border-radius: 50%;
              animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  #keyword-dialog{max-width:min(94vw,460px);border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);padding:24px}
+  #keyword-dialog::backdrop{background:#000a}
+  #keyword-dialog p{margin:12px 0;color:var(--muted)}
+  #keyword-list{width:100%;display:block;padding:12px;border-radius:6px;border:1px solid var(--border2);margin-top:5px;background:var(--bg);color:inherit;font:inherit}
+  #keyword-dialog button{min-height:44px;color:inherit;border-radius:6px;border:0;cursor:pointer}
+  #keyword-dialog #keyword-save{background:var(--accent);color:var(--primitive-ink)}
+  #keywords[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -242,6 +249,7 @@
       <div id="lb-reason"></div>
     </div>
     <div class="lb-scores" id="lb-scores"></div>
+    <button id="keywords" hidden class="btn">Proof keywords</button>
     <button id="editor" hidden class="btn lb-close" onclick="openEditor()">Open in editor</button>
     <div class="lb-actions">
       <button class="lb-reject" onclick="lbOverride(false)">× Reject</button>
@@ -260,6 +268,15 @@
   <div class="survey-grid" id="sv-grid"></div>
 </div>
 
+<dialog id="keyword-dialog" aria-labelledby="keyword-title">
+  <form id="keyword-form">
+    <h2 id="keyword-title">Proof keywords</h2>
+    <p>Separate keywords with commas. Clients can see these words only if you share them in Deliver.</p>
+    <label>Keywords for this frame<input id="keyword-list" placeholder="Ceremony, portraits, first dance" autocomplete="off"></label>
+    <p role="status" id="keyword-status"></p>
+    <div class="lb-actions"><button type="button" id="keyword-cancel">Cancel</button><button id="keyword-save">Save keywords</button></div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -701,7 +718,53 @@ function showToast(msg, type='') {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
+const keywordDialog=document.getElementById('keyword-dialog');
+const keywordList=document.getElementById('keyword-list');
+const keywordSave=document.getElementById('keyword-save');
+const keywordStatus=document.getElementById('keyword-status');
+let keywordState;
+document.getElementById('keywords').onclick=async()=>{
+  const endpoint='/api/keywords/'+activeId;
+  keywordSave.disabled=keywordList.disabled=true;
+  keywordState=null;
+  keywordStatus.textContent='Checking original…';
+  keywordList.value='';
+  keywordDialog.showModal();
+  const token=Symbol();
+  keywordDialog.requestToken=token;
+  try{
+    const response=await fetch(endpoint);
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Unable to read keywords');
+    if(keywordDialog.requestToken!==token||!keywordDialog.open)return;
+    keywordState={endpoint,revision:data.revision,digest:data.digest};
+    keywordList.value=data.words.join(', ');
+    keywordStatus.textContent='';
+    keywordSave.disabled=keywordList.disabled=false;
+    keywordList.focus();
+  }catch(e){if(keywordDialog.requestToken===token)keywordStatus.textContent=e.message}
+};
+document.getElementById('keyword-cancel').onclick=()=>keywordDialog.close();
+keywordDialog.oncancel=e=>{if(keywordState&&keywordSave.disabled)e.preventDefault()};
+document.getElementById('keyword-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(!keywordState||keywordSave.disabled)return;
+  const {endpoint,revision,digest}=keywordState;
+  const words=keywordList.value.split(',').map(s=>s.trim()).filter(Boolean);
+  const cancel=document.getElementById('keyword-cancel');
+  cancel.disabled=keywordSave.disabled=keywordList.disabled=true;
+  try{
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({words,revision,digest})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Unable to save keywords');
+    keywordDialog.close();
+    showToast('Proof keywords saved');
+  }catch(err){keywordStatus.textContent=err.message}
+  finally{cancel.disabled=keywordSave.disabled=keywordList.disabled=false}
+};
+
 document.addEventListener('keydown', e => {
+  if(keywordDialog.open)return;
   // Leave browser shortcuts alone (Cmd+R reloads, it must not reject a frame).
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && brush.value) {

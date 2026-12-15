@@ -25,6 +25,9 @@ enum Action {
         name: String,
         #[arg(long,default_value="metadata",value_parser=["metadata","light","deep"])]
         depth: String,
+        /// Store photo and media locations for the offline map on this drive
+        #[arg(long)]
+        places: bool,
         #[arg(long)]
         semantic: bool,
     },
@@ -81,6 +84,9 @@ pub struct Find {
     /// Only show files with matching SHA-256 hashes in the last deep scans
     #[arg(long)]
     pub duplicates: bool,
+    /// Restrict to photos with GPS (world) or an area code from the map
+    #[arg(long)]
+    pub place: Option<String>,
     #[arg(long)]
     pub drive: Option<String>,
     #[arg(long)]
@@ -119,8 +125,8 @@ pub fn media(s: &str) -> bool {
             | "mpeg"
     )
 }
-fn probe(p: &Path) -> Result<Value> {
-    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode","-of","json"]).arg(p).output()?;
+fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
+    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
     let v: Value = serde_json::from_slice(&data.stdout)?;
     let mut info = json!({});
     for item in v["streams"].as_array().context("No streams")? {
@@ -146,7 +152,36 @@ fn probe(p: &Path) -> Result<Value> {
     if let Ok(b) = text(&v["format"]["bit_rate"]).parse::<u64>() {
         info["Bitrate"] = json!(format!("{} kbps", b / 1000))
     }
-    Ok(info)
+    let tags = &v["format"]["tags"];
+    for (tag, key) in [
+        ("com.apple.quicktime.model", "Camera"),
+        ("creation_time", "Captured"),
+    ] {
+        if tags[tag].is_string() {
+            info[key] = tags[tag].clone();
+        }
+    }
+    let gps = if places {
+        ["com.apple.quicktime.location.ISO6709", "location"]
+            .iter()
+            .find_map(|key| crate::places::quicktime(text(&tags[*key])))
+    } else {
+        None
+    };
+    Ok((info, gps))
+}
+fn store_details(
+    db: &Connection,
+    id: i64,
+    places: bool,
+    info: &Value,
+    gps: Option<(f64, f64)>,
+) -> Result<()> {
+    let (lat, lon) = gps.unzip();
+    let place = gps.map(|(lat, lon)| crate::places::key(lat, lon));
+    db.execute("INSERT OR REPLACE INTO asset_details(asset,preview,details,opted_in,place,latitude,longitude)
+        SELECT id,preview,?,?,?,?,? FROM assets WHERE id=?",params![info.to_string(),places,place,lat,lon,id])?;
+    Ok(())
 }
 fn captions(p: &Path) -> Result<String> {
     for e in ["srt", "vtt", "SRT", "VTT"] {
@@ -172,7 +207,14 @@ fn captions(p: &Path) -> Result<String> {
     }
     Ok(String::new())
 }
-fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) -> Result<Value> {
+fn scan(
+    db: &mut Connection,
+    dir: &Path,
+    src: &Path,
+    name: &str,
+    depth: &str,
+    places: bool,
+) -> Result<Value> {
     transfer::separate(src, dir)?;
     ensure!(!name.trim().is_empty(), "Set a drive name");
     let tx = db.transaction_with_behavior(Immediate)?;
@@ -187,6 +229,8 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
             |r| r.get(0),
         )
         .context("Drive name or path is already in use")?;
+    // Turning Places off also removes locations for missing files on this drive.
+    tx.execute("DELETE FROM asset_details WHERE asset IN (SELECT id FROM assets WHERE drive=?) AND (opted_in<>? OR ?='metadata')",params![drive,places,depth])?;
     tx.execute("UPDATE assets SET present=0 WHERE drive=?", [drive])?;
     let (mut total, mut cached, mut unavailable) = (0, 0, 0);
     let deep = depth == "deep";
@@ -195,7 +239,7 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
         let (size, t) = stamp(&path)?;
         let old = rows(
             &tx,
-            "SELECT * FROM assets WHERE drive=? AND path=?",
+            "SELECT a.*,p.asset AS has_details FROM assets a LEFT JOIN asset_details p ON p.asset=a.id AND p.preview IS a.preview WHERE a.drive=? AND a.path=?",
             params![drive, rel],
         )?
         .pop()
@@ -208,6 +252,7 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
         let av = deep && media(&ext(&path));
         let capture = depth != "metadata" && photo(&path);
         total += 1;
+        let mut metadata = None;
         let id = if same
             && old["depth"] == depth
             && (!capture
@@ -223,9 +268,9 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
             let mut preview = None;
             let mut ph = None;
             let mut rgb = None;
-            let mut metadata = json!({});
+            let mut camera_data = json!({});
             if capture {
-                metadata = exif(&path);
+                camera_data = read_exif(&path, places);
                 match thumbnail(
                     &path,
                     &dir.join("previews"),
@@ -249,7 +294,8 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
                 }
             }
             let id:i64=tx.query_row("INSERT INTO assets(drive,path,size,mtime,depth,preview,phash,rgb,digest,camera,captured,present) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)
- ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,metadata["camera"].as_str(),metadata["capture_ts"]],|r|r.get(0))?;
+ ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,camera_data["camera"].as_str(),camera_data["capture_ts"]],|r|r.get(0))?;
+            metadata = Some(camera_data);
             if !same {
                 tx.execute("DELETE FROM speech WHERE asset=?", [id])?;
             }
@@ -260,17 +306,42 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
             tx.execute("DELETE FROM media WHERE asset=?", [id])?;
             id
         };
+        if capture && (metadata.is_some() || old["has_details"].is_null()) {
+            let data = metadata.unwrap_or_else(|| read_exif(&path, places));
+            let lat = data["latitude"].as_f64();
+            let lon = data["longitude"].as_f64();
+            let mut info = json!({});
+            for (key, title) in [
+                ("camera", "Camera"),
+                ("lens", "Lens"),
+                ("date", "Captured"),
+                ("iso", "ISO"),
+                ("aperture", "Aperture (f-number)"),
+                ("shutter", "Shutter (seconds)"),
+                ("focal_mm", "Focal length (mm)"),
+            ] {
+                if !data[key].is_null() {
+                    info[title] = data[key].clone();
+                }
+            }
+            store_details(&tx, id, places, &info, lat.zip(lon))?;
+        }
         if av {
-            let info = if same {
+            let cached_info = if same && old["depth"] == depth && !old["has_details"].is_null() {
                 rows(&tx, "SELECT info FROM media WHERE asset=?", [id])?
                     .pop()
                     .and_then(|r| r["info"].as_str().map(str::to_owned))
+                    .filter(|v| v != "{}")
             } else {
                 None
             };
-            let details = info
-                .filter(|s| s != "{}")
-                .unwrap_or_else(|| probe(&path).unwrap_or(json!({})).to_string());
+            let details = if let Some(info) = cached_info {
+                info
+            } else {
+                let (info, gps) = probe(&path, places).unwrap_or_else(|_| (json!({}), None));
+                store_details(&tx, id, places, &json!({}), gps)?;
+                info.to_string()
+            };
             tx.execute(
                 "INSERT OR REPLACE INTO media VALUES(?,?,?)",
                 params![id, details, captions(&path)?],
@@ -288,8 +359,11 @@ fn scan(db: &mut Connection, dir: &Path, src: &Path, name: &str, depth: &str) ->
         [drive],
         |r| r.get(0),
     )?;
+    let located:i64=tx.query_row("SELECT count(*) FROM asset_details p JOIN assets a ON a.id=p.asset WHERE a.drive=? AND a.present=1 AND p.place IS NOT NULL",[drive],|r|r.get(0))?;
     tx.commit()?;
-    Ok(json!({"files":total,"missing":missing,"cached":cached,"unavailable_previews":unavailable}))
+    Ok(
+        json!({"located":located,"files":total,"missing":missing,"cached":cached,"unavailable_previews":unavailable}),
+    )
 }
 pub fn label(
     db: &mut Connection,
@@ -343,6 +417,14 @@ pub fn save(db: &Connection, name: &str, q: &str, semantic: bool) -> Result<()> 
     Ok(())
 }
 pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
+    query(db, f, false)
+}
+
+pub fn map_points(db: &Connection, f: &Find) -> Result<Vec<Value>> {
+    query(db, f, true)
+}
+
+fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
     let mut args = Vec::<Value>::new();
     let mut filters = vec!["1"];
     if let Some(album) = &f.album {
@@ -358,6 +440,11 @@ pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
     if let Some(pre) = &f.folder {
         filters.push("substr(a.path,1,length(?))=?");
         args.extend([json!(pre), json!(pre)]);
+    }
+    let area = f.place.as_deref().map(crate::places::prefix).transpose()?;
+    if let Some(area) = area {
+        filters.push("a.present=1 AND p.place GLOB ?");
+        args.push(json!(format!("{area}*")));
     }
     let q = f.query.trim();
     ensure!(
@@ -376,7 +463,7 @@ pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
         sort = "relevance DESC,";
     } else {
         for word in q.split_whitespace() {
-            filters.push("(instr(lower(a.path||' '||d.name||' '||coalesce(a.camera,'')||' '||coalesce(m.transcript,'')||' '||coalesce(m.info,'')||' '||coalesce(t.body,'')),?) OR EXISTS(SELECT 1 FROM labels WHERE asset=a.id AND instr(lower(name),?)))");
+            filters.push("(instr(lower(a.path||' '||d.name||' '||coalesce(a.camera,'')||' '||coalesce(m.transcript,'')||' '||coalesce(m.info,'')||' '||coalesce(p.details,'')||' '||coalesce(t.body,'')),?) OR EXISTS(SELECT 1 FROM labels WHERE asset=a.id AND instr(lower(name),?)))");
             args.extend([json!(word.to_lowercase()), json!(word.to_lowercase())]);
         }
         if let Some(id) = f.similar {
@@ -426,8 +513,22 @@ pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
     } else {
         ("", "", "")
     };
-    let sql=format!("SELECT a.*,{copies}d.name source,d.root,m.info,t.asset transcribed,{rank} relevance,(SELECT group_concat(name,', ') FROM labels WHERE kind='tag' AND asset=a.id) tags FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id {joined} {duplicate_join} WHERE {} ORDER BY {sort} {grouping} d.name,a.path LIMIT ? OFFSET ?",filters.join(" AND "));
-    args.extend([json!(f.limit), json!(f.offset)]);
+    let from = format!(
+        "FROM assets a JOIN drives d ON a.drive=d.id
+        LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id
+        LEFT JOIN asset_details p ON p.asset=a.id AND p.preview IS a.preview
+        {joined} {duplicate_join} WHERE {}",
+        filters.join(" AND ")
+    );
+    let sql = if map {
+        let length = area.context("Choose a map area")?.len() + 2;
+        format!("SELECT substr(p.place,1,{length}) region, count(*) count,avg(p.latitude) lat,avg(p.longitude) lon {from} GROUP BY region ORDER BY region")
+    } else {
+        args.extend([json!(f.limit), json!(f.offset)]);
+        format!("SELECT a.*,{copies}d.name source,d.root,coalesce(m.info,p.details) info,p.latitude,p.longitude,t.asset transcribed,{rank} relevance,
+            (SELECT group_concat(name,', ') FROM labels WHERE kind='tag' AND asset=a.id) tags
+            {from} ORDER BY {sort} {grouping} d.name,a.path LIMIT ? OFFSET ?")
+    };
     let args = args.iter().map(|s| {
         if let Some(x) = s.as_str() {
             rusqlite::types::Value::Text(x.into())
@@ -536,13 +637,14 @@ pub fn run(args: Library) -> Result<Value> {
             folder,
             name,
             depth,
+            places,
             semantic,
         } => {
             ensure!(
-                !semantic || depth != "metadata",
+                (!semantic && !places) || depth != "metadata",
                 "Select --depth light or deep to index photo content"
             );
-            let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth)?;
+            let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth, places)?;
             if semantic {
                 report["search"] = models::index(&dir, &conn, Some(&name))?;
             }
@@ -562,7 +664,11 @@ pub fn run(args: Library) -> Result<Value> {
             let result = find(&conn, &f)?;
             if let Some(name) = &f.save {
                 ensure!(
-                    !f.duplicates && f.album.is_none() && f.drive.is_none() && f.similar.is_none(),
+                    f.place.is_none()
+                        && !f.duplicates
+                        && f.album.is_none()
+                        && f.drive.is_none()
+                        && f.similar.is_none(),
                     "Only text queries can be saved"
                 );
                 save(&conn, name, &f.query, f.semantic)?;

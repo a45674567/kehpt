@@ -519,3 +519,127 @@ fn transfer_adjustments_only_within_review_and_wait_for_explicit_save() {
     let fresh = pkg.start(&["review", "shoot"]);
     fresh.request("/edit/1/paste", Some(&fresh.state()), "", 409);
 }
+
+// Insert a small little-endian EXIF block without using an external tag editor.
+fn geotag(jpeg: &[u8], south: bool, longitude: u32) -> Vec<u8> {
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    let field = |data: &mut Vec<u8>, key: u16, kind: u16, count: u32, value: u32| {
+        data.extend(key.to_le_bytes());
+        data.extend(kind.to_le_bytes());
+        data.extend(count.to_le_bytes());
+        data.extend(value.to_le_bytes());
+    };
+    tiff.extend(2u16.to_le_bytes());
+    field(&mut tiff, 272, 2, 7, 38);
+    field(&mut tiff, 34853, 4, 1, 46);
+    tiff.extend([0; 4]);
+    tiff.extend(b"Camera\0\0");
+    tiff.extend(4u16.to_le_bytes());
+    field(&mut tiff, 1, 2, 2, if south { b'S' } else { b'N' } as u32);
+    field(&mut tiff, 2, 5, 3, 100);
+    field(&mut tiff, 3, 2, 2, b'W' as u32);
+    field(&mut tiff, 4, 5, 3, 124);
+    tiff.extend([0; 4]);
+    for x in [33, 30, 0, longitude, 15, 0] {
+        tiff.extend(x.to_le_bytes());
+        tiff.extend(1u32.to_le_bytes());
+    }
+    let mut data = vec![255, 216, 255, 225];
+    data.extend(((tiff.len() + 8) as u16).to_be_bytes());
+    data.extend(b"Exif\0\0");
+    data.extend(tiff);
+    data.extend(&jpeg[2..]);
+    data
+}
+
+#[test]
+fn places_upgrade_privacy_offline_search_and_revocation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let camera = t.join("shoot/portrait.jpg");
+    let raw = fs::read(&camera).unwrap();
+    let tagged = geotag(&raw, true, 70);
+    fs::write(&camera, &tagged).unwrap();
+    fs::write(t.join("shoot/other.jpg"), geotag(&raw, false, 151)).unwrap();
+    fs::write(t.join("shoot/bad.jpg"), geotag(&raw, false, 180)).unwrap();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Trip", "--depth", "light",
+    ];
+    let located = ["library", "find", "--place", "world"];
+    assert_eq!(pkg.run(&scan)["located"], 0);
+    assert_eq!(pkg.run(&located), json!([]));
+    // Reopen a pre-Places catalogue, keeping cached thumbnails and labels.
+    pkg.run(&["library", "label", "tag", "Family", "1", "2", "3"]);
+    let db = t.join("library/catalog.sqlite3");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("DROP TABLE asset_details")
+        .unwrap();
+    let result = pkg.run(&[&scan[..], &["--places"]].concat());
+    assert_eq!(result["cached"], 3);
+    assert_eq!(result["located"], 2);
+    let rows = pkg.run(&located);
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    assert_eq!(rows[1]["latitude"], -33.5);
+    assert_eq!(rows[1]["longitude"], -70.25);
+    assert_eq!(rows[1]["tags"], "Family");
+    assert_eq!(fs::read(&camera).unwrap(), tagged);
+    fs::rename(t.join("shoot"), t.join("offline")).unwrap();
+    {
+        let server = pkg.start(&["library", "browse"]);
+        let world = String::from_utf8(server.get("/?place=world&q=Family")).unwrap();
+        assert!(
+            world.contains("2 located")
+                && world.contains("Offline")
+                && world.contains("-33.500000°")
+        );
+        assert!(!world.contains("bad.jpg"));
+        let local = String::from_utf8(server.get("/?place=51")).unwrap();
+        assert!(local.contains("portrait.jpg") && !local.contains("other.jpg"));
+        assert!(local.contains("Zoom out"));
+    }
+    fs::rename(t.join("offline"), t.join("shoot")).unwrap();
+    fs::remove_file(&camera).unwrap();
+    pkg.run(&scan);
+    assert_eq!(pkg.run(&located), json!([]));
+    let stored:i64=rusqlite::Connection::open(db).unwrap().query_row("SELECT count(*) FROM asset_details WHERE latitude IS NOT NULL OR longitude IS NOT NULL OR place IS NOT NULL",[],|r|r.get(0)).unwrap();
+    assert_eq!(stored, 0);
+}
+
+#[test]
+fn keywords_are_opt_in_escaped_and_revision_checked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let url = "/api/keywords/1";
+    let get = || -> Value { serde_json::from_slice(&server.get(url)).unwrap() };
+    let mut data = get();
+    assert_eq!(data["words"], json!([]));
+    data["words"] = json!(["first,second"]);
+    server.request(url, Some(&data), "", 400);
+    data["words"] = json!(["  Séance ", "séance", "</p><script>bad()</script>"]);
+    server.post(url, &data);
+    server.request(url, Some(&data), "", 409);
+    assert_eq!(
+        get()["words"],
+        json!(["Séance", "</p><script>bad()</script>"])
+    );
+    pkg.run(&["gallery", "shoot", "private"]);
+    pkg.run(&["gallery", "shoot", "public", "--share-keywords"]);
+    for filename in ["index.html", "manifest.json"] {
+        let private = fs::read_to_string(t.join("private").join(filename)).unwrap();
+        assert!(!private.contains("Séance") && !private.contains("bad()"));
+        let public = fs::read_to_string(t.join("public").join(filename)).unwrap();
+        assert!(public.contains("Séance") && !public.contains("portrait.jpg"));
+        if filename == "index.html" {
+            assert!(!public.contains("<script>bad()"));
+        }
+    }
+    let mut updated = get();
+    updated["words"] = json!([]);
+    server.post(url, &updated);
+    assert_eq!(get()["words"], json!([]));
+}

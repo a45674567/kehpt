@@ -121,6 +121,30 @@ kehpt library find --duplicates --drive Archive
 
 Only entries present at the last deep scan count. A later light or metadata scan removes that drive from this comparison. Two catalogue entries can point at the same physical file when indexed folders overlap. Reconnect, rescan and verify independent backups before removing anything. This view never deletes files. Use **Find similar** for visually related frames with different bytes.
 
+### Browse a drive by place
+
+In **Library**, choose a folder and enable **Index GPS for the offline Places map** before scanning. Choose **Browse library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.
+
+```sh
+kehpt library scan /Volumes/Trip --name Trip --depth deep --places
+kehpt library find --place world
+kehpt library browse
+```
+
+Light and deep photo scans read EXIF camera, capture time, lens, ISO, aperture, shutter speed and focal length when available. Deep scans can also use FFprobe on PATH to read codec, bitrate, frame rate, timecode and signed decimal QuickTime location tags. Set a light or deep scan when using Places. Previously indexed drives need one rescan to collect the new details.
+
+GPS indexing is off by default. Enabling it stores precise coordinates in the local catalogue. Anyone with access to the catalogue can read them. Scanning the same named drive again with GPS off removes its entries from Places, including missing files. Existing backups and browser history can retain earlier locations. The map uses bundled Natural Earth outlines and has no street-level tiles or network requests. Original files and verified copies may contain location metadata.
+
+### Make proofs searchable
+
+Open a frame in **Review → Proof keywords**. Enter up to 32 comma-separated terms and choose **Save keywords**. Clear the field and save to remove them. Keywords stay in the project unless you enable **Share proof keywords with clients** when creating the gallery.
+
+```sh
+kehpt gallery SHOOT Proofs --share-keywords
+```
+
+This includes the entered terms in the gallery HTML and manifest. Check the wording before sharing. Library tags, source filenames and GPS fields are excluded. A client can search by photo number, combine words and filter the results to favourites. **Save list** returns all selected frames, including those hidden by a filter. Existing galleries are snapshots. Create a new one to change the published words.
+
 ### Adjust a sequence
 
 In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.

@@ -324,11 +324,12 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
             .collect::<Vec<_>>();
         match (req.method().as_str(), path.as_slice()) {
             ("GET", [""]) => {
-                let page = include_str!("../../../kehpt/ui/templates/review.html");
+                let page = include_str!("../../../kehpt/ui/templates/review.html")
+                    .replace("id=\"keywords\" hidden", "id=\"keywords\"");
                 html(if editor.is_some() {
                     page.replace("id=\"editor\" hidden", "id=\"editor\"")
                 } else {
-                    page.into()
+                    page
                 })
             }
             ("GET", ["api", "project"]) => json(cull::status(&conn, &dir)?),
@@ -382,6 +383,55 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     "Invalid preview"
                 );
                 Ok(reply("image/jpeg", std::fs::read(p)?))
+            }
+            ("GET" | "POST", ["api", "keywords", i]) => {
+                let id = i.parse()?;
+                let path = edit::original(&dir, &conn, id)?;
+                let hash = digest(&path)?;
+                crate::recovery::check(&conn, id, &path, &hash)?;
+                let key = edit::keyword_key(id);
+                let tx = conn.transaction_with_behavior(Immediate)?;
+                let prior = meta(&tx, &key)?;
+                if !prior.is_null() && prior["sha256"] != hash {
+                    return problem(409, "Photo changed since keywords were saved.");
+                }
+                if req.method().as_str() == "GET" {
+                    let words = if prior.is_null() {
+                        json!([])
+                    } else {
+                        prior["words"].clone()
+                    };
+                    return json(json!({"words":words,"revision":prior["revision"],"digest":hash}));
+                }
+                if data["digest"] != hash || prior["revision"] != data["revision"] {
+                    return problem(409, "Photo or keywords changed. Reopen the keyword editor.");
+                }
+                let input = data["words"]
+                    .as_array()
+                    .context("Expected a keyword list")?;
+                ensure!(input.len() <= 32, "Use up to 32 keywords");
+                let mut words = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                for word in input {
+                    let s = word.as_str().context("Expected text")?.trim();
+                    ensure!(
+                        (1..=64).contains(&s.chars().count())
+                            && !s.contains(',')
+                            && !s.chars().any(char::is_control),
+                        "Use keywords of 1–64 characters without commas or line breaks"
+                    );
+                    if seen.insert(s.to_lowercase()) {
+                        words.push(s);
+                    }
+                }
+                let revision = uuid::Uuid::new_v4().simple().to_string();
+                set_meta(
+                    &tx,
+                    &key,
+                    &json!({"words":words,"revision":revision,"sha256":hash}),
+                )?;
+                tx.commit()?;
+                json(json!({"words":words,"revision":revision}))
             }
             ("POST", ["api", "export"]) => {
                 json(transfer::export(&dir, &conn, false, false, None, true)?)

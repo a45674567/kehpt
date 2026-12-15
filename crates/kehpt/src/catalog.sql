@@ -25,3 +25,8 @@ CREATE TABLE IF NOT EXISTS photo_vectors (
  asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
  preview TEXT NOT NULL, version TEXT NOT NULL,
  vector BLOB NOT NULL CHECK (length(vector)=2048));
+CREATE TABLE IF NOT EXISTS asset_details (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ preview TEXT, details TEXT NOT NULL, opted_in INTEGER NOT NULL,
+ place TEXT, latitude REAL, longitude REAL);
+CREATE INDEX IF NOT EXISTS by_place ON asset_details(place) WHERE place IS NOT NULL;

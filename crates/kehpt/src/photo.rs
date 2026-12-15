@@ -289,6 +289,10 @@ pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Re
     Ok(dest)
 }
 pub fn exif(path: &Path) -> Value {
+    read_exif(path, false)
+}
+
+pub fn read_exif(path: &Path, places: bool) -> Value {
     use exif::{In, Reader, Tag};
     let mut out = json!({});
     let Ok(file) = fs::File::open(path) else {
@@ -297,6 +301,12 @@ pub fn exif(path: &Path) -> Value {
     let Ok(meta) = Reader::new().read_from_container(&mut BufReader::new(file)) else {
         return out;
     };
+    if places {
+        if let Some((lat, lon)) = crate::places::coordinates(&meta) {
+            out["latitude"] = json!(lat);
+            out["longitude"] = json!(lon);
+        }
+    }
     let field = |tag| meta.get_field(tag, In::PRIMARY);
     for (tag, key) in [
         (Tag::Model, "camera"),

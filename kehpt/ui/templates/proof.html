@@ -39,19 +39,23 @@ dialog{background:var(--primitive-ink);color:white;border:0;width:96vw;padding:1
 dialog img{display:block;height:80vh}
 dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
+#search{font:inherit;flex:1 1 180px;max-width:100%;min-width:0;min-height:44px;border:1px solid var(--border2);background:var(--surface);color:inherit;border-radius:8px;padding:8px 12px}
+.words{overflow-wrap:anywhere;font-size:13px}
 </style></head>
 <body>
 <header><div class="mast"><div class="signature" role="img" aria-label="Kehpt"></div><strong>Client proofs · {{ photos|length }} photographs</strong></div>
 <div class="heading"><h1>{{ title }}</h1>
 <div><p>Mark your favourites with a heart. Save the list for your photographer.</p>
 <p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></div></div></header>
-<nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>
+<nav><input id="search" type="search" aria-label="Find proofs" maxlength="200" placeholder="Search by photo number"><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>
+<p id="empty" hidden>No matching photographs. Try a different search or clear the filter.</p>
 <main>
 {% for photo in photos %}
-<article data-file="{{ photo.file }}">
+<article data-file="{{ photo.file }}" data-id="{{ photo.id }}">
 <button class="photo" aria-label="View {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
 <footer><span>#{{ photo.id }}</span><button class="pick" aria-label="Favourite photograph {{ photo.id }}" aria-pressed="false">♡</button>
 <a href="{{ photo.file }}" download>Download</a></footer>
+{% if photo.keywords %}<p class="words">{{ photo.keywords|join(" · ") }}</p>{% endif %}
 </article>
 {% endfor %}
 </main>
@@ -68,6 +72,11 @@ if(parts.length===2){
   heading.replaceChildren(parts[0],amp,parts[1]);
 }
 const items = [...document.querySelectorAll('article')];
+const search=document.querySelector('#search');
+const normal=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+if(document.querySelector('.words'))search.placeholder='Search keywords or photo number';
+for(const item of items)item.words=normal(item.querySelector('.words')?.textContent||'');
+search.oninput=()=>draw();
 const key = 'kehpt-{{ gallery_id }}';
 const dialog = document.querySelector('dialog');
 const save = document.querySelector('#save');
@@ -79,14 +88,19 @@ try {
 } catch {}
 function draw(){
   if(!selected.size) only = false;
+  let shown=0;
+  const terms=normal(search.value).split(/\s+/).filter(Boolean);
   for(const item of items){
     const fav = selected.has(item.dataset.file);
-    item.hidden = only && !fav;
+    const match=terms.every(t=>/^#?\d+$/.test(t)?Number(t.replace('#',''))===Number(item.dataset.id)||(!t.startsWith('#')&&item.words.includes(t)):item.words.includes(t));
+    item.hidden = (only && !fav)||!match;
+    if(!item.hidden)shown++;
     const pick = item.querySelector('.pick');
     pick.setAttribute('aria-pressed', String(fav));
     pick.textContent = fav ? '♥' : '♡';
   }
-  document.querySelector('#count').textContent = selected.size + ' selected';
+  document.querySelector('#empty').hidden=shown>0;
+  document.querySelector('#count').textContent = (terms.length?shown+' shown · ':'')+selected.size+' selected';
   save.disabled = filter.disabled = !selected.size;
   filter.textContent = only ? 'Show all' : 'Show favourites';
 }

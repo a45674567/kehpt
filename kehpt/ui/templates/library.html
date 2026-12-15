@@ -59,6 +59,13 @@ article input{position:absolute;top:9px;left:9px;width:18px;height:18px;accent-c
 .folders{display:flex;gap:8px;overflow:auto;padding:0 0 16px}.folders a{white-space:nowrap}summary{cursor:pointer;color:var(--accent);font-size:12px}details{margin-top:6px}.empty{color:var(--muted);padding:12vh 8px;text-align:center}
 footer{justify-content:center;margin-top:22px}
 @media(max-width:760px){main{display:block}aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px}aside a,aside h2{flex-shrink:0}aside h2{border:none;padding:0;margin:0}.library-title{display:none}.mast{padding-inline:12px}.mast strong{display:none}header form select{width:100%}#query{width:55vw}.tools input{max-width:44vw}}
+.atlas{position:relative;margin:16px auto;max-width:960px;background:var(--photo-well);border:1px solid var(--line);border-radius:12px;isolation:isolate}
+.atlas.local{max-width:min(100%,480px)}
+.atlas svg{width:100%;display:block;border-radius:inherit;fill:var(--border2)}
+.pin{display:grid;place-content:center;position:absolute;transform:translate(-50%,-50%);border-radius:999px;min-width:32px;min-height:32px;padding:3px 6px;background:var(--accent);color:var(--primitive-ink);border:2px solid var(--photo-well);font-weight:700}
+.pin:hover,.pin:focus-visible{z-index:2;outline:2px solid var(--text)}
+.map-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.map-controls select{max-width:100%}
 </style>
 </head>
 <body>
@@ -70,8 +77,9 @@ footer{justify-content:center;margin-top:22px}
 <main>
 <aside id="sources">
 <span class="library-title">Library</span>
-<a href="/" class="{{ 'active' if not filters.drive and not filters.album and not filters.duplicates }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
+<a href="/" class="{{ 'active' if not filters.drive and not filters.album and not filters.duplicates and not filters.place }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
 {% if filters.duplicates is defined %}<a href="/?duplicates=1" class="{{ 'active' if filters.duplicates }}">Exact duplicates</a>{% endif %}
+{% if places_map is defined %}<a href="/?place=world" class="{{ 'active' if filters.place }}">Places</a>{% endif %}
 <h2>Drives</h2>
 {% for d in drives %}
 <a href="{{ url_for('index',drive=d.name) }}" class="{{ 'active' if filters.drive==d.name }}" title="{{ d.root }}">
@@ -85,7 +93,7 @@ footer{justify-content:center;margin-top:22px}
 </aside>
 <section>
 <header>
-<h1>{{ 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
+<h1>{{ 'Places' if filters.place else 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
 <form method="get">
 {% for k,v in filters.items() if v and k not in ('q','mode','similar') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <select id="mode" name="mode" aria-label="Search mode">
@@ -96,6 +104,26 @@ footer{justify-content:center;margin-top:22px}
 <button type="submit">Search</button>
 </form>
 </header>
+{% if places_map %}
+<div class="map-controls">
+<strong>{{ places_map.total }} located</strong>
+{% if not places_map.world %}<a class="action" href="{{ url_for('index',place=places_map.parent,q=filters.q,mode=filters.mode,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}">Zoom out</a><a class="action" href="/?place=world">World</a>{% endif %}
+{% if places_map.points and not places_map.last %}
+<select id="regions" aria-label="Zoom to coordinates">
+<option value="">Choose an area</option>
+{% for item in places_map.points %}<option value="{{ item.region }}">{{ item.label }} · {{ item.count }}</option>{% endfor %}
+</select>
+{% endif %}
+</div>
+<div class="atlas {{ 'local' if not places_map.world }}">
+<svg viewBox="{{ places_map.box }}" role="img" aria-label="Offline map of photo locations" xmlns="http://www.w3.org/2000/svg"><path d="{{ places_map.land }}" fill-rule="evenodd"/></svg>
+{% for item in places_map.points %}
+<a class="pin" id="pin-{{ item.region }}" style="left:{{ item.x }}%;top:{{ item.y }}%" title="{{ item.label }}" aria-label="{{ item.count }} files near {{ item.label }}"
+href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.region,q=filters.q,mode=filters.mode,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}{% endif %}">{{ item.count }}</a>
+{% endfor %}
+</div>
+<p class="hint">{% if not places_map.total %}No matching locations. Scan a drive with GPS enabled and check that your files have location data.{% elif places_map.last %}Showing the closest map detail.{% else %}Select a group to narrow the files below. Pins show group centres.{% endif %} · Offline map by Natural Earth</p>
+{% endif %}
 {% if filters.duplicates %}<p class="hint">Matching SHA-256 hashes across deep scans. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
 {% if filters.mode %}
 <p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
@@ -103,7 +131,7 @@ footer{justify-content:center;margin-top:22px}
 {% if coverage.indexed < coverage.photos %}Run <code>kehpt library index-photos</code> to include new photos.{% endif %}
 {% endif %}</p>
 {% endif %}
-{% if filters.drive and not filters.duplicates and (folders or filters.folder) %}
+{% if filters.drive and not filters.place and not filters.duplicates and (folders or filters.folder) %}
 <nav class="folders" aria-label="Folders">
 {% if filters.folder %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=parent) }}">↑ {{ filters.folder }}</a>{% endif %}
 {% for item in folders %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=filters.folder+item.name+'/') }}">{{ item.name }}/ <small>{{ item.total }}</small></a>{% endfor %}
@@ -115,7 +143,7 @@ footer{justify-content:center;margin-top:22px}
 <div class="tools">
 {% if lut_strength is defined and lut_strength is not none %}<button type="button" id="grade" aria-pressed="false">Preview LUT · {{ lut_strength }}%</button>{% endif %}
 <span id="count" aria-live="polite">0 selected</span>
-<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar or filters.duplicates) %}<option value="search">Save search</option>{% endif %}</select>
+<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar or filters.duplicates or filters.place) %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
 <button class="primary">Add</button><button name="remove">Remove</button>
@@ -155,6 +183,8 @@ footer{justify-content:center;margin-top:22px}
 </section>
 </main>
 <script>
+const regions=document.getElementById('regions');
+if(regions)regions.onchange=()=>{if(regions.value)document.getElementById('pin-'+regions.value).click()};
 const grade=document.getElementById('grade');
 function previewGrade(enabled){
   grade.setAttribute('aria-pressed',String(enabled));

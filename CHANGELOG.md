@@ -2,6 +2,8 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Explore opt-in photo and video locations on an offline world map. Search indexed camera and exposure details after unplugging drives.
+- Add searchable proof keywords in Review. Share them only when selected for a gallery. Clients can combine keyword or photo number searches with favourites.
 - Keep LibRaw loaded while the engine runs to prevent crashes when the standalone Linux CLI uses an OpenMP-enabled decoder.
 - Find exact duplicates across deep-scanned drives, including offline drives. Counts reflect the last scan.
 - Preview sRGB 3D LUTs on cached stills and apply them to JPEG exports and client proofs. Record the LUT digest and strength in the manifest.

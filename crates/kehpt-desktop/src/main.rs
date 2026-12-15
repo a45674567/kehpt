@@ -54,6 +54,7 @@ fn run(args: &[String]) -> Result<String, String> {
         ("protected", "Protected"),
         ("skipped", "Skipped"),
         ("files", "Files"),
+        ("located", "With GPS"),
         ("new", "New photos"),
         ("duplicates", "In library"),
         ("duplicates_in_source", "Repeated on card"),
@@ -242,6 +243,7 @@ struct Workspace {
     name: String,
     fav: String,
     proof_title: String,
+    share_keywords: bool,
     stars: u8,
     format: usize,
     edits: bool,
@@ -251,6 +253,7 @@ struct Workspace {
     volume: String,
     drive: String,
     deep: bool,
+    places: bool,
     recover_drive: bool,
     job: Option<Receiver<Result<String, String>>>,
     session: Option<Session>,
@@ -300,6 +303,7 @@ impl Workspace {
             name: "Selects".into(),
             fav: String::new(),
             proof_title: "Proofs".into(),
+            share_keywords: false,
             stars: 0,
             format: 0,
             edits: true,
@@ -309,6 +313,7 @@ impl Workspace {
             volume: String::new(),
             drive: String::new(),
             deep: false,
+            places: false,
             recover_drive: false,
             job: None,
             session: None,
@@ -623,6 +628,13 @@ impl Workspace {
                         ui.label("Gallery title");
                         ui.text_edit_singleline(&mut self.proof_title);
                     });
+                    ui.checkbox(
+                        &mut self.share_keywords,
+                        "Share proof keywords with clients",
+                    )
+                    .on_hover_text(
+                        "Include keywords added in Review in this gallery’s HTML and manifest.",
+                    );
                 }
                 let dest = delivery_path(&self.dest, &self.name);
                 if primary(ui, "Create delivery", has && dest.is_some()) {
@@ -650,6 +662,10 @@ impl Workspace {
                         args.extend(["--favourites", &fav]);
                     }
                     let title = self.proof_title.trim().to_string();
+                    if self.format == 1 && self.share_keywords {
+                        args.push("--share-keywords");
+                        self.share_keywords = false;
+                    }
                     if self.format == 1 && !title.is_empty() {
                         args.extend(["--title", &title]);
                     }
@@ -761,23 +777,28 @@ impl Workspace {
                     ui.text_edit_singleline(&mut self.drive);
                 });
                 ui.checkbox(&mut self.deep, "Deep scan with content hashes");
+                ui.checkbox(&mut self.places, "Index GPS for the offline Places map");
+                ui.weak("Scanning with GPS off clears saved locations for this drive.");
                 if primary(
                     ui,
                     "Scan media",
                     !self.volume.is_empty() && !self.drive.trim().is_empty(),
                 ) {
-                    self.launch(
-                        &[
-                            "library",
-                            "scan",
-                            &self.volume.clone(),
-                            "--name",
-                            &self.drive.clone(),
-                            "--depth",
-                            if self.deep { "deep" } else { "light" },
-                        ],
-                        false,
-                    );
+                    let volume = self.volume.clone();
+                    let drive = self.drive.clone();
+                    let mut args = vec![
+                        "library",
+                        "scan",
+                        &volume,
+                        "--name",
+                        &drive,
+                        "--depth",
+                        if self.deep { "deep" } else { "light" },
+                    ];
+                    if self.places {
+                        args.push("--places");
+                    }
+                    self.launch(&args, false);
                 }
             }
         }

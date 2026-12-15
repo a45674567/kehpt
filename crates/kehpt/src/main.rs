@@ -11,6 +11,7 @@ mod library;
 mod lut;
 mod models;
 mod photo;
+mod places;
 mod recovery;
 mod reports;
 mod storage;
@@ -133,6 +134,9 @@ enum Command {
         batch: edit::Batch,
         #[arg(long, default_value = "Proofs")]
         title: String,
+        /// Include keywords explicitly entered in Review in the shared proof gallery
+        #[arg(long)]
+        share_keywords: bool,
     },
     /// Preview a completed proof gallery in the local browser.
     Proof {
@@ -298,9 +302,13 @@ fn run(command: Command) -> Result<Value> {
                 !no_csv,
             )
         }
-        Command::Develop(batch) => edit::batch(&batch, None),
+        Command::Develop(batch) => edit::batch(&batch, None, false),
         Command::Proof { folder, server } => web::proof(&folder, &server),
-        Command::Gallery { batch, title } => edit::batch(&batch, Some(&title)),
+        Command::Gallery {
+            batch,
+            title,
+            share_keywords,
+        } => edit::batch(&batch, Some(&title), share_keywords),
         Command::LearnStyle { output, pair } => edit::learn(&output, &pair),
         Command::Licenses => {
             println!(
