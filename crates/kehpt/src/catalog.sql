@@ -47,3 +47,32 @@ CREATE TRIGGER IF NOT EXISTS invalidate_faces AFTER UPDATE OF preview,digest,siz
  WHEN NEW.preview IS NOT OLD.preview OR NEW.digest IS NOT OLD.digest
    OR NEW.size IS NOT OLD.size OR NEW.mtime IS NOT OLD.mtime
  BEGIN DELETE FROM face_scans WHERE asset=OLD.id; END;
+
+-- Earlier clients expect exactly 512 little-endian floats in photo_vectors.
+-- Keep the shorter representation separate so they never misread the bytes.
+CREATE TABLE IF NOT EXISTS compact_vectors (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ preview TEXT NOT NULL, version TEXT NOT NULL,
+ vector BLOB NOT NULL CHECK (length(vector)=1024));
+CREATE VIEW IF NOT EXISTS photo_index AS
+ SELECT asset,preview,version,vector FROM compact_vectors
+ UNION ALL
+ SELECT asset,preview,version,vector FROM photo_vectors v
+ WHERE NOT EXISTS (SELECT 1 FROM compact_vectors c
+                   WHERE c.asset=v.asset AND c.preview=v.preview AND c.version=v.version);
+CREATE TRIGGER IF NOT EXISTS invalidate_compact AFTER UPDATE OF preview ON assets
+ WHEN NEW.preview IS NOT OLD.preview
+ BEGIN DELETE FROM compact_vectors WHERE asset=OLD.id; END;
+CREATE TABLE IF NOT EXISTS visual_fingerprints (
+ asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+ preview TEXT NOT NULL, pixels TEXT, hashes BLOB, colors BLOB);
+CREATE TABLE IF NOT EXISTS rejected_faces (
+ face INTEGER PRIMARY KEY REFERENCES face_regions(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS face_exclusions (
+ anchor INTEGER NOT NULL REFERENCES face_regions(id) ON DELETE CASCADE,
+ candidate INTEGER NOT NULL REFERENCES face_regions(id) ON DELETE CASCADE,
+ PRIMARY KEY(anchor,candidate), CHECK(anchor<candidate));
+CREATE INDEX IF NOT EXISTS by_candidate ON face_exclusions(candidate,anchor);
+CREATE TRIGGER IF NOT EXISTS invalidate_visual AFTER UPDATE OF preview,present ON assets
+ WHEN NEW.present=1
+ BEGIN DELETE FROM visual_fingerprints WHERE asset=OLD.id AND (preview IS NOT NEW.preview OR pixels IS NULL); END;

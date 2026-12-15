@@ -1,0 +1,129 @@
+use super::*;
+use image::Rgb;
+
+// A reproducible, non-repeating field. Adjacent crops have independent
+// exposure, and no landmarks or offsets are passed to the registration code.
+fn scene(x: u32, y: u32) -> [f32; 3] {
+    let mut n = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77);
+    n = (n ^ (n >> 16)).wrapping_mul(0x7feb_352d);
+    n = (n ^ (n >> 15)).wrapping_mul(0x846c_a68b);
+    let [a, b, c, _] = (n ^ (n >> 16)).to_le_bytes();
+    [a, b, c].map(|v| 0.08 + f32::from(v) / 500.0)
+}
+
+fn crop(w: u32, h: u32, left: u32, top: u32, exposure: f32) -> Rgb32FImage {
+    Rgb32FImage::from_fn(w, h, |x, y| {
+        Rgb(scene(left + x, top + y).map(|c| c * exposure))
+    })
+}
+
+fn check_render(image: &Rgb32FImage, top: u32) {
+    for (x, y, p) in image.enumerate_pixels() {
+        for (actual, expected) in p.0.iter().zip(scene(x, top + y)) {
+            assert!((actual - expected).abs() < 0.00001, "Mismatch at {x}, {y}");
+        }
+    }
+}
+
+#[test]
+fn registers_odd_offsets_matches_exposure_and_crops_vertical_drift() -> Result<()> {
+    let inputs = [
+        crop(321, 149, 0, 3, 1.0),
+        crop(321, 149, 177, 8, 0.5),
+        crop(321, 149, 365, 0, 1.5),
+    ];
+    let result = stitch(&inputs)?;
+    assert_eq!(result.dimensions(), (686, 141));
+    check_render(&result, 8);
+    Ok(())
+}
+
+#[test]
+fn reverse_sweep_preserves_orientation_and_normalises_triple_overlap() -> Result<()> {
+    let inputs = [
+        crop(92, 45, 51, 1, 1.0),
+        crop(92, 45, 26, 0, 1.5),
+        crop(92, 45, 0, 3, 0.75),
+    ];
+    let result = stitch(&inputs)?;
+    assert_eq!(result.dimensions(), (143, 42));
+    check_render(&result, 3);
+    Ok(())
+}
+
+#[test]
+fn feathering_blends_a_residual_colour_difference_over_the_overlap() -> Result<()> {
+    let a = crop(80, 40, 0, 0, 1.0);
+    let mut b = crop(80, 40, 40, 0, 1.0);
+    // Constant luminance, different chromaticity after exposure matching.
+    for p in b.pixels_mut() {
+        p[1] -= 0.03 * 0.0722 / 0.7152;
+        p[2] += 0.03;
+    }
+    let image = stitch(&[a, b])?;
+    let residual = |x| image.get_pixel(x, 10)[2] - scene(x, 10)[2];
+    assert!(residual(40).abs() < 0.0001);
+    assert!((residual(60) - 0.015).abs() < 0.001);
+    assert!((residual(79) - 0.03).abs() < 0.0001);
+    for x in 41..80 {
+        assert!(residual(x) > residual(x - 1));
+    }
+    Ok(())
+}
+
+#[test]
+fn rejects_flat_repetitive_unrelated_and_duplicate_frames() {
+    let flat = Rgb32FImage::from_pixel(64, 32, Rgb([0.5; 3]));
+    assert!(stitch(&[flat.clone(), flat]).is_err());
+    let tiled = |offset: u32| Rgb32FImage::from_fn(64, 32, |x, y| Rgb(scene((offset + x) % 8, y)));
+    assert!(stitch(&[tiled(0), tiled(3)]).is_err());
+    let a = crop(64, 32, 0, 0, 1.0);
+    assert!(stitch(&[a.clone(), a.clone()]).is_err());
+    assert!(stitch(&[a, crop(64, 32, 100, 0, 1.0)]).is_err());
+}
+
+#[test]
+fn rejects_changed_direction_mismatched_size_and_bad_samples() {
+    let a = crop(64, 32, 0, 0, 1.0);
+    let mut b = crop(64, 32, 32, 0, 1.0);
+    assert!(stitch(&[]).is_err());
+    assert!(stitch(std::slice::from_ref(&a)).is_err());
+    assert!(stitch(&[a.clone(), crop(64, 33, 32, 0, 1.0)]).is_err());
+    let error = stitch(&[a.clone(), b.clone(), a.clone()]).unwrap_err();
+    assert!(error.to_string().contains("direction"));
+    b.get_pixel_mut(2, 2)[0] = f32::NAN;
+    assert!(stitch(&[a, b]).is_err());
+}
+
+#[test]
+fn small_local_outliers_do_not_change_the_gain_or_clip_highlights() -> Result<()> {
+    let a = crop(80, 40, 0, 0, 1.0);
+    let mut b = crop(80, 40, 50, 0, 0.5);
+    for y in 10..15 {
+        for x in 10..15 {
+            b.put_pixel(x, y, Rgb([0.3; 3]));
+        }
+    }
+    b.put_pixel(79, 39, Rgb([0.75; 3]));
+    let image = stitch(&[a, b])?;
+    assert_eq!(image.dimensions(), (130, 40));
+    assert_eq!(image.get_pixel(129, 39).0, [1.5; 3]);
+    Ok(())
+}
+
+#[test]
+fn exact_overlaps_need_no_exposure_correction_even_without_midtones() -> Result<()> {
+    let binary = |offset: u32| {
+        Rgb32FImage::from_fn(64, 32, |x, y| {
+            let level = if scene(x + offset, y)[0] > 0.3 {
+                1.0
+            } else {
+                0.0
+            };
+            Rgb([level; 3])
+        })
+    };
+    let image = stitch(&[binary(0), binary(40)])?;
+    assert_eq!(image.dimensions(), (104, 32));
+    Ok(())
+}

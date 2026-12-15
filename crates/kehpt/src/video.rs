@@ -485,10 +485,13 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         .context("Deep scan this named drive first")?;
     let files=rows(conn,"SELECT a.*,d.root,d.name source FROM assets a JOIN drives d ON d.id=a.drive WHERE a.present=1 AND a.depth='deep' AND a.drive=? ORDER BY a.id",[drive_id])?;
     let (mut indexed, mut cached) = (0, 0);
-    for row in files {
-        if !supported(&ext(std::path::Path::new(text(&row["path"])))) {
-            continue;
-        }
+    let clips: Vec<_> = files
+        .into_iter()
+        .filter(|row| supported(&ext(std::path::Path::new(text(&row["path"])))))
+        .collect();
+    let count = clips.len();
+    for (i, row) in clips.into_iter().enumerate() {
+        crate::transfer::progress("Indexing video frames", i, count, 0);
         if let Some(name) = row["preview"].as_str() {
             if models::preview(dir, name)?.is_file() {
                 cached += 1;
@@ -527,5 +530,6 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         tx.commit()?;
         indexed += 1;
     }
+    crate::transfer::progress("Indexing video frames", count, count, 0);
     Ok(json!({"indexed":indexed,"cached":cached}))
 }

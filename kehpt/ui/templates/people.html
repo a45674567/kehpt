@@ -34,77 +34,141 @@ strong{margin-top:8px}
 .actions{margin-top:6px;font-size:13px;justify-content:space-between}
 footer{justify-content:center;margin:28px auto}
 @media(max-width:580px){form{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}}
+body{--bg:#111213;--surface:#1b1c1e;--text:#f6f6f3;letter-spacing:-.2px}
+h1{font:580 clamp(30px,3vw,42px)/1.14 var(--font);letter-spacing:-1.4px;margin-top:14px}
+header{height:72px}
+nav a,button,input[type=text],footer a{border-radius:24px;min-height:41px;padding:9px 16px}
+nav a[aria-current=true]{background:var(--text);color:var(--primitive-ink);border-color:transparent}
+nav a[aria-current=true] small{color:inherit}
+button.primary{background:var(--accent);color:var(--primitive-ink);font-weight:650}
+button:disabled{opacity:1;background:var(--surface);color:var(--muted);border-color:var(--line)}
+.anchor{display:flex;gap:18px;align-items:center;background:var(--surface);border-radius:18px;padding:16px;margin:16px 0}
+.anchor img{width:clamp(72px,10vw,126px)}
+.anchor p{margin:4px 0}
+.badge{position:absolute;top:12px;left:12px;background:#111213de;border-radius:24px;padding:4px 12px;font-size:12px}
+article:has(:checked){background:#ffe56915}
+article img{border-radius:14px}
+label strong{font-weight:600}
+form{margin-bottom:12px}
+p[role=alert]:empty{display:none}
 </style>
 </head>
 <body>
 <header><div class="signature" role="img" aria-label="Kehpt"></div><a href="/">← Library</a></header>
 <main>
 <h1>People</h1>
-<p>Choose faces that belong together and save a name. These groups stay in your local catalogue.</p>
+<p>Select faces to confirm a name. Your choices stay in this catalogue. Kehpt never names someone automatically.</p>
 <nav aria-label="People">
-<a href="/people" aria-current="{{ 'true' if not person and not reference and not unnamed else 'false' }}">All faces</a>
+<a href="/people" aria-current="{{ 'true' if not person and not reference and not unnamed and not rejected else 'false' }}">All faces</a>
 <a href="/people?unnamed=1" aria-current="{{ 'true' if unnamed else 'false' }}">Unnamed</a>
 {% for group in groups %}<a href="/people?person={{ group.name|urlencode }}" aria-current="{{ 'true' if person==group.name else 'false' }}">{{ group.name }} <small>{{ group.photos }}</small></a>{% endfor %}
+{% if hidden or rejected %}<a href="/people?rejected=1" aria-current="{{ 'true' if rejected else 'false' }}">Not faces <small>{{ hidden }}</small></a>{% endif %}
 </nav>
 {% if person %}<p><a href="/?person={{ person|urlencode }}">Browse this group’s photos →</a></p>{% endif %}
-{% if reference %}<p>Sorted by visual similarity to face #{{ reference }}. Check each match before naming it.</p>{% endif %}
+{% if rejected %}<p>False detections stay out of People until you restore them.</p>{% endif %}
+{% if reference %}
+<div class="anchor">
+<img src="/face/{{ reference }}" alt="Reference face">
+<div>
+<strong>{{ anchor.person or 'Unnamed reference' }}</strong>
+{% if excluded %}
+<p>Pairs you marked as different people. <a href="/people?like={{ reference }}">Back to suggestions</a></p>
+{% else %}
+<p>Sorted by visual similarity to this face. Select matching portraits to confirm a name, or reject a pairing without hiding either face.</p>
+<a href="/people?like={{ reference }}&amp;excluded=1">Review rejected pairs →</a>
+{% endif %}
+</div>
+</div>
+{% endif %}
 {% if faces %}
-<form id="assign">
+<form id="assign" data-anchor="{{ reference or '' }}" data-revision="{{ anchor.revision if reference else '' }}">
 <output id="count" aria-live="polite">0 selected</output>
+{% if rejected %}
+<button type="button" class="primary" data-action="restore" disabled>Restore to People</button>
+{% elif excluded %}
+<button type="button" class="primary" data-action="undo" disabled>Show as possible match</button>
+{% elif reference %}
+{% if anchor.person %}<button type="button" class="primary" data-action="confirm" disabled>Confirm as {{ anchor.person }}</button>
+{% else %}
+<input type="text" id="name" maxlength="80" list="names" required aria-label="Person name" placeholder="Name the reference and matches" autocomplete="off">
+<button type="submit" disabled>Name together</button>
+{% endif %}
+<button type="button" data-action="exclude" disabled>Different person</button>
+{% else %}
 <input type="text" id="name" maxlength="80" list="names" required aria-label="Person name" placeholder="Choose or enter a name" autocomplete="off" value="{{ person or '' }}">
-<datalist id="names">{% for group in groups %}<option value="{{ group.name }}">{% endfor %}</datalist>
 <button type="submit" disabled>Save name</button>
-<button id="clear" type="button" disabled>Remove name</button>
+<button id="clear" type="button" data-action="clear" disabled>Remove name</button>
+<button type="button" data-action="reject" disabled>Not a face</button>
+{% endif %}
+<datalist id="names">{% for group in groups %}<option value="{{ group.name }}">{% endfor %}</datalist>
 </form>
 <p role="alert" id="error"></p>
 <div class="grid">
 {% for face in faces %}
 <article>
-<label><input type="checkbox" data-revision="{{ face.revision }}" value="{{ face.id }}" aria-label="Select face {{ face.id }}">
+<label>
+{% if face.id == reference %}
+<span class="badge">Reference</span>
+{% else %}
+<input type="checkbox" data-named="{{ 'yes' if face.person else 'no' }}" data-revision="{{ face.revision }}" value="{{ face.id }}" aria-label="Select face {{ face.id }}">
+{% endif %}
 <img src="/face/{{ face.id }}" loading="lazy" alt="Face {{ face.id }}">
-<strong>{{ face.person or 'Unnamed' }}</strong>
+<strong>{{ face.person or ('Hidden' if rejected else 'Unnamed') }}</strong>
 <small title="{{ face.path }}">#{{ face.id }} · {{ face.source }} · {{ face.path }}</small></label>
-<div class="actions"><a href="/people?like={{ face.id }}">Find similar</a><a href="/preview/{{ face.asset }}" target="_blank" rel="noopener">Full frame</a></div>
+<div class="actions">{% if not rejected and face.id != reference %}<a href="/people?like={{ face.id }}">Find similar</a>{% endif %}<a href="/preview/{{ face.asset }}" target="_blank" rel="noopener">Full frame</a></div>
 </article>
 {% endfor %}
 </div>
 {% else %}
-<p>{% if person or unnamed or offset %}No matching faces. <a href="/people">Show all</a>{% else %}No faces indexed. In Library, scan a drive, then choose Find faces in previews. A deep scan provides larger previews.{% endif %}</p>
+<p>{% if excluded %}No rejected pairs for this face.{% elif rejected %}No hidden detections.{% elif person or unnamed or offset or hidden %}No matching faces. <a href="/people">Show all</a>{% else %}No faces indexed. In Library, scan a drive, then choose Find faces in previews. A deep scan provides larger previews.{% endif %}</p>
 {% endif %}
 <footer>
-{% if offset %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;offset={{ offset-60 }}">Previous</a>{% endif %}
-{% if more %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;offset={{ offset+60 }}">Next</a>{% endif %}
+{% if offset %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;rejected={{ '1' if rejected else '' }}&amp;excluded={{ '1' if excluded else '' }}&amp;offset={{ offset-60 }}">Previous</a>{% endif %}
+{% if more %}<a href="/people?person={{ (person or '')|urlencode }}&amp;like={{ reference or '' }}&amp;unnamed={{ '1' if unnamed else '' }}&amp;rejected={{ '1' if rejected else '' }}&amp;excluded={{ '1' if excluded else '' }}&amp;offset={{ offset+60 }}">Next</a>{% endif %}
 </footer>
 </main>
 <script>
 const form=document.querySelector('form');
 if(form){
- const selection=()=>Array.from(document.querySelectorAll('article input:checked'),item=>({id:Number(item.value),revision:Number(item.dataset.revision)}));
+ const checked=()=>Array.from(document.querySelectorAll('article input:checked'));
+ const anchor={id:Number(form.dataset.anchor),revision:Number(form.dataset.revision)};
  const error=document.getElementById('error');
  let saving=false;
  function refresh(){
-   const n=selection().length;
-   document.getElementById('count').textContent=n+' selected';
-   for(const button of form.querySelectorAll('button'))button.disabled=saving||!n;
+   const items=checked(),named=items.some(box=>box.dataset.named==='yes');
+   document.getElementById('count').textContent=items.length+' selected';
+   for(const button of form.querySelectorAll('button')){
+     const restricted=['confirm','reject'].includes(button.dataset.action)||(!button.dataset.action&&anchor.id);
+     button.disabled=saving||!items.length||(restricted&&named)||(button.dataset.action==='clear'&&!named);
+   }
+   if(!saving)error.textContent=named&&anchor.id&&!form.querySelector('[data-action=undo]')?'Only unnamed portraits can join a group here. To correct names, use All faces.':'';
  }
  document.addEventListener('change',refresh);
  window.addEventListener('pageshow',refresh);
- async function assign(name){
-   if(saving||!selection().length)return;
+ async function assign(action,name=''){
+   if(saving||!checked().length)return;
+   const selection=checked().map(item=>({id:Number(item.value),revision:Number(item.dataset.revision)}));
+   if(action==='name'&&anchor.id)selection.push(anchor);
    saving=true;refresh();error.textContent='';
    try{
-     const response=await fetch('/people',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,selection:selection()})});
+     const response=await fetch('/people',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,name,selection,anchor})});
      const result=await response.json();
      if(!response.ok)throw new Error(result.error||'Unable to update group');
-     location.replace(name?'/people?person='+encodeURIComponent(name):'/people?unnamed=1');
-   }catch(e){error.textContent=e.message;saving=false;refresh()}
+     let target='/people';
+     if(action==='name')target=name?'/people?person='+encodeURIComponent(name):'/people?unnamed=1';
+     else if(['undo','exclude','confirm'].includes(action))target='/people?like='+anchor.id;
+     else if(action==='reject')target=location.pathname+location.search;
+     location.replace(target);
+   }catch(e){saving=false;refresh();error.textContent=e.message}
  }
  form.onsubmit=e=>{
    e.preventDefault();
-   const name=document.getElementById('name').value.trim();
-   if(name)assign(name);else error.textContent='Enter a name.';
+   const name=document.getElementById('name')?.value.trim();
+   if(name)assign('name',name);else error.textContent='Enter a name.';
  };
- document.getElementById('clear').onclick=()=>assign('');
+ for(const button of form.querySelectorAll('[data-action]')){
+   button.onclick=()=>assign(button.dataset.action==='clear'?'name':button.dataset.action);
+ }
  refresh();
 }
 </script>

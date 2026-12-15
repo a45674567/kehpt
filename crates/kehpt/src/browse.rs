@@ -86,6 +86,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         folder: Some(folder.clone()),
         similar: param("similar").map(|s| s.parse()).transpose()?,
         semantic: q["mode"] == "semantic",
+        negative: param("negative"),
         limit: 61,
         offset: text(&q["offset"])
             .parse::<i64>()
@@ -129,16 +130,23 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
             r["details"]["GPS"] = json!(format!("{lat:.6}°, {lon:.6}°"));
         }
         r["indexed"] = json!(conn
-            .prepare_cached(
-                "SELECT 1 FROM photo_vectors WHERE asset=? AND preview=? AND version=?"
-            )?
+            .prepare_cached("SELECT 1 FROM photo_index WHERE asset=? AND preview=? AND version=?")?
             .exists(rusqlite::params![
                 int(&r["id"]),
                 r["preview"].as_str(),
                 models::VERSION
             ])?);
     }
-    let coverage=rows(conn,"SELECT count(*) photos,count(v.asset) AS [indexed] FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN photo_vectors v ON a.id=v.asset AND a.preview=v.preview AND v.version=? WHERE a.present=1 AND a.preview IS NOT NULL AND (? IS NULL OR d.name=?)",[Some(models::VERSION),d.as_deref(),d.as_deref()])?.remove(0);
+    let coverage = rows(
+        conn,
+        "SELECT count(*) photos,
+          count(*) FILTER(WHERE EXISTS(SELECT 1 FROM photo_index v
+          WHERE a.id=v.asset AND a.preview=v.preview AND v.version=?)) AS [indexed]
+         FROM assets a JOIN drives d ON a.drive=d.id
+         WHERE a.present=1 AND a.preview IS NOT NULL AND (? IS NULL OR d.name=?)",
+        [Some(models::VERSION), d.as_deref(), d.as_deref()],
+    )?
+    .remove(0);
     let folders=rows(conn,"WITH paths AS (SELECT substr(a.path,length(?)+1) part FROM assets a JOIN drives d ON a.drive=d.id WHERE d.name=? AND a.present=1 AND substr(a.path,1,length(?))=?) SELECT substr(part,1,instr(part,'/')-1) name,count(*) total FROM paths WHERE instr(part,'/')>0 GROUP BY 1 ORDER BY 1",[&folder,d.as_deref().unwrap_or_default(),&folder,&folder])?;
     let parent = folder
         .trim_end_matches('/')
@@ -149,7 +157,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         Some(area) if error.is_empty() => crate::places::view(area, map_points(conn, &f)?)?,
         _ => Value::Null,
     };
-    let filters = json!({"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
+    let filters = json!({"negative":f.negative,"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
         json!({"review_window":list.iter().any(|r| r["review"]==true).then_some(crate::video::WINDOW),"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
@@ -232,6 +240,7 @@ pub fn run(
 ) -> Result<Value> {
     let mut grid = None;
     let review_slot = Arc::new(());
+    let keywords = Arc::new(std::sync::Mutex::new(models::Keywords::default()));
     serve(
         &ServerArgs {
             port,
@@ -250,6 +259,27 @@ pub fn run(
                 .collect::<Vec<_>>();
             match (req.method().as_str(), path.as_slice()) {
                 ("GET", [""]) => page(conn, &q, grade.as_ref().map(|g| g.strength)),
+                ("GET", ["duplicates"]) => render(
+                    include_str!("../../../kehpt/ui/templates/duplicates.html"),
+                    crate::people::duplicates::page(dir, conn, &q)?,
+                ),
+                ("POST", ["duplicates"]) => json(crate::people::duplicates::index(dir, conn)?),
+                ("POST", ["suggest", id]) => {
+                    if Arc::strong_count(&keywords) > 1 {
+                        return problem(409, "Still suggesting keywords. Try again in a moment.");
+                    }
+                    let source = models::reference(conn, id.parse()?)?;
+                    let keywords = Arc::clone(&keywords);
+                    Ok(background(move || {
+                        let mut engine = keywords
+                            .lock()
+                            .map_err(|_| anyhow::anyhow!("Restart Library to suggest keywords"))?;
+                        json(engine.suggest(source)?)
+                    }))
+                }
+                ("POST", ["keywords", id]) => {
+                    json(models::approve_keywords(conn, id.parse()?, &data)?)
+                }
                 ("GET", ["people"]) => render(
                     include_str!("../../../kehpt/ui/templates/people.html"),
                     crate::people::page(conn, &q)?,
@@ -272,6 +302,7 @@ pub fn run(
                         let search = Find {
                             query: text(&data["q"]).into(),
                             semantic: data["mode"] == "semantic",
+                            negative: param("negative"),
                             duplicates: data["duplicates"] == "1",
                             drive: param("drive"),
                             folder: param("folder"),
@@ -299,6 +330,7 @@ pub fn run(
                         "mode",
                         "q",
                         "similar",
+                        "negative",
                         "offset",
                         "duplicates",
                         "place",

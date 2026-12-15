@@ -7,6 +7,7 @@ mod cloud;
 mod cull;
 mod curves;
 mod edit;
+mod enhance;
 mod faces;
 mod handoff;
 mod install;
@@ -17,6 +18,7 @@ mod lut;
 mod matte;
 mod models;
 mod orders;
+mod panorama;
 mod people;
 mod photo;
 mod places;
@@ -24,7 +26,9 @@ mod preset;
 mod recovery;
 mod reports;
 mod retouch;
+mod stack;
 mod storage;
+mod studio;
 mod style;
 mod transfer;
 mod variation;
@@ -57,6 +61,8 @@ enum Command {
     },
     /// Index and search drives, organize media and gather verified copies.
     Library(library::Library),
+    /// Develop linear RGB, enhance detail or combine frames into a new TIFF.
+    Studio(studio::Options),
 
     #[command(hide = true)]
     MaskWorker {
@@ -76,6 +82,9 @@ enum Command {
         /// Download ViTMatte for optional mask refinement
         #[arg(long, conflicts_with = "library_only")]
         matting: bool,
+        /// Download SwinIR and Real-ESRGAN for Studio (60 MB).
+        #[arg(long, conflicts_with = "library_only")]
+        enhance: bool,
         /// Download only the requested library models, skipping face landmarks
         #[arg(long)]
         library_only: bool,
@@ -329,6 +338,7 @@ fn run(command: Command) -> Result<Value> {
             sha256,
             rollback,
         } => install::run(&directory, sha256.as_deref(), rollback),
+        Command::Studio(args) => studio::run(args),
         Command::Library(args) => library::run(args),
 
         Command::MaskWorker { refine } => {
@@ -341,7 +351,8 @@ fn run(command: Command) -> Result<Value> {
             library_only,
             subject,
             matting,
-        } => models::setup(search, speech, library_only, subject, matting),
+            enhance,
+        } => models::setup(search, speech, library_only, subject, matting, enhance),
 
         Command::Config => reports::config(),
         Command::Stats { directory } => reports::stats(&directory),

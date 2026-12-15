@@ -403,6 +403,34 @@ async function largeReview(page) {
   console.log('Passed large grid scrolling, keyboard return, filtering, quick reject and rating brush');
 }
 
+async function compareCopies(page) {
+  const dir = path.join(cwd, 'copies');
+  fs.mkdirSync(dir);
+  const jpeg = fs.readFileSync(path.join(cwd, 'shoot/studio.jpg'));
+  const annotated = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([255, 254, 0, 4, 79, 75]), jpeg.subarray(2)]);
+  fs.writeFileSync(path.join(dir, 'a.jpg'), jpeg);
+  fs.writeFileSync(path.join(dir, 'b.jpg'), annotated);
+  execFileSync(app, ['library', 'scan', 'copies', '--name', 'Copies', '--depth', 'deep'], options);
+  fs.renameSync(dir, dir + '-offline');
+  const base = await serve('library', 'browse');
+  await page.goto(base);
+  await page.click('[aria-label="Find similar copies"]');
+  await page.click('#compare');
+  await page.waitForSelector('[data-overlay]');
+  assert.match(await page.locator('article').first().innerText(), /Same preview pixels/i);
+  await page.locator('[data-overlay]').first().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('#stage img')].every(im => im.naturalWidth));
+  await page.locator('#stage input').press('ArrowRight');
+  assert.equal(await page.locator('#stage input').inputValue(), '51');
+  await page.keyboard.press('Escape');
+  assert.ok(!await page.locator('#overlay').isVisible());
+  await page.click('nav a[href="/"]');
+  await page.click('a[href="/people"]');
+  await page.waitForSelector('h1');
+  assert.deepEqual(fs.readFileSync(path.join(dir + '-offline', 'b.jpg')), annotated);
+  console.log('Passed offline duplicate comparison, keyboard wipe and People navigation');
+}
+
 async function playback(page) {
   fs.mkdirSync(path.join(cwd, 'drive'));
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=12:duration=24',
@@ -464,6 +492,7 @@ async function main() {
     await editor(page);
     await brackets(page);
     await largeReview(page);
+    await compareCopies(page);
     await playback(page);
     assert.deepEqual(failures, []);
   } finally {

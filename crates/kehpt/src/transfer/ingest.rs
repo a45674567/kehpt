@@ -3,7 +3,7 @@ use super::*;
 
 // Separate from the final JSON response. Only the desktop asks for these
 // records and filenames never travel in the progress stream.
-pub(super) fn progress(stage: &str, done: usize, total: usize, bytes: u64) {
+pub(crate) fn progress(stage: &str, done: usize, total: usize, bytes: u64) {
     if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
         eprintln!(
             "KEHPT_PROGRESS {}",

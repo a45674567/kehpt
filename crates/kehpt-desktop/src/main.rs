@@ -17,6 +17,7 @@ use horizon::{action, choice, label, note};
 mod progress;
 mod search;
 mod strip;
+mod studio;
 const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
 const INK: Color32 = Color32::from_rgb(19, 20, 21);
 const PAGES: [&str; 6] = [
@@ -73,16 +74,13 @@ type Job = Receiver<Result<ResultView, String>>;
 fn run(
     args: &[String],
     tools: &search::Tools,
-    status: Option<progress::Progress>,
+    status: progress::Progress,
 ) -> Result<ResultView, String> {
     let output = tools
         .command(args)
         .and_then(|mut cmd| {
             cmd.args(args);
-            match status {
-                Some(p) => p.run(&mut cmd),
-                None => cmd.output(),
-            }
+            status.run(&mut cmd)
         })
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
@@ -99,6 +97,15 @@ fn run(
 }
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
+    if v["engine"] == "Kehpt Studio" {
+        return Ok(format!(
+            "Saved {} × {} TIFF · {}\n{}",
+            v["width"],
+            v["height"],
+            v["processor"].as_str().unwrap_or_default(),
+            v["output"].as_str().unwrap_or_default()
+        ));
+    }
     if v["metric"] == "CIEDE2000" {
         return style_summary(v).ok_or_else(|| "Incomplete colour report".to_owned());
     }
@@ -136,6 +143,8 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         ("duplicates_in_source", "Repeated on card"),
         ("sidecars", "New sidecars"),
         ("indexed", "Indexed"),
+        ("unavailable_previews", "Previews unavailable"),
+        ("missing", "Missing"),
         ("transcribed", "Transcribed"),
         ("cached", "Cached"),
         ("remaining", "Remaining"),
@@ -370,6 +379,7 @@ struct Workspace {
     task: String,
 
     strip: strip::Strip,
+    studio: studio::Studio,
     page: usize,
     shoot: String,
     editor: String,
@@ -615,6 +625,7 @@ impl Workspace {
             imported: Vec::new(),
             task: String::new(),
             strip: Default::default(),
+            studio: Default::default(),
             page: 3,
             shoot: String::new(),
             editor: String::new(),
@@ -686,9 +697,8 @@ impl Workspace {
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
             self.task = args[0].clone();
-            self.progress = matches!(args[0].as_str(), "import" | "verify-import")
-                .then(progress::Progress::new);
-            let status = self.progress.clone();
+            let status = progress::Progress::new(&args);
+            self.progress = Some(status.clone());
             let tools = self.search.tools.clone();
             std::thread::spawn(move || {
                 let _ = tx.send(run(&args, &tools, status));
@@ -739,7 +749,9 @@ impl Workspace {
             }
             self.job = None;
             self.progress = None;
-            self.strip.invalidate();
+            if self.task != "import" || self.page != 3 || self.error {
+                self.strip.invalidate();
+            }
         }
         if let Some(s) = &mut self.session {
             for line in s.messages.try_iter() {

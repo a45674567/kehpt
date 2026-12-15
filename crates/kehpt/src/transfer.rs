@@ -555,6 +555,7 @@ mod verify;
 pub use verify::{verify_import, VerifyImport};
 mod ingest;
 pub use ingest::ingest;
+pub(crate) use ingest::progress;
 
 pub fn picks(cmd: &Picks) -> Result<Value> {
     let dir = root(&cmd.directory)?;

@@ -45,7 +45,16 @@ enum Action {
     IndexVideos {
         drive: String,
     },
+    /// Verify installed search files without downloading or indexing anything
+    ModelStatus,
+    /// Suggest local keywords for one indexed file. No tags are written
+    Suggest {
+        asset: i64,
+    },
     IndexPhotos {
+        /// Convert existing full-precision entries without loading a model or original
+        #[arg(long)]
+        compact: bool,
         /// Process at most this many previews that still need indexing
         #[arg(long)]
         batch_size: Option<usize>,
@@ -137,6 +146,9 @@ pub struct Find {
     pub similar: Option<i64>,
     #[arg(long)]
     pub semantic: bool,
+    /// Lower the rank of photos matching this description
+    #[arg(long, requires = "semantic")]
+    pub negative: Option<String>,
     #[arg(long)]
     pub save: Option<String>,
     #[arg(long = "bin")]
@@ -272,7 +284,16 @@ fn scan(
     tx.execute("UPDATE assets SET present=0 WHERE drive=?", [drive])?;
     let (mut total, mut cached, mut unavailable) = (0, 0, 0);
     let deep = depth == "deep";
-    for path in walk(src)? {
+    transfer::progress("Finding files", 0, 0, 0);
+    let paths = walk(src)?;
+    let count = paths.len();
+    let stage = if deep {
+        "Checking files and building previews"
+    } else {
+        "Indexing files"
+    };
+    transfer::progress(stage, 0, count, 0);
+    for path in paths {
         let rel = utf(path.strip_prefix(src)?)?.replace(std::path::MAIN_SEPARATOR, "/");
         let (size, t) = stamp(&path)?;
         let old = rows(
@@ -397,7 +418,9 @@ fn scan(
             )?;
         }
         ensure!(stamp(&path)? == (size, t), "File changed during scan");
+        transfer::progress(stage, total, count, 0);
     }
+    transfer::progress("Saving catalogue", 0, 0, 0);
     ensure!(src.is_dir(), "Drive disconnected");
     tx.execute(
         "UPDATE drives SET depth=?,scanned=unixepoch() WHERE id=?",
@@ -455,7 +478,7 @@ pub fn bins(db: &Connection) -> Result<Vec<Value>> {
 }
 fn load_search(db: &Connection, name: &str, f: &mut Find) -> Result<()> {
     ensure!(
-        f.query.is_empty() && !f.semantic && f.similar.is_none(),
+        f.query.is_empty() && !f.semantic && f.similar.is_none() && f.negative.is_none(),
         "Choose a saved search or a query"
     );
     let row = rows(
@@ -493,8 +516,8 @@ pub fn forget(db: &Connection, name: &str) -> Result<()> {
 }
 pub fn save(db: &Connection, name: &str, f: &Find) -> Result<()> {
     ensure!(
-        f.person.is_none() && f.place.is_none() && f.similar.is_none(),
-        "Remove People, Places and similarity filters before saving"
+        f.person.is_none() && f.place.is_none() && f.similar.is_none() && f.negative.is_none(),
+        "Remove People, Places, reference photos and negative descriptions before saving"
     );
     let q = f.query.trim();
     let name = name.trim();
@@ -573,10 +596,17 @@ fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
     );
     let mut rank = "NULL";
     let mut sort = "";
-    let mut joined = "";
+    let mut joined = String::new();
+    ensure!(
+        f.semantic || f.negative.is_none(),
+        "Select photo content to use negative descriptions"
+    );
     if f.semantic {
-        models::rank(db, q, f.similar)?;
-        joined = "JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview";
+        models::rank(db, q, f.similar, f.negative.as_deref().unwrap_or_default())?;
+        joined = format!(
+            "JOIN {} v ON v.asset=a.id AND v.preview=a.preview",
+            models::index_source(db)?
+        );
         filters.push("v.version=? AND a.present=1");
         args.push(json!(models::VERSION));
         rank = "photo_similarity(v.vector)";
@@ -775,10 +805,17 @@ fn overview(dir: &Path) -> Result<Value> {
 }
 
 pub fn run(args: Library) -> Result<Value> {
+    if let Action::ModelStatus = &args.action {
+        return Ok(models::status());
+    }
     if let Action::Cloud { remote, server } = &args.action {
         return crate::cloud::run(remote, server);
     }
     let dir = destination(&args.store.unwrap_or(home()?.join("catalog")))?;
+    if let Action::Suggest { asset } = &args.action {
+        let conn = crate::recovery::existing(&dir, true, true)?;
+        return models::Keywords::default().suggest(models::reference(&conn, *asset)?);
+    }
     if let Action::Overview = &args.action {
         return overview(&dir);
     }
@@ -797,7 +834,10 @@ pub fn run(args: Library) -> Result<Value> {
         db(&dir, true, true)?
     };
     match args.action {
-        Action::Overview | Action::Evaluate { .. } => unreachable!(),
+        Action::Overview
+        | Action::Evaluate { .. }
+        | Action::ModelStatus
+        | Action::Suggest { .. } => unreachable!(),
         Action::Relink {
             name,
             folder,
@@ -816,7 +856,7 @@ pub fn run(args: Library) -> Result<Value> {
             );
             let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth, places)?;
             if semantic {
-                report["search"] = models::index(&dir, &conn, Some(&name), None)?;
+                report["search"] = models::index(&dir, &mut conn, Some(&name), None, false)?;
             }
             Ok(report)
         }
@@ -824,9 +864,13 @@ pub fn run(args: Library) -> Result<Value> {
             crate::people::index(&dir, &mut conn, drive.as_deref(), clear)
         }
         Action::IndexVideos { drive } => crate::video::index(&dir, &mut conn, &drive),
-        Action::IndexPhotos { drive, batch_size } => {
+        Action::IndexPhotos {
+            drive,
+            batch_size,
+            compact,
+        } => {
             ensure!(batch_size != Some(0), "Use a positive batch size");
-            models::index(&dir, &conn, drive.as_deref(), batch_size)
+            models::index(&dir, &mut conn, drive.as_deref(), batch_size, compact)
         }
         Action::ForgetSearch { name } => {
             forget(&conn, &name)?;
@@ -885,7 +929,8 @@ pub fn run(args: Library) -> Result<Value> {
             let mut done = 0;
             let mut cached = 0;
             let mut silent = 0;
-            for r in &eligible {
+            for (i, r) in eligible.iter().enumerate() {
+                transfer::progress("Checking clips for speech", i, eligible.len(), 0);
                 // A deep scan can establish that a clip has no audio track.
                 // Missing probe data is inconclusive, so still try those clips.
                 if ids.is_empty()
@@ -907,6 +952,7 @@ pub fn run(args: Library) -> Result<Value> {
                     continue;
                 }
                 let path = source(r)?;
+                transfer::progress("Transcribing speech", i, eligible.len(), 0);
                 let (lang, segments, body) = models::transcribe(&path, language.as_deref())
                     .with_context(|| format!("Transcribing {}", text(&r["path"])))?;
                 source(r)?;

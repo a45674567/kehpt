@@ -29,7 +29,7 @@ impl Tools {
                 }
             }
         }
-        if args.first().is_some_and(|name| name == "review") {
+        if matches!(args.first().map(String::as_str), Some("review" | "studio")) {
             if let Some(path) = &self.onnx {
                 cmd.env("ORT_DYLIB_PATH", path);
             }
@@ -60,6 +60,8 @@ fn picker(ui: &mut Ui, name: &str, slot: &mut Option<PathBuf>) {
 
 pub struct Search {
     pub tools: Tools,
+    check: Option<std::sync::mpsc::Receiver<Option<serde_json::Value>>>,
+    status: Option<serde_json::Value>,
     language: String,
     photos: usize,
     clips: usize,
@@ -70,6 +72,8 @@ impl Default for Search {
     fn default() -> Self {
         Self {
             tools: Tools::default(),
+            check: None,
+            status: None,
             language: String::new(),
             photos: 250,
             clips: 10,
@@ -109,45 +113,118 @@ impl Search {
         });
         job
     }
+    // Verification reads large model files. Keep it off the paint thread and
+    // never start a download until the photographer chooses one.
+    fn check_models(&mut self, ui: &mut Ui) {
+        if self.check.is_none() && self.status.is_none() && ui.is_enabled() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.check = Some(rx);
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let result = engine()
+                    .and_then(|mut command| command.args(["library", "model-status"]).output())
+                    .ok()
+                    .filter(|output| output.status.success())
+                    .and_then(|output| serde_json::from_slice(&output.stdout).ok());
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+        }
+        if let Some(rx) = &self.check {
+            self.status = match rx.try_recv() {
+                Ok(result) => Some(result.unwrap_or_default()),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(serde_json::Value::Null),
+            };
+            if self.status.is_some() {
+                self.check = None;
+            }
+        }
+    }
     fn panel(&mut self, ui: &mut Ui, drive: &str) -> Option<Vec<String>> {
+        use super::{label, note};
         let mut job = None;
-        ui.label("Search runs locally. Download buttons use curl to fetch missing models from Hugging Face and verify their checksums. Your media stays on this computer.");
+        self.check_models(ui);
+        let status = self.status.clone().unwrap_or_default();
+        let photo = status["photo"] == true;
+        let speech = status["speech"] == true;
+        let runtime = self.tools.onnx.is_some() || status["runtime"] == true;
+        label(ui, "Local models");
+        note(ui,"Downloads come from Hugging Face via curl. Kehpt verifies each model before use. Your media stays here.");
         ui.horizontal_wrapped(|ui| {
-            for (name, flag) in [
-                ("Download CLIP · about 149 MiB", "--search"),
-                ("Download Whisper Tiny · about 75 MiB", "--speech"),
-            ] {
-                if ui.button(name).clicked() {
-                    job = Some(vec!["setup".into(), flag.into(), "--library-only".into()]);
+            if self.check.is_some() {
+                ui.spinner();
+                ui.label("Checking installed files…");
+            } else {
+                if status.is_null() {
+                    ui.label("Couldn’t check installed files.");
+                }
+                if ui.small_button("Check again").clicked() {
+                    self.status = None;
                 }
             }
         });
-        ui.add_space(6.);
-        ui.label(
-            "Choose trusted tools for this session. Skip tools already configured on your system.",
-        );
-        self.tools.choose_onnx(ui);
-        picker(ui, "whisper-cli", &mut self.tools.whisper);
-        picker(ui, "FFmpeg", &mut self.tools.ffmpeg);
-        picker(ui, "FFprobe", &mut self.tools.probe);
+        if self.check.is_none() {
+            for (ready, name, size, flag) in [
+                (photo, "CLIP", "149 MiB", "--search"),
+                (speech, "Whisper Tiny", "75 MiB", "--speech"),
+            ] {
+                if ready {
+                    ui.label(format!("{name}   ·   Verified"));
+                } else if action(ui, &format!("Download {name}   ·   {size}"), true, false) {
+                    self.status = None;
+                    job = Some(vec!["setup".into(), flag.into(), "--library-only".into()]);
+                }
+            }
+        }
         ui.separator();
         let ready = !drive.trim().is_empty();
         if !ready {
-            ui.label("Enter the name of a scanned drive above.");
+            note(ui, "Enter the catalogue name of a scanned source above.");
         }
         ui.checkbox(&mut self.all, "Process all remaining files on this drive");
-        ui.weak("Each batch skips finished work. Large jobs can take hours. Keep Kehpt open until the batch finishes.");
+        note(
+            ui,
+            "Batches skip completed work. Large drives can take hours.",
+        );
+        ui.separator();
+        label(ui, "Photo content");
+        note(ui,"Find images by description, combine a reference with words or review suggested keywords.");
+        self.tools.choose_onnx(ui);
+        if !runtime {
+            note(
+                ui,
+                "Select a trusted ONNX Runtime library for this session to use CLIP.",
+            );
+        } else if self.tools.onnx.is_none() {
+            note(ui, "ONNX Runtime path configured on this computer.");
+        }
+        if !photo && self.check.is_none() {
+            note(ui, "Download CLIP above to index previews.");
+        }
         ui.horizontal_wrapped(|ui| {
             if !self.all {
                 ui.label("Previews");
                 ui.add(eframe::egui::DragValue::new(&mut self.photos).range(1..=10000));
             }
-            if action(ui, "Index photo previews", ready, false) {
+            if action(ui, "Index photo previews", ready && runtime && photo, false) {
                 job = Some(self.arguments(drive, false));
             }
         });
-        ui.weak("CLIP uses ONNX Runtime and cached photos or video frames. Search by description in Browse library.");
+        ui.collapsing("Older photo indexes",|ui|{
+            note(ui,"Halve the size of stored vectors without reading the originals. Earlier releases will need to index these photos again.");
+            if action(ui,"Compact existing index",ready,false){
+                let mut args=self.arguments(drive,false);
+                args.push("--compact".into());
+                job=Some(args);
+            }
+        });
         ui.separator();
+        label(ui, "Speech");
+        note(ui,"Connect the source and choose trusted tools for this session. Skip tools already on your system path.");
+        picker(ui, "whisper-cli", &mut self.tools.whisper);
+        picker(ui, "FFmpeg", &mut self.tools.ffmpeg);
+        picker(ui, "FFprobe", &mut self.tools.probe);
         ui.horizontal_wrapped(|ui| {
             ui.label("Spoken language");
             ui.add(
@@ -161,16 +238,19 @@ impl Search {
         let lang = self.language.trim();
         let valid = lang.is_empty()
             || ((2..=4).contains(&lang.len()) && lang.bytes().all(|c| c.is_ascii_alphabetic()));
+        if !speech && self.check.is_none() {
+            note(ui, "Download Whisper Tiny above to transcribe clips.");
+        }
         ui.horizontal_wrapped(|ui| {
             if !self.all {
                 ui.label("Clips");
                 ui.add(eframe::egui::DragValue::new(&mut self.clips).range(1..=1000));
             }
-            if action(ui, "Transcribe recordings", ready && valid, false) {
+            if action(ui, "Transcribe recordings", ready && speech && valid, false) {
                 job = Some(self.arguments(drive, true));
             }
         });
-        ui.weak("Connect the drive. Whisper needs whisper-cli and FFmpeg. Transcripts stay in the local catalogue. Changing language replaces prior transcripts as clips finish.");
+        note(ui,"Whisper needs whisper-cli and FFmpeg. Changing language replaces previous transcripts as clips finish.");
         job
     }
 }
@@ -224,6 +304,7 @@ mod tests {
             ("cull", false),
             ("setup", false),
             ("review", true),
+            ("studio", true),
             ("library", true),
             ("video", true),
         ] {

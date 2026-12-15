@@ -8,7 +8,55 @@ use std::{collections::HashSet, io::Write, path::Path};
 
 const LIMIT: usize = 6;
 
+// Bound card reads and GPU allocations to one page. Walk in the same stable
+// order for every request. Never open project data or write a card cache.
+const PAGE: usize = 12;
+
+fn emit_tile(dir: &Path, path: &Path, out: &mut impl Write) -> Result<()> {
+    let image = preview_bytes(dir, path, 600).ok().map(base64::encode);
+    let filename = path.strip_prefix(dir)?.to_string_lossy();
+    writeln!(out, "{}", json!({"tile":filename,"jpeg":image}))?;
+    out.flush()?;
+    Ok(())
+}
+
+fn contact_page(dir: &Path, offset: usize, out: &mut impl Write) -> Result<()> {
+    let mut files = 0_usize;
+    // A card can contain tens of thousands of files. Later pages reuse the
+    // first count's size estimate and avoid per-file metadata calls.
+    let mut bytes = (offset == 0).then_some(0_u64);
+    let mut deferred = Vec::with_capacity(PAGE);
+    for entry in walk_files(walkdir::WalkDir::new(dir).sort_by_file_name()) {
+        let path = entry?;
+        if !photo(&path) {
+            continue;
+        }
+        let index = files;
+        files += 1;
+        bytes = bytes.and_then(|sum| sum.checked_add(path.metadata().ok()?.len()));
+        if files == 1 || files.is_multiple_of(128) {
+            writeln!(out, "{}", json!({"found":files}))?;
+        }
+        if index == offset {
+            emit_tile(dir, &path, out)?;
+        } else if index > offset && index - offset < PAGE {
+            deferred.push(path);
+        }
+    }
+    writeln!(out, "{}", json!({"files":files,"bytes":bytes,"frames":[]}))?;
+    out.flush()?;
+    for path in deferred {
+        emit_tile(dir, &path, out)?;
+    }
+    Ok(())
+}
+
 pub fn overview(dir: &Path, source: bool, out: &mut impl Write) -> Result<()> {
+    if source {
+        if let Ok(offset) = std::env::var("KEHPT_CONTACT_OFFSET") {
+            return contact_page(dir, offset.parse()?, out);
+        }
+    }
     let photos: Vec<_> = walk(dir)?.into_iter().filter(|p| photo(p)).collect();
     // File size is a card estimate only. Sidecars and duplicate handling are
     // accounted for during Check import. Avoid a stat per file on other tabs.
@@ -62,7 +110,7 @@ pub fn overview(dir: &Path, source: bool, out: &mut impl Write) -> Result<()> {
         let start = slot * candidates.len() / slots;
         let end = (slot + 1) * candidates.len() / slots;
         for path in candidates[start..end].iter().take(2) {
-            let Ok(image) = preview_bytes(dir, path) else {
+            let Ok(image) = preview_bytes(dir, path, 960) else {
                 continue;
             };
             let filename = path.file_name().unwrap_or_default().to_string_lossy();
@@ -77,11 +125,11 @@ pub fn overview(dir: &Path, source: bool, out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-fn preview_bytes(dir: &Path, path: &Path) -> Result<Vec<u8>> {
+fn preview_bytes(dir: &Path, path: &Path, edge: u32) -> Result<Vec<u8>> {
     let image = decode(&within(dir, path)?)?;
     let longest = image.width().max(image.height());
-    let image = if longest > 960 {
-        let scaled = |v: u32| ((u64::from(v) * 960 / u64::from(longest)) as u32).max(1);
+    let image = if longest > edge {
+        let scaled = |v: u32| ((u64::from(v) * u64::from(edge) / u64::from(longest)) as u32).max(1);
         image::imageops::thumbnail(&image, scaled(image.width()), scaled(image.height()))
     } else {
         image
@@ -102,6 +150,46 @@ mod tests {
             .into_iter()
             .collect::<serde_json::Result<_>>()
             .unwrap()
+    }
+
+    #[test]
+    fn contact_sheet_starts_before_totals_and_pages_even_past_corrupt_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let jpeg = jpeg(&image::RgbImage::new(16, 10), 95).unwrap();
+        for i in 0..27 {
+            fs::write(dir.join(format!("{i:02}.jpg")), &jpeg).unwrap();
+        }
+        fs::write(dir.join("03.jpg"), b"broken").unwrap();
+        fs::write(dir.join(".hidden.jpg"), b"ignore").unwrap();
+        let mut names = Vec::new();
+        for start in [0, 12, 24] {
+            let mut stream = Vec::new();
+            contact_page(dir, start, &mut stream).unwrap();
+            let records: Vec<Value> = serde_json::Deserializer::from_slice(&stream)
+                .into_iter()
+                .collect::<serde_json::Result<_>>()
+                .unwrap();
+            assert_eq!(records[0]["found"], 1);
+            assert_eq!(records[1]["tile"], format!("{start:02}.jpg"));
+            assert_eq!(records[2]["files"], 27);
+            if start == 0 {
+                assert_eq!(records[2]["bytes"], 26 * jpeg.len() + 6);
+            } else {
+                assert!(records[2]["bytes"].is_null());
+            }
+            for record in records {
+                if let Some(name) = record["tile"].as_str() {
+                    assert_eq!(record["jpeg"].is_null(), name == "03.jpg");
+                    names.push(name.to_owned());
+                }
+            }
+        }
+        assert_eq!(
+            names,
+            (0..27).map(|i| format!("{i:02}.jpg")).collect::<Vec<_>>()
+        );
+        assert_eq!(dir.read_dir().unwrap().count(), 28);
     }
 
     #[test]

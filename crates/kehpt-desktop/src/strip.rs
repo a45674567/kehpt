@@ -54,11 +54,15 @@ struct Summary {
 enum Record {
     Summary(Summary),
     Preview { filename: String, image: String },
+    Scan { found: usize },
+    Tile { tile: String, jpeg: Option<String> },
 }
 
 enum Event {
     Summary(Summary),
     Photo(String, ColorImage),
+    Found(usize),
+    Tile(String, Option<ColorImage>),
     Finished(bool),
 }
 
@@ -91,38 +95,62 @@ fn cached(path: &Path) -> Option<ColorImage> {
 
 fn read_stream(input: impl Read, send: &impl Fn(Event)) -> io::Result<()> {
     let stream = BufReader::new(input).take(24 * 1024 * 1024);
-    let mut records = serde_json::Deserializer::from_reader(stream).into_iter::<Record>();
-    let Some(Record::Summary(mut summary)) = records.next().transpose()? else {
-        return Err(io::Error::other("Missing folder summary"));
+    let records = serde_json::Deserializer::from_reader(stream).into_iter::<Record>();
+    let mut summary_seen = false;
+    let mut tiles = 0;
+    let decode = |encoded: String| {
+        base64::decode(encoded)
+            .ok()
+            .and_then(|bytes| thumbnail(&bytes))
     };
-    let frames = std::mem::take(&mut summary.frames);
-    send(Event::Summary(summary));
-    for frame in frames.iter().take(6) {
-        if let Some(img) = cached(Path::new(&frame.preview_path)) {
-            send(Event::Photo(frame.filename.clone(), img));
+    for record in records {
+        match record? {
+            Record::Summary(mut summary) if !summary_seen => {
+                summary_seen = true;
+                let frames = std::mem::take(&mut summary.frames);
+                send(Event::Summary(summary));
+                for frame in frames.iter().take(6) {
+                    if let Some(img) = cached(Path::new(&frame.preview_path)) {
+                        send(Event::Photo(frame.filename.clone(), img));
+                    }
+                }
+            }
+            Record::Scan { found } if !summary_seen => send(Event::Found(found)),
+            Record::Tile { tile, jpeg } if tiles < PAGE => {
+                tiles += 1;
+                send(Event::Tile(tile, jpeg.and_then(decode)));
+            }
+            Record::Preview { filename, image } if summary_seen && tiles < 6 => {
+                tiles += 1;
+                if let Some(img) = decode(image) {
+                    send(Event::Photo(filename, img));
+                }
+            }
+            _ => return Err(io::Error::other("Unexpected preview data")),
         }
     }
-    for record in records.take(6) {
-        if let Record::Preview { filename, image } = record? {
-            if let Some(img) = base64::decode(image)
-                .ok()
-                .and_then(|bytes| thumbnail(&bytes))
-            {
-                send(Event::Photo(filename, img));
-            }
-        }
+    if !summary_seen {
+        return Err(io::Error::other("Missing folder summary"));
     }
     Ok(())
 }
 
 type Active = Arc<Mutex<Option<Child>>>;
 
-fn load(mode: Mode, path: &str, active: Active, send: &impl Fn(Event)) -> io::Result<()> {
+fn load(
+    mode: Mode,
+    path: &str,
+    offset: usize,
+    active: Active,
+    send: &impl Fn(Event),
+) -> io::Result<()> {
     let mut cmd = engine()?;
     match mode {
         Mode::Library => cmd.args(["library", "overview"]),
         Mode::Video => cmd.args(["clip-overview", "--", path]),
-        Mode::Source => cmd.args(["overview", "--source", "--", path]),
+        Mode::Source => cmd
+            .env("KEHPT_CONTACT_OFFSET", offset.to_string())
+            .args(["overview", "--source", "--", path]),
         Mode::Shoot => cmd.args(["overview", "--", path]),
     };
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
@@ -154,8 +182,8 @@ struct Pending {
 }
 
 impl Pending {
-    fn start(ctx: Context, mode: Mode, path: String) -> Self {
-        let (tx, rx) = mpsc::channel();
+    fn start(ctx: Context, mode: Mode, path: String, offset: usize) -> Self {
+        let (tx, rx) = mpsc::sync_channel(3);
         let active = Active::default();
         let worker = active.clone();
         std::thread::spawn(move || {
@@ -164,7 +192,7 @@ impl Pending {
                     ctx.request_repaint();
                 }
             };
-            let result = load(mode, &path, worker, &send);
+            let result = load(mode, &path, offset, worker, &send);
             send(Event::Finished(result.is_ok()));
         });
         Self { rx, active }
@@ -180,8 +208,19 @@ impl Drop for Pending {
     }
 }
 
+pub const PAGE: usize = 12;
+
+#[derive(Default)]
+pub struct Sheet {
+    pub tiles: Vec<(String, Option<TextureHandle>)>,
+    pub offset: usize,
+    pub found: usize,
+    pub focus: Option<usize>,
+}
+
 #[derive(Default)]
 pub struct Strip {
+    pub sheet: Sheet,
     path: String,
     mode: Option<Mode>,
     scheduled: Option<Instant>,
@@ -200,6 +239,16 @@ pub struct Strip {
 impl Strip {
     pub fn invalidate(&mut self) {
         *self = Self::default();
+    }
+
+    pub fn turn_page(&mut self, offset: usize) {
+        self.pending = None;
+        self.sheet = Sheet {
+            offset,
+            ..Sheet::default()
+        };
+        self.error = None;
+        self.scheduled = Some(Instant::now());
     }
 
     pub fn available(&self) -> bool {
@@ -232,24 +281,44 @@ impl Strip {
                 return;
             }
             self.scheduled = None;
-            self.pending = Some(Pending::start(ctx.clone(), mode, self.path.clone()));
+            self.pending = Some(Pending::start(
+                ctx.clone(),
+                mode,
+                self.path.clone(),
+                self.sheet.offset,
+            ));
         }
         while let Some(task) = &self.pending {
             match task.rx.try_recv() {
                 Ok(Event::Summary(summary)) => {
+                    if self.sheet.offset == 0 || self.files != Some(summary.files) {
+                        self.bytes = summary.bytes;
+                    }
                     self.files = Some(summary.files);
-                    self.bytes = summary.bytes;
                     self.clip = summary.clip;
                     self.kept = summary.kept;
                     self.pairs = summary.pairs;
                     self.drives = summary.drives;
+                }
+                Ok(Event::Found(n)) => self.sheet.found = n,
+                Ok(Event::Tile(name, image)) => {
+                    let texture = image.map(|img| {
+                        ctx.load_texture("Card preview", img, egui::TextureOptions::LINEAR)
+                    });
+                    self.sheet.tiles.push((name, texture));
                 }
                 Ok(Event::Photo(name, img)) => {
                     let texture =
                         ctx.load_texture("Photo preview", img, egui::TextureOptions::LINEAR);
                     self.frames.push((name, texture));
                 }
-                Ok(Event::Finished(true)) => self.pending = None,
+                Ok(Event::Finished(true)) => {
+                    self.pending = None;
+                    if self.sheet.offset > 0 && self.files.is_some_and(|n| self.sheet.offset >= n) {
+                        self.turn_page(0);
+                        ctx.request_repaint();
+                    }
+                }
                 Ok(Event::Finished(false)) | Err(mpsc::TryRecvError::Disconnected) => {
                     self.pending = None;
                     self.error = Some(
@@ -277,6 +346,40 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
+    fn sheet_keeps_positions_and_permits_early_previews() {
+        let mut input = String::from("{\"found\":1}\n");
+        let mut data = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut data)
+            .encode_image(&image::RgbImage::new(32, 16))
+            .unwrap();
+        for i in 0..PAGE {
+            let image = (i != 3).then(|| base64::encode(&data));
+            input.push_str(&serde_json::json!({"tile":i.to_string(),"jpeg":image}).to_string());
+            if i == 0 {
+                input.push_str(r#"{"files":32,"frames":[]}"#);
+            }
+        }
+        let n = Cell::new(0);
+        read_stream(input.as_bytes(), &|event| match event {
+            Event::Found(found) => assert_eq!(found, 1),
+            Event::Tile(name, img) => {
+                assert_eq!(name, n.get().to_string());
+                assert_eq!(img.is_none(), n.get() == 3);
+                n.set(n.get() + 1);
+            }
+            Event::Summary(s) => {
+                assert_eq!(n.get(), 1);
+                assert_eq!(s.files, 32);
+            }
+            _ => unreachable!(),
+        })
+        .unwrap();
+        assert_eq!(n.get(), PAGE);
+        input.push_str(r#"{"tile":"overflow","jpeg":null}"#);
+        assert!(read_stream(input.as_bytes(), &|_| {}).is_err());
+    }
+
+    #[test]
     fn streams_counts_before_decoding_and_skips_corrupt_frames() {
         let mut data = Vec::new();
         image::codecs::jpeg::JpegEncoder::new(&mut data)
@@ -297,7 +400,7 @@ mod tests {
                 assert_eq!(img.size, [20, 10]);
                 state.set(2);
             }
-            Event::Finished(_) => unreachable!(),
+            _ => unreachable!(),
         })
         .unwrap();
         assert_eq!(state.get(), 2);

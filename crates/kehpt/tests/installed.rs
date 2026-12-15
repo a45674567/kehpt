@@ -170,6 +170,29 @@ fn packaged_raw_import_review_export_and_reconnect() {
     fs::create_dir_all(&card).unwrap();
     let raw = test_negative();
     fs::write(card.join("capture.dng"), &raw).unwrap();
+    // Studio must retain finer-than-8-bit differences from LibRaw to disk.
+    pkg.run(&[
+        "studio",
+        "develop",
+        "--float",
+        "--output",
+        "master.tif",
+        "card/DCIM/capture.dng",
+    ]);
+    let master = image::open(t.join("master.tif")).unwrap();
+    assert_eq!(master.color(), image::ColorType::Rgb32F);
+    let pixels = master.into_rgb32f();
+    assert_eq!(pixels.dimensions(), (160, 120));
+    let levels = pixels
+        .pixels()
+        .map(|p| p[1].to_bits())
+        .collect::<std::collections::HashSet<_>>();
+    assert!(
+        levels.len() > 256,
+        "Unexpected quantisation to {} levels",
+        levels.len()
+    );
+    assert_eq!(fs::read(card.join("capture.dng")).unwrap(), raw);
     let import = ["import", "card", "primary", "--backup", "backup", "--yes"];
     assert_eq!(pkg.run(&import)["copied"], 2);
     assert_eq!(pkg.run(&import)["already_present"], 2);

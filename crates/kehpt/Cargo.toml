@@ -31,3 +31,8 @@ ort = {version="=2.0.0-rc.12", default-features=false,features=["load-dynamic","
 tokenizers = {version="0.22",default-features=false,features=["fancy-regex"]}
 moxcms = "0.8"
 rayon = "1"
+half = "2"
+wgpu = "24"
+pollster = "0.4"
+bytemuck = "1"
+tiff = { version = "0.11", default-features = false }

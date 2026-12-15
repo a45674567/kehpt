@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Similar copies · Kehpt</title>
+<!-- Horizon -->
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#111213;color:#f6f6f3;font:460 14px/1.5 var(--font);letter-spacing:-.2px;--soft:#c6c6c8;--tile:#1b1c1e}
+header,nav,.tools,footer,.summary,figcaption,.pair,.compare-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{min-height:72px;padding:14px clamp(16px,3vw,44px);justify-content:space-between;border-bottom:1px solid var(--line)}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{background:var(--tile);border-radius:28px;padding:4px;gap:0}
+nav a,button,footer a{display:inline-block;padding:10px 18px;font:550 14px var(--font);border:1px solid transparent;border-radius:24px;min-height:40px}
+nav .active{background:var(--text);color:var(--primitive-ink);font-weight:640}
+button,footer a{background:var(--surface2);color:inherit;cursor:pointer;border-color:var(--border2)}
+button.primary{background:var(--accent);color:var(--primitive-ink);font-weight:650}
+button:disabled{opacity:.6;cursor:default}
+main{max-width:1380px;margin:auto;padding:clamp(16px,4.5vw,58px) clamp(16px,3vw,48px)}
+h1{margin:0;letter-spacing:-1.4px;font:580 clamp(30px,3vw,42px)/1.14 var(--font)}
+p{color:var(--soft);max-width:72ch;line-height:1.6}
+output,small{color:var(--muted)}
+.tools{margin-top:24px}
+progress{height:8px;accent-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(488px,100%),1fr));gap:24px}
+article{border:1px solid var(--line);background:var(--tile);border-radius:20px;padding:16px;min-width:0}
+.summary{margin-bottom:12px;justify-content:space-between;min-height:42px}
+.pair{align-items:flex-start;gap:8px;flex-wrap:nowrap}
+figure{flex:1;min-width:0;margin:0}
+figure a{display:grid;place-items:center;aspect-ratio:1;background:var(--photo-well);border-radius:8px;overflow:hidden}
+img{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+figcaption{padding:10px 3px 0;gap:2px}
+figcaption span,figcaption small{display:block;width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.stats{font-size:13px;border-top:1px solid var(--line);padding-top:18px;margin:32px 0 16px;font-variant-numeric:tabular-nums}
+footer{justify-content:center;margin-top:30px}
+button[aria-pressed=true]{color:var(--primitive-ink);background:var(--text)}
+#overlay{width:min(96vw,1080px);height:min(92dvh,940px);padding:16px;border-radius:18px;background:var(--tile);color:inherit;border:1px solid var(--border2)}
+#overlay[open]{display:flex;flex-direction:column}
+#overlay::backdrop{background:#070809db}
+#overlay .summary{margin-bottom:10px}
+#overlay strong{max-width:42%;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{position:relative;flex:1;min-height:100px;overflow:hidden;border-radius:12px;--split:50%}
+#stage>div,#stage input,#stage:after{position:absolute;inset:0}
+#stage>div{background:var(--photo-well);display:grid;place-items:center;container-type:size;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#stage>div:first-child{z-index:1;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#stage:after{content:"";width:2px;background:#fff;box-shadow:0 0 4px #000;left:var(--split);pointer-events:none;z-index:1}
+#stage input{margin:0;opacity:0;cursor:ew-resize;z-index:2;width:100%;height:100%;touch-action:pan-y}
+#stage:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+#overlay small{text-align:center;margin-top:10px}
+@media(max-width:560px){nav a{padding-inline:10px;font-size:13px}article{padding:10px}}
+</style>
+</head>
+<body>
+<header><div class="signature" role="img" aria-label="Kehpt"></div>
+<nav><a href="/">Library</a><a href="/?duplicates=1">Exact duplicates</a><a class="active" aria-current="page" href="/duplicates">Similar copies</a></nav>
+</header>
+<main>
+<h1>Similar copies</h1>
+<p>Compare cached photos across drives, even offline. Kehpt checks the pictures without their file metadata and looks for rotations and small visual changes.</p>
+<p>These are suggestions. Only <a href="/?duplicates=1"><u>exact duplicates</u></a> are verified by file checksum. Originals stay untouched.</p>
+{% if pending %}
+<div class="tools">
+<button class="primary" id="compare">Compare {{ pending }} previews</button>
+<progress id="progress" max="{{ pending }}" value="0" hidden aria-label="Previews compared"></progress>
+<output id="status" aria-live="polite"></output>
+</div>
+{% endif %}
+{% if skipped %}<p>{{ skipped }} unreadable previews skipped. Rescan the source drive to rebuild missing previews.</p>{% endif %}
+<div class="stats">{{ checked }} compared &nbsp; · &nbsp; {{ matches }} suggested pairs</div>
+<div class="grid">
+{% for pair in pairs %}
+<article>
+<div class="summary"><strong>{{ pair.reason }}</strong>
+<div class="compare-tools">
+{% if pair.rotation %}<button aria-pressed="false" data-angle="{{ pair.rotation }}">Align {{ pair.rotation }}°</button>{% endif %}
+<button data-overlay="{{ pair.rotation }}">Compare</button>
+</div>
+</div>
+<div class="pair">
+{% for photo in pair.photos %}
+<figure>
+<a href="/preview/{{ photo.id }}" target="_blank" rel="noopener" title="Open larger preview">
+<img loading="lazy" src="/preview/{{ photo.id }}" alt="{{ photo.path }}"></a>
+<figcaption><span>{{ photo.drive }}</span><small title="{{ photo.path }}">{{ photo.path }}</small></figcaption>
+</figure>
+{% endfor %}
+</div>
+</article>
+{% endfor %}
+</div>
+{% if not pairs and not pending %}
+<p>{% if checked %}No further matches in these previews.{% else %}Scan a drive with previews in Library to start comparing photos.{% endif %}</p>
+{% endif %}
+<footer>
+{% if offset %}<a href="/duplicates?offset={{ previous }}">Previous</a>{% endif %}
+{% if next < matches %}<a href="/duplicates?offset={{ next }}">Next</a>{% endif %}
+</footer>
+</main>
+<dialog id="overlay" aria-label="Compare aligned previews">
+<div class="summary"><strong></strong><strong></strong><button id="close">Close</button></div>
+<div id="stage">
+<div><img alt="First preview"></div><div><img alt="Second preview"></div>
+<input type="range" min="0" max="100" value="50" aria-label="Reveal first preview" autofocus>
+</div>
+<small>Drag across the photos or use the arrow keys. Rotated previews align automatically.</small>
+</dialog>
+<script>
+const overlay=document.querySelector('#overlay'),stage=overlay.querySelector('#stage');
+const slider=stage.querySelector('input');
+slider.oninput=()=>stage.style.setProperty('--split',slider.value+'%');
+document.querySelector('#close').onclick=()=>overlay.close();
+for(const button of document.querySelectorAll('[data-overlay]')){
+ button.onclick=()=>{
+  const angle=Number(button.dataset.overlay);
+  button.closest('article').querySelectorAll('figure').forEach((figure,i)=>{
+   const source=figure.querySelector('img'),img=stage.querySelectorAll('img')[i];
+   const name=figure.querySelector('span').textContent+' · '+source.alt;
+   const text=overlay.querySelectorAll('strong')[i];
+   text.textContent=name;text.title=name;
+   img.src=source.src;img.alt=source.alt;
+   img.style.transform=i?'rotate('+angle+'deg)':'';
+   img.style.width=img.style.height='100%';
+   if(i&&angle%180!==0){
+    img.style.width='100cqh';img.style.height='100cqw';
+   }
+  });
+  slider.value=50;slider.oninput();overlay.showModal();
+ };
+}
+for(const button of document.querySelectorAll('[data-angle]')){
+ button.onclick=()=>{
+  const active=button.getAttribute('aria-pressed')!=='true';
+  button.setAttribute('aria-pressed',String(active));
+  button.textContent=active?'Show original':'Align '+button.dataset.angle+'°';
+  button.closest('article').querySelector('figure:last-child img').style.transform=active?'rotate('+button.dataset.angle+'deg)':'';
+ };
+}
+const compare=document.querySelector('#compare');
+if(compare){
+ const progress=document.querySelector('#progress'),status=document.querySelector('#status');
+ let running=false,paused=false;
+ compare.onclick=async()=>{
+  if(running){paused=true;compare.disabled=true;return}
+  running=true;paused=false;compare.textContent='Pause';progress.hidden=false;
+  try{
+   while(!paused){
+    const response=await fetch('/duplicates',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Couldn’t compare previews.');
+    if(!result.remaining){location.replace('/duplicates');return}
+    progress.value=Math.max(0,progress.max-result.remaining);
+    status.textContent=progress.value+' of '+progress.max+' compared';
+   }
+   location.replace('/duplicates');
+  }catch(e){status.textContent=e.message;compare.textContent='Retry';compare.disabled=false;running=false}
+ };
+}
+</script>
+</body>
+</html>

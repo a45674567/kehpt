@@ -123,6 +123,16 @@ impl Workspace {
 
     fn review(&mut self, ui: &mut Ui) {
         let shoot = self.shoot.clone();
+        if self.studio.open {
+            if let Some(args) = self.studio.controls(ui, &shoot, &mut self.search.tools) {
+                self.launch(&args.iter().map(String::as_str).collect::<Vec<_>>(), false);
+            }
+            return;
+        }
+        if action(ui, "Open Studio   ·   RAW, enhance & merge", true, false) {
+            self.studio.open = true;
+        }
+        ui.add_space(6.);
         let has = !shoot.is_empty() && self.strip.kept.is_some();
         card().show(ui,|ui|{
             ui.set_width(ui.available_width());
@@ -519,6 +529,7 @@ impl Workspace {
 
     pub(super) fn select_shoot(&mut self, path: String) {
         if path != self.shoot {
+            self.studio = Default::default();
             self.camera_icc.clear();
             self.fav.clear();
             self.prices.clear();
@@ -675,6 +686,9 @@ impl Workspace {
                 }
             });
         if old_page != self.page {
+            if old_page == 1 {
+                self.studio.pause();
+            }
             self.train_confirm = false;
         }
         self.activity(ctx);
@@ -685,7 +699,16 @@ impl Workspace {
             if let Some(path) =
                 ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
             {
-                if video {
+                if self.page == 1 && self.studio.open && path.is_file() {
+                    self.studio.choose(ctx.input(|i| {
+                        i.raw
+                            .dropped_files
+                            .iter()
+                            .filter_map(|f| f.path.as_ref())
+                            .map(|p| p.display().to_string())
+                            .collect()
+                    }));
+                } else if video {
                     if path.is_file() {
                         self.select_clip(&path);
                     }
@@ -715,7 +738,8 @@ impl Workspace {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(horizon::BG).inner_margin(margin))
             .show(ctx, |ui| {
-                if busy || self.switching {
+                let browse_card = self.page == 3 && !self.strip.sheet.tiles.is_empty();
+                if (busy && !browse_card) || self.switching {
                     ui.disable();
                 }
                 let area = ui.max_rect();
@@ -735,7 +759,9 @@ impl Workspace {
                         right.left_bottom() - vec2(gap, 0.),
                     );
                     ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-                        if self.page < 4 {
+                        if self.page == 1 && self.studio.open {
+                            self.studio.stage(ui);
+                        } else if self.page < 4 {
                             let path = if video {
                                 &self.video_file
                             } else if self.page == 3 {
@@ -743,7 +769,9 @@ impl Workspace {
                             } else {
                                 &self.shoot
                             };
-                            if canvas::stage(ui, self.page, path, &mut self.strip, video) {
+                            if canvas::stage(ui, self.page, path, &mut self.strip, video, busy)
+                                && !busy
+                            {
                                 if video {
                                     self.choose_clip()
                                 } else if self.page == 3 {
@@ -782,25 +810,52 @@ impl Workspace {
                                 ui.spacing_mut().item_spacing.y = 5.;
                                 ui.spacing_mut().interact_size.y = 27.;
                             }
-                            ui.add_space(
-                                ((right.height()
-                                    - [635., 570., 680., 650., 610., 530.][self.page])
-                                    / 2.)
-                                    .clamp(0., 96.),
-                            );
-                            horizon::heading(ui, self.page);
+                            if self.page != 1 || !self.studio.open {
+                                ui.add_space(
+                                    ((right.height()
+                                        - [635., 570., 680., 650., 610., 530.][self.page])
+                                        / 2.)
+                                        .clamp(0., 96.),
+                                );
+                            }
+                            if self.page == 1 && self.studio.open {
+                                ui.horizontal(|ui| {
+                                    horizon::symbol(
+                                        ui.painter(),
+                                        1,
+                                        ui.cursor().min + vec2(10., 17.),
+                                        ACCENT,
+                                    );
+                                    ui.add_space(28.);
+                                    ui.label(RichText::new("Studio").font(bold(27.)));
+                                });
+                                if narrow {
+                                    self.studio.stage(ui);
+                                }
+                            } else {
+                                horizon::heading(ui, self.page);
+                            }
                             if narrow {
                                 if self.page == 5 {
                                     ui.collapsing("Four steps to reconnect", |ui| self.steps(ui));
                                 }
-                                if self.page < 3 && !video {
+                                if self.page < 3 && !video && !(self.page == 1 && self.studio.open)
+                                {
                                     let mut shoot = self.shoot.clone();
                                     folder(ui, "Shoot folder", &mut shoot);
                                     self.select_shoot(shoot);
                                 }
-                                if self.page < 4 && self.strip.available() {
+                                if self.page == 3 {
+                                    canvas::compact_sheet(ui, &mut self.strip);
+                                } else if self.page < 3
+                                    && self.strip.available()
+                                    && !(self.page == 1 && self.studio.open)
+                                {
                                     canvas::compact(ui, &mut self.strip);
                                 }
+                            }
+                            if busy {
+                                ui.disable();
                             }
                             match self.page {
                                 0 => self.cull(ui),

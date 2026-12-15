@@ -118,7 +118,7 @@ fn raw_library() -> Result<libloading::Library> {
     bail!("Install LibRaw or set KEHPT_LIBRAW to its absolute shared library path")
 }
 
-fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> {
+fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Result<DynamicImage> {
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
     #[repr(C)]
@@ -142,7 +142,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
         "RAW file too large"
     );
     let mut data = fs::read(path)?;
-    // LibRaw's public C ABI. Keep the library and opened buffer alive until
+    // SAFETY: LibRaw's public C ABI. Keep the library and opened buffer alive until
     // the processor closes. Copy validated RGB data before freeing the bitmap.
     unsafe {
         let init = lib.get::<unsafe extern "C" fn(u32) -> Handle>(b"libraw_init")?;
@@ -161,7 +161,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
         // Resolve the optional controls before allocating a decoder handle.
         type SetInt = unsafe extern "C" fn(Handle, c_int);
         type Gamma = unsafe extern "C" fn(Handle, c_int, f32);
-        let custom = if profile.is_some() {
+        let custom = if profile.is_some() || linear {
             Some((
                 lib.get::<SetInt>(b"libraw_set_output_color")?,
                 lib.get::<SetInt>(b"libraw_set_output_bps")?,
@@ -173,7 +173,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
         };
         let h = init(0);
         ensure!(!h.is_null(), "LibRaw allocation failed");
-        let result = (|| -> Result<RgbImage> {
+        let result = (|| -> Result<DynamicImage> {
             ensure!(
                 open(h, data.as_mut_ptr().cast(), data.len()) == 0 && unpack(h) == 0,
                 "Cannot decode RAW"
@@ -191,11 +191,11 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
                     let m = get(h, i);
                     set(h, i, if m > 0. { m } else { get(h, 1) });
                 }
-            } else if profile.is_some() {
+            } else if profile.is_some() || linear {
                 bail!("Camera white balance unavailable. Use the desktop package for automatic fallback.");
             }
             if let Some((colour, bits, brightness, gamma)) = &custom {
-                colour(h, 0); // camera RGB, no built-in colour matrix
+                colour(h, i32::from(linear)); // sRGB primaries for Studio, camera RGB for ICC
                 bits(h, 16);
                 brightness(h, 1); // disable automatic histogram brightening
                 gamma(h, 0, 1.);
@@ -207,7 +207,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
             ensure!(!ptr.is_null(), "LibRaw output error {status}");
             let b = &*ptr;
             let n = b.width as usize * b.height as usize;
-            let expected = if profile.is_some() { 16 } else { 8 };
+            let expected = if custom.is_some() { 16 } else { 8 };
             let rgb = if b.kind == 2
                 && b.colors == 3
                 && b.bits == expected
@@ -218,8 +218,21 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>) -> Result<RgbImage> 
                 let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
                 let (w, h) = (b.width.into(), b.height.into());
                 match profile {
-                    Some(input) => input.convert(w, h, bytes),
-                    None => RgbImage::from_raw(w, h, bytes.to_vec()).context("Invalid RGB data"),
+                    Some(input) => input.convert(w, h, bytes).map(DynamicImage::ImageRgb8),
+                    None if linear => {
+                        let values = bytes
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|b| f32::from(u16::from_ne_bytes(*b)) / 65535.)
+                            .collect();
+                        image::Rgb32FImage::from_raw(w, h, values)
+                            .map(DynamicImage::ImageRgb32F)
+                            .context("Invalid linear RGB data")
+                    }
+                    None => RgbImage::from_raw(w, h, bytes.to_vec())
+                        .map(DynamicImage::ImageRgb8)
+                        .context("Invalid RGB data"),
                 }
             } else {
                 Err(anyhow::anyhow!(
@@ -246,7 +259,9 @@ pub fn decode_with_profile(path: &Path, profile: Option<&CameraProfile>) -> Resu
         "Unsupported or missing original"
     );
     if raw_photo(path) {
-        return decode_raw(path, profile).with_context(|| format!("Reading {}", path.display()));
+        return decode_raw(path, profile, false)
+            .map(DynamicImage::into_rgb8)
+            .with_context(|| format!("Reading {}", path.display()));
     }
     ensure!(profile.is_none(), "A camera ICC requires a RAW original");
     let mut decoder = ImageReader::open(path)?
@@ -432,4 +447,70 @@ pub fn phash(im: &RgbImage) -> u64 {
     coeff
         .iter()
         .fold(0, |v, c| (v << 1) | u64::from(*c > median))
+}
+
+/// Studio keeps scene values in linear sRGB. No 8-bit preview enters a merge.
+pub fn linear_profile() -> moxcms::ColorProfile {
+    let mut profile = moxcms::ColorProfile::new_srgb();
+    profile.cicp = None;
+    profile.red_trc = Some(moxcms::curve_from_gamma(1.));
+    profile.green_trc = profile.red_trc.clone();
+    profile.blue_trc = profile.red_trc.clone();
+    profile
+}
+
+pub fn linear(path: &Path, remaining: u64) -> Result<image::Rgb32FImage> {
+    use moxcms::{ColorProfile, DataColorSpace, Layout};
+    ensure!(
+        path.is_file() && !path.is_symlink() && photo(path),
+        "Choose a JPEG, TIFF or supported RAW original"
+    );
+    if raw_photo(path) {
+        let image = decode_raw(path, None, true)?.into_rgb32f();
+        ensure!(
+            u64::from(image.width()) * u64::from(image.height()) <= remaining,
+            "Reduce the number of RAW frames in this operation"
+        );
+        return Ok(image);
+    }
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    ensure!(
+        w > 0 && h > 0 && u64::from(w) * u64::from(h) <= remaining,
+        "Image set exceeds Studio memory budget"
+    );
+    let orientation = decoder.orientation()?;
+    let icc = decoder.icc_profile()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    let (w, h) = (image.width(), image.height());
+    let Some(bytes) = icc else {
+        let mut linear = image.into_rgb32f();
+        for v in linear.as_mut() {
+            *v = if *v <= 0.04045 {
+                *v / 12.92
+            } else {
+                ((*v + 0.055) / 1.055).powf(2.4)
+            };
+        }
+        return Ok(linear);
+    };
+    let profile = ColorProfile::new_from_slice(&bytes)?;
+    let target = linear_profile();
+    let (source, layout) = match profile.color_space {
+        DataColorSpace::Gray => (image.to_luma32f().into_raw(), Layout::Gray),
+        DataColorSpace::Rgb => (image.into_rgb32f().into_raw(), Layout::Rgb),
+        _ => bail!("Unsupported embedded colour space"),
+    };
+    // A colour-managed round trip through a bounded transform would clip HDR values.
+    if layout == Layout::Rgb && bytes == target.encode()? {
+        return image::Rgb32FImage::from_raw(w, h, source).context("Invalid linear image");
+    }
+    let transform =
+        profile.create_transform_f32(layout, &target, Layout::Rgb, Default::default())?;
+    let mut out = image::Rgb32FImage::new(w, h);
+    transform.transform(&source, out.as_mut())?;
+    Ok(out)
 }

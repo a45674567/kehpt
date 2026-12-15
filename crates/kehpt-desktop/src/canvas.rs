@@ -230,7 +230,268 @@ fn film(ui: &Ui, area: Rect, strip: &Strip) {
     ));
 }
 
-pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip, video: bool) -> bool {
+fn page_arrow(ui: &mut Ui, rect: Rect, next: bool, enabled: bool) -> bool {
+    let response = ui.interact(rect, ui.id().with(("sheet-arrow", next)), Sense::click());
+    let label = if next { "Next page" } else { "Previous page" };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let hover = enabled && response.hovered();
+    let center = rect.center();
+    let dx = if next { 2.5 } else { -2.5 };
+    let p = ui.painter();
+    p.circle_filled(center, 16., if hover { PAPER } else { RAISED });
+    let color = if hover {
+        INK
+    } else if enabled {
+        PAPER
+    } else {
+        SUB.gamma_multiply(0.4)
+    };
+    p.add(egui::Shape::line(
+        vec![
+            center + vec2(-dx, -5.),
+            center + vec2(dx, 0.),
+            center + vec2(-dx, 5.),
+        ],
+        Stroke::new(1.8_f32, color),
+    ));
+    if !enabled {
+        return false;
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked()
+}
+
+fn sheet_grid(n: usize, area: Rect) -> (usize, usize) {
+    let columns = match n {
+        0 | 1 => 1,
+        2 | 4 => 2,
+        3 if area.aspect_ratio() < 0.95 => 2,
+        3 | 5 | 6 => 3,
+        _ if area.aspect_ratio() < 1.1 => 3,
+        _ => 4,
+    };
+    (columns, n.max(1).div_ceil(columns))
+}
+
+// A grid click changes magnification only. Every card file remains eligible for
+// import, including a RAW with no supported thumbnail or a damaged preview.
+fn contact_sheet(ui: &mut Ui, area: Rect, strip: &mut Strip) {
+    let sheet = &mut strip.sheet;
+    let count_on_page = strip.files.map_or(crate::strip::PAGE, |n| {
+        n.saturating_sub(sheet.offset).min(crate::strip::PAGE)
+    });
+    let grid = Rect::from_min_max(area.min, area.max - vec2(0., 48.));
+    let p = ui.painter().clone();
+    let base = pos2(area.left(), area.bottom() - 17.);
+    let focus = sheet.focus.and_then(|i| sheet.tiles.get(i));
+    let caption = if let Some((name, Some(tex))) = focus {
+        let size = tex.size_vec2();
+        let scale = (grid.width() / size.x).min(grid.height() / size.y);
+        let fit = Rect::from_center_size(grid.center(), size * scale);
+        p.rect_filled(grid, 10, INK);
+        photo(ui, tex, fit, 6, 0.);
+        let response = ui.interact(grid, ui.id().with("fit-preview"), Sense::click());
+        if response
+            .on_hover_cursor(egui::CursorIcon::ZoomOut)
+            .clicked()
+            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            sheet.focus = None;
+        }
+        format!("Back to grid   ·   {name}")
+    } else {
+        let (columns, rows) = sheet_grid(count_on_page, grid);
+        let gap = if grid.width() < 395. { 5. } else { 8. };
+        let step = vec2(
+            (grid.width() + gap) / columns as f32,
+            (grid.height() + gap) / rows as f32,
+        );
+        for i in 0..count_on_page {
+            let corner =
+                grid.min + vec2((i % columns) as f32 * step.x, (i / columns) as f32 * step.y);
+            let tile = Rect::from_min_size(corner, step - vec2(gap, gap));
+            if let Some((name, Some(tex))) = sheet.tiles.get(i) {
+                photo(ui, tex, tile, 7, 0.);
+                let response = ui.interact(tile, ui.id().with(("enlarge", i)), Sense::click());
+                if response.hovered() || response.has_focus() {
+                    p.rect_stroke(
+                        tile,
+                        7,
+                        Stroke::new(1.6_f32, PAPER),
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+                });
+                if response
+                    .on_hover_cursor(egui::CursorIcon::ZoomIn)
+                    .on_hover_text(name)
+                    .clicked()
+                {
+                    sheet.focus = Some(i);
+                }
+            } else {
+                p.rect_filled(tile, 7, RAISED);
+                let missing = sheet.tiles.get(i);
+                let label = if let Some((name, _)) = missing {
+                    ui.interact(tile, ui.id().with(("unreadable", i)), Sense::hover())
+                        .on_hover_text(format!("{name} · Preview unavailable"));
+                    if tile.width() < 90. {
+                        "–".to_owned()
+                    } else {
+                        "No preview".to_owned()
+                    }
+                } else {
+                    count(sheet.offset + i + 1)
+                };
+                p.text(
+                    tile.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::proportional(12.),
+                    SUB,
+                );
+            }
+        }
+        if let Some(n) = strip.files {
+            format!(
+                "{}–{} of {}   ·   {}",
+                count(sheet.offset + 1),
+                count(sheet.offset + count_on_page),
+                count(n),
+                if sheet.tiles.len() < count_on_page && strip.error.is_none() {
+                    "Loading…"
+                } else if sheet.tiles.iter().any(|(_, tex)| tex.is_some()) {
+                    "Click to enlarge"
+                } else {
+                    "Previews unavailable"
+                }
+            )
+        } else {
+            format!("Finding photos…   {} found", count(sheet.found))
+        }
+    };
+    let label_rect = Rect::from_min_size(base - vec2(0., 16.), vec2(area.width() - 90., 32.));
+    let back = sheet.focus.is_some();
+    p.text(
+        base,
+        Align2::LEFT_CENTER,
+        short(&caption, (label_rect.width() / 8.) as usize),
+        FontId::proportional(13.),
+        if back { MINT } else { SUB },
+    );
+    if back
+        && ui
+            .interact(label_rect, ui.id().with("back-to-grid"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+    {
+        sheet.focus = None;
+    }
+    let offset = sheet.offset;
+    for next in [false, true] {
+        let center = pos2(area.right() - if next { 17. } else { 59. }, base.y);
+        let enabled = if next {
+            strip.files.is_some_and(|n| offset + crate::strip::PAGE < n)
+        } else {
+            offset > 0
+        };
+        let shortcut = !ui.ctx().wants_keyboard_input()
+            && ui.is_enabled()
+            && enabled
+            && ui.input(|i| {
+                i.key_pressed(if next {
+                    egui::Key::PageDown
+                } else {
+                    egui::Key::PageUp
+                })
+            });
+        if page_arrow(
+            ui,
+            Rect::from_center_size(center, vec2(34., 34.)),
+            next,
+            enabled,
+        ) || shortcut
+        {
+            strip.turn_page(if next {
+                offset + crate::strip::PAGE
+            } else {
+                offset.saturating_sub(crate::strip::PAGE)
+            });
+            ui.ctx().request_repaint();
+            break;
+        }
+    }
+}
+
+fn import_source(
+    ui: &mut Ui,
+    inner: Rect,
+    path: &str,
+    status: &str,
+    strip: &mut Strip,
+    busy: bool,
+) -> bool {
+    let p = ui.painter();
+    let button = Rect::from_min_size(inner.right_top() - vec2(108., 0.), vec2(108., 35.));
+    let response = ui.interact(
+        button,
+        ui.id().with("change-card"),
+        if busy { Sense::hover() } else { Sense::click() },
+    );
+    let title = "Change folder";
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, title));
+    p.rect_filled(button, 20, if response.hovered() { LINE } else { RAISED });
+    p.text(
+        button.center(),
+        Align2::CENTER_CENTER,
+        title,
+        bold(13.),
+        if busy { SUB } else { PAPER },
+    );
+    let title_width = ((inner.width() - 125.) / 11.) as usize;
+    p.text(
+        inner.left_top(),
+        Align2::LEFT_TOP,
+        short(basename(path), title_width),
+        bold(19.),
+        PAPER,
+    );
+    let detail = strip.error.as_deref().unwrap_or(status);
+    let status_color = if strip.error.is_some() {
+        ui.visuals().error_fg_color
+    } else {
+        MINT
+    };
+    p.text(
+        inner.left_top() + vec2(0., 27.),
+        Align2::LEFT_TOP,
+        short(detail, ((inner.width() - 110.) / 7.5) as usize),
+        FontId::proportional(13.),
+        status_color,
+    );
+    contact_sheet(
+        ui,
+        Rect::from_min_max(inner.min + vec2(0., 58.), inner.max),
+        strip,
+    );
+    !busy
+        && response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+}
+
+pub fn stage(
+    ui: &mut Ui,
+    page: usize,
+    path: &str,
+    strip: &mut Strip,
+    video: bool,
+    busy: bool,
+) -> bool {
     let r = ui.max_rect();
     let p = ui.painter().clone();
     p.rect(
@@ -268,11 +529,19 @@ pub fn stage(ui: &mut Ui, page: usize, path: &str, strip: &mut Strip, video: boo
             t.push_str(&format!("   ·   {:.1} MB", bytes as f64 / 1_000_000.));
         }
         t
+    } else if import && strip.sheet.found > 0 {
+        format!("{} found", quantity(strip.sheet.found, "photo"))
     } else if strip.loading() {
         "Reading folder…".into()
     } else {
         caption.into()
     };
+    if import
+        && !path.is_empty()
+        && (!strip.sheet.tiles.is_empty() || strip.files.is_some_and(|n| n > 0))
+    {
+        return import_source(ui, inner, path, &status, strip, busy);
+    }
     let badge = Rect::from_min_size(
         inner.min,
         vec2((status.len() as f32 * 7.5 + 44.).min(inner.width()), 36.),
@@ -492,6 +761,22 @@ pub fn empty_catalogue(ui: &mut Ui, height: f32) {
         }
     }
 }
+pub fn compact_sheet(ui: &mut Ui, strip: &mut Strip) {
+    if !strip.sheet.tiles.is_empty() || strip.files.is_some_and(|n| n > 0) {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.), Sense::hover());
+        contact_sheet(ui, r, strip);
+    } else if strip.loading() {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Finding photos…");
+        });
+    } else if let Some(error) = &strip.error {
+        ui.colored_label(ui.visuals().error_fg_color, error);
+    } else if strip.files == Some(0) {
+        ui.label("No supported photos found.");
+    }
+}
+
 pub fn compact(ui: &mut Ui, strip: &mut Strip) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 62.), Sense::hover());
     if strip.frames.len() == 1 {
@@ -510,6 +795,16 @@ pub fn compact(ui: &mut Ui, strip: &mut Strip) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sheet_layout_fits_narrow_and_wide_cards() {
+        for size in [vec2(320., 285.), vec2(750., 395.)] {
+            let area = Rect::from_min_size(egui::Pos2::ZERO, size);
+            for n in 1..=crate::strip::PAGE {
+                let (cols, rows) = sheet_grid(n, area);
+                assert!(cols * rows >= n && cols * rows < n + cols);
+            }
+        }
+    }
     #[test]
     fn frame_counts_are_legible() {
         assert_eq!(quantity(1, "keeper"), "1 keeper");

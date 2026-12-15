@@ -15,7 +15,9 @@ pub const VERSION: &str = "clip-b32:6b7c523703ae26e39be4b03774966f8571c7f523:cro
 pub const SPEECH: &str = "whisper.cpp:5359861c739e955e79d9a303bcbc70fb988958b1:ggml-tiny";
 pub const SUBJECT: usize = 5;
 pub const MATTING: usize = 6;
-const MODELS: [(&str, &str, &str); 7] = [
+pub const DENOISE: usize = 7;
+pub const UPSCALE: usize = 8;
+const MODELS: [(&str, &str, &str); 9] = [
     (
         "clip-tokenizer.json",
         "tokenizer.json",
@@ -39,7 +41,12 @@ const MODELS: [(&str, &str, &str); 7] = [
     ("face_landmarker.task","https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task","64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
     ("birefnet-lite-512.onnx","https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model.onnx","1cb0fb360dadd15af77c639085d77a9df67db0c64315560c3de005f676345ac2"),
     ("vitmatte-small.onnx","https://huggingface.co/Xenova/vitmatte-small-composition-1k/resolve/6bc1297f6140f055a227b6d2cfe8c093281f35d2/onnx/model.onnx","bf28d2e0be2c073286e88d60ad649d7123da2749a2d99133fd1098d5887e0225"),
+    ("swinir_denoising_color_25.onnx","https://huggingface.co/Heliosoph/swinir-onnx/resolve/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef/swinir_denoising_color_25.onnx","5fb427215c6a893b4c4aa27b6ab0aad66742fb9cb7ab24f65eff27b09cc2ea74"),
+    ("realesr-general-x4v3.onnx","https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/resolve/c6a971706797c7502945a2b4c4274fce4900d4ab/realesr-general-x4v3.onnx","1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112"),
 ];
+pub fn checksum(index: usize) -> &'static str {
+    MODELS[index].2
+}
 pub fn file(index: usize, install: bool) -> Result<PathBuf> {
     let (name, remote, expected) = MODELS[index];
     let dir = home()?.join("models");
@@ -55,6 +62,7 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
             4 => "",
             SUBJECT => "--subject",
             MATTING => "--matting",
+            DENOISE | UPSCALE => "--enhance",
             _ => "--search",
         }
     );
@@ -103,13 +111,14 @@ pub fn setup(
     library_only: bool,
     subject: bool,
     matting: bool,
+    enhance: bool,
 ) -> Result<Value> {
     ensure!(
         !library_only || search || speech,
         "Choose --search or --speech with --library-only"
     );
     let mut files = vec![];
-    let with_faces = !library_only && !subject && !matting;
+    let with_faces = !library_only && !subject && !matting && !enhance;
     if with_faces {
         files.push(file(4, true)?);
     }
@@ -126,6 +135,10 @@ pub fn setup(
     }
     if matting {
         files.push(file(MATTING, true)?);
+    }
+    if enhance {
+        files.push(file(DENOISE, true)?);
+        files.push(file(UPSCALE, true)?);
     }
     if !with_faces {
         return Ok(json!({"verified":files}));
@@ -180,11 +193,64 @@ fn image_vector(model: &mut Session, path: &Path) -> Result<Vec<f32>> {
     let out = model.run(ort::inputs!["pixel_values"=>tensor])?;
     normalized(out[0].try_extract_tensor::<f32>()?.1)
 }
+// Read-only evaluation also accepts catalogues created before compact indexing.
+pub fn index_source(conn: &Connection) -> Result<&'static str> {
+    Ok(
+        if conn
+            .prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='photo_index'")?
+            .exists([])?
+        {
+            "photo_index"
+        } else {
+            "photo_vectors"
+        },
+    )
+}
+
+pub fn status() -> Value {
+    let verified = |i| file(i, false).is_ok();
+    json!({"photo":(0..3).all(verified), "speech":verified(3), "runtime":runtime().is_ok()})
+}
+
+fn compact_bytes(values: &[f32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|&x| half::f16::from_f32(x).to_le_bytes())
+        .collect()
+}
+
+fn vector(blob: &[u8]) -> Result<Vec<f32>> {
+    match blob.len() {
+        1024 => Ok(blob
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| half::f16::from_le_bytes(c).to_f32())
+            .collect()),
+        2048 => Ok(blob
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_le_bytes(c))
+            .collect()),
+        _ => anyhow::bail!("Invalid visual index entry. Index this drive again."),
+    }
+}
+
+fn store(conn: &Connection, id: i64, preview: &str, values: &[f32]) -> Result<usize> {
+    Ok(conn.execute(
+        "INSERT OR REPLACE INTO compact_vectors(asset,preview,version,vector)
+         SELECT id,preview,?,? FROM assets WHERE id=? AND preview=? AND present=1",
+        params![VERSION, compact_bytes(values), id, preview],
+    )?)
+}
+
 pub fn index(
     dir: &Path,
-    conn: &Connection,
+    conn: &mut Connection,
     drive: Option<&str>,
     batch_size: Option<usize>,
+    compact: bool,
 ) -> Result<Value> {
     if let Some(name) = drive {
         ensure!(
@@ -193,21 +259,74 @@ pub fn index(
             "Unknown drive. Scan it first or check its name."
         );
     }
-    let assets=rows(conn,"SELECT a.id,a.preview FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview AND v.version=? WHERE a.present=1 AND a.preview IS NOT NULL AND v.asset IS NULL AND (? IS NULL OR d.name=?) ORDER BY a.id",params![VERSION,drive,drive])?;
-    let available = assets.len();
+    let missing = if compact {
+        "EXISTS (SELECT 1 FROM photo_vectors v WHERE v.asset=a.id AND v.preview=a.preview AND v.version=?)"
+    } else {
+        "NOT EXISTS (SELECT 1 FROM photo_index v WHERE v.asset=a.id AND v.preview=a.preview AND v.version=?)"
+    };
+    let from = format!(
+        "FROM assets a JOIN drives d ON a.drive=d.id
+         WHERE a.present=1 AND a.preview IS NOT NULL AND {missing} AND (? IS NULL OR d.name=?)"
+    );
+    let available: usize = conn.query_row(
+        &format!("SELECT count(*) {from}"),
+        params![VERSION, drive, drive],
+        |r| r.get(0),
+    )?;
+    let total = batch_size.unwrap_or(available).min(available);
     let mut done = 0;
-    if !assets.is_empty() {
-        let mut model = session(2)?;
-        for r in assets.into_iter().take(batch_size.unwrap_or(available)) {
-            let path = preview(dir, text(&r["preview"]))?;
-            let vec: Vec<u8> = image_vector(&mut model, &path)?
-                .iter()
-                .flat_map(|f| f.to_le_bytes())
-                .collect();
-            done+=conn.execute("INSERT OR REPLACE INTO photo_vectors(asset,preview,version,vector) SELECT id,preview,?,? FROM assets WHERE id=? AND preview=? AND present=1",params![VERSION,vec,int(&r["id"]),text(&r["preview"])])?;
+    if total > 0 {
+        let stage = if compact {
+            "Compacting photo index"
+        } else {
+            "Indexing photos"
+        };
+        crate::transfer::progress(stage, 0, total, 0);
+        let mut model = if compact { None } else { Some(session(2)?) };
+        // Bound both memory and the duration of each write lock for large catalogues.
+        let mut last = 0;
+        let mut visited = 0;
+        while visited < total {
+            let assets = rows(
+                conn,
+                &format!("SELECT a.id,a.preview {from} AND a.id>? ORDER BY a.id LIMIT ?"),
+                params![VERSION, drive, drive, last, (total - visited).min(128)],
+            )?;
+            if assets.is_empty() {
+                break;
+            }
+            for r in assets {
+                let id = int(&r["id"]);
+                last = id;
+                let name = text(&r["preview"]);
+                if let Some(model) = &mut model {
+                    done += store(conn, id, name, &image_vector(model, &preview(dir, name)?)?)?;
+                } else {
+                    let tx =
+                        conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+                    let blob:Vec<u8>=tx.query_row(
+                        "SELECT vector FROM photo_vectors WHERE asset=? AND preview=? AND version=?",
+                        params![id,name,VERSION],|r|r.get(0)
+                    )?;
+                    let count = store(&tx, id, name, &normalized(&vector(&blob)?)?)?;
+                    if count == 1 {
+                        tx.execute(
+                            "DELETE FROM photo_vectors WHERE asset=? AND preview=? AND version=?",
+                            params![id, name, VERSION],
+                        )?;
+                    }
+                    tx.commit()?;
+                    done += count;
+                }
+                visited += 1;
+                crate::transfer::progress(stage, visited, total, 0);
+            }
         }
     }
     let mut result = json!({"indexed":done});
+    if compact {
+        result["compacted"] = json!(done);
+    }
     if batch_size.is_some() {
         result["remaining"] = json!(available - done);
     }
@@ -220,56 +339,214 @@ pub fn preview(dir: &Path, name: &str) -> Result<PathBuf> {
     );
     within(dir, &dir.join("previews").join(name))
 }
-fn vector(blob: &[u8]) -> Vec<f32> {
-    blob.as_chunks::<4>()
-        .0
-        .iter()
-        .map(|c| f32::from_le_bytes(*c))
-        .collect()
+struct TextEncoder {
+    tokenizer: tokenizers::Tokenizer,
+    model: Session,
 }
-pub fn rank(conn: &Connection, q: &str, similar: Option<i64>) -> Result<()> {
-    let base = if let Some(id) = similar {
-        ensure!(
-            q.trim().is_empty(),
-            "Choose a description or a reference image"
-        );
-        let blob:Vec<u8>=conn.query_row("SELECT v.vector FROM photo_vectors v JOIN assets a ON v.asset=a.id WHERE a.id=? AND a.preview=v.preview AND v.version=?",params![id,VERSION],|r|r.get(0))?;
-        normalized(&vector(&blob))?
-    } else {
-        ensure!(
-            !q.trim().is_empty() && q.chars().count() <= 500,
-            "Describe a photo in 1–500 characters"
-        );
+impl TextEncoder {
+    fn open() -> Result<Self> {
         let tokenizer = tokenizers::Tokenizer::from_file(file(0, false)?)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
-        let tokens = tokenizer
-            .encode(q.trim(), true)
+        Ok(Self {
+            tokenizer,
+            model: session(1)?,
+        })
+    }
+    fn encode(&mut self, description: &str) -> Result<Vec<f32>> {
+        let tokens = self
+            .tokenizer
+            .encode(description, true)
             .map_err(|e| anyhow::anyhow!("{e}"))?
             .get_ids()
             .iter()
             .map(|&t| t as i64)
             .collect::<Vec<_>>();
-        ensure!(tokens.len() <= 77, "Description too long");
+        ensure!(
+            tokens.len() <= 77,
+            "Description too long. Try a shorter phrase."
+        );
         let tensor = Tensor::from_array(([1, tokens.len()], tokens))?;
-        let mut model = session(1)?;
-        let out = model.run(ort::inputs!["input_ids"=>tensor])?;
-        normalized(out[0].try_extract_tensor::<f32>()?.1)?
-    };
+        let out = self.model.run(ort::inputs!["input_ids"=>tensor])?;
+        normalized(out[0].try_extract_tensor::<f32>()?.1)
+    }
+}
+
+fn compose(
+    reference: Option<Vec<f32>>,
+    positive: &str,
+    negative: &str,
+    mut encode: impl FnMut(&str) -> Result<Vec<f32>>,
+) -> Result<Vec<f32>> {
+    let (positive, negative) = (positive.trim(), negative.trim());
+    ensure!(
+        reference.is_some() || !positive.is_empty(),
+        "Choose a photo or describe one in 1–500 characters"
+    );
+    ensure!(
+        positive.chars().count() <= 500 && negative.chars().count() <= 500,
+        "Use up to 500 characters per description"
+    );
+    ensure!(
+        negative.is_empty() || !negative.eq_ignore_ascii_case(positive),
+        "Use different descriptions for what you want and what to avoid"
+    );
+    let mut base = reference.unwrap_or_else(|| vec![0.; 512]);
+    // A negative prompt changes the order, never silently discards an asset.
+    for (phrase, weight) in [(positive, 1.0), (negative, -0.65)] {
+        if !phrase.is_empty() {
+            for (value, x) in base.iter_mut().zip(encode(phrase)?) {
+                *value += weight * x;
+            }
+        }
+    }
+    normalized(&base)
+}
+
+fn similarity(query: &[f32], vector: &[f32]) -> f32 {
+    query.iter().zip(vector).map(|(a, b)| a * b).sum()
+}
+
+pub fn reference(conn: &Connection, id: i64) -> Result<(String, Vec<f32>)> {
+    let source = index_source(conn)?;
+    let (preview, blob): (String, Vec<u8>) = conn
+        .query_row(
+            &format!(
+                "SELECT v.preview,v.vector FROM {source} v JOIN assets a ON v.asset=a.id
+            WHERE a.id=? AND a.preview=v.preview AND a.present=1 AND v.version=?"
+            ),
+            params![id, VERSION],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .context("Index this photo in Library before using it as a reference")?;
+    Ok((preview, normalized(&vector(&blob)?)?))
+}
+
+pub fn rank(conn: &Connection, q: &str, similar: Option<i64>, negative: &str) -> Result<()> {
+    let reference = similar
+        .map(|id| reference(conn, id).map(|r| r.1))
+        .transpose()?;
+    let mut encoder = None;
+    let base = compose(reference, q, negative, |description| {
+        if encoder.is_none() {
+            encoder = Some(TextEncoder::open()?);
+        }
+        encoder
+            .as_mut()
+            .context("No text encoder")?
+            .encode(description)
+    })?;
     conn.create_scalar_function(
         "photo_similarity",
         1,
         rusqlite::functions::FunctionFlags::SQLITE_UTF8
             | rusqlite::functions::FunctionFlags::SQLITE_DIRECTONLY,
         move |ctx| {
-            let data = ctx.get::<Vec<u8>>(0)?;
-            Ok(base
-                .iter()
-                .zip(vector(&data))
-                .map(|(a, b)| a * b)
-                .sum::<f32>() as f64)
+            let blob = ctx.get_raw(0).as_blob()?;
+            let values = vector(blob)
+                .and_then(|v| normalized(&v))
+                .map_err(|_| rusqlite::Error::InvalidQuery)?;
+            Ok(similarity(&base, &values) as f64)
         },
     )?;
     Ok(())
+}
+
+// A short photographic vocabulary keeps review fast and avoids identity guesses.
+// Prompt vectors live for one local browser session. No catalogue writes on lookup.
+const KEYWORDS: &[&str] = &[
+    "portrait",
+    "group portrait",
+    "wedding ceremony",
+    "bouquet",
+    "wedding rings",
+    "dance floor",
+    "reception",
+    "table setting",
+    "cake",
+    "live music",
+    "sports",
+    "crowd",
+    "silhouette",
+    "backlight",
+    "sunrise",
+    "sunset",
+    "night sky",
+    "snow",
+    "rain",
+    "beach",
+    "ocean",
+    "lake",
+    "waterfall",
+    "mountains",
+    "desert",
+    "forest",
+    "flowers",
+    "wildlife",
+    "bird",
+    "dog",
+    "cat",
+    "horse",
+    "city skyline",
+    "architecture",
+    "interior",
+    "street",
+    "road",
+    "car",
+    "boat",
+    "airplane",
+    "food",
+    "product photography",
+    "black and white",
+    "aerial view",
+    "macro photography",
+];
+
+#[derive(Default)]
+pub struct Keywords(Vec<Vec<f32>>);
+impl Keywords {
+    pub fn suggest(&mut self, (preview, vector): (String, Vec<f32>)) -> Result<Value> {
+        if self.0.is_empty() {
+            let mut model = TextEncoder::open()?;
+            self.0 = KEYWORDS
+                .iter()
+                .map(|word| model.encode(&format!("a photo of {word}")))
+                .collect::<Result<_>>()?;
+        }
+        let mut ranked: Vec<_> = KEYWORDS
+            .iter()
+            .zip(&self.0)
+            .map(|(word, v)| (*word, similarity(&vector, v)))
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let words: Vec<_> = ranked.into_iter().take(5).map(|r| r.0).collect();
+        Ok(json!({"preview":preview,"suggestions":words}))
+    }
+}
+
+pub fn approve_keywords(conn: &mut Connection, id: i64, data: &Value) -> Result<Value> {
+    ensure!(
+        data["confirm"] == true,
+        "Review the keywords and confirm first"
+    );
+    let words = data["words"].as_array().context("Select keywords")?;
+    ensure!((1..=5).contains(&words.len()), "Select up to five keywords");
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let (preview, _) = reference(&tx, id)?;
+    ensure!(
+        data["preview"] == preview,
+        "The photo changed. Review fresh suggestions."
+    );
+    let mut added = 0;
+    for word in words {
+        let name = text(word);
+        ensure!(KEYWORDS.contains(&name), "Unknown keyword");
+        added += tx.execute(
+            "INSERT OR IGNORE INTO labels(asset,kind,name) VALUES(?,'tag',?)",
+            params![id, name],
+        )?;
+    }
+    tx.commit()?;
+    Ok(json!({"added":added}))
 }
 pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, String)> {
     let model = file(3, false)?;
@@ -431,4 +708,122 @@ pub fn cached_image(dir: &Path, name: &str) -> Result<image::RgbImage> {
     limits.max_image_height = Some(2048);
     reader.limits(limits);
     Ok(reader.decode()?.into_rgb8())
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    fn axis(i: usize) -> Vec<f32> {
+        let mut v = vec![0.; 512];
+        v[i] = 1.;
+        v
+    }
+
+    #[test]
+    fn negative_descriptions_demote_but_do_not_hide_matches() -> Result<()> {
+        let query = compose(Some(axis(0)), "sea", "boats", |phrase| {
+            Ok(axis(if phrase == "sea" { 1 } else { 2 }))
+        })?;
+        assert!(similarity(&query, &axis(0)) > 0.);
+        assert!(similarity(&query, &axis(1)) > 0.);
+        assert!(similarity(&query, &axis(2)) < 0.);
+        assert!(compose(None, "", "boats", |_| unreachable!()).is_err());
+        assert!(compose(None, "Sea", "sea", |_| unreachable!()).is_err());
+        assert!(compose(None, "sea", &"a".repeat(501), |_| unreachable!()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compact_batches_preserve_legacy_rank_and_skip_stale_vectors() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE photo_vectors(asset INTEGER PRIMARY KEY,preview TEXT,version TEXT,
+            vector BLOB CHECK(length(vector)=2048))",
+        )?;
+        assert_eq!(index_source(&db)?, "photo_vectors");
+        db.execute_batch(include_str!("catalog.sql"))?;
+        db.execute_batch("INSERT INTO drives(id,name) VALUES(1,'Trial')")?;
+        for (id, coords) in [(1, [1., 0.]), (2, [0.7, 0.3]), (3, [0.2, 0.8])] {
+            let mut values = vec![0.; 512];
+            values[..2].copy_from_slice(&coords);
+            let bytes = normalized(&values)?
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect::<Vec<_>>();
+            db.execute(
+                "INSERT INTO assets(id,path,drive,present,preview) VALUES(?,?,1,1,?)",
+                params![id, format!("{id}.cr2"), format!("{id}.jpg")],
+            )?;
+            db.execute(
+                "INSERT INTO photo_vectors VALUES(?,?,?,?)",
+                params![id, format!("{id}.jpg"), VERSION, bytes],
+            )?;
+        }
+        let matches = |db: &Connection| {
+            crate::library::find(
+                db,
+                &crate::library::Find {
+                    similar: Some(1),
+                    semantic: true,
+                    limit: 20,
+                    ..Default::default()
+                },
+            )
+        };
+        let before = matches(&db)?;
+        assert_eq!(before[0]["id"], 2);
+        assert_eq!(
+            index(tmp.path(), &mut db, Some("Trial"), Some(2), true)?["remaining"],
+            1
+        );
+        let after = matches(&db)?;
+        assert_eq!(after.len(), 2);
+        assert_eq!(after[0]["id"], 2);
+        assert!((number(&before[0]["relevance"]) - number(&after[0]["relevance"])).abs() < 0.001);
+        assert_eq!(
+            db.query_row("SELECT sum(length(vector)) FROM photo_index", [], |r| r
+                .get::<_, usize>(
+                0
+            ))?,
+            4096
+        );
+        assert_eq!(
+            index(tmp.path(), &mut db, None, None, true)?["compacted"],
+            1
+        );
+        assert_eq!(index(tmp.path(), &mut db, None, None, false)?["indexed"], 0);
+        db.execute("UPDATE assets SET preview='changed.jpg' WHERE id=2", [])?;
+        assert_eq!(matches(&db)?.len(), 1);
+        assert!(reference(&db, 2).is_err());
+        assert!(vector(&[0; 512]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn keyword_suggestions_are_read_only_and_approval_is_atomic() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("catalog.sql"))?;
+        db.execute_batch("INSERT INTO assets(id,present,preview) VALUES(1,1,'1.jpg')")?;
+        store(&db, 1, "1.jpg", &axis(1))?;
+        let mut model = Keywords((0..KEYWORDS.len()).map(axis).collect());
+        let suggestion = model.suggest(reference(&db, 1)?)?;
+        assert_eq!(suggestion["suggestions"][0], KEYWORDS[1]);
+        let mut decision = json!({"preview":"1.jpg","words":[KEYWORDS[1]]});
+        assert!(approve_keywords(&mut db, 1, &decision).is_err());
+        decision["confirm"] = json!(true);
+        decision["words"] = json!([KEYWORDS[1], "bogus"]);
+        assert!(approve_keywords(&mut db, 1, &decision).is_err());
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM labels", [], |r| r.get::<_, usize>(0))?,
+            0
+        );
+        decision["words"] = json!([KEYWORDS[1]]);
+        assert_eq!(approve_keywords(&mut db, 1, &decision)?["added"], 1);
+        assert_eq!(approve_keywords(&mut db, 1, &decision)?["added"], 0);
+        decision["preview"] = json!("stale.jpg");
+        assert!(approve_keywords(&mut db, 1, &decision).is_err());
+        Ok(())
+    }
 }

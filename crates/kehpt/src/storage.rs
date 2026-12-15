@@ -62,18 +62,18 @@ pub fn destination(path: &Path) -> Result<PathBuf> {
     };
     Ok(base.join(name))
 }
-pub fn walk(path: &Path) -> Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    for entry in walkdir::WalkDir::new(path)
-        .follow_links(false)
+pub fn walk_files(walk: walkdir::WalkDir) -> impl Iterator<Item = Result<PathBuf>> {
+    walk.follow_links(false)
         .into_iter()
         .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
-    {
-        let e = entry?;
-        if e.file_type().is_file() {
-            out.push(e.into_path());
-        }
-    }
+        .filter_map(|entry| match entry {
+            Ok(e) if e.file_type().is_file() => Some(Ok(e.into_path())),
+            Ok(_) => None,
+            Err(e) => Some(Err(e.into())),
+        })
+}
+pub fn walk(path: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = walk_files(walkdir::WalkDir::new(path)).collect::<Result<Vec<_>>>()?;
     out.sort();
     Ok(out)
 }

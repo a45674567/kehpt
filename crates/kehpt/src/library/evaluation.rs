@@ -30,6 +30,7 @@ struct Query {
     #[serde(default)]
     semantic: bool,
     similar: Option<i64>,
+    negative: Option<String>,
     relevant: Vec<i64>,
 }
 
@@ -77,12 +78,13 @@ pub fn run(db: &Connection, path: &Path, k: i64) -> Result<Value> {
     let mut corpus = Sha256::new();
     let mut indexed = 0usize;
     {
-        let mut stmt = db.prepare(
+        let source = models::index_source(db)?;
+        let mut stmt = db.prepare(&format!(
             "SELECT a.id,a.digest,a.depth,v.asset IS NOT NULL FROM assets a
             JOIN drives d ON d.id=a.drive
-            LEFT JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview AND v.version=?
-            WHERE d.name=? AND a.present=1 ORDER BY a.id",
-        )?;
+            LEFT JOIN {source} v ON v.asset=a.id AND v.preview=a.preview AND v.version=?
+            WHERE d.name=? AND a.present=1 ORDER BY a.id"
+        ))?;
         let mut rows = stmt.query(params![models::VERSION, truth.drive])?;
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
@@ -133,6 +135,7 @@ pub fn run(db: &Connection, path: &Path, k: i64) -> Result<Value> {
             &Find {
                 query: q.query.clone(),
                 similar: q.similar,
+                negative: q.negative.clone(),
                 semantic: q.semantic,
                 limit: k,
                 drive: Some(truth.drive.clone()),

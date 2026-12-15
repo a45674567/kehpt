@@ -164,6 +164,31 @@ footer{justify-content:center;margin-top:22px}
 #review small{color:var(--muted)}
 #clip-status{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 [data-review]{margin:8px 0;display:block}
+.browse .compact{display:none}
+@media(max-width:1100px){.browse a{padding-inline:12px}#sidebar-toggle{min-width:40px}#sidebar-toggle span{display:none}}
+@media(max-width:900px){.browse a{padding-inline:10px}.browse .icon{display:none}}
+@media(max-width:760px){
+  #sidebar-toggle span{display:inline}
+  .browse{overflow:auto;justify-content:flex-start}
+  .browse a{white-space:nowrap;min-width:max-content;padding-inline:6px}
+  .browse .wide{display:none}
+  .browse .compact{display:inline}
+}
+.refine,.keyword-actions,#word-list{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.refine{margin-top:14px}
+.refine input[type=search]{flex:1;min-width:min(190px,100%)}
+.refine small{flex-basis:100%}
+.reference{display:flex;align-items:center;gap:8px}
+.reference input{min-height:0;width:18px;height:18px;margin:0}
+.reference img{width:52px;height:42px;border-radius:7px;object-fit:cover}
+#keywords{width:min(94vw,460px);color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:18px;padding:20px}
+#keywords::backdrop{background:#000a}
+#keywords h2{margin:0;padding:0;border:none;text-transform:none;letter-spacing:-.6px;color:inherit;font-size:22px;font-weight:570}
+#keyword-photo{width:100%;display:block;object-fit:contain;border-radius:12px;background:var(--photo-well);height:min(31dvh,272px);margin-block:14px}
+#keyword-status{color:var(--muted);overflow-wrap:anywhere}
+#word-list button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.keyword-actions{margin-top:20px;justify-content:flex-end}
+#keyword-result{margin-bottom:12px;color:var(--green)}
 </style>
 </head>
 <body>
@@ -183,7 +208,7 @@ footer{justify-content:center;margin-top:22px}
 <symbol id="more" viewBox="0 0 24 24"><path stroke-width="4" d="M4 12h.1m7.9 0h.1m7.9 0h.1"/></symbol>
 </defs></svg>
 {% macro icon(name) %}<svg aria-hidden="true" class="icon"><use href="#{{ name }}"/></svg>{% endmacro %}
-{% set can_save = not error and not (filters.similar or filters.place or filters.person) and ((filters.duplicates is defined and (filters.q or filters.drive or filters.folder or filters.album or filters.duplicates)) or (filters.q and not (filters.drive or filters.album))) %}
+{% set can_save = not error and not (filters.similar or filters.negative or filters.place or filters.person) and ((filters.duplicates is defined and (filters.q or filters.drive or filters.folder or filters.album or filters.duplicates)) or (filters.q and not (filters.drive or filters.album))) %}
 <div class="mast">
 <div class="signature" role="img" aria-label="Kehpt">
 <svg aria-hidden="true" width="31" height="31" viewBox="0 0 32 32"><path fill="currentColor" d="M0 0H9.5V14.7L20.7 0H32L20.7 14.7H11.25L0 29.4ZM10.95 17H21L32 32H22ZM1 32L7.9 22.95L14.55 32Z"/></svg>kehpt</div>
@@ -192,7 +217,8 @@ footer{justify-content:center;margin-top:22px}
 <a href="/" class="{{ 'active' if not (filters.duplicates or filters.place or filters.person) }}">{{ icon('files') }}Library</a>
 <a href="/people" class="{{ 'active' if filters.person }}">{{ icon('people') }}People</a>
 <a href="/?place=world" class="{{ 'active' if filters.place }}">{{ icon('place') }}Places</a>
-<a href="/?duplicates=1" class="{{ 'active' if filters.duplicates }}">{{ icon('copy') }}Exact duplicates</a>
+<a href="/?duplicates=1" aria-label="Exact duplicates" class="{{ 'active' if filters.duplicates }}">{{ icon('copy') }}<span class="wide">Exact duplicates</span><span class="compact">Exact</span></a>
+<a href="/duplicates" aria-label="Find similar copies">{{ icon('files') }}<span class="wide">Find similar copies</span><span class="compact">Similar</span></a>
 </nav>
 {% endif %}
 <button id="sidebar-toggle" aria-label="Hide sidebar" aria-controls="sources" aria-expanded="true">{{ icon('panel') }}<span>Hide sidebar</span></button>
@@ -222,8 +248,8 @@ footer{justify-content:center;margin-top:22px}
 </aside>
 <section>
 <header>
-<form method="get" class="search" role="search">
-{% for k,v in filters.items() if v and k not in ('q','mode','similar') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<form id="library-search" method="get" class="search" role="search">
+{% for k,v in filters.items() if v and k not in ('q','mode','similar','negative') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <button type="submit" aria-label="Search" title="Search">{{ icon('glass') }}</button>
 <input id="query" type="search" name="q" value="{{ filters.q }}" placeholder="Search files, tags, cameras or speech" aria-label="Search library" maxlength="500">
 <select id="mode" name="mode" aria-label="Search mode">
@@ -236,6 +262,21 @@ footer{justify-content:center;margin-top:22px}
 <button type="button" data-kind="tag" aria-controls="tools" aria-expanded="false">{{ icon('tag') }}Tag</button>
 {% endif %}
 </header>
+{% if filters.duplicates is defined %}
+<div class="refine" id="refine" {{ 'hidden' if not filters.mode }}>
+{% if filters.similar %}
+<label class="reference">
+<img src="/preview/{{ filters.similar }}" alt="Reference">
+<input type="checkbox" name="similar" value="{{ filters.similar }}" id="reference" form="library-search" checked>
+Use reference
+</label>
+{% endif %}
+<input type="search" form="library-search" name="negative" id="negative" maxlength="500" value="{{ filters.negative or '' }}" placeholder="Less like… e.g. crowds" aria-label="Lower the rank of photos matching this description">
+<button form="library-search" type="submit">Refine results</button>
+<small>Describe what to avoid to lower its rank. Nothing is hidden. Use “Similar subjects” in a photo’s details to start from that image.</small>
+</div>
+<p id="keyword-result" role="status" hidden></p>
+{% endif %}
 <div class="viewbar">
 <h1>{{ filters.person or ('Places' if filters.place else 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files') }}</h1>
 <span id="count" aria-live="polite">{% if rows and (more or offset) %}{{ offset+1 }} – {{ offset+rows|length }}{% else %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}{% endif %}</span>
@@ -251,7 +292,7 @@ footer{justify-content:center;margin-top:22px}
 {% if places_map %}
 <div class="map-controls">
 <strong>{{ places_map.total }} located</strong>
-{% if not places_map.world %}<a class="action" href="{{ url_for('index',place=places_map.parent,q=filters.q,mode=filters.mode,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}">Zoom out</a><a class="action" href="/?place=world">World</a>{% endif %}
+{% if not places_map.world %}<a class="action" href="{{ url_for('index',place=places_map.parent,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}">Zoom out</a><a class="action" href="/?place=world">World</a>{% endif %}
 {% if places_map.points and not places_map.last %}
 <select id="regions" aria-label="Zoom to coordinates">
 <option value="">Choose an area</option>
@@ -263,7 +304,7 @@ footer{justify-content:center;margin-top:22px}
 <svg viewBox="{{ places_map.box }}" role="img" aria-label="Offline map of photo locations" xmlns="http://www.w3.org/2000/svg"><path d="{{ places_map.land }}" fill-rule="evenodd"/></svg>
 {% for item in places_map.points %}
 <a class="pin" id="pin-{{ item.region }}" style="left:{{ item.x }}%;top:{{ item.y }}%" title="{{ item.label }}" aria-label="{{ item.count }} files near {{ item.label }}"
-href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.region,q=filters.q,mode=filters.mode,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}{% endif %}">{{ item.count }}</a>
+href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.region,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}{% endif %}">{{ item.count }}</a>
 {% endfor %}
 </div>
 <p class="hint">{% if not places_map.total %}No matching locations. Scan a drive with GPS enabled and check that your files have location data.{% elif places_map.last %}Showing the closest map detail.{% else %}Select a group to narrow the files below. Pins show group centres.{% endif %} · Offline map by Natural Earth</p>
@@ -315,9 +356,10 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <small>#{{ row.id }} · {{ row.source }} · {{ row.size|filesizeformat }}</small>
 <small>{{ row.path }}</small>
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
-{% if row.tags %}<small>{{ row.tags }}</small>{% endif %}
+<small id="tags-{{ row.id }}" {{ 'hidden' if not row.tags }}>{{ row.tags or '' }}</small>
 {% if info.get(row.id) %}{% for key,value in info[row.id].items() %}<small>{{ key }} · {{ value }}</small>{% endfor %}{% endif %}
-{% if row.preview and row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>{% endif %}
+{% if row.preview and row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>
+{% if filters.duplicates is defined %}<button type="button" data-suggest="{{ row.id }}">Suggest keywords</button>{% endif %}{% endif %}
 </div>
 </details>
 </div></article>
@@ -332,6 +374,92 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 </footer>
 </section>
 </main>
+{% if filters.duplicates is defined %}
+<dialog id="keywords" aria-labelledby="keyword-title">
+<h2 id="keyword-title">Suggested keywords</h2>
+<img id="keyword-photo" alt="">
+<p id="keyword-status" role="status"></p>
+<div id="word-list"></div>
+<div class="keyword-actions">
+<button id="cancel-keywords" type="button">Cancel</button>
+<button id="apply-keywords" type="button" class="primary" disabled>Add selected tags</button>
+</div>
+</dialog>
+<script>
+(()=>{
+  const dialog=document.getElementById('keywords');
+  const apply=document.getElementById('apply-keywords');
+  const status=document.getElementById('keyword-status');
+  const list=document.getElementById('word-list');
+  const cancel=document.getElementById('cancel-keywords');
+  const photo=document.getElementById('keyword-photo');
+  const result=document.getElementById('keyword-result');
+  let pending,saving=false;
+  const picked=()=>Array.from(list.querySelectorAll('[aria-pressed=true]'),item=>item.textContent);
+  async function post(url,data){
+    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const body=await response.json();
+    if(!response.ok)throw Error(body.error || 'Could not update keywords');
+    return body;
+  }
+  for(const button of document.querySelectorAll('[data-suggest]'))button.onclick=async()=>{
+    const id=button.dataset.suggest;
+    const name=button.closest('article').querySelector('strong').textContent;
+    const session={id,name};
+    pending=session;
+    result.hidden=true;
+    status.textContent='Comparing local keywords…';
+    apply.disabled=true;
+    list.replaceChildren();
+    photo.src='/preview/'+id;
+    photo.alt=name;
+    dialog.showModal();
+    try{
+      const data=await post('/suggest/'+id,{});
+      if(pending!==session || !dialog.open)return;
+      session.preview=data.preview;
+      status.textContent='Choose the words that fit. Only selected tags will be saved to this catalogue. Originals stay untouched.';
+      for(const word of data.suggestions){
+        const chip=document.createElement('button');
+        chip.type='button';
+        chip.textContent=word;
+        chip.setAttribute('aria-pressed','false');
+        chip.onclick=()=>{
+          chip.setAttribute('aria-pressed',String(chip.getAttribute('aria-pressed')!=='true'));
+          apply.disabled=!picked().length;
+        };
+        list.append(chip);
+      }
+    }catch(error){if(pending===session)status.textContent=error.message}
+  };
+  dialog.oncancel=event=>{if(saving)event.preventDefault()};
+  cancel.onclick=()=>dialog.close();
+  apply.onclick=async()=>{
+    const words=picked();
+    if(saving || !words.length)return;
+    const {id,name,preview}=pending;
+    saving=true;
+    for(const button of dialog.querySelectorAll('button'))button.disabled=true;
+    try{
+      const data=await post('/keywords/'+id,{words,preview,confirm:true});
+      const tags=document.getElementById('tags-'+id);
+      const names=tags.textContent?tags.textContent.split(', '):[];
+      for(const word of words)if(!names.some(tag=>tag.toLowerCase()===word))names.push(word);
+      tags.textContent=names.join(', ');
+      tags.hidden=false;
+      result.textContent=data.added ? 'Added '+data.added+' '+(data.added===1?'tag':'tags')+' to '+name : 'These tags were already on '+name;
+      result.hidden=false;
+      dialog.close();
+    }catch(error){status.textContent=error.message}
+    finally{
+      for(const button of dialog.querySelectorAll('button'))button.disabled=false;
+      saving=false;
+    }
+  };
+})();
+</script>
+{% endif %}
+
 {% if review_window %}
 <dialog id="review" aria-labelledby="clip-name">
 <header><strong id="clip-name"></strong><button type="button" id="close-review" autofocus>Close</button></header>
@@ -476,7 +604,15 @@ const query = document.getElementById('query');
 function searchMode(){
   const byContent = mode.value === 'semantic';
   query.placeholder = byContent ? 'Describe a photo, e.g. a sunset at the beach' : 'Search files, tags, cameras or speech';
-  query.required = byContent;
+  const panel=document.getElementById('refine');
+  const ref=document.getElementById('reference');
+  if(panel){
+    panel.hidden=!byContent;
+    for(const field of panel.querySelectorAll('input,button'))field.disabled=!byContent;
+    if(ref)ref.onchange=searchMode;
+  }
+  query.required = byContent && !ref?.checked;
+  if(byContent && ref?.checked)query.placeholder='Describe an optional change to the reference';
 }
 mode.addEventListener('change',searchMode);
 searchMode();
