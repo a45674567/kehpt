@@ -192,6 +192,16 @@ kehpt develop SHOOT Delivery --style studio.json
 
 Adaptive styles use 2–64 pairs. Kehpt gives more weight to examples with similar shadow, midtone and highlight levels in each channel. Unfamiliar lighting falls back towards the median curves. Turn adaptation off or omit `--adaptive` to learn one set of curves from one or more pairs. Both modes learn global colour and tone, without copying crops, masks or local retouching. Profiles contain curves and numerical summaries. Source paths and pixels stay out of the file. Keep the profile to repeat a delivery. The manifest records its SHA-256.
 
+### Remove a spot or small distraction
+
+In **Develop**, expand **Spot repair**. Choose **Heal** to match the colour at the edge of the repair or **Clone** to copy the sample as it is. Set radius as a percentage of the shorter image edge and adjust opacity.
+
+1. Choose **Pick source** and click a clean area with similar texture on the edited preview. A dashed ring marks your sample. Keep the ring inside the photo to avoid clipping the patch.
+2. Click the blemish or distraction. Press **Esc** to cancel before placing a repair. Repeat for additional spots, up to 96 per frame.
+3. Compare with the original, undo or clear repairs, then **Save edits**. Check the JPEG at full resolution. The editor uses a smaller preview.
+
+Repairs are stored in the project with that frame’s edits. Use **Apply saved edits** for JPEG delivery or proofs. Copy, paste and `--match-edit` transfer only global adjustments. They skip the sample and destination coordinates. An older app may discard repairs if you save the same frame again.
+
 ### Adjust a sequence
 
 In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.

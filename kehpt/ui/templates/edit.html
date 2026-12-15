@@ -71,6 +71,11 @@ select{width:62%}
  input[type=range]{height:36px}
  .scope button,summary{min-height:44px}
 }
+.sampling{cursor:crosshair}
+.ring{position:absolute;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 1px #151516;pointer-events:none;transform:translate(-50%,-50%)}
+#sample-ring{border-color:var(--accent);border-style:dashed}
+#after{pointer-events:none}
+#repairs .row{flex-wrap:wrap}
 #preset-dialog{width:min(440px,94vw);max-height:84dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:12px;padding:22px}
 #preset-dialog::backdrop{background:rgb(0 0 0/.65)}
 #preset-changes{font:inherit;font-variant-numeric:tabular-nums;white-space:pre-line;text-transform:capitalize}
@@ -92,7 +97,7 @@ select{width:62%}
 <section>
 <figure>
   <div id="original-pane" hidden><img alt="Original" id="original"><b>Before</b></div>
-  <div><img alt="Preview of {{ filename }}" id="photo"><b id="after" hidden>After</b></div>
+  <div><img alt="Preview of {{ filename }}" id="photo"><span class="ring" hidden id="sample-ring"></span><span class="ring" hidden id="brush-ring"></span><b id="after" hidden>After</b></div>
 </figure>
 <div id="film" aria-label="Project filmstrip" hidden></div>
 <footer><button id="before" aria-pressed="false">Show original</button><span role="status" id="status">Decoding original…</span></footer>
@@ -135,6 +140,19 @@ select{width:62%}
 </label>
 {% endfor %}
 {% if not installed %}<p>Install <code>kehpt-render</code> to enable tone curves, vignettes and film grain. See the README for setup.</p>{% endif %}
+{% if session_tools %}
+<details id="repairs">
+<summary>Spot repair<small id="repair-count"></small></summary>
+<label class="row">Method
+<select id="method"><option value="heal">Heal</option><option value="clone">Clone</option></select></label>
+<label><span class="row">Radius<output id="brush-size"></output></span>
+<input id="radius" type="range" min="2" max="80" step="1" value="22"></label>
+<label><span class="row">Opacity<output id="brush-opacity"></output></span>
+<input id="opacity" type="range" min="1" max="100" value="100"></label>
+<div class="row"><button id="repair" aria-pressed="false">Pick source</button><button id="clear-repairs">Clear repairs</button></div>
+<p id="brush-help" aria-live="polite">Sample a clean area, then click the spot to repair. Repairs stay on this photo.</p>
+</details>
+{% endif %}
 {% for group,keys in groups.items() %}
 <details {{ 'hidden' if not installed }}>
 <summary>{{ group }}<small></small></summary>
@@ -161,12 +179,13 @@ const state={{ state|tojson }};
 const el=id=>document.getElementById(id);
 const controls=Object.keys(state.defaults);
 const values=()=>Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)]));
-const dirty=()=>state.changed || controls.some(k=>state.settings[k]!==values()[k]);
+let spots=state.spots||[];
+const dirty=()=>state.changed || JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
 let scope='RGB', pair=false, loadingOriginal=false, originalURL, previous, historyIndex=-1;
 const revisions=[];
 function remember(){
-  const snapshot=values();
-  if(previous&&controls.every(k=>previous[k]===snapshot[k]))return;
+  const snapshot={...values(),spots};
+  if(previous&&previous.spots===spots&&controls.every(k=>previous[k]===snapshot[k]))return;
   revisions.splice(historyIndex+1);
   revisions.push(snapshot);
   if(revisions.length>50)revisions.shift();
@@ -177,9 +196,71 @@ function remember(){
 function travel(step){
   if(busy||!revisions[historyIndex+step])return;
   previous=revisions[historyIndex+=step];
-  apply(previous);
+  spots=previous.spots;apply(previous);
 }
 let comparing=false, busy=false, waiting=false, queued=false, timer, version=0, photoURL, ready=false;
+let repairing=false,sample=null,pointer=null;
+const radius=()=>Number(el('radius').value)/1000;
+function photoBounds(){
+  const photo=el('photo'),rect=photo.getBoundingClientRect();
+  const scale=Math.min(rect.width/photo.naturalWidth,rect.height/photo.naturalHeight);
+  const width=photo.naturalWidth*scale,height=photo.naturalHeight*scale;
+  return {rect,width,height,left:(rect.width-width)/2,top:(rect.height-height)/2};
+}
+function drawBrush(){
+  if(!el('repairs'))return;
+  const {width,height,left,top}=photoBounds();
+  const diameter=2*radius()*Math.min(width,height)+'px';
+  for(const [id,point] of [['sample-ring',sample],['brush-ring',pointer]]){
+    const ring=el(id);
+    ring.hidden=!point||!repairing||!ready||comparing||busy;
+    if(!ring.hidden)Object.assign(ring.style,{left:left+point.x*width+'px',top:top+point.y*height+'px',width:diameter,height:diameter});
+  }
+}
+function stopRepair(){
+  repairing=false;sample=pointer=null;
+}
+function repairControls(){
+  if(!el('repairs'))return;
+  el('repair-count').textContent=spots.length?spots.length+' / 96':'';
+  el('brush-size').textContent=(radius()*100).toFixed(1)+'%';
+  el('brush-opacity').textContent=el('opacity').value+'%';
+  el('repair').disabled=busy||!ready||comparing||loadingOriginal||spots.length>=96;
+  el('clear-repairs').disabled=busy||!spots.length;
+  el('repair').textContent=repairing?'Cancel':'Pick source';
+  el('repair').setAttribute('aria-pressed',String(repairing));
+  el('photo').classList.toggle('sampling',repairing&&!comparing);
+  el('brush-help').textContent=spots.length>=96?'Repair limit reached. Undo or clear to continue.':
+    sample?'Click the spot to repair on the edited photo. Press Esc to cancel.':
+    repairing?'Click a clean area on the edited photo to sample. Press Esc to cancel.':
+    'Sample a clean area, then click the spot to repair. Repairs stay on this photo.';
+  drawBrush();
+}
+if(el('repairs')){
+  const photo=el('photo');
+  const point=e=>{
+    const {rect,left,top,width,height}=photoBounds();
+    const x=(e.clientX-rect.left-left)/width,y=(e.clientY-rect.top-top)/height;
+    return x>=0&&x<=1&&y>=0&&y<=1?{x,y}:null;
+  };
+  photo.draggable=false;
+  el('repair').onclick=()=>{if(repairing)stopRepair();else repairing=true;repairControls()};
+  el('repairs').ontoggle=()=>{if(!el('repairs').open){stopRepair();repairControls()}};
+  el('radius').oninput=el('opacity').oninput=repairControls;
+  photo.onpointermove=e=>{if(repairing){pointer=point(e);drawBrush()}};
+  photo.onpointerleave=()=>{pointer=null;drawBrush()};
+  photo.onclick=e=>{
+    if(!repairing||el('repair').disabled)return;
+    const target=point(e);
+    if(!target)return;
+    if(!sample){sample=target;pointer=null;repairControls();return}
+    spots=[...spots,{mode:el('method').value,...target,source_x:sample.x,source_y:sample.y,radius:radius(),opacity:Number(el('opacity').value)/100}];
+    stopRepair();schedule(0);remember();
+  };
+  el('clear-repairs').onclick=()=>{spots=[];stopRepair();schedule(0);remember()};
+  new ResizeObserver(drawBrush).observe(photo);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&repairing){stopRepair();repairControls()}});
+}
 function message(text,error=false){
   el('status').textContent=text;
   el('status').classList.toggle('error',error);
@@ -201,7 +282,8 @@ function refresh(){
       document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : Math.round(n*100)+'%';
     }
   }
-  for(const section of document.querySelectorAll('details')){
+  repairControls();
+  for(const section of document.querySelectorAll('details:not(#repairs)')){
     const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
     section.querySelector('small').textContent=edited?'Edited':'';
   }
@@ -253,7 +335,7 @@ function histogram(img){
 async function request(action,settings){
   const response=await fetch(location.pathname+'/'+action,{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({settings,stamp:state.stamp,digest:state.digest,revision:state.revision})
+    body:JSON.stringify({settings,spots:state.spots?(settings===state.defaults?[]:spots):undefined,stamp:state.stamp,digest:state.digest,revision:state.revision})
   });
   if(!response.ok){
     const info=await response.json().catch(()=>({}));
@@ -291,11 +373,12 @@ function schedule(delay=130){
   timer=setTimeout(preview,delay);
 }
 function apply(settings){
+  stopRepair();
   for(const k of controls)el(k).value=settings[k];
   comparing=false;schedule(0);
 }
 for(const k of controls)el(k).addEventListener('input',()=>{comparing=false;schedule()});
-el('before').onclick=()=>{comparing=!comparing;schedule(0)};
+el('before').onclick=()=>{stopRepair();comparing=!comparing;schedule(0)};
 for(const key of controls)el(key).addEventListener('change',remember);
 for(const button of document.querySelectorAll('[data-adjust]'))button.onclick=async()=>{
   busy=true;refresh();
@@ -339,7 +422,7 @@ if(el('preset-file')){
   };
   dialog.onclose=()=>{if(ready)message(dirty()?'Unsaved edits':'Ready')};
 }
-el('reset').onclick=()=>{apply(state.defaults);remember()};
+el('reset').onclick=()=>{spots=[];apply(state.defaults);remember()};
 el('undo').onclick=()=>travel(-1);
 el('redo').onclick=()=>travel(1);
 el('size').onclick=()=>{
@@ -415,7 +498,7 @@ async function commit(save){
     const response=await request(save?'save':'download',settings);
     if(save){
       state.revision=(await response.json()).revision;
-      state.settings=settings;state.changed=false;
+      state.settings=settings;if(state.spots)state.spots=spots;state.changed=false;
       message('Saved in project');
     }else{
       const link=document.createElement('a');

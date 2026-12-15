@@ -799,3 +799,39 @@ fn xmp_editor_and_batch_agree_and_preserve_sources() {
     assert_eq!(server.state()["settings"]["exposure"], 0.);
     assert!(fs::read(source).unwrap() == original);
 }
+
+#[test]
+fn repairs_follow_only_the_edited_frame_through_save_and_delivery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
+    let t = pkg.path();
+    let source = t.join("shoot/portrait.jpg");
+    let before = fs::read(&source).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut data = server.state();
+    let original = server.post("/edit/1/download", &data);
+    data["spots"] = json!([{"mode":"clone","source_x":0.2,"source_y":0.3,"x":0.6,"y":0.4,"radius":0.08,"opacity":1.}]);
+    let mut bad = data.clone();
+    bad["spots"][0]["x"] = json!(2);
+    server.request("/edit/1/save", Some(&bad), "", 400);
+    assert_eq!(server.state()["spots"], json!([]));
+    let repaired = server.post("/edit/1/download", &data);
+    assert!(repaired != original);
+    server.post("/edit/1/save", &data);
+    assert_eq!(server.state()["spots"], data["spots"]);
+    server.post("/edit/1/copy", &data);
+    let pasted: Value = serde_json::from_slice(&server.post("/edit/1/paste-all", &data)).unwrap();
+    assert!(pasted.get("spots").is_none());
+    pkg.run(&["develop", "shoot", "delivery", "--saved-edits"]);
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    pkg.run(&["develop", "shoot", "match", "--match-edit", "1"]);
+    for dir in ["delivery", "proof"] {
+        assert!(fs::read(t.join(dir).join("photo-000001.jpg")).unwrap() == repaired);
+    }
+    assert!(fs::read(t.join("match/photo-000001.jpg")).unwrap() == original);
+    assert!(!fs::read_to_string(t.join("proof/manifest.json"))
+        .unwrap()
+        .contains("source_x"));
+    assert!(fs::read(source).unwrap() == before);
+}

@@ -449,7 +449,20 @@ pub fn batch(
         } else {
             Value::Null
         };
-        files.push((id, p, hash, settings, args.auto_exposure && !saved, words));
+        let spots = if saved {
+            crate::retouch::read(&edit)?
+        } else {
+            vec![]
+        };
+        files.push((
+            id,
+            p,
+            hash,
+            settings,
+            args.auto_exposure && !saved,
+            words,
+            spots,
+        ));
     }
     ensure!(
         !files.is_empty() && (chosen.is_empty() || chosen.len() == files.len()),
@@ -481,7 +494,7 @@ pub fn batch(
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter, words) in &files {
+        for (id, path, hash, settings, meter, words, spots) in &files {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
@@ -495,6 +508,7 @@ pub fn batch(
             if let Some(size) = edge {
                 image = resize(image, size)
             }
+            crate::retouch::apply(&mut image, spots);
             let (count, _) = render(&mut image, &settings, curves.as_deref())?;
             if let Some(lut) = &lut {
                 lut.apply(&mut image);
@@ -507,6 +521,9 @@ pub fn batch(
             if title.is_none() {
                 entry["source"] = json!(path.strip_prefix(&dir)?);
                 entry["adjustments"] = settings;
+                if !spots.is_empty() {
+                    entry["spots"] = json!(spots);
+                }
             } else {
                 if words.as_array().is_some_and(|w| !w.is_empty()) {
                     entry["keywords"] = words.clone();

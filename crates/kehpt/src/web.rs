@@ -505,7 +505,12 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                         ],
                         ["Film grain", ["grain", "grain_size", "roughness"]]
                     ]);
-                    let state = json!({"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
+                    let spots = if changed {
+                        vec![]
+                    } else {
+                        crate::retouch::read(&old)?
+                    };
+                    let state = json!({"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
                     return html(edit::html(
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
@@ -517,6 +522,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     return problem(409, "Original changed. Reload the editor.");
                 }
                 let settings = edit::validate(&data["settings"])?;
+                let spots = crate::retouch::read(&data)?;
                 if path[2] == "copy" {
                     copied = Some(settings);
                     return json(json!({"copied":id}));
@@ -555,7 +561,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     set_meta(
                         &tx,
                         &key,
-                        &json!({"sha256":hash,"revision":revision,"settings":settings}),
+                        &json!({"sha256":hash,"revision":revision,"settings":settings,"spots":spots}),
                     )?;
                     tx.commit()?;
                     return json(json!({"revision":revision}));
@@ -576,6 +582,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     }
                     cache.as_ref().unwrap().2.clone()
                 };
+                crate::retouch::apply(&mut im, &spots);
                 let (_, curve) = edit::render(&mut im, &settings, None)?;
                 if stamp(&p)? != (n, t) || (full && digest(&p)? != hash) {
                     return problem(409, "Original changed. Reload the editor.");

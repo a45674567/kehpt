@@ -41,9 +41,9 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
 | EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. Optional Rust controls use LightCraft rendering code. |
 | EDIT-05 | Per-frame exposure and adjustment transfer | RC | On main, meter highlights and midtones, reuse adjustments with or without exposure and preserve saved edits during batch metering. Scene-aware learning remains open. |
-| RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face-region smoothing only. |
-| RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
-| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. No local mask transfer. |
+| RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face smoothing and manual Heal and Clone spots on main. Automatic stray-hair and glare correction remain open. |
+| RET-02 | Background replacement, distraction removal, clothing creases | PARTIAL | On main, manually sample and repair small distractions with feathered Clone and Heal. No automatic segmentation or background replacement. |
+| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. Local repairs stay on their original frame. No tracking across images. |
 | GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
 | GAL-02 | Face search and keyword search for clients | RC | On main, filter proofs by photographer-confirmed faces, shared keywords, photo numbers and favourites. No biometric uploads. |
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |

@@ -16,6 +16,7 @@ mod places;
 mod preset;
 mod recovery;
 mod reports;
+mod retouch;
 mod storage;
 mod style;
 mod transfer;
