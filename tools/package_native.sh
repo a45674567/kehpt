@@ -8,6 +8,7 @@ exe=kehpt
 if [[ $host == *windows* ]]; then exe=kehpt.exe; fi
 cp "target/release/$exe" "$out/"
 cp LICENSE LICENSES-THIRD-PARTY.md crates/kehpt/assets/OPENCV-LICENSES.txt NATIVE.md "$out/"
+cp kehpt/ui/brand/OFL-*.txt "$out/licenses/"
 cargo tree --locked -p kehpt --prefix none --format '{p} {l}' |
   sed -E 's/ \(.*\/crates\/kehpt(-render)?\)//; s/ \(\*\)$//' | sort -u > "$out/dependencies.txt"
 cargo metadata --locked --format-version 1 --filter-platform "$host" |

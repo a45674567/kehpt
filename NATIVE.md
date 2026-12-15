@@ -18,7 +18,7 @@ The desktop packages include the Rust engine and a dynamically loaded LibRaw bui
 
 ## Upgrade or restore the desktop app
 
-Main builds identify themselves as **0.5.0-rc.2**. Check the version in the desktop sidebar or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+Main builds identify themselves as **0.5.0-rc.3**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Main builds identify themselves as **0.5.0-rc.2**. Check the version in the desk
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
 
-## Run the CLI included in Desktop RC 2
+## Run the CLI included in Desktop RC 3
 
 The desktop app and its command line use the same packaged RAW decoder. No extra LibRaw installation is needed for these commands. Use the full path when another version is on PATH.
 
@@ -86,7 +86,7 @@ Culling uses two decode workers and four scoring workers by default. Reduce `--w
 
 Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
 
-**Preview proofs** with a build from main after Desktop RC 1. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
+**Preview proofs** with Desktop RC 2 or later. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
 
 The editor checks for changes to originals and refuses stale saves from another tab. Reload the editor before retrying a conflict. A full-resolution download uses the same JPEG encoder and quality as a saved batch edit. To open originals externally, pass the full path of a trusted executable or a macOS application bundle to `review --editor`.
 

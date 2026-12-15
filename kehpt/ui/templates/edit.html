@@ -25,7 +25,7 @@ button,select{font:inherit;color:inherit;padding:8px 12px;background:var(--surfa
 button:disabled{opacity:.5;cursor:default}
 button:enabled:hover,button[aria-pressed=true],select:hover{border-color:var(--accent)}
 button[aria-pressed=true]{color:var(--accent)}
-#save{background:var(--accent);color:var(--ink);border-color:transparent;font-weight:650}
+#save{background:var(--accent);color:var(--primitive-ink);border-color:transparent;font-weight:650}
 canvas{width:100%;height:88px;background:var(--bg);display:block;margin:8px 0 22px;border-radius:5px}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:0}
 details{border-top:1px solid var(--line);padding:13px 0}
@@ -54,7 +54,7 @@ nav{margin-left:auto}
 </head>
 <body>
 <header>
-<div class="signature" role="img" aria-label="Kehpt">Kehpt</div><strong>Develop</strong>
+<div class="signature" role="img" aria-label="Kehpt"></div><strong>Develop</strong>
 <small title="{{ filename }}">#{{ image_id }} · {{ filename }}</small>
 <nav><button id="download" disabled>Download JPEG</button><button id="save" disabled>Save edits</button></nav>
 </header>
@@ -133,7 +133,7 @@ function plotCurve(hex){
     graph.moveTo(0,65*i);graph.lineTo(512,65*i);
   }
   graph.moveTo(0,260);graph.lineTo(512,0);graph.stroke();
-  graph.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--butter').trim();graph.lineWidth=4;graph.beginPath();
+  graph.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--primitive-butter').trim();graph.lineWidth=4;graph.beginPath();
   for(let i=0;i<256;i++){
     const y=hex?parseInt(hex.slice(i*2,i*2+2),16):i;
     graph.lineTo(i*2+1,257-y);

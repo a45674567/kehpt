@@ -325,7 +325,7 @@ pub fn proof_page(title: &str, photos: &Value, gallery_id: &str) -> Result<Strin
         include_str!("../../../kehpt/ui/templates/proof.html"),
         json!({"title":title,"photos":photos,"gallery_id":gallery_id}),
     )?;
-    Ok(crate::web::embed_theme(&page))
+    Ok(crate::brand::embed(&page))
 }
 
 pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {

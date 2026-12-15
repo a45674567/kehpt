@@ -17,22 +17,22 @@ button,a{font:inherit;background:none;color:inherit;border:0;text-decoration:non
 button:hover,a:hover{text-decoration:underline}
 nav button{border:1px solid var(--border2);padding:9px 13px;border-radius:9px}
 button:disabled{opacity:.5;cursor:default}
-#save{background:var(--ink);color:white;border-color:var(--ink);margin-left:auto}
+#save{background:var(--primitive-ink);color:white;border-color:var(--primitive-ink);margin-left:auto}
 main{display:grid;gap:28px 16px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
 .photo{display:block;background:var(--surface2);width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:8px}
 img{width:100%;height:100%;object-fit:contain}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
 footer button{font-weight:600}
 .pick{padding:7px 10px;border-radius:99px}
-.pick[aria-pressed=true]{color:var(--ink);background:var(--butter)}
-article:has(.pick[aria-pressed=true]) .photo{outline:3px solid var(--butter)}
-dialog{background:var(--ink);color:white;border:0;width:96vw;padding:14px}
+.pick[aria-pressed=true]{color:var(--primitive-ink);background:var(--primitive-butter)}
+article:has(.pick[aria-pressed=true]) .photo{outline:3px solid var(--primitive-butter)}
+dialog{background:var(--primitive-ink);color:white;border:0;width:96vw;padding:14px}
 dialog img{display:block;height:80vh}
 dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 </style></head>
 <body>
-<header><div class="signature" role="img" aria-label="Kehpt">Kehpt</div><h1>{{ title }}</h1>
+<header><div class="signature" role="img" aria-label="Kehpt"></div><h1>{{ title }}</h1>
 <p>{{ photos|length }} photographs · Select your favourites, then save the list and send it to your photographer.</p>
 <p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></header>
 <nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>

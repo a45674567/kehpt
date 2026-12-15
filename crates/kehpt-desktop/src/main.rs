@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+mod horizon;
 const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
 const INK: Color32 = Color32::from_rgb(19, 20, 21);
 const PAGES: [&str; 6] = ["Cull", "Review", "Deliver", "Import", "Library", "Recovery"];
@@ -165,6 +166,7 @@ fn delivery_path(parent: &str, name: &str) -> Option<String> {
 }
 
 struct Workspace {
+    art: horizon::Artwork,
     page: usize,
     shoot: String,
     genre: String,
@@ -207,14 +209,18 @@ impl Workspace {
         style.visuals.widgets.hovered.bg_stroke = outline;
         style.visuals.widgets.active.bg_stroke = outline;
         style.visuals.error_fg_color = Color32::from_rgb(255, 171, 148);
-        style.spacing.item_spacing = egui::vec2(10., 10.);
-        style.spacing.button_padding = egui::vec2(14., 8.);
+        style.spacing.item_spacing = egui::vec2(8., 10.);
+        style.spacing.button_padding = egui::vec2(11., 7.);
         style.spacing.interact_size.y = 32.;
         for f in style.text_styles.values_mut() {
-            f.size += 2.;
+            f.size += 1.;
         }
+        style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(7);
+        style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(7);
+        style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(7);
         ctx.set_style(style);
         Self {
+            art: horizon::Artwork::new(ctx),
             page: 0,
             shoot: String::new(),
             genre: "general".into(),
@@ -347,7 +353,22 @@ impl Workspace {
                     ] {
                         let mut label = genre.to_owned();
                         label[..1].make_ascii_uppercase();
-                        ui.selectable_value(&mut self.genre, genre.into(), label);
+                        let chosen = self.genre == genre;
+                        let mut button = egui::Button::new(RichText::new(label).color(if chosen {
+                            ACCENT
+                        } else {
+                            ui.visuals().text_color()
+                        }))
+                        .fill(ui.visuals().panel_fill)
+                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(65, 66, 68)));
+                        if chosen {
+                            button = button
+                                .stroke(ui.visuals().selection.stroke)
+                                .fill(Color32::from_rgb(41, 38, 24));
+                        }
+                        if ui.add(button).clicked() {
+                            self.genre = genre.into();
+                        }
                     }
                 });
                 ui.add_space(6.);
@@ -358,8 +379,12 @@ impl Workspace {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Shortlist size").strong());
-                            let value = format!("{}%", self.percent);
-                            ui.label(RichText::new(value).size(24.).color(ACCENT));
+                            ui.visuals_mut().override_text_color = Some(ACCENT);
+                            ui.add(
+                                egui::DragValue::new(&mut self.percent)
+                                    .range(1..=100)
+                                    .suffix("%"),
+                            );
                         });
                         ui.spacing_mut().slider_width = ui.available_width();
                         ui.visuals_mut().selection.bg_fill = ACCENT;
@@ -612,78 +637,94 @@ impl eframe::App for Workspace {
         }
         self.poll(ctx);
         let busy = self.session.is_some() || self.job.is_some();
-        egui::SidePanel::left("nav")
-            .exact_width(184.)
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(19, 20, 21))
-                    .inner_margin(20),
-            )
+        egui::TopBottomPanel::top("header")
+            .exact_height(70.)
             .show(ctx, |ui| {
-                ui.add_space(10.);
-                ui.label(RichText::new("Kehpt").size(32.).color(ACCENT).strong());
-                ui.add_space(34.);
-                ui.add_enabled_ui(!busy, |ui| {
-                    for i in [3, 0, 1, 2, 4, 5] {
-                        let label = RichText::new(PAGES[i]).size(16.);
-                        let button = egui::Button::new(label).selected(i == self.page);
-                        if ui.add_sized([ui.available_width(), 42.], button).clicked() {
-                            self.page = i;
-                            self.message.clear();
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(12.);
+                    ui.add(
+                        egui::Image::new(&self.art.signature)
+                            .fit_to_exact_size(egui::vec2(106., 35.)),
+                    );
+                    ui.add_space((ui.available_width() * 0.08).min(110.));
+                    ui.add_enabled_ui(!busy, |ui| {
+                        for i in [3, 0, 1, 2, 4, 5] {
+                            if horizon::tab(ui, PAGES[i], i == self.page) {
+                                self.page = i;
+                                self.message.clear();
+                            }
                         }
+                    });
+                    if ui.available_width() > 145. {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_space(12.);
+                            ui.weak("Local workspace")
+                                .on_hover_text(env!("CARGO_PKG_VERSION"));
+                        });
                     }
                 });
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.weak(env!("CARGO_PKG_VERSION"));
-                    ui.label("Local workspace");
-                    ui.separator();
-                    ui.label(RichText::new("You decide what stays.").italics());
-                });
             });
+        let width = ctx.available_rect().width();
+        if width >= 960. && self.page == 0 && self.shoot.is_empty() {
+            egui::SidePanel::left("art")
+                .exact_width((width * 0.47).min(width - 510.))
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(ctx.style().visuals.panel_fill)
+                        .inner_margin(20),
+                )
+                .show(ctx, |ui| self.art.cover(ui));
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(28),
+                    .inner_margin(30),
             )
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.add_enabled_ui(!busy, |ui| self.controls(ui));
-                    ui.add_space(22.);
-                    if self.job.is_some() {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label("Working… Keep Kehpt open until this finishes.");
+                let pad = ((ui.available_width() - 740.) * 0.5).max(0.);
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(pad.min(127.) as i8, 0))
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            ui.add_enabled_ui(!busy, |ui| self.controls(ui));
+                            ui.add_space(22.);
+                            if self.job.is_some() {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label("Working… Keep Kehpt open until this finishes.");
+                                });
+                            }
+                            if let Some(s) = &self.session {
+                                if let Some(url) = &s.url {
+                                    ui.hyperlink_to("Reopen local browser session", url);
+                                }
+                                if ui.button("End session").clicked() {
+                                    self.session = None;
+                                    self.message.clear();
+                                }
+                            }
+                            if !self.message.is_empty() {
+                                ui.separator();
+                                ui.label(
+                                    RichText::new(if self.error {
+                                        "Couldn’t finish"
+                                    } else {
+                                        "Result"
+                                    })
+                                    .strong()
+                                    .color(if self.error {
+                                        ui.visuals().error_fg_color
+                                    } else {
+                                        ACCENT
+                                    }),
+                                );
+                                ui.label(&self.message);
+                            }
                         });
-                    }
-                    if let Some(s) = &self.session {
-                        if let Some(url) = &s.url {
-                            ui.hyperlink_to("Reopen local browser session", url);
-                        }
-                        if ui.button("End session").clicked() {
-                            self.session = None;
-                            self.message.clear();
-                        }
-                    }
-                    if !self.message.is_empty() {
-                        ui.separator();
-                        ui.label(
-                            RichText::new(if self.error {
-                                "Couldn’t finish"
-                            } else {
-                                "Result"
-                            })
-                            .strong()
-                            .color(if self.error {
-                                ui.visuals().error_fg_color
-                            } else {
-                                ACCENT
-                            }),
-                        );
-                        ui.label(&self.message);
-                    }
-                });
+                    });
             });
     }
 }
@@ -704,7 +745,8 @@ fn main() -> eframe::Result {
         }
     }
     let viewport = egui::ViewportBuilder::default()
-        .with_inner_size([960., 680.])
+        .with_icon(horizon::icon())
+        .with_inner_size([1120., 740.])
         .with_min_inner_size([760., 560.]);
     eframe::run_native(
         "Kehpt",

@@ -6,6 +6,17 @@ Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`).
 - [Rust application](#rust-application) lists native dependencies and optional tools.
 - [Desktop packages](#desktop-packages) describes the user interface libraries and the replaceable LibRaw library under LGPL 2.1.
 
+## Horizon identity and type
+
+Kehpt uses the Horizon Wide B3.4 signatures, icons, colour tokens and generated Salt & Dust campaign artwork supplied for this project. The campaign depicts an illustrative shoot. No endorsement by a vehicle manufacturer or owner is implied.
+
+The supplied Latin fonts remain under the SIL Open Font License 1.1. The desktop installer includes the notices in its licenses directory. Exported galleries embed the webfonts with the notices so recipients can open them offline.
+
+| Font | Copyright | Terms |
+| --- | --- | --- |
+| Inter | 2016 The Inter Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-Inter.txt) |
+| Instrument Serif Italic | 2022 The Instrument Serif Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-InstrumentSerif.txt) |
+
 ## Python reference
 
 | Component | Use | Project license |

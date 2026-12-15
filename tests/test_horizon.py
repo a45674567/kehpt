@@ -12,10 +12,13 @@ def test_theme_is_local_and_self_contained(name):
     source = files("kehpt.ui.templates").joinpath(f"{name}.html").read_text(encoding="utf-8")
     page = embed_theme(source)
     assert "<!-- Horizon -->" not in page
-    assert page.count("--butter:#FFE569") == 1
+    assert page.count("--primitive-butter: #FFE569") == 1
     assert 'class="signature" role="img" aria-label="Kehpt"' in page
     assert "prefers-reduced-motion" in page
     assert "https://fonts." not in page
+    assert page.count("data:font/woff2;base64,") == 2
+    assert page.count("data:image/svg+xml;base64,") == 3
+    assert "SIL OPEN FONT LICENSE" in page
     theme = "light" if name == "proof" else "dark"
     assert f'data-theme="{theme}"' in page
     assert embed_theme(page) == page

@@ -9,9 +9,9 @@ cp target/release/{kehpt,kehpt-desktop} "$contents/MacOS/"
 cp build/libraw_r.dylib "$contents/Frameworks/"
 cp -R build/notices "$resources/"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" tools/desktop/icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  cp "tools/desktop/icons/App-Primary-${size}.png" "$iconset/icon_${size}x${size}.png"
   double=$((size*2))
-  sips -z "$double" "$double" tools/desktop/icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+  cp "tools/desktop/icons/App-Primary-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$iconset" -o "$resources/Kehpt.icns"
 cp tools/desktop/Info.plist "$contents/"

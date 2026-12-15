@@ -15,10 +15,12 @@ for file in "$bin"/{kehpt,kehpt-desktop,libraw_r.so}; do
   fi
 done
 cp -R build/notices "$bin/"
-install -m 644 tools/desktop/icon.png "$root/usr/share/icons/hicolor/1024x1024/apps/kehpt.png"
+for size in 16 24 32 48 64 128 256 512 1024; do
+  install -Dm 644 "tools/desktop/icons/App-Primary-$size.png" "$root/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
+done
 cat > "$root/DEBIAN/control" <<'CONTROL'
 Package: kehpt
-Version: 0.5.0~rc2-1
+Version: 0.5.0~rc3-1
 Architecture: amd64
 Maintainer: Kehpt contributors <a45674567@users.noreply.github.com>
 Section: graphics
@@ -44,7 +46,9 @@ dpkg-deb --root-owner-group --build "$root" "$deb"
 dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" build/unpacked
 grep -qx 'Icon=kehpt' build/unpacked/usr/share/applications/kehpt.desktop
-cmp tools/desktop/icon.png build/unpacked/usr/share/icons/hicolor/1024x1024/apps/kehpt.png
+for size in 16 24 32 48 64 128 256 512 1024; do
+  cmp "tools/desktop/icons/App-Primary-$size.png" "build/unpacked/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
+done
 build/unpacked/usr/bin/kehpt --version
 build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
 if [[ -n "${DISPLAY:-}" ]]; then

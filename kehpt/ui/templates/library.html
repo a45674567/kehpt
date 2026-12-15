@@ -26,7 +26,7 @@ header,.tools,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{justify-content:space-between;margin-bottom:22px}
 input,button,select,.action{border-radius:6px;background:var(--surface2);color:inherit;border:1px solid var(--border2);padding:9px 12px;font:inherit}
 button,.action{cursor:pointer}
-.primary{background:var(--accent);color:var(--ink);font-weight:650;border-color:transparent}
+.primary{background:var(--accent);color:var(--primitive-ink);font-weight:650;border-color:transparent}
 button:hover,.action:hover,input:focus{border-color:var(--accent)}
 header form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1;justify-content:flex-end}
 #query{width:min(32vw,380px);min-width:140px}
@@ -55,7 +55,7 @@ footer{justify-content:center;margin-top:22px}
 <body>
 <main>
 <aside>
-<div class="signature" role="img" aria-label="Kehpt">Kehpt</div>
+<div class="signature" role="img" aria-label="Kehpt"></div>
 <a href="/" class="{{ 'active' if not filters.drive and not filters.album }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
 <h2>Drives</h2>
 {% for d in drives %}

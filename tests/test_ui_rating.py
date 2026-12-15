@@ -183,7 +183,7 @@ def test_page_ships_survey_and_rating_controls(ui):
     for needle in ('id="survey"', "function surveyOpen", "function doRate",
                    "/api/rate/", 'id="lb-stars"', 'class="signature" role="img" aria-label="Kehpt"'):
         assert needle in html, needle
-    assert "--butter:#FFE569" in html
+    assert "--primitive-butter: #FFE569" in html
     assert "<!-- Horizon -->" not in html
     assert "fix<span>xer" not in html
     # Browser shortcuts must not trigger keep/reject.

@@ -1885,9 +1885,10 @@ dependencies = [
 
 [[package]]
 name = "kehpt"
-version = "0.5.0-rc.2"
+version = "0.5.0-rc.3"
 dependencies = [
  "anyhow",
+ "base64",
  "chrono",
  "clap",
  "csv",
@@ -1914,9 +1915,10 @@ dependencies = [
 
 [[package]]
 name = "kehpt-desktop"
-version = "0.5.0-rc.2"
+version = "0.5.0-rc.3"
 dependencies = [
  "eframe",
+ "image",
  "rfd",
  "serde_json",
 ]

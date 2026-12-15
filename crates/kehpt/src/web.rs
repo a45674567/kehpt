@@ -41,13 +41,8 @@ pub fn problem(status: u16, message: &str) -> Result<Reply> {
     r.status = status;
     Ok(r)
 }
-pub fn embed_theme(page: &str) -> String {
-    const THEME: &str = include_str!("../../../kehpt/ui/templates/horizon.html");
-    page.replacen("<!-- Horizon -->", THEME, 1)
-}
-
 pub fn html(s: String) -> Result<Reply> {
-    Ok(reply("text/html; charset=utf-8", embed_theme(&s)))
+    Ok(reply("text/html; charset=utf-8", crate::brand::embed(&s)))
 }
 pub fn header<'a>(r: &'a Request, k: &'static str) -> Option<&'a str> {
     r.headers()
@@ -140,10 +135,30 @@ pub fn serve(
             r.status = status;
             r
         });
-        let mut response = Response::from_data(result.bytes).with_status_code(result.status);
-        for(k,v)in [("Content-Type",result.mime),("Cache-Control","no-store"),("X-Frame-Options","DENY"),("X-Content-Type-Options","nosniff"),("Cross-Origin-Resource-Policy","same-origin"),("Referrer-Policy","same-origin"),("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")].into_iter().chain(result.headers.iter().map(|(k,v)|(*k,v.as_str()))){
- response.add_header(Header::from_bytes(k,v).unwrap());
- }
+        // The complete body is already in memory. Keep a known Content-Length
+        // even when embedded webfonts push a page past tiny_http's 32 KiB limit.
+        let mut response = Response::from_data(result.bytes)
+            .with_chunked_threshold(usize::MAX)
+            .with_status_code(result.status);
+        let policy = concat!(
+            "default-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; ",
+            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; ",
+            "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        );
+        for (k, v) in [
+            ("Content-Type", result.mime),
+            ("Cache-Control", "no-store"),
+            ("X-Frame-Options", "DENY"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Cross-Origin-Resource-Policy", "same-origin"),
+            ("Referrer-Policy", "same-origin"),
+            ("Content-Security-Policy", policy),
+        ]
+        .into_iter()
+        .chain(result.headers.iter().map(|(k, v)| (*k, v.as_str())))
+        {
+            response.add_header(Header::from_bytes(k, v).unwrap());
+        }
         let _ = req.respond(response);
     }
     Ok(Value::Null)
@@ -534,7 +549,7 @@ mod horizon_tests {
     #[test]
     fn proof_export_includes_the_offline_theme_and_escapes_the_title() {
         let page = edit::proof_page("<script>bad()</script>", &json!([]), "example").unwrap();
-        assert!(page.contains("--butter:#FFE569"));
+        assert!(page.contains("--primitive-butter: #FFE569"));
         assert!(!page.contains("<!-- Horizon -->"));
         assert!(!page.contains("<script>bad()</script>"));
     }

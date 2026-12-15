@@ -1,6 +1,6 @@
-# Kehpt
+[![Kehpt · You decide what stays. A sand-coloured LandCruiser follows a red track above the sea.](docs/horizon.png)](https://github.com/a45674567/kehpt/releases)
 
-**You decide what stays.**
+# Kehpt
 
 Compare similar frames, make your edits and send your client a gallery, all from your computer. Kehpt keeps the originals in place and saves your choices alongside the shoot. No account or subscription is required.
 
@@ -20,6 +20,10 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 
 ## Your first shoot
 
+![Kehpt desktop showing the shoot folder, genre and shortlist controls](docs/workspace.png)
+
+*Salt & Dust is generated campaign artwork. It appears on the welcome screen until you choose a shoot.*
+
 Start with a backed-up copy of a shoot. If you’re upgrading, [save the project and catalogue first](NATIVE.md#upgrade-or-restore-the-desktop-app).
 
 1. **Import** from a card or start with a folder you already have. Preview the copy plan, choose a backup destination and verify copied files with SHA-256.
@@ -37,7 +41,7 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 ## Build from source
 
-Use a current stable Rust toolchain. Build both binaries together so the desktop app can find the engine.
+Use a current stable Rust toolchain. On Windows, use the MSVC toolchain with the Windows SDK for executable icons. Build both binaries together so the desktop app can find the engine.
 
 ```sh
 git clone https://github.com/a45674567/kehpt.git
@@ -60,4 +64,4 @@ The [Python reference guide](docs/python-reference.md) covers the earlier implem
 
 ## License
 
-Kehpt is [MIT licensed](LICENSE) © 2026 Andre De Jager. Redistributors should keep the copyright and permission notice with copies of the software. Bundled components retain their [own licenses and attribution](LICENSES-THIRD-PARTY.md), including LightCraft and the replaceable LibRaw shared library.
+Kehpt is [MIT licensed](LICENSE) © 2026 Andre De Jager. Redistributors should keep the copyright and permission notice with copies of the software. Bundled components retain their [own licenses and attribution](LICENSES-THIRD-PARTY.md), including LightCraft, the replaceable LibRaw shared library and the Inter and Instrument Serif fonts.

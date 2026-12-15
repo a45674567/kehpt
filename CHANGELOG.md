@@ -1,5 +1,12 @@
 # Changelog
 
+## Desktop 0.5.0-rc.3 · Horizon
+
+- Applied Horizon Wide artwork, type and controls to the Rust app, local browser pages and proof exports.
+- Packaged matching icons for macOS, Windows and Linux. Added checks for installed artwork.
+- Consolidated the two review screens and embedded local webfonts and their licenses in standalone proofs.
+- Moved the Python instructions to [the reference guide](docs/python-reference.md).
+
 ## 0.5.0rc1 (unreleased)
 
 - Reduced peak memory on large renders by streaming RGB blocks. Added timeout, truncation and unexpected output checks.

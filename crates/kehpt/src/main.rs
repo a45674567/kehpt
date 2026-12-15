@@ -1,4 +1,5 @@
 //! Native Kehpt executable.
+mod brand;
 mod browse;
 mod cull;
 mod edit;

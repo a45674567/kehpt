@@ -1,0 +1,35 @@
+:root {
+  --bg:var(--semantic-surface-page);
+  --surface:var(--semantic-surface-card);
+  --panel:var(--surface);
+  --surface2:var(--semantic-surface-raised);
+  --line:var(--semantic-border-default);
+  --border:var(--line);
+  --border2:var(--semantic-border-strong);
+  --text:var(--semantic-text-primary);
+  --text2:var(--semantic-text-secondary);
+  --text3:var(--semantic-text-tertiary);
+  --muted:var(--text2);
+  --green:var(--semantic-feedback-success);
+  --red:var(--semantic-feedback-error);
+  --amber:var(--semantic-feedback-warning);
+  --blue:var(--semantic-feedback-info);
+  --accent:var(--semantic-action-primary);
+  --font:Inter,system-ui,sans-serif;
+  --mono:ui-monospace,monospace;
+  accent-color:var(--accent);
+}
+.signature {
+  display:block;
+  flex:none;
+  width:104px;
+  aspect-ratio:3096/1024;
+  background:url('Signature-Reverse.svg') center/contain no-repeat;
+}
+[data-theme="light"] .signature {background-image:url('Signature-Ink.svg')}
+:focus-visible {outline:2px solid var(--component-focus-ring);outline-offset:3px}
+button,select,input {font-family:var(--font)}
+::selection {color:var(--primitive-ink);background:var(--primitive-butter)}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {transition:none!important;animation:none!important}
+}

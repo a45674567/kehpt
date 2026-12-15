@@ -1,6 +1,12 @@
-# Kehpt desktop RC 2 and Python reference release checks
+# Kehpt desktop RC 3 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+## Desktop identity
+
+Check the installed icon in Finder, the Start menu and the Linux launcher against the [Horizon artwork](tools/desktop/icon.svg). The macOS build packages the supplied PNGs as an ICNS. Windows embeds the multi-size ICO in the installer and desktop executable. Linux installs all nine icon sizes in hicolor. Check the logo, keyboard focus and shortlist controls at the minimum window size and on a high-density display.
+
+Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder and open the page directly. Confirm that the Ink signature and fonts load and that saving favourites works. The HTML includes both font licenses.
 
 ## Native application
 
