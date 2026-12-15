@@ -1,7 +1,6 @@
 //! Native Kehpt executable.
 mod bounded;
 mod brackets;
-mod brand;
 mod browse;
 mod cloud;
 mod cull;
@@ -31,6 +30,7 @@ mod storage;
 mod studio;
 mod style;
 mod transfer;
+mod ui_theme;
 mod variation;
 mod video;
 mod web;

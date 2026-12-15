@@ -243,12 +243,35 @@ impl Strip {
 
     pub fn turn_page(&mut self, offset: usize) {
         self.pending = None;
+        self.current = 0;
         self.sheet = Sheet {
             offset,
             ..Sheet::default()
         };
         self.error = None;
         self.scheduled = Some(Instant::now());
+    }
+
+    /// Reserve positions during discovery so previews do not move under the pointer.
+    pub fn slots(&self, source: bool) -> usize {
+        if source {
+            self.files
+                .map_or(PAGE, |n| n.saturating_sub(self.sheet.offset).min(PAGE))
+        } else if self.loading() {
+            self.files.unwrap_or(6).min(6).max(self.frames.len())
+        } else {
+            self.frames.len()
+        }
+    }
+
+    pub fn tile(&self, index: usize, source: bool) -> Option<(&str, &TextureHandle)> {
+        if source {
+            let (name, image) = self.sheet.tiles.get(index)?;
+            Some((name, image.as_ref()?))
+        } else {
+            let (name, image) = self.frames.get(index)?;
+            Some((name, image))
+        }
     }
 
     pub fn available(&self) -> bool {
@@ -344,6 +367,23 @@ impl Strip {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn last_page_and_missing_previews_keep_their_positions() {
+        let mut strip = Strip {
+            files: Some(14),
+            ..Default::default()
+        };
+        assert_eq!(strip.slots(true), PAGE);
+        strip.turn_page(PAGE);
+        assert_eq!(strip.slots(true), 2);
+        strip.sheet.tiles.push(("damaged.jpg".into(), None));
+        assert!(strip.tile(0, true).is_none());
+        assert_eq!(strip.slots(true), 2);
+        strip.turn_page(0);
+        assert!(strip.sheet.tiles.is_empty());
+        assert_eq!(strip.slots(true), PAGE);
+    }
 
     #[test]
     fn sheet_keeps_positions_and_permits_early_previews() {

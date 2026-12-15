@@ -1,9 +1,8 @@
 //! Private, replaceable preview jobs. Final renders use the normal job monitor.
 use super::{
-    action, choice, egui,
-    horizon::{self, bold, MINT},
-    label, note,
+    action, choice, egui, label, note,
     search::Tools,
+    theme::{self, bold},
     Ui,
 };
 use std::{
@@ -205,7 +204,15 @@ impl Studio {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click_and_drag());
         let p = ui.painter();
-        p.rect_filled(rect, 9., egui::Color32::from_rgb(14, 15, 16));
+        p.rect_filled(
+            rect,
+            9.,
+            if self.before.is_some() {
+                egui::Color32::from_gray(22)
+            } else {
+                theme::panel(ui)
+            },
+        );
         let comparing = response.is_pointer_button_down_on() && self.after.is_some();
         let preview = if comparing {
             self.before.as_ref()
@@ -229,11 +236,11 @@ impl Studio {
                 egui::Color32::WHITE,
             );
             let mark = if comparing || self.after.is_none() {
-                "ORIGINAL"
+                "Original"
             } else if self.point.is_some() {
-                "DETAIL"
+                "Detail"
             } else {
-                "PREVIEW"
+                "Preview"
             };
             let tag = egui::Rect::from_min_size(
                 rect.left_top() + egui::vec2(12., 12.),
@@ -245,7 +252,7 @@ impl Studio {
                 egui::Align2::CENTER_CENTER,
                 mark,
                 bold(11.),
-                MINT,
+                egui::Color32::WHITE,
             );
             if !self.many()
                 && self.point.is_none()
@@ -264,39 +271,13 @@ impl Studio {
         } else {
             let mid = rect.center();
             if self.inputs.is_empty() {
-                let pos = mid - egui::vec2(0., 55.);
-                for (i, offset) in [(-1., -5.), (1., -5.), (0., 5.)] {
-                    let card = egui::Rect::from_center_size(
-                        pos + egui::vec2(i * 24., offset),
-                        egui::vec2(64., 47.),
-                    );
-                    p.rect_filled(
-                        card,
-                        6.,
-                        if i == 0. {
-                            horizon::LINE
-                        } else {
-                            horizon::RAISED
-                        },
-                    );
-                    p.rect_stroke(
-                        card,
-                        6.,
-                        egui::Stroke::new(1_f32, horizon::SUB),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                p.circle_filled(pos + egui::vec2(12., 0.), 5., super::ACCENT);
-                p.line_segment(
-                    [pos + egui::vec2(-23., 14.), pos + egui::vec2(23., 14.)],
-                    egui::Stroke::new(1_f32, super::ACCENT),
-                );
+                theme::symbol(p, 1, mid - egui::vec2(0., 36.), theme::sub(ui));
                 p.text(
                     mid + egui::vec2(0., 30.),
                     egui::Align2::CENTER_CENTER,
-                    "RAW   /   TIFF   /   JPEG",
+                    "RAW, TIFF or JPEG",
                     bold(12.),
-                    horizon::SUB,
+                    theme::sub(ui),
                 );
             }
             p.text(
@@ -312,7 +293,7 @@ impl Studio {
                     "Studio"
                 },
                 bold(19.),
-                horizon::SUB,
+                theme::sub(ui),
             );
         }
         ui.horizontal_wrapped(|ui| {
@@ -403,7 +384,7 @@ impl Studio {
                     for (i, path) in self.inputs.iter().enumerate() {
                         ui.horizontal_wrapped(|ui| {
                             ui.weak(format!("{:02}", i + 1));
-                            ui.label(horizon::short(horizon::basename(path), 32))
+                            ui.label(theme::short(theme::basename(path), 32))
                                 .on_hover_text(path);
                             if i > 0 && ui.small_button("Move up").clicked() {
                                 change = Some((i, true));
@@ -480,12 +461,12 @@ impl Studio {
                     .step_by(0.01),
             )
             .changed();
-        changed |= ui
-            .checkbox(
-                &mut self.gpu,
-                "GPU finishing  ·  exposure, detail and highlights",
-            )
-            .changed();
+        changed |= crate::theme::check(
+            ui,
+            &mut self.gpu,
+            "GPU finishing  ·  exposure, detail and highlights",
+        )
+        .changed();
         if changed {
             self.refresh(false);
         }

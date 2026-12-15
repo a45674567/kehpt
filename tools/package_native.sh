@@ -8,7 +8,6 @@ exe=kehpt
 if [[ $host == *windows* ]]; then exe=kehpt.exe; fi
 cp "target/release/$exe" "$out/"
 cp LICENSE LICENSES-THIRD-PARTY.md crates/kehpt/assets/OPENCV-LICENSES.txt NATIVE.md "$out/"
-cp kehpt/ui/brand/OFL-*.txt "$out/licenses/"
 cargo tree --locked -p kehpt --prefix none --format '{p} {l}' |
   sed -E 's/ \(.*\/crates\/kehpt(-render)?\)//; s/ \(\*\)$//' | sort -u > "$out/dependencies.txt"
 cargo metadata --locked --format-version 1 --filter-platform "$host" |
@@ -17,6 +16,13 @@ cargo metadata --locked --format-version 1 --filter-platform "$host" |
   while IFS=$'\t' read -r package path; do
     path=${path//\\//}
     base=${path%/*}
+    # eframe embeds these fonts. The crate's top-level license only
+    # covers its Rust code, so keep the individual font notices as well.
+    if [[ $package == epaint_default_fonts-* ]]; then
+      for notice in Hack-Regular OFL UFL emoji-icon-font-mit-license; do
+        cp "$base/fonts/$notice.txt" "$out/licenses/$package-$notice.txt"
+      done
+    fi
     for notice in "$base"/{LICENSE*,COPYING*,NOTICE*,UNLICENSE*,LICENCE*}; do
       if [[ -f "$notice" ]]; then
         cp "$notice" "$out/licenses/$package-${notice##*/}.txt"

@@ -80,7 +80,7 @@ extern "C-unwind" fn mounts_changed(_: &AnyObject, _: Sel, _: &AnyObject) {
 
 fn indicator(menu: &Menu, pending: bool) {
     let show = string(if pending {
-        c"Review card in Kehpt…"
+        c"Review Card in Kehpt…"
     } else {
         c"Show Kehpt"
     });
@@ -94,6 +94,12 @@ fn indicator(menu: &Menu, pending: bool) {
             (true, false) => c"Kehpt",
             (true, true) => c"Kehpt  •  Card ready",
         });
+        let label = string(if pending {
+            c"Kehpt Import Assistant, card ready"
+        } else {
+            c"Kehpt Import Assistant"
+        });
+        let _: () = msg_send![button, setAccessibilityLabel: &*label];
         let _: () = msg_send![button, setTitle: &*title];
         let _: () = msg_send![&*menu.show, setTitle: &*show];
     }
@@ -128,9 +134,9 @@ pub(super) fn refresh(enabled: bool, pending: bool) {
         if let Some(menu) = slot.get() {
             indicator(menu, pending);
             let toggle = string(if enabled {
-                c"Pause card offers"
+                c"Pause Card Offers"
             } else {
-                c"Resume card offers"
+                c"Resume Card Offers"
             });
             // SAFETY: the menu retains this NSMenuItem for its lifetime.
             unsafe {
@@ -163,7 +169,7 @@ pub(super) fn install(
         let bar: *mut AnyObject = msg_send![class!(NSStatusBar), systemStatusBar];
         let item: Retained<AnyObject> = msg_send![bar, statusItemWithLength: -1.0_f64];
         let button: *mut AnyObject = msg_send![&*item, button];
-        let _: () = msg_send![button, setToolTip: &*string(c"Kehpt · Import assistant")];
+        let _: () = msg_send![button, setToolTip: &*string(c"Kehpt Import Assistant")];
         let image: Option<Retained<AnyObject>> =
             msg_send![class!(NSImage), imageNamed: &*string(c"KehptMenuTemplate")];
         if let Some(image) = image {
@@ -180,8 +186,8 @@ pub(super) fn install(
             entry
         };
         let show = add(c"Show Kehpt", SHOW);
-        add(c"Check for cards…", CHECK);
-        let toggle = add(c"Pause card offers", TOGGLE);
+        add(c"Check for Cards…", CHECK);
+        let toggle = add(c"Pause Card Offers", TOGGLE);
         add(c"Hide Kehpt", HIDE);
         let _: () = msg_send![&*item, setMenu: &*menu];
         let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];

@@ -45,3 +45,9 @@ catalog.sqlite3*
 
 # Browser integration test runner
 /tools/browser/node_modules/
+
+# Locally verified third-party UI guides
+/.agents/skills/designing-gnome-ui/
+/.agents/skills/gtk-ui-ux-engineer/
+/.agents/skills/desktop-gtk/
+/.agents/skills/gtk/

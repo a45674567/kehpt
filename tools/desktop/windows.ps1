@@ -13,7 +13,7 @@ function Invoke-CheckedProcess($file, $options) {
 Invoke-CheckedProcess "build\installers\Kehpt-Windows-x64.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`""
 $env:KEHPT_TEST_PACKAGE = $dest
 try {
-    $expectedIcon = (Get-FileHash "tools\desktop\icon.ico").Hash
+    $expectedIcon = (Get-FileHash "tools\desktop\icons\kehpt.ico").Hash
     if ((Get-FileHash "$dest\Kehpt.ico").Hash -ne $expectedIcon) {
         throw "Installed Start menu icon differs from the release artwork"
     }

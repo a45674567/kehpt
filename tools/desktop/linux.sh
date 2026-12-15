@@ -16,8 +16,10 @@ for file in "$bin"/{kehpt,kehpt-desktop,libraw_r.so}; do
 done
 cp -R build/notices "$bin/"
 for size in 16 24 32 48 64 128 256 512 1024; do
-  install -Dm 644 "tools/desktop/icons/App-Primary-$size.png" "$root/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
+  install -Dm 644 "tools/desktop/icons/kehpt-$size.png" "$root/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
 done
+install -Dm 644 tools/desktop/icons/kehpt.svg "$root/usr/share/icons/hicolor/scalable/apps/kehpt.svg"
+install -Dm 644 tools/desktop/icons/kehpt-symbolic.svg "$root/usr/share/icons/hicolor/symbolic/apps/kehpt-symbolic.svg"
 cat > "$root/DEBIAN/control" <<'CONTROL'
 Package: kehpt
 Version: 0.5.0~rc5-1
@@ -33,9 +35,12 @@ cat > "$root/usr/share/applications/kehpt.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=Kehpt
+GenericName=Photo Manager
+Keywords=Camera;Photos;Culling;RAW;Import;Editor;
 Comment=Review, develop and deliver photos
 Exec=/usr/lib/kehpt/kehpt-desktop
 Icon=kehpt
+StartupWMClass=kehpt
 Terminal=false
 Categories=Graphics;Photography;
 DESKTOP
@@ -47,8 +52,10 @@ dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" build/unpacked
 grep -qx 'Icon=kehpt' build/unpacked/usr/share/applications/kehpt.desktop
 for size in 16 24 32 48 64 128 256 512 1024; do
-  cmp "tools/desktop/icons/App-Primary-$size.png" "build/unpacked/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
+  cmp "tools/desktop/icons/kehpt-$size.png" "build/unpacked/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
 done
+cmp tools/desktop/icons/kehpt.svg build/unpacked/usr/share/icons/hicolor/scalable/apps/kehpt.svg
+cmp tools/desktop/icons/kehpt-symbolic.svg build/unpacked/usr/share/icons/hicolor/symbolic/apps/kehpt-symbolic.svg
 build/unpacked/usr/bin/kehpt --version
 build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
 if [[ -n "${DISPLAY:-}" ]]; then

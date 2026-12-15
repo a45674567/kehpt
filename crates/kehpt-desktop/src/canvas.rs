@@ -1,8 +1,14 @@
-//! Photo stage. Empty slots are drawn in code and never stand in for a real exposure.
-use crate::{horizon::*, strip::Strip, ACCENT, INK};
-use eframe::egui::{
-    self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, TextureHandle, Ui,
+//! Contact sheet, detail view and status pages for the desktop. Keep actions,
+//! filenames and status outside the photographs, including in compact views.
+use crate::{
+    strip::{Strip, PAGE},
+    theme::{accent, bg, bold, line, panel, paper, raised, sub},
 };
+use eframe::egui::{
+    self, pos2, vec2, Align, Color32, FontId, Key, Label, Rect, RichText, Sense, Stroke,
+    StrokeKind, TextureHandle, Ui, UiBuilder,
+};
+use std::path::Path;
 
 pub fn count(n: usize) -> String {
     let mut s = n.to_string();
@@ -11,256 +17,183 @@ pub fn count(n: usize) -> String {
     }
     s
 }
+
 pub fn quantity(n: usize, unit: &str) -> String {
     format!("{} {unit}{}", count(n), if n == 1 { "" } else { "s" })
 }
-fn photo(ui: &Ui, tex: &TextureHandle, r: Rect, corner: u8, angle: f32) {
-    let ratio = r.aspect_ratio() / tex.aspect_ratio();
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(ratio.min(1.), (1. / ratio).min(1.)));
-    let img = egui::Image::new(tex)
-        .uv(uv)
-        .fit_to_exact_size(r.size())
-        .maintain_aspect_ratio(false);
-    if angle == 0. {
-        img.corner_radius(corner)
-    } else {
-        img.rotate(angle, vec2(0.5, 0.5))
-    }
-    .paint_at(ui, r);
+
+#[derive(Clone, Copy)]
+enum Icon {
+    Folder,
+    Photo,
+    Video,
+    Grid,
+    Previous,
+    Next,
 }
-fn fan(ui: &Ui, r: Rect, strip: &Strip) {
-    let p = ui.painter_at(r);
-    let width = (r.width() * 0.59).min(r.height() * 1.24);
-    let h = width * 0.67;
-    let loaded = strip.frames.len();
-    for (i, dx, dy, angle) in [
-        (2, -0.24, -0.04, -0.24f32),
-        (1, 0.24, -0.06, 0.24),
-        (0, 0., 0.10, -0.055),
-    ] {
-        if loaded > 0 && i >= loaded {
-            continue;
-        }
-        let center = r.center() + vec2(dx * width, dy * h);
-        let rot = egui::emath::Rot2::from_angle(angle);
-        let at = |x: f32, y: f32| center + rot * vec2(x * width, y * h);
-        let poly = |a: f32, b: f32, c: f32, d: f32, col: Color32, stroke: Stroke| {
-            p.add(egui::Shape::convex_polygon(
-                vec![at(a, b), at(c, b), at(c, d), at(a, d)],
-                col,
+
+fn symbolic(ui: &Ui, area: Rect, icon: Icon, color: Color32) {
+    let scale = area.width().min(area.height()) / 16.;
+    let pt = |x: f32, y: f32| area.center() + vec2(x - 8., y - 8.) * scale;
+    let stroke = Stroke::new(1.6 * scale, color);
+    let painter = ui.painter();
+    match icon {
+        Icon::Previous | Icon::Next => {
+            let dx = if matches!(icon, Icon::Previous) {
+                2.
+            } else {
+                -2.
+            };
+            painter.add(egui::Shape::line(
+                vec![pt(8. + dx, 3.), pt(8. - dx, 8.), pt(8. + dx, 13.)],
                 stroke,
             ));
-        };
-        for j in 0..9 {
-            let offset = j as f32 * 0.004;
-            poly(
-                -0.5 - offset,
-                -0.46 - offset,
-                0.5 + offset,
-                0.54 + offset,
-                Color32::from_black_alpha(13),
-                Stroke::NONE,
-            );
         }
-        if loaded > 0 {
-            poly(-0.51, -0.515, 0.51, 0.515, PAPER, Stroke::NONE);
-            photo(
-                ui,
-                &strip.frames[(strip.current + i) % loaded].1,
-                Rect::from_center_size(center, vec2(width, h)),
-                0,
-                angle,
-            );
-        } else {
-            // A three-piece illustration in the kit's ink, paper and butter colours.
-            let outline = Stroke::new(1.4_f32, Color32::from_gray(109));
-            poly(
-                -0.5,
-                -0.5,
-                0.5,
-                0.5,
-                [PAPER, ACCENT, Color32::from_gray(49)][i],
-                outline,
-            );
-            if i != 0 {
-                continue;
-            }
-            poly(
-                -0.467,
-                -0.45,
-                0.467,
-                0.45,
-                Color32::from_rgb(33, 34, 36),
-                Stroke::NONE,
-            );
-            for k in 0..17 {
-                let t = k as f32 * 0.021;
-                let line = (0..=60)
-                    .map(|j| {
-                        let x = j as f32 * 0.924 / 60. - 0.462;
-                        let y = 0.015 + 0.13 * (5.2 * x + t * 2.).sin()
-                            - 0.043 * (11. * x + t * 4.).cos()
-                            + t;
-                        at(x, y.min(0.442))
-                    })
-                    .collect();
-                p.add(egui::Shape::line(
-                    line,
-                    Stroke::new(
-                        1.0_f32,
-                        if k == 0 {
-                            ACCENT
-                        } else {
-                            Color32::from_gray(123 - k * 4)
-                        },
-                    ),
-                ));
-            }
-            p.circle_filled(at(0.21, -0.19), h * 0.115, ACCENT);
-            for sign in [-1., 1.] {
-                for side in [-1., 1.] {
-                    p.add(egui::Shape::line(
-                        vec![
-                            at(sign * 0.36, side * 0.38),
-                            at(sign * 0.42, side * 0.38),
-                            at(sign * 0.42, side * 0.29),
-                        ],
-                        Stroke::new(1.4_f32, PAPER),
-                    ));
+        Icon::Grid => {
+            for y in [1., 9.] {
+                for x in [1., 9.] {
+                    painter.rect_filled(Rect::from_min_max(pt(x, y), pt(x + 6., y + 6.)), 1, color);
                 }
             }
         }
-    }
-}
-
-fn thumbs(ui: &mut Ui, r: Rect, strip: &mut Strip) {
-    let n = strip.frames.len();
-    if n < 2 {
-        return;
-    }
-    let w = ((r.width() + 8.) / n as f32).min(r.height() * 1.7 + 8.);
-    for (index, (name, tex)) in strip.frames.iter().enumerate() {
-        let tile =
-            Rect::from_min_size(r.min + vec2(index as f32 * w, 0.), vec2(w - 8., r.height()));
-        photo(ui, tex, tile, 8, 0.);
-        let response = ui.interact(tile, ui.id().with(("photo", index)), Sense::click());
-        if response.clicked() {
-            strip.current = index;
+        Icon::Folder => {
+            painter.add(egui::Shape::closed_line(
+                vec![
+                    pt(1., 3.),
+                    pt(6., 3.),
+                    pt(8., 5.),
+                    pt(15., 5.),
+                    pt(15., 13.),
+                    pt(1., 13.),
+                ],
+                stroke,
+            ));
+            painter.line_segment([pt(1., 6.5), pt(15., 6.5)], stroke);
         }
-        if index == strip.current || response.hovered() {
-            ui.painter().rect_stroke(
-                tile,
-                8,
-                Stroke::new(
-                    2.0_f32,
-                    if index == strip.current {
-                        ACCENT
-                    } else {
-                        PAPER
-                    },
-                ),
-                egui::StrokeKind::Outside,
-            );
-        }
-        response
-            .on_hover_text(name)
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-    }
-}
-
-fn film(ui: &Ui, area: Rect, strip: &Strip) {
-    let p = ui.painter_at(area);
-    let unit = (area.width() / 32.).min(area.height() / 21.);
-    let center = area.center();
-    if let Some((_, tex)) = strip.frames.first() {
-        let width = area
-            .width()
-            .min((area.height() - unit * 2.8) * tex.aspect_ratio());
-        let r = Rect::from_center_size(center, vec2(width, width / tex.aspect_ratio()));
-        photo(ui, tex, r, 8, 0.);
-        return;
-    }
-    let reel = Rect::from_center_size(center, vec2(30., 19.) * unit);
-    p.rect_filled(reel, 10, INK);
-    for top in [reel.top() + unit, reel.bottom() - unit] {
-        for i in 0..16 {
-            let x = reel.left() + (i as f32 + 1.) * reel.width() / 17.;
-            p.rect_filled(
-                Rect::from_center_size(pos2(x, top), vec2(0.91, 0.62) * unit),
+        Icon::Photo => {
+            painter.rect_stroke(
+                Rect::from_min_max(pt(1., 2.), pt(15., 14.)),
                 2,
-                RAISED,
+                stroke,
+                StrokeKind::Middle,
             );
+            painter.circle_filled(pt(5., 6.), 1.3 * scale, color);
+            painter.add(egui::Shape::line(
+                vec![
+                    pt(1., 12.),
+                    pt(5., 9.),
+                    pt(7., 11.),
+                    pt(11., 7.),
+                    pt(15., 11.),
+                ],
+                stroke,
+            ));
+        }
+        Icon::Video => {
+            painter.rect_stroke(
+                Rect::from_min_max(pt(1., 4.), pt(10., 12.)),
+                2,
+                stroke,
+                StrokeKind::Middle,
+            );
+            painter.add(egui::Shape::closed_line(
+                vec![pt(10., 7.), pt(15., 4.), pt(15., 12.), pt(10., 9.)],
+                stroke,
+            ));
         }
     }
-    let frame = Rect::from_center_size(center, vec2(26.5, 15.) * unit);
-    p.rect_filled(frame, 5, PANEL);
-    for i in 0..11 {
-        let f = i as f32 / 10.;
-        let points = (0..=100)
-            .map(|x| {
-                let t = x as f32 / 100.;
-                let y = 0.42 + 0.28 * f + (t * 5.8 + f * 0.61).cos() * 0.14;
-                pos2(
-                    frame.left() + frame.width() * t,
-                    frame.top() + frame.height() * y,
-                )
-            })
-            .collect();
-        p.add(egui::Shape::line(
-            points,
-            Stroke::new(
-                1.0_f32,
-                if i == 0 {
-                    ACCENT
-                } else {
-                    SUB.gamma_multiply(0.55)
-                },
-            ),
-        ));
-    }
-    p.circle_filled(center, 2.65 * unit, ACCENT);
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            center + vec2(-0.7, -1.16) * unit,
-            center + vec2(1.3, 0.) * unit,
-            center + vec2(-0.7, 1.16) * unit,
-        ],
-        INK,
-        Stroke::NONE,
-    ));
 }
 
-fn page_arrow(ui: &mut Ui, rect: Rect, next: bool, enabled: bool) -> bool {
-    let response = ui.interact(rect, ui.id().with(("sheet-arrow", next)), Sense::click());
-    let label = if next { "Next page" } else { "Previous page" };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
-    let hover = enabled && response.hovered();
-    let center = rect.center();
-    let dx = if next { 2.5 } else { -2.5 };
-    let p = ui.painter();
-    p.circle_filled(center, 16., if hover { PAPER } else { RAISED });
-    let color = if hover {
-        INK
-    } else if enabled {
-        PAPER
+fn icon_button(ui: &Ui, rect: Rect, icon: Icon, title: &str, enabled: bool) -> bool {
+    let active = enabled && ui.is_enabled();
+    let sense = if active {
+        Sense::click()
     } else {
-        SUB.gamma_multiply(0.4)
+        Sense::hover()
     };
-    p.add(egui::Shape::line(
-        vec![
-            center + vec2(-dx, -5.),
-            center + vec2(dx, 0.),
-            center + vec2(-dx, 5.),
-        ],
-        Stroke::new(1.8_f32, color),
-    ));
-    if !enabled {
-        return false;
+    let response = ui.interact(rect, ui.id().with(title), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, active, title));
+    if response.hovered() && active {
+        ui.painter().rect_filled(rect, 6, raised(ui));
     }
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(label)
-        .clicked()
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 6, Stroke::new(2_f32, accent(ui)), StrokeKind::Inside);
+    }
+    symbolic(
+        ui,
+        Rect::from_center_size(rect.center(), vec2(16., 16.)),
+        icon,
+        if active {
+            paper(ui)
+        } else {
+            sub(ui).gamma_multiply(0.55)
+        },
+    );
+    active && response.on_hover_text(title).clicked()
+}
+
+fn text_row(ui: &mut Ui, area: Rect, text: &str, font: FontId, color: Color32) {
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(area)
+            .layout(egui::Layout::left_to_right(Align::Center)),
+        |ui| {
+            ui.add(Label::new(RichText::new(text).font(font).color(color)).truncate())
+                .on_hover_text(text);
+        },
+    );
+}
+
+fn status_page(ui: &mut Ui, area: Rect, icon: Icon, title: &str, description: &str, loading: bool) {
+    let show_icon = area.height() >= 136.;
+    let content_height = if show_icon { 130. } else { 76. };
+    let start = area.min + vec2(0., ((area.height() - content_height) / 2.).max(0.));
+    ui.scope_builder(
+        UiBuilder::new().max_rect(Rect::from_min_max(start, area.max)),
+        |ui| {
+            ui.set_clip_rect(area.intersect(ui.clip_rect()));
+            ui.spacing_mut().item_spacing.y = 6.;
+            ui.vertical_centered(|ui| {
+                if show_icon {
+                    if loading {
+                        ui.add(egui::Spinner::new().size(40.).color(accent(ui)));
+                    } else {
+                        let (r, _) = ui.allocate_exact_size(vec2(44., 44.), Sense::hover());
+                        symbolic(ui, r, icon, sub(ui));
+                    }
+                    ui.add_space(6.);
+                }
+                ui.label(RichText::new(title).font(bold(18.)).color(paper(ui)));
+                ui.add(
+                    Label::new(RichText::new(description).size(14.).color(sub(ui)))
+                        .wrap()
+                        .halign(Align::Center),
+                );
+            });
+        },
+    );
+}
+
+fn fitted_rect(area: Rect, size: egui::Vec2) -> Rect {
+    let factor = (area.width() / size.x).min(area.height() / size.y);
+    Rect::from_center_size(area.center(), size * factor)
+}
+
+fn photo(ui: &Ui, tex: &TextureHandle, area: Rect, fit: bool) {
+    let tile = if fit {
+        fitted_rect(area, tex.size_vec2())
+    } else {
+        area
+    };
+    let ratio = tile.aspect_ratio() / tex.aspect_ratio();
+    let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(ratio.min(1.), (1. / ratio).min(1.)));
+    egui::Image::new(tex)
+        .uv(uv)
+        .fit_to_exact_size(tile.size())
+        .maintain_aspect_ratio(false)
+        .corner_radius(if fit { 2 } else { 6 })
+        .paint_at(ui, tile);
 }
 
 fn sheet_grid(n: usize, area: Rect) -> (usize, usize) {
@@ -268,220 +201,287 @@ fn sheet_grid(n: usize, area: Rect) -> (usize, usize) {
         0 | 1 => 1,
         2 | 4 => 2,
         3 if area.aspect_ratio() < 0.95 => 2,
-        3 | 5 | 6 => 3,
-        _ if area.aspect_ratio() < 1.1 => 3,
+        3 => 3,
+        5 | 6 if area.aspect_ratio() < 1. => 2,
+        5 | 6 => 3,
+        _ if area.aspect_ratio() < 1.1 || area.width() < 300. => 3,
         _ => 4,
     };
     (columns, n.max(1).div_ceil(columns))
 }
 
-// A grid click changes magnification only. Every card file remains eligible for
-// import, including a RAW with no supported thumbnail or a damaged preview.
-fn contact_sheet(ui: &mut Ui, area: Rect, strip: &mut Strip) {
-    let sheet = &mut strip.sheet;
-    let count_on_page = strip.files.map_or(crate::strip::PAGE, |n| {
-        n.saturating_sub(sheet.offset).min(crate::strip::PAGE)
-    });
-    let grid = Rect::from_min_max(area.min, area.max - vec2(0., 48.));
-    let p = ui.painter().clone();
-    let base = pos2(area.left(), area.bottom() - 17.);
-    let focus = sheet.focus.and_then(|i| sheet.tiles.get(i));
-    let caption = if let Some((name, Some(tex))) = focus {
-        let size = tex.size_vec2();
-        let scale = (grid.width() / size.x).min(grid.height() / size.y);
-        let fit = Rect::from_center_size(grid.center(), size * scale);
-        p.rect_filled(grid, 10, INK);
-        photo(ui, tex, fit, 6, 0.);
-        let response = ui.interact(grid, ui.id().with("fit-preview"), Sense::click());
-        if response
-            .on_hover_cursor(egui::CursorIcon::ZoomOut)
-            .clicked()
-            || ui.input(|i| i.key_pressed(egui::Key::Escape))
-        {
-            sheet.focus = None;
-        }
-        format!("Back to grid   ·   {name}")
-    } else {
-        let (columns, rows) = sheet_grid(count_on_page, grid);
-        let gap = if grid.width() < 395. { 5. } else { 8. };
-        let step = vec2(
-            (grid.width() + gap) / columns as f32,
-            (grid.height() + gap) / rows as f32,
-        );
-        for i in 0..count_on_page {
-            let corner =
-                grid.min + vec2((i % columns) as f32 * step.x, (i / columns) as f32 * step.y);
-            let tile = Rect::from_min_size(corner, step - vec2(gap, gap));
-            if let Some((name, Some(tex))) = sheet.tiles.get(i) {
-                photo(ui, tex, tile, 7, 0.);
-                let response = ui.interact(tile, ui.id().with(("enlarge", i)), Sense::click());
-                if response.hovered() || response.has_focus() {
-                    p.rect_stroke(
-                        tile,
-                        7,
-                        Stroke::new(1.6_f32, PAPER),
-                        egui::StrokeKind::Outside,
-                    );
-                }
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
-                });
-                if response
-                    .on_hover_cursor(egui::CursorIcon::ZoomIn)
-                    .on_hover_text(name)
-                    .clicked()
-                {
-                    sheet.focus = Some(i);
-                }
-            } else {
-                p.rect_filled(tile, 7, RAISED);
-                let missing = sheet.tiles.get(i);
-                let label = if let Some((name, _)) = missing {
-                    ui.interact(tile, ui.id().with(("unreadable", i)), Sense::hover())
-                        .on_hover_text(format!("{name} · Preview unavailable"));
-                    if tile.width() < 90. {
-                        "–".to_owned()
-                    } else {
-                        "No preview".to_owned()
-                    }
-                } else {
-                    count(sheet.offset + i + 1)
-                };
-                p.text(
-                    tile.center(),
-                    Align2::CENTER_CENTER,
-                    label,
-                    FontId::proportional(12.),
-                    SUB,
-                );
-            }
-        }
-        if let Some(n) = strip.files {
-            format!(
-                "{}–{} of {}   ·   {}",
-                count(sheet.offset + 1),
-                count(sheet.offset + count_on_page),
-                count(n),
-                if sheet.tiles.len() < count_on_page && strip.error.is_none() {
-                    "Loading…"
-                } else if sheet.tiles.iter().any(|(_, tex)| tex.is_some()) {
-                    "Click to enlarge"
-                } else {
-                    "Previews unavailable"
-                }
-            )
-        } else {
-            format!("Finding photos…   {} found", count(sheet.found))
-        }
-    };
-    let label_rect = Rect::from_min_size(base - vec2(0., 16.), vec2(area.width() - 90., 32.));
-    let back = sheet.focus.is_some();
-    p.text(
-        base,
-        Align2::LEFT_CENTER,
-        short(&caption, (label_rect.width() / 8.) as usize),
-        FontId::proportional(13.),
-        if back { MINT } else { SUB },
+fn grid(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) {
+    let slots = strip.slots(source);
+    let (columns, rows) = sheet_grid(slots, area);
+    let gap = if area.width() < 360. { 4. } else { 6. };
+    let step = vec2(
+        (area.width() + gap) / columns as f32,
+        (area.height() + gap) / rows as f32,
     );
-    if back
-        && ui
-            .interact(label_rect, ui.id().with("back-to-grid"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-    {
-        sheet.focus = None;
-    }
-    let offset = sheet.offset;
-    for next in [false, true] {
-        let center = pos2(area.right() - if next { 17. } else { 59. }, base.y);
-        let enabled = if next {
-            strip.files.is_some_and(|n| offset + crate::strip::PAGE < n)
-        } else {
-            offset > 0
+    for i in 0..slots {
+        let corner = area.min + vec2((i % columns) as f32 * step.x, (i / columns) as f32 * step.y);
+        let tile = Rect::from_min_size(corner, step - vec2(gap, gap));
+        let id = ui.id().with(("thumbnail", strip.sheet.offset + i));
+        let Some((name, image)) = strip.tile(i, source) else {
+            ui.painter().rect_filled(tile, 6, raised(ui));
+            if let Some((name, _)) = strip.sheet.tiles.get(i) {
+                symbolic(
+                    ui,
+                    Rect::from_center_size(tile.center(), vec2(20., 20.)),
+                    Icon::Photo,
+                    sub(ui),
+                );
+                let label = format!("{name} · Preview unavailable");
+                let response = ui.interact(tile, id, Sense::hover());
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Image, false, &label)
+                });
+                response.on_hover_text(label);
+            }
+            continue;
         };
-        let shortcut = !ui.ctx().wants_keyboard_input()
-            && ui.is_enabled()
-            && enabled
-            && ui.input(|i| {
-                i.key_pressed(if next {
-                    egui::Key::PageDown
-                } else {
-                    egui::Key::PageUp
-                })
-            });
-        if page_arrow(
-            ui,
-            Rect::from_center_size(center, vec2(34., 34.)),
-            next,
-            enabled,
-        ) || shortcut
+        photo(ui, image, tile, slots == 1);
+        let response = ui.interact(tile, id, Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                response.enabled(),
+                format!("View {name}"),
+            )
+        });
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_stroke(
+                tile.expand(1.),
+                6,
+                Stroke::new(2_f32, accent(ui)),
+                StrokeKind::Inside,
+            );
+        }
+        if response
+            .on_hover_cursor(egui::CursorIcon::ZoomIn)
+            .on_hover_text(name)
+            .clicked()
         {
-            strip.turn_page(if next {
-                offset + crate::strip::PAGE
-            } else {
-                offset.saturating_sub(crate::strip::PAGE)
-            });
-            ui.ctx().request_repaint();
-            break;
+            strip.current = i;
+            strip.sheet.focus = Some(i);
+            ui.memory_mut(|m| m.request_focus(ui.id().with("detail")));
         }
     }
 }
 
-fn import_source(
-    ui: &mut Ui,
-    inner: Rect,
-    path: &str,
-    status: &str,
-    strip: &mut Strip,
-    busy: bool,
-) -> bool {
-    let p = ui.painter();
-    let button = Rect::from_min_size(inner.right_top() - vec2(108., 0.), vec2(108., 35.));
-    let response = ui.interact(
-        button,
-        ui.id().with("change-card"),
-        if busy { Sense::hover() } else { Sense::click() },
-    );
-    let title = "Change folder";
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, title));
-    p.rect_filled(button, 20, if response.hovered() { LINE } else { RAISED });
-    p.text(
-        button.center(),
-        Align2::CENTER_CENTER,
-        title,
-        bold(13.),
-        if busy { SUB } else { PAPER },
-    );
-    let title_width = ((inner.width() - 125.) / 11.) as usize;
-    p.text(
-        inner.left_top(),
-        Align2::LEFT_TOP,
-        short(basename(path), title_width),
-        bold(19.),
-        PAPER,
-    );
-    let detail = strip.error.as_deref().unwrap_or(status);
-    let status_color = if strip.error.is_some() {
-        ui.visuals().error_fg_color
+fn step_photo(strip: &Strip, source: bool, next: bool) -> Option<usize> {
+    let current = strip.sheet.focus?;
+    let len = strip.slots(source);
+    if next {
+        (current + 1..len).find(|&i| strip.tile(i, source).is_some())
     } else {
-        MINT
+        (0..current)
+            .rev()
+            .find(|&i| strip.tile(i, source).is_some())
+    }
+}
+
+fn detail(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool, back: bool) {
+    let Some(index) = strip.sheet.focus else {
+        return;
     };
-    p.text(
-        inner.left_top() + vec2(0., 27.),
-        Align2::LEFT_TOP,
-        short(detail, ((inner.width() - 110.) / 7.5) as usize),
-        FontId::proportional(13.),
-        status_color,
-    );
-    contact_sheet(
-        ui,
-        Rect::from_min_max(inner.min + vec2(0., 58.), inner.max),
-        strip,
-    );
-    !busy
-        && response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
+    let Some((name, texture)) = strip.tile(index, source) else {
+        strip.sheet.focus = None;
+        return;
+    };
+    photo(ui, texture, area, true);
+    let response = ui.interact(area, ui.id().with("detail"), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            response.enabled(),
+            format!("{name} · Back to grid"),
+        )
+    });
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(area, 4, Stroke::new(2_f32, accent(ui)), StrokeKind::Inside);
+    }
+    let keyboard = ui.is_enabled() && (!ui.ctx().wants_keyboard_input() || response.has_focus());
+    if back
+        || response
+            .on_hover_text("Back to Grid (Esc)")
+            .on_hover_cursor(egui::CursorIcon::ZoomOut)
             .clicked()
+        || (keyboard && ui.input(|i| i.key_pressed(Key::Escape)))
+    {
+        strip.sheet.focus = None;
+        let id = ui
+            .id()
+            .with(("thumbnail", strip.sheet.offset + strip.current));
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+}
+
+fn navigation(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) -> bool {
+    let focus = strip.sheet.focus;
+    let offset = strip.sheet.offset;
+    let total = strip.files.unwrap_or(strip.sheet.found);
+    let on_page = strip.slots(source);
+    let mut left = area.left();
+    let mut back = false;
+    if focus.is_some() {
+        let rect = Rect::from_min_size(area.min, vec2(34., 34.));
+        back = icon_button(ui, rect, Icon::Grid, "Back to Grid (Esc)", true);
+        left += 40.;
+    }
+    let description = if let Some(i) = focus {
+        format!("{} of {}", count(i + 1), count(on_page))
+    } else if source && strip.files.is_some() {
+        format!(
+            "{}–{} of {}",
+            count(offset + 1),
+            count(offset + on_page),
+            count(total)
+        )
+    } else if source {
+        format!("{} found", quantity(total, "photo"))
+    } else {
+        quantity(on_page, "preview")
+    };
+    let arrows = focus.is_some() || (source && total > PAGE);
+    let right = area.right() - if arrows { 80. } else { 0. };
+    text_row(
+        ui,
+        Rect::from_min_max(pos2(left, area.top()), pos2(right, area.bottom())),
+        &description,
+        FontId::proportional(13.),
+        sub(ui),
+    );
+    if !arrows {
+        return back;
+    }
+    for next in [false, true] {
+        let rect = Rect::from_min_size(
+            pos2(area.right() - if next { 34. } else { 72. }, area.top()),
+            vec2(34., 34.),
+        );
+        let icon = if next { Icon::Next } else { Icon::Previous };
+        let (label, key) = match (focus.is_some(), next) {
+            (false, false) => ("Previous Page (Page Up)", Key::PageUp),
+            (false, true) => ("Next Page (Page Down)", Key::PageDown),
+            (true, false) => ("Previous Photo (Left)", Key::ArrowLeft),
+            (true, true) => ("Next Photo (Right)", Key::ArrowRight),
+        };
+        let target = if focus.is_some() {
+            step_photo(strip, source, next)
+        } else if next {
+            strip
+                .files
+                .filter(|&n| n > offset + PAGE)
+                .map(|_| offset + PAGE)
+        } else {
+            offset.checked_sub(PAGE)
+        };
+        let keyboard = ui.is_enabled()
+            && (!ui.ctx().wants_keyboard_input()
+                || ui.memory(|m| m.has_focus(ui.id().with("detail"))));
+        let pressed = icon_button(ui, rect, icon, label, target.is_some())
+            || (keyboard && ui.input(|i| i.key_pressed(key)));
+        if let Some(index) = target.filter(|_| pressed) {
+            if focus.is_some() {
+                strip.sheet.focus = Some(index);
+                strip.current = index;
+            } else {
+                strip.turn_page(index);
+            }
+            ui.ctx().request_repaint();
+            break;
+        }
+    }
+    back
+}
+
+fn contact_sheet(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) {
+    let controls = source || strip.sheet.focus.is_some();
+    let bottom = area.bottom() - if controls { 42. } else { 0. };
+    let body = Rect::from_min_max(area.min, pos2(area.right(), bottom));
+    let back = controls
+        && navigation(
+            ui,
+            Rect::from_min_max(pos2(area.left(), bottom + 8.), area.max),
+            strip,
+            source,
+        );
+    if strip.sheet.focus.is_some() {
+        detail(ui, body, strip, source, back);
+    } else {
+        grid(ui, body, strip, source);
+    }
+}
+
+fn summary(strip: &Strip, video: bool) -> String {
+    if video {
+        return strip
+            .clip
+            .clone()
+            .unwrap_or_else(|| "Video preview".to_owned());
+    }
+    let Some(n) = strip.files else {
+        return if strip.sheet.found > 0 {
+            format!("{} found", quantity(strip.sheet.found, "photo"))
+        } else {
+            "Reading folder…".to_owned()
+        };
+    };
+    let mut value = quantity(n, "photo");
+    if let Some(k) = strip.kept {
+        value.push_str(&format!(" · {} kept", count(k)));
+    }
+    if let Some(bytes) = strip.bytes {
+        if bytes >= 1_000_000_000 {
+            value.push_str(&format!(" · {:.1} GB", bytes as f64 / 1_000_000_000.));
+        } else {
+            value.push_str(&format!(" · {:.1} MB", bytes as f64 / 1_000_000.));
+        }
+    }
+    value
+}
+
+fn empty(ui: &mut Ui, area: Rect, strip: &Strip, video: bool, selected: bool) {
+    let icon = if video { Icon::Video } else { Icon::Photo };
+    let (title, description) = if let Some(error) = strip.error.as_deref() {
+        ("Preview Unavailable", error)
+    } else if strip.loading() {
+        if video {
+            ("Loading Video", "Finding a preview frame…")
+        } else {
+            ("Reading Folder", "Looking for supported photos…")
+        }
+    } else if !selected && video {
+        ("No Video Selected", "Choose a video to see a preview.")
+    } else if !selected {
+        (
+            "No Folder Selected",
+            "Choose a folder or drop one here to see your photos.",
+        )
+    } else if strip.files == Some(0) {
+        (
+            "No Photos Found",
+            "Choose a folder containing JPEG, TIFF or RAW photos.",
+        )
+    } else {
+        (
+            "Preview Unavailable",
+            "Check that the original files are available on this drive.",
+        )
+    };
+    status_page(ui, area, icon, title, description, strip.loading());
+}
+
+fn surface(ui: &Ui, r: Rect) {
+    ui.painter().rect(
+        r,
+        12,
+        panel(ui),
+        Stroke::new(1_f32, line(ui)),
+        StrokeKind::Inside,
+    );
 }
 
 pub fn stage(
@@ -493,303 +493,110 @@ pub fn stage(
     busy: bool,
 ) -> bool {
     let r = ui.max_rect();
-    let p = ui.painter().clone();
-    p.rect(
-        r,
-        23,
-        PANEL,
-        Stroke::new(1.0_f32, RAISED),
-        egui::StrokeKind::Inside,
-    );
-    let import = page == 3;
-    let live = strip.available();
-    let pad = (r.width() * 0.05).clamp(16., 34.);
-    let inner = r.shrink(pad);
-    let caption = if video {
-        "SDR video"
-    } else if import {
-        "Import source"
+    surface(ui, r);
+    let inner = r.shrink(12.);
+    let source = page == 3;
+    let title = strip
+        .sheet
+        .focus
+        .and_then(|i| strip.tile(i, source).map(|(name, _)| name))
+        .or_else(|| Path::new(path).file_name()?.to_str())
+        .unwrap_or(if video { "Video" } else { "Photos" });
+    let mut right = inner.right();
+    let change = if busy {
+        false
     } else {
-        "Current shoot"
-    };
-    let status = if video {
-        strip.clip.clone().unwrap_or_else(|| {
-            if strip.loading() {
-                "Reading clip…".into()
-            } else {
-                caption.into()
-            }
-        })
-    } else if let Some(n) = strip.files {
-        let mut t = quantity(n, "photo");
-        if let Some(k) = strip.kept {
-            t.push_str(&format!("   ·   {} kept", count(k)));
-        }
-        if let Some(bytes) = strip.bytes {
-            t.push_str(&format!("   ·   {:.1} MB", bytes as f64 / 1_000_000.));
-        }
-        t
-    } else if import && strip.sheet.found > 0 {
-        format!("{} found", quantity(strip.sheet.found, "photo"))
-    } else if strip.loading() {
-        "Reading folder…".into()
-    } else {
-        caption.into()
-    };
-    if import
-        && !path.is_empty()
-        && (!strip.sheet.tiles.is_empty() || strip.files.is_some_and(|n| n > 0))
-    {
-        return import_source(ui, inner, path, &status, strip, busy);
-    }
-    let badge = Rect::from_min_size(
-        inner.min,
-        vec2((status.len() as f32 * 7.5 + 44.).min(inner.width()), 36.),
-    );
-    let thumb_height = if strip.frames.len() > 1 {
-        (r.width() / 10.).min(74.) + 18.
-    } else {
-        0.
-    };
-    let bottom = inner.bottom() - thumb_height;
-    let hero = live && !import && !video;
-    if hero {
-        let (name, tex) = &strip.frames[strip.current];
-        photo(ui, tex, r, 23, 0.);
-        let mut shade = egui::Mesh::default();
-        // Match the circular corners of the photo when fading the bottom edge.
-        for i in 0..=12 {
-            let t = (i as f32 - 1.) / 11. * std::f32::consts::FRAC_PI_2;
-            let (y, a, inset) = if i == 0 {
-                (r.bottom() - r.height().min(320.), 0, 0.)
-            } else {
-                (r.bottom() - 23. + 23. * t.sin(), 222, 23. * (1. - t.cos()))
-            };
-            for x in [r.left() + inset, r.right() - inset] {
-                shade.colored_vertex(pos2(x, y), Color32::from_black_alpha(a));
-            }
-            let v = i * 2;
-            if v >= 2 {
-                shade.add_triangle(v - 2, v - 1, v);
-                shade.add_triangle(v - 1, v + 1, v);
-            }
-        }
-        p.add(shade);
-        p.text(
-            pos2(inner.left(), bottom - 4.),
-            Align2::LEFT_BOTTOM,
-            short(name, (inner.width() / 9.) as usize),
-            FontId::proportional(14.),
-            PAPER,
-        );
-    } else {
-        let art = Rect::from_min_max(
-            pos2(inner.left(), badge.bottom() + 6.),
-            pos2(inner.right(), bottom - 115.),
-        );
-        if art.height() > 90. {
-            if video {
-                film(ui, art, strip);
-                if !live
-                    && ui
-                        .interact(art, ui.id().with("open-clip"), Sense::click())
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .clicked()
-                {
-                    return true;
-                }
-            } else {
-                fan(ui, art, strip);
-            }
-        }
-    }
-    p.rect_filled(badge, 20, Color32::from_black_alpha(130));
-    p.circle_filled(
-        badge.left_center() + vec2(17., 0.),
-        3.5,
-        if strip.files.is_some_and(|n| n > 0) {
-            MINT
-        } else {
-            SUB
-        },
-    );
-    p.text(
-        badge.left_center() + vec2(30., 0.),
-        Align2::LEFT_CENTER,
-        status,
-        FontId::proportional(14.),
-        PAPER,
-    );
-    let title = if path.is_empty() {
-        if video {
-            "Drop a clip here"
-        } else if import {
-            "Drop a card folder here"
-        } else {
-            "Drop a shoot here"
-        }
-    } else {
-        basename(path)
-    };
-    let size = if hero {
-        (inner.width() / 10.).min(70.)
-    } else {
-        (inner.width() / 16.).clamp(19., 30.)
-    };
-    let heading = short(title, (inner.width() / (size * 0.62)) as usize);
-    p.text(
-        pos2(inner.left(), bottom - if hero { 29. } else { 80. }),
-        Align2::LEFT_BOTTOM,
-        heading,
-        bold(size),
-        PAPER,
-    );
-    if thumb_height > 0. {
-        thumbs(
+        let button = Rect::from_min_size(pos2(right - 34., inner.top() + 2.), vec2(34., 34.));
+        right -= 42.;
+        icon_button(
             ui,
-            Rect::from_min_max(pos2(inner.left(), bottom + 18.), inner.max),
-            strip,
+            button,
+            Icon::Folder,
+            if video {
+                "Choose Video…"
+            } else {
+                "Choose Folder…"
+            },
+            true,
+        )
+    };
+    let live = if source {
+        !strip.sheet.tiles.is_empty()
+    } else {
+        strip.available()
+    };
+    if strip.loading() && live {
+        ui.put(
+            Rect::from_min_size(pos2(right - 18., inner.top() + 10.), vec2(18., 18.)),
+            egui::Spinner::new().size(16.).color(accent(ui)),
         );
+        right -= 26.;
     }
-    if hero {
-        return false;
+    let row = |top: f32| {
+        Rect::from_min_max(
+            pos2(inner.left(), inner.top() + top),
+            pos2(right, inner.top() + top + 19.),
+        )
+    };
+    text_row(ui, row(0.), title, bold(14.), paper(ui));
+    let info = if live {
+        summary(strip, video)
+    } else {
+        path.to_owned()
+    };
+    text_row(ui, row(21.), &info, FontId::proportional(13.), sub(ui));
+    let area = Rect::from_min_max(inner.min + vec2(0., 52.), inner.max);
+    if area.height() < 60. {
+        return change;
     }
-    let msg = if let Some(e) = &strip.error {
-        e.clone()
+    if !live {
+        empty(ui, area, strip, video, !path.is_empty());
     } else if video {
-        if path.is_empty() {
-            "Choose an SDR video for your review copy.".into()
-        } else if strip.loading() {
-            "Finding a preview frame…".into()
-        } else if !live {
-            "No preview available.".into()
-        } else {
-            "Source frame · Before stabilisation and colour".into()
-        }
-    } else if path.is_empty() {
-        if import {
-            "Or choose a folder on your computer."
-        } else {
-            "Choose an existing folder to see your photos."
-        }
-        .into()
-    } else if strip.files == Some(0) {
-        "No supported photos found.".into()
-    } else if !live && !strip.loading() {
-        "Preview unavailable.".into()
+        ui.painter().rect_filled(area, 6, bg(ui));
+        photo(ui, &strip.frames[0].1, area, true);
     } else {
-        path.into()
-    };
-    p.text(
-        pos2(inner.left(), bottom - 55.),
-        Align2::LEFT_BOTTOM,
-        short(&msg, (inner.width() / 8.) as usize),
-        FontId::proportional(14.),
-        SUB,
-    );
-    let button = Rect::from_min_size(pos2(inner.left(), bottom - 38.), vec2(163., 38.));
-    let resp = ui.interact(button, ui.id().with("browse"), Sense::click());
-    let title = if video {
-        if path.is_empty() {
-            "Choose clip"
-        } else {
-            "Change clip"
-        }
-    } else if !path.is_empty() {
-        "Change folder"
-    } else if import {
-        "Choose source"
-    } else {
-        "Choose shoot"
-    };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), title));
-    p.rect_filled(
-        button,
-        23,
-        if path.is_empty() && !resp.hovered() {
-            ACCENT
-        } else {
-            PAPER
-        },
-    );
-    symbol(&p, 6, button.left_center() + vec2(23., 0.), INK);
-    p.text(
-        button.center() + vec2(10., 0.),
-        Align2::CENTER_CENTER,
-        title,
-        bold(14.),
-        INK,
-    );
-    resp.on_hover_text(msg)
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+        contact_sheet(ui, area, strip, source);
+    }
+    change
 }
 
 pub fn empty_catalogue(ui: &mut Ui, height: f32) {
-    if height < 285. {
-        return;
-    }
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let p = ui.painter();
-    let mid = r.center();
-    let unit = (r.width() / 5.2).min(height / 3.6);
-    for i in 0..3 {
-        for j in 0..3 {
-            let at = mid + vec2((j as f32 - 1.) * unit * 1.3, (i as f32 - 1.) * unit);
-            let rect = Rect::from_center_size(at, vec2(unit * 1.17, unit * 0.85));
-            let active = i == 1 && j == 1;
-            let ink = if active { INK } else { Color32::from_gray(102) };
-            p.rect(
-                rect,
-                10,
-                if active { ACCENT } else { RAISED },
-                Stroke::new(1.0_f32, LINE),
-                egui::StrokeKind::Inside,
-            );
-            let mut path = Vec::new();
-            for x in 0..=42 {
-                let dx = x as f32 / 42. - 0.5;
-                let b = (dx * 5. + j as f32 - i as f32 * 0.6).cos() * 0.11;
-                path.push(at + vec2(dx * unit, (0.12 + b) * unit));
-            }
-            p.add(egui::Shape::line(path, Stroke::new(1.4_f32, ink)));
-            p.circle_filled(
-                at + vec2((j as f32 - 1.25) * unit * 0.15, -unit * 0.16),
-                unit * 0.083,
-                ink,
-            );
-        }
-    }
+    let (area, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height.max(150.)), Sense::hover());
+    status_page(
+        ui,
+        area,
+        Icon::Folder,
+        "No Sources",
+        "Scan a folder or drive to see its photos here.",
+        false,
+    );
 }
+
 pub fn compact_sheet(ui: &mut Ui, strip: &mut Strip) {
     if !strip.sheet.tiles.is_empty() || strip.files.is_some_and(|n| n > 0) {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.), Sense::hover());
-        contact_sheet(ui, r, strip);
-    } else if strip.loading() {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.label("Finding photos…");
-        });
-    } else if let Some(error) = &strip.error {
-        ui.colored_label(ui.visuals().error_fg_color, error);
-    } else if strip.files == Some(0) {
-        ui.label("No supported photos found.");
+        let height = (ui.available_width() * 0.68).clamp(250., 340.);
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+        surface(ui, r);
+        contact_sheet(ui, r.shrink(8.), strip, true);
+    } else if strip.loading() || strip.error.is_some() || strip.files == Some(0) {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 150.), Sense::hover());
+        empty(ui, r, strip, false, true);
     }
 }
 
 pub fn compact(ui: &mut Ui, strip: &mut Strip) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 62.), Sense::hover());
-    if strip.frames.len() == 1 {
-        photo(
-            ui,
-            &strip.frames[0].1,
-            Rect::from_min_size(r.min, vec2(95., 62.)),
-            6,
-            0.,
-        );
-    } else {
-        thumbs(ui, r, strip);
+    if !strip.available() {
+        return;
     }
+    let height = if strip.sheet.focus.is_some() {
+        280.
+    } else {
+        180.
+    };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    surface(ui, r);
+    contact_sheet(ui, r.shrink(8.), strip, false);
 }
 
 #[cfg(test)]
@@ -797,14 +604,74 @@ mod tests {
     use super::*;
     #[test]
     fn sheet_layout_fits_narrow_and_wide_cards() {
-        for size in [vec2(320., 285.), vec2(750., 395.)] {
+        for size in [vec2(236., 270.), vec2(320., 285.), vec2(750., 395.)] {
             let area = Rect::from_min_size(egui::Pos2::ZERO, size);
-            for n in 1..=crate::strip::PAGE {
+            for n in 1..=PAGE {
                 let (cols, rows) = sheet_grid(n, area);
                 assert!(cols * rows >= n && cols * rows < n + cols);
+                assert!(area.width() / cols as f32 >= 60.);
             }
         }
     }
+
+    #[test]
+    fn enlarged_photo_retains_framing_and_aspect_ratio() {
+        let area = Rect::from_min_size(pos2(30., 40.), vec2(236., 270.));
+        for size in [vec2(1080., 1920.), vec2(1920., 1080.), vec2(600., 600.)] {
+            let fitted = fitted_rect(area, size);
+            assert!(area.expand(0.01).contains_rect(fitted));
+            assert!((fitted.aspect_ratio() - size.x / size.y).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn keyboard_navigation_skips_broken_previews_in_both_themes() {
+        for (visuals, width) in [
+            (egui::Visuals::light(), 260.),
+            (egui::Visuals::dark(), 720.),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.set_visuals(visuals);
+            let tex = ctx.load_texture(
+                "test",
+                egui::ColorImage::new([4, 3], Color32::GRAY),
+                Default::default(),
+            );
+            let mut strip = Strip::default();
+            strip.sheet.tiles = vec![
+                ("one.jpg".into(), Some(tex.clone())),
+                ("two.jpg".into(), None),
+                ("three.jpg".into(), Some(tex)),
+            ];
+            strip.files = Some(3);
+            strip.sheet.focus = Some(0);
+            for (key, target) in [
+                (Key::ArrowRight, Some(2)),
+                (Key::ArrowLeft, Some(0)),
+                (Key::Escape, None),
+            ] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 360.))),
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    }],
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let bounds = ui.max_rect();
+                        contact_sheet(ui, bounds, &mut strip, true);
+                    });
+                });
+                assert_eq!(strip.sheet.focus, target);
+            }
+        }
+    }
+
     #[test]
     fn frame_counts_are_legible() {
         assert_eq!(quantity(1, "keeper"), "1 keeper");

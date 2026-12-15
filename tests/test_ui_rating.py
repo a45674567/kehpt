@@ -181,10 +181,10 @@ def test_page_ships_survey_and_rating_controls(ui):
     client, _, _ = ui
     html = client.get("/").get_data(as_text=True)
     for needle in ('id="survey"', "function surveyOpen", "function doRate",
-                   "/api/rate/", 'id="lb-stars"', 'class="signature" role="img" aria-label="Kehpt"'):
+                   "/api/rate/", 'id="lb-stars"', 'prefers-color-scheme'):
         assert needle in html, needle
-    assert "--primitive-butter: #FFE569" in html
-    assert "<!-- Horizon -->" not in html
+    assert ":focus-visible" in html
+    assert "<!-- Theme -->" not in html
     assert "fix<span>xer" not in html
     # Browser shortcuts must not trigger keep/reject.
     assert "e.metaKey" in html

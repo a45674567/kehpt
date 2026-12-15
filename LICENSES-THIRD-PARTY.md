@@ -6,18 +6,6 @@ Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`).
 - [Rust application](#rust-application) lists native dependencies and optional tools.
 - [Desktop packages](#desktop-packages) describes the user interface libraries and the replaceable LibRaw library under LGPL 2.1.
 
-## Horizon Wide · Native edition
-
-Kehpt uses the Horizon Wide B3.4 signatures, icons, colour tokens and generated Salt & Dust campaign artwork supplied for this project. The campaign depicts an illustrative shoot. No endorsement by a vehicle manufacturer or owner is implied.
-
-The supplied fonts remain under the SIL Open Font License 1.1. The desktop installer includes the notices in its licenses directory. Exported galleries embed the webfonts with the notices so recipients can open them offline.
-
-| Font | Copyright | Terms |
-| --- | --- | --- |
-| Quicksand | 2011 The Quicksand Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-Quicksand.txt) |
-| Inter | 2016 The Inter Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-Inter.txt) |
-| Instrument Serif Italic | 2022 The Instrument Serif Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-InstrumentSerif.txt) |
-
 ## Browser tests
 
 The Linux checks use [Playwright Core](https://github.com/microsoft/playwright) under [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) with a separately installed Chrome or Chromium. Only the test runner needs Node.js and Playwright. Desktop packages exclude both.
@@ -112,6 +100,8 @@ The optional cloud browser invokes a separately installed [rclone](https://rclon
 
 ## Desktop packages
 
+The desktop uses the default fonts from [epaint_default_fonts 0.31.1](https://docs.rs/crate/epaint_default_fonts/0.31.1/source/fonts/). Redistributors must retain the accompanying notices for Hack Regular (MIT and Bitstream Vera), Noto Emoji (SIL Open Font License 1.1), Ubuntu Light (Ubuntu Font Licence 1.0) and the emoji icon font (MIT). The browser pages use system fonts.
+
 The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. Kehpt adds a C interface for the camera white balance option to LibRaw on 2026-12-15. The notices directory includes LibRaw's copyright file, license, unmodified upstream source archive, the complete LGPL 2.1 extension `camera-wb.inc` and build scripts. The script `tools/desktop/raw.sh` appends that file to `src/libraw_c_api.cpp` before compilation on all platforms. Windows completes compilation with `tools/desktop/windows.ps1`. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.
 
 ## Offline Places map
@@ -126,3 +116,7 @@ The optional Rust command `kehpt setup --enhance` fetches two ONNX conversions. 
 - [Real-ESRGAN general x4v3](https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/tree/c6a971706797c7502945a2b4c4274fce4900d4ab) from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause upstream.
 
 Design references for the Rust implementations include [rclip](https://github.com/yurijmikhalevich/rclip), [Photoboggan](https://github.com/alexh3o/photoboggan), [LocalSR](https://github.com/HerRei/local-upscale) and [RustORamaGUI](https://github.com/Jarnold93/RustORamaGUI). Their applications and model bundles are not included.
+
+## Documentation photographs
+
+The workspace screenshot shows NASA Apollo 11 lunar surface photographs AS11-40-5875, 5878, 5902, 5903, 5927 and 5931. Credit NASA. See [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). The photographs are examples for documentation and are not bundled in the application.

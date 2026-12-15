@@ -1,0 +1,78 @@
+/* GNOME system colours. Standalone proof galleries use the viewer's settings. */
+:root {
+  color-scheme: light dark;
+  --window-bg-color:#fafafb;
+  --window-fg-color:#222226;
+  --headerbar-bg-color:#fff;
+  --sidebar-bg-color:#ebebed;
+  --card-bg-color:#fff;
+  --accent-bg-color:#1c71d8;
+  --accent-fg-color:#fff;
+  --accent-color:#1458ad;
+  --destructive-bg-color:#c01c28;
+  --green:#15713d;
+  --red:#b01b26;
+  --amber:#8a4800;
+  --photo-well:#17171a;
+  --font:system-ui,sans-serif;
+  --mono:ui-monospace,monospace;
+  --bg:var(--window-bg-color);
+  --text:var(--window-fg-color);
+  --surface:var(--card-bg-color);
+  --surface2:color-mix(in srgb,var(--text) 9%,var(--surface));
+  --panel:var(--surface);
+  --line:color-mix(in srgb,var(--text) 16%,transparent);
+  --border:var(--line);
+  --border2:color-mix(in srgb,var(--text) 42%,transparent);
+  --text2:color-mix(in srgb,var(--text) 77%,var(--bg));
+  --text3:color-mix(in srgb,var(--text) 70%,var(--bg));
+  --muted:var(--text2);
+  --accent:var(--accent-color);
+  --blue:var(--accent);
+  --edge:var(--accent);
+  accent-color:var(--accent-bg-color);
+  font:normal 100%/1.45 var(--font);
+  background:var(--bg);
+  color:var(--text);
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --window-bg-color:#222226;
+    --window-fg-color:#fafafb;
+    --headerbar-bg-color:#303034;
+    --sidebar-bg-color:#2e2e32;
+    --card-bg-color:#353539;
+    --accent-color:#92c6ff;
+    --green:#8ff0a4;
+    --red:#ff9b93;
+    --amber:#ffc775;
+  }
+}
+:where(button,select,input,textarea) {font:inherit;color:inherit;box-sizing:border-box}
+:where(button,select,input:not([type=checkbox],[type=radio],[type=range]),textarea) {
+  border:1px solid transparent;
+  border-radius:9px;
+  background:var(--surface2);
+  min-height:34px;
+  padding:5px 12px;
+}
+:where(button,select) {font-weight:600;cursor:pointer}
+:where(input:not([type=checkbox],[type=radio],[type=range]),textarea) {background:var(--surface);border-color:var(--border2)}
+:where(button,select):enabled:hover {box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 7%,transparent)}
+:where(button,select):disabled {opacity:.52;cursor:default}
+button.suggested-action {background:var(--accent-bg-color);color:var(--accent-fg-color);border-color:transparent}
+button.destructive-action {background:var(--destructive-bg-color);color:#fff;border-color:transparent}
+:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+::selection {background:var(--accent-bg-color);color:var(--accent-fg-color)}
+@media (prefers-contrast:more) {
+  :root {--line:currentColor;--border2:currentColor;--text2:var(--text);--text3:var(--text)}
+  button,select {border-color:currentColor}
+}
+@media (forced-colors:active) {
+  :focus-visible {outline:3px solid Highlight}
+  button,select,input {border:1px solid ButtonText}
+  [aria-selected=true],[aria-pressed=true],[aria-current] {outline:2px solid Highlight}
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

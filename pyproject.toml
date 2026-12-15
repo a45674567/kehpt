@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Open-source AI photo culling engine - rebuilt from first principles"
 authors = [{ name = "Andre De Jager", email = "andre@andredejager.com.au" }]
 license = "MIT"
-license-files = ["LICENSE", "LICENSES-THIRD-PARTY.md", "kehpt/ui/brand/OFL-*.txt"]
+license-files = ["LICENSE", "LICENSES-THIRD-PARTY.md"]
 readme = "README.md"
 requires-python = ">=3.9"
 keywords = ["photography", "culling", "ai", "lightroom", "raw", "xmp"]
@@ -76,4 +76,4 @@ version = { attr = "kehpt.__version__" }
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-"kehpt.ui" = ["templates/*.html", "brand/*"]
+"kehpt.ui" = ["templates/*.html", "theme.css", "favicon.svg", "land.path"]

@@ -1,9 +1,5 @@
 **Kehpt Desktop RC 5** keeps your shoot in view from the first card to the final delivery. The redesigned workspace uses photos from your folder. Review, Develop and the proof gallery have new layouts, too.
 
-![Cull showing the active shoot, frame previews and estimated shortlist in RC 5](https://raw.githubusercontent.com/a45674567/kehpt/main/docs/workspace.png)
-
-*Shown with a generated sample shoot. The desktop app opens with an empty drop target.*
-
 ### What changed since RC 4
 
 - **Import** shows thumbnails before copying, checks for duplicates and reports each stage with file counts, elapsed time and verified data. Choose a date layout and an optional second destination.

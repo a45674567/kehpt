@@ -2,9 +2,9 @@
 
 [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) shipped from [9558e85](https://github.com/a45674567/kehpt/commit/9558e85895936eda37889babccd19b2f1438fe42). [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49500349930) passed on macOS, Windows and Ubuntu.
 
-[Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) shipped from 0c7556b with the Native edition interface. [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49447512473) passed on macOS, Windows and Ubuntu.
+[Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) shipped from 0c7556b. [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49447512473) passed on macOS, Windows and Ubuntu.
 
-[Desktop RC 3](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.3) shipped from e6b1346 with the Horizon identity. [Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
+[Desktop RC 3](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.3) shipped from e6b1346. [Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
 
 ## Desktop preview
 
@@ -12,7 +12,7 @@ The Rust engine and desktop app use 0.5.0-rc.5. The [new editing and library too
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
 
-After RC 1, the Rust [Recovery workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive) was exercised on Linux with a relocated copy of the three-camera project. All three renders matched the release output byte for byte. The desktop drive test also preserved four indexed images. Automated checks cover dry runs, missing and changed files, rollback after a simulated second-row failure and SQLite snapshots with committed WAL records.
+After RC 1, the Rust [Reconnect workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive) was exercised on Linux with a relocated copy of the three-camera project. All three renders matched the release output byte for byte. The desktop drive test also preserved four indexed images. Automated checks cover dry runs, missing and changed files, rollback after a simulated second-row failure and SQLite snapshots with committed WAL records.
 
 ### RC 5 validation on Linux
 

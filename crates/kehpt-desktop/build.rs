@@ -3,7 +3,7 @@ fn main() {
     if !std::env::var("TARGET").unwrap().ends_with("windows-msvc") {
         return;
     }
-    let icon = std::path::Path::new("../../tools/desktop/icon.ico");
+    let icon = std::path::Path::new("../../tools/desktop/icons/kehpt.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let script = out.join("kehpt.rc");

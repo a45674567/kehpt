@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve HDR values when reopening a Studio TIFF created at a different time. Read embedded colour profiles on very small TIFFs.
+
+- The desktop uses a sidebar with labelled icons and follows the system light or dark setting. Review, Develop, Library and proof galleries use local system fonts.
 - Import shows a paged contact sheet during discovery and verification. Background operations report their stages and elapsed time.
 - Combine a photo, a description and an optional negative phrase in Library. The new index stores half-precision vectors and reads older catalogues. Review suggested keywords, compare cached copies and accept or reject face matches.
 - [Studio](docs/studio.md) adds a linear RAW workflow, interactive detail previews and TIFF export. Combine exposures or focus planes, join overlapping horizontal frames and optionally use GPU finishing.
@@ -47,20 +50,20 @@
 - Copy adjustments within a review session. Paste with or without exposure, undo and save per frame.
 - Exercise installer upgrades and rollback from RC 4 as well as RC 1 and RC 3.
 
-## [Desktop 0.5.0-rc.4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) · Native edition
+## [Desktop 0.5.0-rc.4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4)
 
-- Apply the Native edition across the desktop, contact sheet, review, editor, catalogue and client proofs. Show cached project frames in wide windows and retain the active frame when returning to the grid.
+- Update the desktop, contact sheet, editor, catalogue and client proofs. Show cached project frames in wide windows and retain the active frame when returning to the grid.
 - Add side-by-side comparison, undo and redo, adjustable workspace sizing and RGB, luma and waveform scopes in Develop.
 
 - Check XMP destinations before export and verify the original packet again just before replacement. Preserve new sidecars and stop on ambiguous names.
 - Exercise 48-megapixel landscape and portrait exports through the installed Rust engine with no interpreter on PATH.
 - Test upgrade, rollback and reinstall against both RC 1 and RC 3. Compare automatic picks and rendered colour on a fresh four-frame chart during each transition.
 
-## Desktop 0.5.0-rc.3 · Horizon
+## [Desktop 0.5.0-rc.3](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.3)
 
-- Applied Horizon Wide artwork, type and controls to the Rust app, local browser pages and proof exports.
+- Updated the Rust desktop window, local browser pages and proof exports.
 - Packaged matching icons for macOS, Windows and Linux. Added checks for installed artwork.
-- Consolidated the two review screens and embedded local webfonts and their licenses in standalone proofs.
+- Consolidated the two review screens and packaged the assets needed to open proof galleries offline.
 - Moved the Python instructions to [the reference guide](docs/python-reference.md).
 
 ## 0.5.0rc1 (unreleased)

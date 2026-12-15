@@ -428,7 +428,7 @@ pub fn proof_page(
         include_str!("../../../kehpt/ui/templates/proof.html"),
         json!({"title":title,"photos":photos,"gallery_id":gallery_id,"prices":prices}),
     )?;
-    Ok(crate::brand::embed(&page))
+    Ok(crate::ui_theme::embed(&page))
 }
 
 pub fn keyword_key(id: i64) -> String {

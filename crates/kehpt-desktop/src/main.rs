@@ -1,6 +1,6 @@
 //! Native workspace. All photo and database operations use the bundled Rust engine.
 #![cfg_attr(windows, windows_subsystem = "windows")]
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use std::{
     io::{BufRead, BufReader},
     path::Path,
@@ -11,15 +11,13 @@ use std::{
 
 mod assistant;
 mod canvas;
-mod horizon;
+mod theme;
 mod workspace;
-use horizon::{action, choice, label, note};
+use theme::{action, choice, label, note};
 mod progress;
 mod search;
 mod strip;
 mod studio;
-const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
-const INK: Color32 = Color32::from_rgb(19, 20, 21);
 const PAGES: [&str; 6] = [
     "Cull",
     "Review",
@@ -240,34 +238,51 @@ fn browse(label: &str, path: &mut String) {
 }
 
 fn field(ui: &mut Ui, title: &str, path: &mut String, hint: &str, directory: bool) {
-    label(ui, title);
-    egui::Frame::new()
-        .fill(horizon::PANEL)
-        .stroke(egui::Stroke::new(1.0_f32, horizon::LINE))
-        .corner_radius(14)
-        .inner_margin(egui::Margin::symmetric(14, 10))
+    let border = theme::line(ui);
+    let row = egui::Frame::new()
+        .fill(theme::panel(ui))
+        .stroke(egui::Stroke::new(1_f32, border))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(14, 9))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(20., 22.), egui::Sense::hover());
-                horizon::symbol(ui.painter(), 6, r.center(), horizon::SUB);
-                let width = (ui.available_width() - if directory { 93. } else { 0. }).max(90.);
-                ui.add(
-                    egui::TextEdit::singleline(path)
-                        .id_salt(title)
-                        .hint_text(egui::RichText::new(hint).color(horizon::SUB))
-                        .frame(false)
-                        .margin(egui::Margin::symmetric(3, 7))
-                        .desired_width(width),
-                );
+                let w = (ui.available_width() - if directory { 96. } else { 0. }).max(90.);
+                let focus = ui
+                    .vertical(|ui| {
+                        ui.set_width(w);
+                        ui.spacing_mut().item_spacing.y = 3.;
+                        let heading = ui.label(RichText::new(title).font(theme::bold(13.)));
+                        let input = ui.add(
+                            egui::TextEdit::singleline(path)
+                                .id_salt(title)
+                                .hint_text(RichText::new(hint).color(theme::sub(ui)))
+                                .frame(false)
+                                .margin(egui::Margin::ZERO)
+                                .desired_width(w),
+                        );
+                        input.labelled_by(heading.id).has_focus()
+                    })
+                    .inner;
                 if directory
                     && ui
-                        .add(egui::Button::new("Browse").corner_radius(20))
+                        .button("Browse…")
+                        .on_hover_text(format!("Choose {title}"))
                         .clicked()
                 {
                     browse(title, path);
                 }
-            });
+                focus
+            })
+            .inner
         });
+    if row.inner {
+        ui.painter().rect_stroke(
+            row.response.rect,
+            10,
+            egui::Stroke::new(2_f32, theme::accent(ui)),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 fn folder(ui: &mut Ui, title: &str, path: &mut String) {
     let hint = match title {
@@ -367,7 +382,7 @@ enum Motion {
 }
 
 struct Workspace {
-    logo: egui::TextureHandle,
+    navigation: theme::Navigation,
     assistant: assistant::Assistant,
     import_format: usize,
     use_backup: bool,
@@ -456,7 +471,8 @@ impl Workspace {
             self.open_original = false;
             return;
         }
-        ui.checkbox(
+        crate::theme::check(
+            ui,
             &mut self.open_original,
             "Let the external editor open originals",
         );
@@ -539,7 +555,8 @@ impl Workspace {
                 "Choose the original and the finished version of the same photo for each pair.",
             );
             Self::pair_list(ui, &mut self.examples);
-            ui.checkbox(
+            crate::theme::check(
+                ui,
                 &mut self.adaptive,
                 "Adapt to each photo’s tones (at least two pairs)",
             );
@@ -613,8 +630,9 @@ impl Workspace {
     }
 
     fn new(ctx: &egui::Context, smoke: bool) -> Self {
+        theme::install(ctx);
         Self {
-            logo: horizon::install(ctx),
+            navigation: Default::default(),
             assistant: assistant::Assistant::new(ctx),
             import_format: 0,
             use_backup: false,
@@ -801,7 +819,7 @@ impl Workspace {
         let has = self.strip.kept.is_some_and(|n| n > 0);
         label(ui, "Format");
         ui.horizontal_wrapped(|ui| {
-            for (i, name) in ["JPEGs", "Proof gallery", "Originals", "Video"]
+            for (i, name) in ["JPEGs", "Proof Gallery", "Originals", "Video"]
                 .into_iter()
                 .enumerate()
             {
@@ -874,7 +892,11 @@ impl Workspace {
                     }
                     if !self.gyro_file.is_empty() {
                         ui.label(&self.gyro_file);
-                        ui.checkbox(&mut self.gyro_auto_sync, "Match timing from clip movement");
+                        crate::theme::check(
+                            ui,
+                            &mut self.gyro_auto_sync,
+                            "Match timing from clip movement",
+                        );
                         if self.gyro_auto_sync {
                             note(ui, "The logger must start up to two seconds before the clip. Unclear matches stop the export.");
                         } else {
@@ -920,10 +942,10 @@ impl Workspace {
             }
             return;
         }
-        horizon::stars(ui, &mut self.stars);
+        theme::stars(ui, &mut self.stars);
         if self.format != 2 {
             ui.add_enabled_ui(self.style.is_empty() && self.camera_icc.is_empty(), |ui| {
-                ui.checkbox(&mut self.edits, "Apply saved edits where available");
+                crate::theme::check(ui, &mut self.edits, "Apply saved edits where available");
             });
             if !self.edits {
                 self.track_repairs = false;
@@ -970,7 +992,7 @@ impl Workspace {
                     }
                     self.style_controls(ui);
                     if self.edits {
-                        ui.checkbox(&mut self.track_repairs, "Match repairs within a burst");
+                        crate::theme::check(ui, &mut self.track_repairs, "Match repairs within a burst");
                         if self.track_repairs {
                             ui.horizontal(|ui| {
                                 ui.label("Reference frame ID");
@@ -984,7 +1006,7 @@ impl Workspace {
                     } else {
                         self.track_repairs = false;
                     }
-                    ui.checkbox(
+                    crate::theme::check(ui,
                         &mut self.auto_exposure,
                         if self.edits {
                             "Auto exposure for photos without saved edits"
@@ -1023,8 +1045,9 @@ impl Workspace {
                 ui.text_edit_singleline(&mut self.proof_title);
             });
             self.order_controls(ui, &shoot);
-            ui.checkbox(&mut self.face_search,"Share face filters from People").on_hover_text("Share group membership and face positions for confirmed groups on deep-scanned photos. Names stay private.");
-            ui.checkbox(
+            crate::theme::check(ui, &mut self.face_search,"Share face filters from People").on_hover_text("Share group membership and face positions for confirmed groups on deep-scanned photos. Names stay private.");
+            crate::theme::check(
+                ui,
                 &mut self.share_keywords,
                 "Share proof keywords with clients",
             )
@@ -1037,7 +1060,7 @@ impl Workspace {
                 "Choose a culled shoot with at least one keeper to create a delivery.",
             );
         }
-        if primary(ui, "Create delivery", has && dest.is_some()) {
+        if primary(ui, "Create Delivery", has && dest.is_some()) {
             let path = dest.clone().unwrap();
             let stars = self.stars.to_string();
             let fav = self.fav.clone();
@@ -1136,11 +1159,12 @@ fn main() -> eframe::Result {
         }
     }
     let viewport = egui::ViewportBuilder::default()
-        .with_inner_size([1340., 880.])
-        .with_min_inner_size([760., 560.]);
+        .with_app_id("kehpt")
+        .with_inner_size([1220., 800.])
+        .with_min_inner_size([640., 480.]);
     // AppKit reads the padded ICNS from the app bundle.
     #[cfg(not(target_os = "macos"))]
-    let viewport = viewport.with_icon(horizon::icon());
+    let viewport = viewport.with_icon(theme::icon());
     eframe::run_native(
         "Kehpt",
         eframe::NativeOptions {

@@ -1,194 +1,142 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Library · Kehpt</title>
-<!-- Horizon -->
+<!-- Theme -->
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{--bg:#111213;--surface:#1b1c1e;--text:#f6f6f3;--line:#ffffff18;--border2:#ffffff26;
-  margin:0;background:var(--bg);color:var(--text);font:465 14px/1.45 var(--font);letter-spacing:-.25px;
-  font-feature-settings:"cv11","ss01";--gutter:clamp(16px,2.1vw,36px);--tile:#212224;--soft:#c6c6c8;--glow:#ffe56915}
-a{color:inherit;text-decoration:none}
-small,.hint,footer,.offline{color:var(--muted)}
-small{font-size:12px}
-.icon{flex:none;width:17px;height:17px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
-input,select,button,.action{border:1px solid var(--border2);background:var(--tile);color:inherit;border-radius:22px;
-  min-height:40px;padding:8px 16px;font:510 14px var(--font);letter-spacing:inherit}
-input,select{min-width:0;max-width:100%}
-button,select,.action,summary{cursor:pointer;transition:background .15s,border-color .15s}
-@media(prefers-contrast:more){body{--line:#ffffff64;--border2:#ffffff90}}
-button,.action,.mast,aside a,header,.tools,.views,footer,.search,.browse{display:flex;align-items:center;gap:9px}
-button,.action{justify-content:center;white-space:nowrap}
-button:not(:disabled):hover,.action:hover,aside a:not(.active):hover,.browse a:not(.active):hover{background:var(--surface2);color:var(--text)}
-input:focus,select:focus{border-color:var(--accent)}
-button.primary,button.primary:not(:disabled):hover{background:var(--accent);color:var(--primitive-ink);border-color:transparent;font-weight:650}
-button.primary:not(:disabled):hover{background:var(--primitive-sun)}
-button:disabled{background:var(--tile);color:var(--text3);border-color:var(--line);cursor:default}
-.mast{height:80px;padding:0 var(--gutter);justify-content:space-between;border-bottom:1px solid var(--line)}
-.mast .signature{background:none;display:flex;align-items:center;gap:8px;letter-spacing:-2.35px;font-size:32px;font-weight:680;width:auto;aspect-ratio:auto;line-height:1;padding-bottom:3px}
-.signature svg{color:var(--accent);margin-top:4px}
-.browse{gap:2px;background:var(--surface);border:1px solid #ffffff0e;border-radius:26px;padding:4px}
-.browse a{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:20px;padding:0 18px;height:38px;color:var(--soft);font-weight:525}
-.browse .active{background:var(--text);color:var(--primitive-ink);font-weight:615}
-#sidebar-toggle{min-width:118px;color:var(--soft);background:none;border-color:transparent}
-#sidebar-toggle:hover{border-color:var(--border2)}
-main{display:grid;grid-template-columns:clamp(220px,19.45vw,300px) minmax(0,1fr);min-height:calc(100dvh - 80px)}
+body{margin:0;background:var(--bg);color:var(--text);font:normal .9375rem/1.45 var(--font);--pad:clamp(12px,2vw,24px);--bar:3.5rem}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+small,.hint,footer{color:var(--muted);font-size:.875em}
+.icon{flex:none;width:1.125rem;height:1.125rem;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+input,select,button{min-width:0;max-width:100%}
+button,.action,select,summary,label{cursor:pointer}
+button:disabled{cursor:default}
+button,.action,.toolbar,.views,aside a,.search,.refine,.viewbar,footer,.tools,.map-controls,.keyword-actions,#word-list{display:flex;align-items:center;gap:8px}
+button,.action{justify-content:center}
+.action{min-height:36px;background:var(--surface2);border-radius:8px;padding:6px 12px;color:var(--text);font-weight:600}
+.action:hover,aside a:hover,.flat:hover,summary:hover{background:color-mix(in srgb,var(--text) 10%,transparent);text-decoration:none}
+.flat,summary{border:0;background:transparent;box-shadow:none;border-radius:8px;color:var(--text);min-width:36px;min-height:36px;padding:8px}
+.flat[aria-expanded=true],button[aria-pressed=true],[data-kind][aria-expanded=true]{background:color-mix(in srgb,var(--accent-bg-color) 15%,transparent);color:var(--accent)}
+.header-bar{display:grid;grid-template-columns:1fr minmax(0,2fr) 1fr;align-items:center;
+  position:sticky;top:0;z-index:3;min-height:var(--bar);background:var(--headerbar-bg-color);border-bottom:1px solid var(--line);padding:6px 12px}
+.header-bar .toolbar:last-child{justify-self:end}
+.toolbar{gap:4px}
+.header-title{text-align:center;min-width:0}
+.header-title h1{font-size:1em;line-height:1.3;font-weight:700;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#count{display:block;font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#count.selected{color:var(--accent);font-weight:600}
+.views{gap:0;background:var(--surface2);border-radius:9px;padding:2px}
+.views button{min-width:32px;min-height:32px;padding:6px}
+.views button[aria-pressed=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px var(--line)}
+main{display:grid;grid-template-columns:clamp(224px,21vw,300px) minmax(0,1fr);min-height:calc(100dvh - var(--bar))}
 main.collapsed{grid-template-columns:minmax(0,1fr)}
-aside{border-right:1px solid var(--line);padding:29px 22px 28px var(--gutter)}
-.library-title{display:block;margin:0 9px 16px;font-size:25px;font-weight:580;letter-spacing:-1px}
-h2{color:var(--muted);border-top:1px solid var(--line);padding:21px 8px 0;margin:16px 0 10px;letter-spacing:1.5px;text-transform:uppercase;font-size:11px}
-aside a{min-height:42px;padding:8px 10px;border-radius:10px;color:var(--soft);overflow-wrap:anywhere}
-aside .active,#grade[aria-pressed=true],[data-kind][aria-expanded=true]{background:var(--glow);color:var(--accent)}
-aside .active small{color:inherit}
-aside small{margin-left:auto;white-space:nowrap}
-.online{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px #92e9b810;flex:none}
+aside{position:sticky;top:var(--bar);max-height:calc(100dvh - var(--bar));overflow:auto;padding:12px;border-inline-end:1px solid var(--line);background:var(--sidebar-bg-color)}
+aside h2{font-size:.875rem;color:var(--muted);font-weight:600;margin:16px 0 6px;border-top:1px solid var(--line);padding:16px 12px 0}
+aside a{gap:12px;min-height:42px;border-radius:8px;overflow-wrap:anywhere;padding:8px 12px;color:var(--text)}
+aside .active,aside .active:hover{background:color-mix(in srgb,var(--accent-bg-color) 15%,transparent);font-weight:600}
+aside .active .icon{color:var(--accent)}
+aside small{margin-inline-start:auto;white-space:nowrap}
+.online{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
 .saved-row{display:flex;align-items:center;gap:4px}
 .saved-row a{flex:1;min-width:0}
-.saved-row button{border:none;background:none;color:var(--muted);padding:6px 10px;font-size:18px}
 .saved-row button:hover{color:var(--red)}
-aside p{font-size:13px;color:var(--muted);padding:0 9px;margin:0}
-aside .cached{background:var(--surface);padding:16px;border-radius:13px;margin-top:24px}
-section{padding:24px var(--gutter);min-width:0}
-header{gap:14px;flex-wrap:wrap}
-.search{flex:1 1 400px;background:var(--surface);border:1px solid var(--line);border-radius:24px;gap:0;min-width:0;padding:0 4px}
-.search:focus-within{border-color:var(--muted)}
-.search>*{border:none;background:none}
-.search button{padding:0 10px;color:var(--text)}
-.search:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.search select{height:42px;padding:0 8px;font-size:13px;margin-right:10px}
-.search select option{background:var(--surface)}
-#query{flex:1;min-width:0;font-weight:450;padding:0 8px 0 0}
-#query::placeholder{color:var(--muted)}
-#query:focus{outline:none}
-.viewbar{display:flex;align-items:center;gap:14px;min-height:84px;flex-wrap:wrap;padding:16px 0}
-h1{font-weight:595;font-size:30px;line-height:1.15;letter-spacing:-1.3px;margin:0;overflow-wrap:anywhere}
-#count{color:var(--muted)}
-#count.selected{color:var(--accent)}
-.views{margin-left:auto;gap:3px}
-.views button{padding:7px;background:none;border:none;min-width:34px;min-height:36px;color:var(--text3)}
-.views button[aria-pressed=true]{color:var(--text);background:var(--surface2)}
-.hint{font-size:13px;margin:0 0 18px}
-.hint a,.hint code,.info a,.empty a{color:var(--accent)}
-.folders{display:flex;gap:8px;overflow:auto;padding:0 0 16px}
-.tools{padding:12px;border-radius:14px;background:var(--surface);margin-bottom:20px;flex-wrap:wrap}
-.tools input{flex:1;min-width:min(180px,100%)}
-.tools span{font-size:13px;color:var(--soft);margin-right:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(260px,22vw,340px)),1fr));gap:15px 18px;align-items:start}
-article{position:relative;min-width:0}
-.media{display:flex;aspect-ratio:1.83;align-items:center;justify-content:center;background:var(--photo-well);border-radius:12px;
-  color:var(--text3);font-size:19px;font-weight:600;letter-spacing:1px}
-.media a{display:block;width:100%;height:100%;border-radius:inherit;overflow:hidden}
-.media img,.media video{display:block;width:100%;height:100%;object-fit:cover;min-width:0;border-radius:inherit}
-.media video{object-fit:contain}
-article:has(:checked) .media{outline:2px solid var(--accent);outline-offset:2px}
-article input[type=checkbox]{position:absolute;top:11px;left:11px;width:23px;height:23px;min-height:0;cursor:pointer;margin:0;padding:0;
-  appearance:none;border:1.5px solid #fffd;border-radius:50%;background:#1118;display:grid;place-content:center;transition:opacity .12s}
-article input:checked{background:var(--accent);border-color:var(--accent)}
-article input:checked::before{content:"";width:10px;height:5px;transform:translateY(-1px) rotate(-45deg);border:solid var(--primitive-ink);border-width:0 0 2px 2px}
-.info{color:var(--soft);font-size:13px;min-width:0;position:relative;overflow-wrap:anywhere}
-.filename{display:flex;align-items:center;padding:0 40px 0 3px;gap:8px;height:36px;cursor:pointer}
-.filename strong{font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.filename small{font-size:12px}
-.info .similar{position:absolute;right:11px;bottom:calc(100% + 11px);padding:6px 14px;font-size:12px;
-  background:#1119;backdrop-filter:blur(16px);border-radius:20px;color:white}
-@media(hover:hover){
-  article:not(:hover,:focus-within) input:not(:checked),
-  article:not(:hover,:focus-within):not(:has(:checked)) .similar{opacity:0}
-}
-.info a:hover,.empty a:hover{text-decoration:underline}
-.info summary{list-style:none;position:absolute;right:0;top:0;width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
-.info summary::-webkit-details-marker{display:none}
-.info summary:hover,.info details[open] summary{background:var(--surface2)}
-.metadata{display:grid;gap:5px;padding:12px;background:var(--surface);border-radius:12px;margin:4px 0}
-.metadata>*{min-width:0;overflow-wrap:anywhere}
-.grid.list{grid-template-columns:1fr;gap:12px}
-.list article{display:grid;grid-template-columns:min(35%,220px) minmax(0,1fr);gap:16px;align-items:start;border-bottom:1px solid var(--line);padding-bottom:12px}
-.list .video-grade{grid-column:1;grid-row:2}
-.list .info{grid-column:2;grid-row:1 / span 2}
-article:has(video) .similar,.list .similar{position:static;display:inline-block;opacity:1!important;background:var(--tile)}
-.list .media{aspect-ratio:3/2}
-.list .media img{object-fit:contain}
-.list .filename{height:auto;min-height:36px;flex-wrap:wrap}
-.list .filename strong{white-space:normal}
-.empty{color:var(--muted);padding:12vh 8px;text-align:center}
-.empty strong{display:block;font-size:22px;letter-spacing:-.75px;font-weight:560;color:var(--text);margin-bottom:10px}
-footer{justify-content:center;margin-top:22px}
-@media(max-width:960px){
-  header{gap:8px}.search{flex-basis:100%}
-  .browse a{padding:0 12px}
-  #sidebar-toggle{min-width:40px;padding:8px}
-  #sidebar-toggle span{display:none}
-}
-@media(max-width:760px){
-  main{display:block}
-  .mast{height:auto;flex-wrap:wrap;padding:12px var(--gutter)}
-  .mast .signature{font-size:26px;letter-spacing:-1.75px}
-  .signature svg{width:25px;height:25px}
-  .browse{order:1;width:100%}
-  .browse a{flex:auto;padding:0 6px;font-size:13px}
-  .browse .icon{display:none}
-  #sidebar-toggle span{display:inline}
-  aside{display:flex;gap:5px;overflow:auto;align-items:center;padding:10px var(--gutter);border-bottom:1px solid var(--line)}
-  aside>*{flex-shrink:0}
-  aside h2{border:none;padding:0;margin:0 6px}
-  .library-title,aside p{display:none}
-  section{padding-top:16px}
-  header button,#grade,header .search select{font-size:12px;padding-inline:9px}
-  .search select{margin-right:0;max-width:42%}
-  .viewbar{gap:8px;min-height:70px}
-  h1{font-size:24px}
-  #count{font-size:12px}
-  .list article:has(video){display:block}
-  .list .similar{padding-inline:9px}
-}
-@media(max-width:390px){.browse a{font-size:12px;padding:0 4px}}
-.atlas{position:relative;margin:16px auto;max-width:960px;background:var(--photo-well);border:1px solid var(--line);border-radius:12px;isolation:isolate}
-.atlas.local{max-width:min(100%,480px)}
-.atlas svg{width:100%;display:block;border-radius:inherit;fill:var(--border2)}
-.pin{display:grid;place-content:center;position:absolute;transform:translate(-50%,-50%);border-radius:999px;min-width:32px;min-height:32px;padding:3px 6px;background:var(--accent);color:var(--primitive-ink);border:2px solid var(--photo-well);font-weight:700}
-.pin:hover,.pin:focus-visible{z-index:2;outline:2px solid var(--text)}
-.map-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.map-controls select{max-width:100%}
-#review{width:min(94vw,1000px);padding:18px;color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:14px}
-#review::backdrop{background:rgba(0,0,0,.72)}
-#review header{justify-content:space-between;margin-bottom:12px}
-#clip-name{overflow-wrap:anywhere;flex:1;font:590 18px var(--font);letter-spacing:-.55px}
-#review video{display:block;width:100%;object-fit:contain;max-height:55dvh;background:var(--photo-well);border-radius:8px;height:auto}
-#clip-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-#clip-start{width:95px;margin-left:4px}
-#review .continuous{display:flex;align-items:center;gap:8px;margin:12px 0}
-#continuous{min-height:0;width:18px;height:18px;accent-color:var(--accent)}
-#review small{color:var(--muted)}
-#clip-status{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-[data-review]{margin:8px 0;display:block}
-.browse .compact{display:none}
-@media(max-width:1100px){.browse a{padding-inline:12px}#sidebar-toggle{min-width:40px}#sidebar-toggle span{display:none}}
-@media(max-width:900px){.browse a{padding-inline:10px}.browse .icon{display:none}}
-@media(max-width:760px){
-  #sidebar-toggle span{display:inline}
-  .browse{overflow:auto;justify-content:flex-start}
-  .browse a{white-space:nowrap;min-width:max-content;padding-inline:6px}
-  .browse .wide{display:none}
-  .browse .compact{display:inline}
-}
-.refine,.keyword-actions,#word-list{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.refine{margin-top:14px}
-.refine input[type=search]{flex:1;min-width:min(190px,100%)}
+aside p{font-size:.875rem;color:var(--muted);padding-inline:12px;margin:0}
+.cached{background:var(--surface);border-radius:12px;margin-top:18px;padding:12px}
+section{min-width:0;padding:var(--pad)}
+.search-bar,.tools{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px;margin-bottom:16px}
+.search,.refine,.tools,.viewbar,footer,.map-controls,.keyword-actions,#word-list{flex-wrap:wrap}
+.search input[type=search],.refine input[type=search],.tools input{flex:1;min-width:min(13rem,100%)}
+#query:focus-visible{outline-color:var(--accent)}
+.refine{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .refine small{flex-basis:100%}
 .reference{display:flex;align-items:center;gap:8px}
-.reference input{min-height:0;width:18px;height:18px;margin:0}
-.reference img{width:52px;height:42px;border-radius:7px;object-fit:cover}
-#keywords{width:min(94vw,460px);color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:18px;padding:20px}
-#keywords::backdrop{background:#000a}
-#keywords h2{margin:0;padding:0;border:none;text-transform:none;letter-spacing:-.6px;color:inherit;font-size:22px;font-weight:570}
-#keyword-photo{width:100%;display:block;object-fit:contain;border-radius:12px;background:var(--photo-well);height:min(31dvh,272px);margin-block:14px}
-#keyword-status{color:var(--muted);overflow-wrap:anywhere}
-#word-list button[aria-pressed=true]{background:var(--text);color:var(--bg)}
-.keyword-actions{margin-top:20px;justify-content:flex-end}
+.reference img{width:52px;height:42px;border-radius:6px;object-fit:cover}
+.viewbar{margin-bottom:16px;position:sticky;top:var(--bar);z-index:2;background:var(--bg);padding:6px 0}
+.viewbar:not(:has(>button,#selection-bar:not([hidden]))){display:none}
+#selection-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#compact-layout{display:none}
+@media(max-height:32rem),(max-width:30rem){.viewbar{position:static}}
+.viewbar #save-search{margin-inline-start:auto}
+.tools span{flex-basis:100%;font-size:.875rem;color:var(--muted)}
+#remove-label{color:var(--red)}
+.hint{font-size:.875rem;margin:0 0 16px;overflow-wrap:anywhere}
+.folders{display:flex;gap:8px;overflow:auto;padding:4px 2px 14px}
+.folders .action{white-space:nowrap}
+#organize{scroll-margin-top:calc(var(--bar) + 8px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:16px;align-items:start}
+article{background:var(--surface);border-radius:12px;border:1px solid var(--line);min-width:0;overflow:hidden}
+article:has(:checked){border-color:var(--accent-bg-color);box-shadow:0 0 0 2px var(--accent-bg-color);background:color-mix(in srgb,var(--accent-bg-color) 10%,var(--surface))}
+.media{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);aspect-ratio:3/2;
+  place-items:center;background:var(--photo-well);color:var(--accent-fg-color);font-size:1.25rem;font-weight:600}
+.media a,.media img,.media video{display:block;width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}
+.media a:focus-visible{outline-offset:-3px}
+.info{font-size:.875rem;min-width:0;overflow-wrap:anywhere;padding:6px 10px;position:relative}
+.filename{display:flex;align-items:center;gap:8px;padding-inline-end:36px;min-height:36px}
+.filename strong{font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+input[type=checkbox]{width:1.125rem;height:1.125rem;flex:none;min-height:0;margin:0;padding:0;cursor:pointer;accent-color:var(--accent-bg-color)}
+.info summary{list-style:none;position:absolute;inset-inline-end:6px;top:6px;width:36px;height:36px;display:grid;place-items:center}
+.info summary::-webkit-details-marker{display:none}
+.info details[open] summary{background:var(--surface2)}
+.metadata{display:grid;gap:6px;padding:12px 2px 6px;margin-top:6px;border-top:1px solid var(--line)}
+.metadata>*{min-width:0;overflow-wrap:anywhere}
+.metadata a{display:inline-flex;gap:8px;align-items:center;min-height:32px}
+.grid.list{grid-template-columns:1fr;gap:8px}
+.list article{display:grid;grid-template-columns:min(35%,14rem) minmax(0,1fr);gap:12px;align-items:start;padding:12px}
+.list .video-grade{grid-column:1;grid-row:2}
+.list .info{grid-column:2;grid-row:1 / span 2}
+.list .media{border-radius:8px;overflow:hidden}
+.list .filename{flex-wrap:wrap}
+.list .filename strong{white-space:normal}
+.empty{text-align:center;margin:clamp(32px,15vh,180px) auto;max-width:36ch;overflow-wrap:anywhere;color:var(--muted)}
+.empty strong{display:block;font-size:1.375rem;color:var(--text);margin:12px 0 6px}
+.empty .icon{width:4rem;height:4rem;stroke-width:1.25}
+footer{justify-content:center;margin-top:24px}
+.atlas{position:relative;margin:16px auto;max-width:960px;background:var(--surface);border:1px solid var(--line);border-radius:12px;isolation:isolate}
+.atlas.local{max-width:min(100%,480px)}
+.atlas svg{width:100%;display:block;border-radius:inherit;fill:var(--border2)}
+.pin{display:grid;place-content:center;position:absolute;transform:translate(-50%,-50%);border-radius:50%;min-width:32px;min-height:32px;padding:4px 6px;background:var(--accent-bg-color);color:var(--accent-fg-color);border:2px solid var(--surface);font-weight:700}
+.pin:hover,.pin:focus-visible{z-index:2;outline:2px solid var(--text)}
+dialog{width:min(94vw,30rem);padding:18px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+dialog::backdrop{background:color-mix(in srgb,var(--photo-well) 55%,transparent)}
+dialog h2{margin:0;font-size:1.25rem}
+#review{width:min(94vw,1000px)}
+#review header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+#clip-name{flex:1;font-size:1.125rem}
+#review video{display:block;width:100%;object-fit:contain;max-height:55dvh;background:var(--photo-well);border-radius:8px;height:auto}
+#clip-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#clip-start{width:6rem;margin-inline-start:4px}
+#review .continuous{display:flex;align-items:center;gap:8px;margin:12px 0}
+#clip-status{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-review]{margin:8px 0;display:block}
+#keyword-photo{width:100%;display:block;object-fit:contain;border-radius:12px;background:var(--photo-well);height:min(31dvh,272px);margin-block:12px}
+#keyword-status{color:var(--muted)}
+.keyword-actions{margin-top:18px;justify-content:flex-end}
 #keyword-result{margin-bottom:12px;color:var(--green)}
+#sources-dialog{margin:0;width:min(90vw,22rem);height:100dvh;max-height:100dvh;padding:0;border-radius:0 12px 12px 0}
+#sources-dialog aside{position:static;max-height:none;border:none;background:none}
+#sources-dialog header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}
+@media(max-width:46rem){
+  main{display:block}
+  main>aside{display:none}
+  .header-bar{padding-inline:6px;grid-template-columns:min-content minmax(0,1fr) min-content;gap:6px}
+  .search input[type=search]{min-width:100%}
+  .list article:has(video){display:block}
+}
+@media(max-width:30rem){
+  .header-bar .views{display:none}
+  #compact-layout{display:flex}
+  .viewbar{gap:6px}
+  .viewbar button{font-size:.875rem}
+  .grid{gap:12px}
+  .list article{display:block}
+  .tools input{min-width:100%}
+}
+@media(prefers-contrast:more){article,.tools,.search-bar,aside,.header-bar,.action{border-color:currentColor}}
 </style>
 </head>
 <body>
@@ -206,27 +154,47 @@ footer{justify-content:center;margin-top:22px}
 <symbol id="tiles" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></symbol>
 <symbol id="lines" viewBox="0 0 24 24"><path d="M7 5h15M7 12h15M7 19h15M2 5h.2M2 12h.2M2 19h.2"/></symbol>
 <symbol id="more" viewBox="0 0 24 24"><path stroke-width="4" d="M4 12h.1m7.9 0h.1m7.9 0h.1"/></symbol>
+<symbol id="select" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="similar" viewBox="0 0 24 24"><rect x="3" y="6" width="8" height="12" rx="1"/><rect x="14" y="6" width="8" height="12" rx="1"/></symbol>
 </defs></svg>
 {% macro icon(name) %}<svg aria-hidden="true" class="icon"><use href="#{{ name }}"/></svg>{% endmacro %}
 {% set can_save = not error and not (filters.similar or filters.negative or filters.place or filters.person) and ((filters.duplicates is defined and (filters.q or filters.drive or filters.folder or filters.album or filters.duplicates)) or (filters.q and not (filters.drive or filters.album))) %}
-<div class="mast">
-<div class="signature" role="img" aria-label="Kehpt">
-<svg aria-hidden="true" width="31" height="31" viewBox="0 0 32 32"><path fill="currentColor" d="M0 0H9.5V14.7L20.7 0H32L20.7 14.7H11.25L0 29.4ZM10.95 17H21L32 32H22ZM1 32L7.9 22.95L14.55 32Z"/></svg>kehpt</div>
+{% set heading = filters.person or ('Places' if filters.place else 'Exact Duplicates' if filters.duplicates else 'Similar Photos' if filters.similar else filters.album or filters.drive or 'All Files') %}
+<header class="header-bar">
+<div class="toolbar">
+<button class="flat" id="sidebar-toggle" aria-label="Show sidebar" title="Show sidebar (F9)" aria-keyshortcuts="F9" aria-controls="sources" aria-expanded="false">{{ icon('panel') }}</button>
+<button class="flat" id="search-toggle" aria-label="Search library" title="Search library (Ctrl+F)" aria-keyshortcuts="Control+f Meta+f" aria-controls="search-bar" aria-expanded="false">{{ icon('glass') }}</button>
+</div>
+<div class="header-title">
+<h1 title="{{ heading }}">{{ heading }}</h1>
+<span id="count" aria-live="polite">{% if rows and (more or offset) %}{{ offset+1 }} – {{ offset+rows|length }}{% else %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}{% endif %}</span>
+</div>
+<div class="toolbar">
+{% if rows %}
+<div class="views" role="group" aria-label="Layout">
+<button class="flat" type="button" id="tiles-view" aria-label="Grid view" title="Grid view" aria-pressed="true">{{ icon('tiles') }}</button>
+<button class="flat" type="button" id="list-view" aria-label="List view" title="List view" aria-pressed="false">{{ icon('lines') }}</button>
+</div>
+<button class="flat" type="button" id="compact-layout" aria-label="Switch to list view" title="Switch to list view">{{ icon('lines') }}</button>
+<button class="flat" type="button" id="selection-toggle" aria-label="Select files" aria-pressed="false" title="Select files">{{ icon('select') }}</button>
+{% endif %}
+</div>
+</header>
+<dialog id="sources-dialog" aria-label="Library navigation">
+<header><strong>Library</strong><button class="flat" aria-label="Close sidebar" title="Close sidebar" id="close-sidebar">{{ icon('close') }}</button></header>
+</dialog>
+<main>
+<aside id="sources" aria-label="Library">
+<nav aria-label="Explore library">
+<a href="/" class="{{ 'active' if not (filters.drive or filters.album or filters.duplicates or filters.place or filters.person or filters.similar) }}">{{ icon('files') }}All Files <small>{{ drives|sum(attribute='total') }}</small></a>
 {% if filters.duplicates is defined %}
-<nav class="browse" aria-label="Explore library">
-<a href="/" class="{{ 'active' if not (filters.duplicates or filters.place or filters.person) }}">{{ icon('files') }}Library</a>
 <a href="/people" class="{{ 'active' if filters.person }}">{{ icon('people') }}People</a>
 <a href="/?place=world" class="{{ 'active' if filters.place }}">{{ icon('place') }}Places</a>
-<a href="/?duplicates=1" aria-label="Exact duplicates" class="{{ 'active' if filters.duplicates }}">{{ icon('copy') }}<span class="wide">Exact duplicates</span><span class="compact">Exact</span></a>
-<a href="/duplicates" aria-label="Find similar copies">{{ icon('files') }}<span class="wide">Find similar copies</span><span class="compact">Similar</span></a>
-</nav>
+<a href="/?duplicates=1" aria-label="Exact duplicates" class="{{ 'active' if filters.duplicates }}">{{ icon('copy') }}Exact Duplicates</a>
+<a href="/duplicates" aria-label="Find similar copies">{{ icon('similar') }}Similar Copies</a>
 {% endif %}
-<button id="sidebar-toggle" aria-label="Hide sidebar" aria-controls="sources" aria-expanded="true">{{ icon('panel') }}<span>Hide sidebar</span></button>
-</div>
-<main>
-<aside id="sources">
-<span class="library-title">Library</span>
-<a href="/" class="{{ 'active' if not (filters.drive or filters.album or filters.duplicates or filters.place or filters.person or filters.similar) }}">{{ icon('files') }}All files <small>{{ drives|sum(attribute='total') }}</small></a>
+</nav>
 {% if drives %}<h2>Drives</h2>{% endif %}
 {% for d in drives %}
 <a href="{{ url_for('index',drive=d.name) }}" class="{{ 'active' if filters.drive==d.name }}" title="{{ d.root }}">
@@ -234,34 +202,30 @@ footer{justify-content:center;margin-top:22px}
 {% endfor %}
 <h2>Albums</h2>
 {% for a in albums %}<a class="{{ 'active' if filters.album==a.name }}" href="{{ url_for('index',album=a.name) }}">{{ icon('album') }}{{ a.name }} <small>{{ a.total }}</small></a>
-{% else %}<p>Select files and choose Add to album to create your first album.</p>{% endfor %}
+{% else %}<p>Select files and choose Add to Album to create your first album.</p>{% endfor %}
 {% if saved %}<h2>Saved searches</h2>{% endif %}
 {% for s in saved %}
 {% if filters.duplicates is defined %}
 <form action="/organize" method="post" class="saved-row">
 <a href="{{ url_for('index',q=s.query,mode=s.mode,drive=s.drive,folder=s.folder,album=s.album,duplicates=s.duplicates) }}">{{ icon('glass') }}{{ s.name }}</a>
 <input type="hidden" name="kind" value="forget-search"><input type="hidden" name="name" value="{{ s.name }}">
-<button aria-label="Remove saved search {{ s.name }}" title="Remove saved search">×</button></form>
+<button class="flat" aria-label="Remove saved search {{ s.name }}" title="Remove saved search">{{ icon('close') }}</button></form>
 {% else %}<a href="{{ url_for('index',q=s.query,mode=s.mode) }}">{{ icon('glass') }}{{ s.name }}</a>{% endif %}
 {% endfor %}
 {% for d in drives if not online[d.id] %}{% if loop.first %}<p class="cached">You can still browse cached previews and search offline drives.</p>{% endif %}{% endfor %}
 </aside>
-<section>
-<header>
+<section aria-label="Library contents">
+<div class="search-bar" id="search-bar">
 <form id="library-search" method="get" class="search" role="search">
 {% for k,v in filters.items() if v and k not in ('q','mode','similar','negative') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<button type="submit" aria-label="Search" title="Search">{{ icon('glass') }}</button>
+
 <input id="query" type="search" name="q" value="{{ filters.q }}" placeholder="Search files, tags, cameras or speech" aria-label="Search library" maxlength="500">
 <select id="mode" name="mode" aria-label="Search mode">
 <option value="text">Text &amp; speech</option>
 <option value="semantic" {{ 'selected' if filters.mode }}>Photo content</option>
 </select>
+<button type="submit" aria-label="Search" title="Search">Search</button>
 </form>
-{% if rows %}
-<button type="button" data-kind="album" aria-controls="tools" aria-expanded="false">{{ icon('add') }}Add to album</button>
-<button type="button" data-kind="tag" aria-controls="tools" aria-expanded="false">{{ icon('tag') }}Tag</button>
-{% endif %}
-</header>
 {% if filters.duplicates is defined %}
 <div class="refine" id="refine" {{ 'hidden' if not filters.mode }}>
 {% if filters.similar %}
@@ -275,20 +239,21 @@ Use reference
 <button form="library-search" type="submit">Refine results</button>
 <small>Describe what to avoid to lower its rank. Nothing is hidden. Use “Similar subjects” in a photo’s details to start from that image.</small>
 </div>
-<p id="keyword-result" role="status" hidden></p>
-{% endif %}
-<div class="viewbar">
-<h1>{{ filters.person or ('Places' if filters.place else 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files') }}</h1>
-<span id="count" aria-live="polite">{% if rows and (more or offset) %}{{ offset+1 }} – {{ offset+rows|length }}{% else %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}{% endif %}</span>
-<div class="views" role="group" aria-label="Layout">
-{% if can_save %}<button type="button" data-kind="search" aria-controls="tools" aria-expanded="false">Save search</button>{% endif %}
-{% if rows %}
-<button type="button" id="tiles-view" aria-label="Grid view" title="Grid view" aria-pressed="true">{{ icon('tiles') }}</button>
-<button type="button" id="list-view" aria-label="List view" title="List view" aria-pressed="false">{{ icon('lines') }}</button>
 {% endif %}
 </div>
+<div class="viewbar">
+{% if rows %}
+<div id="selection-bar" hidden>
+<button type="button" id="select-all" title="Select every file on this page (Ctrl+A)" aria-keyshortcuts="Control+a Meta+a">Select All</button>
+<button type="button" data-kind="album" aria-controls="tools" aria-expanded="false">{{ icon('add') }}Add to Album</button>
+<button type="button" data-kind="tag" aria-controls="tools" aria-expanded="false">{{ icon('tag') }}Tag</button>
+<button type="button" id="cancel-selection">Cancel</button>
+</div>
+{% endif %}
+{% if can_save %}<button type="button" id="save-search" data-kind="search" aria-controls="tools" aria-expanded="false">Save Search</button>{% endif %}
 {% if lut_strength is defined and lut_strength is not none %}<button type="button" id="grade" aria-pressed="false">Preview LUT · {{ lut_strength }}%</button>{% endif %}
 </div>
+<p id="keyword-result" role="status" hidden></p>
 {% if places_map %}
 <div class="map-controls">
 <strong>{{ places_map.total }} located</strong>
@@ -309,7 +274,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 </div>
 <p class="hint">{% if not places_map.total %}No matching locations. Scan a drive with GPS enabled and check that your files have location data.{% elif places_map.last %}Showing the closest map detail.{% else %}Select a group to narrow the files below. Pins show group centres.{% endif %} · Offline map by Natural Earth</p>
 {% endif %}
-{% if filters.duplicates %}<p class="hint">Matching SHA-256 hashes across deep scans. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
+{% if filters.duplicates %}<p class="hint">These files had matching checksums at their last deep scan. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
 {% if filters.mode %}
 <p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
 {% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached previews indexed{{ ' on this drive' if filters.drive else '' }}.
@@ -330,8 +295,8 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if can_save %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Album name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
-<button class="primary">Add</button><button name="remove">Remove</button>
-<button type="button" id="close-tools" aria-label="Close organiser">×</button>
+<button class="suggested-action" id="add-label">Add</button><button name="remove" id="remove-label">Remove</button>
+<button class="flat" type="button" id="close-tools" aria-label="Close organiser" title="Close organiser">{{ icon('close') }}</button>
 </div>
 <div class="grid">
 {% for row in rows %}
@@ -343,16 +308,18 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 {% elif '.'+ext in playable and online[row.drive] and row.present %}<video controls preload="none" src="/play/{{ row.id }}"></video>
 {% else %}{{ ext|upper|truncate(12) }}{% endif %}
 </div>
-<input id="file-{{ row.id }}" name="ids" type="checkbox" value="{{ row.id }}" aria-label="Select {{ row.path }}">
 <div class="info">
-<label class="filename" for="file-{{ row.id }}"><strong title="{{ row.path }}">{{ row.path.rsplit('/',1)[-1] }}</strong>
+<label class="filename" for="file-{{ row.id }}">
+<input id="file-{{ row.id }}" name="ids" type="checkbox" value="{{ row.id }}" aria-label="Select {{ row.path }}">
+<strong title="{{ row.path }}">{{ row.path.rsplit('/',1)[-1] }}</strong>
 {% if not row.present %}<small>Missing</small>{% elif not online[row.drive] %}<small>Offline</small>{% endif %}</label>
 {% if filters.duplicates %}<small title="{{ row.digest }}">{{ row.copies }} entries · SHA-256 {{ row.digest[:12] }}…</small>{% endif %}
-{% if row.preview %}<a class="similar" href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% endif %}
+
 {% if row.review %}<button type="button" data-review="{{ row.id }}">Preview with FFmpeg</button>{% endif %}
 {% if row.transcribed %}<a href="{{ url_for('transcript',asset=row.id,q=filters.q or None) }}">View transcript</a>{% endif %}
 <details><summary title="Media details" aria-label="Media details for {{ row.path }}">{{ icon('more') }}</summary>
 <div class="metadata">
+{% if row.preview %}<a class="similar" href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% endif %}
 <small>#{{ row.id }} · {{ row.source }} · {{ row.size|filesizeformat }}</small>
 <small>{{ row.path }}</small>
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
@@ -365,7 +332,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 </div></article>
 {% endfor %}
 </div>
-{% if not rows and not error %}<div class="empty">{% if not drives %}<strong>Your library is ready for its first shoot</strong>In Kehpt Desktop, choose Library and scan a folder or drive to see its files here.{% else %}<strong>No matching files</strong><a href="/">Clear filters</a>{% endif %}</div>{% endif %}
+{% if not rows and not error %}<div class="empty">{{ icon('files') }}{% if not drives %}<strong>No Files Yet</strong>In Kehpt Desktop, choose Library and scan a folder or drive to see its files here.{% else %}<strong>No matching files</strong><a href="/">Clear filters</a>{% endif %}</div>{% endif %}
 </form>
 <footer>
 {% if offset %}<a class="action" href="{{ url_for('index',offset=offset-page,**filters) }}">Previous</a>{% endif %}
@@ -374,6 +341,14 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 </footer>
 </section>
 </main>
+<dialog id="forget" aria-labelledby="forget-heading">
+<h2 id="forget-heading">Remove Saved Search?</h2>
+<p id="forget-description"></p>
+<form method="dialog" class="keyword-actions">
+<button value="cancel" autofocus>Cancel</button>
+<button class="destructive-action" value="remove">Remove Search</button>
+</form>
+</dialog>
 {% if filters.duplicates is defined %}
 <dialog id="keywords" aria-labelledby="keyword-title">
 <h2 id="keyword-title">Suggested keywords</h2>
@@ -382,7 +357,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <div id="word-list"></div>
 <div class="keyword-actions">
 <button id="cancel-keywords" type="button">Cancel</button>
-<button id="apply-keywords" type="button" class="primary" disabled>Add selected tags</button>
+<button id="apply-keywords" type="button" class="suggested-action" disabled>Add selected tags</button>
 </div>
 </dialog>
 <script>
@@ -467,7 +442,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <p role="status" id="clip-status"></p>
 <form id="clip-form">
 <label>Start (seconds) <input id="clip-start" type="number" min="0" step="1" value="0" required></label>
-<button class="primary">Preview</button>
+<button class="primary suggested-action">Preview</button>
 <button id="clip-prev" type="button">← Previous</button>
 <button id="clip-next" type="button">Next →</button>
 </form>
@@ -591,14 +566,50 @@ if(grade){
   };
 }
 const sidebar=document.getElementById('sidebar-toggle');
+const sources=document.getElementById('sources');
+const drawer=document.getElementById('sources-dialog');
+const narrow=matchMedia('(max-width:46rem)');
+const main=document.querySelector('main');
+let wideSidebar=true;
+try{wideSidebar=sessionStorage.getItem('library-sidebar')!=='closed'}catch{/* Storage blocked */}
+function sidebarState(open){
+  sidebar.setAttribute('aria-expanded',String(open));
+  const label=open?'Hide sidebar':'Show sidebar';
+  sidebar.setAttribute('aria-label',label);
+  sidebar.title=label+' (F9)';
+}
+function placeSidebar(){
+  if(drawer.open)drawer.close();
+  if(narrow.matches)drawer.append(sources);else main.prepend(sources);
+  sources.hidden=!narrow.matches && !wideSidebar;
+  main.classList.toggle('collapsed',sources.hidden);
+  sidebarState(!narrow.matches && wideSidebar);
+}
 sidebar.onclick=()=>{
-  const hidden=sidebar.getAttribute('aria-expanded')==='true';
-  document.getElementById('sources').hidden=hidden;
-  document.querySelector('main').classList.toggle('collapsed',hidden);
-  sidebar.setAttribute('aria-expanded',String(!hidden));
-  sidebar.querySelector('span').textContent=hidden?'Show sidebar':'Hide sidebar';
-  sidebar.setAttribute('aria-label',sidebar.textContent);
+  if(narrow.matches){
+    drawer.showModal();
+    sidebarState(true);
+    return;
+  }
+  wideSidebar=!wideSidebar;
+  try{sessionStorage.setItem('library-sidebar',wideSidebar?'open':'closed')}catch{/* Storage blocked */}
+  placeSidebar();
 };
+drawer.onclose=()=>sidebarState(!narrow.matches && wideSidebar);
+document.getElementById('close-sidebar').onclick=()=>drawer.close();
+narrow.addEventListener('change',placeSidebar);
+placeSidebar();
+for(const item of sources.querySelectorAll('.active'))item.setAttribute('aria-current','page');
+const searchToggle=document.getElementById('search-toggle');
+const searchBar=document.getElementById('search-bar');
+function revealSearch(open,focus=true){
+  searchBar.hidden=!open;
+  searchToggle.setAttribute('aria-expanded',String(open));
+  if(focus){
+    if(open){query.focus();query.select()}else searchToggle.focus();
+  }
+}
+searchToggle.onclick=()=>revealSearch(searchBar.hidden);
 const mode = document.getElementById('mode');
 const query = document.getElementById('query');
 function searchMode(){
@@ -616,7 +627,16 @@ function searchMode(){
 }
 mode.addEventListener('change',searchMode);
 searchMode();
-for(const bin of document.querySelectorAll('.saved-row'))bin.onsubmit=()=>confirm('Remove saved search “'+bin.elements.namedItem('name').value+'”? Files and albums will stay in place.');
+revealSearch(Boolean(query.value || mode.value==='semantic'),false);
+const forget=document.getElementById('forget');
+for(const bin of document.querySelectorAll('.saved-row'))bin.onsubmit=event=>{
+  event.preventDefault();
+  const name=bin.elements.namedItem('name').value;
+  document.getElementById('forget-description').textContent='“'+name+'” will be removed. Files and albums will stay in place.';
+  forget.returnValue='cancel';
+  forget.onclose=()=>{if(forget.returnValue==='remove')bin.submit()};
+  forget.showModal();
+};
 const grid = document.querySelector('.grid');
 const tiles = document.getElementById('tiles-view');
 const list = document.getElementById('list-view');
@@ -624,6 +644,11 @@ if(list) {
   const details = grid.querySelectorAll('details');
   function layout(rows) {
     grid.classList.toggle('list',rows);
+    const compact=document.getElementById('compact-layout');
+    compact.title=rows?'Switch to grid view':'Switch to list view';
+    compact.setAttribute('aria-label',compact.title);
+    compact.querySelector('use').setAttribute('href',rows?'#tiles':'#lines');
+    compact.onclick=()=>layout(!rows);
     tiles.setAttribute('aria-pressed',String(!rows));
     list.setAttribute('aria-pressed',String(rows));
     for (const item of details) item.open = rows;
@@ -631,7 +656,9 @@ if(list) {
   }
   tiles.onclick = () => layout(false);
   list.onclick = () => layout(true);
-  try{if(sessionStorage.getItem('library-layout')==='list')layout(true)}catch{/* Storage blocked */}
+  let savedLayout;
+  try{savedLayout=sessionStorage.getItem('library-layout')}catch{/* Storage blocked */}
+  layout(savedLayout==='list');
 }
 const form = document.getElementById('organize');
 const tools = document.getElementById('tools');
@@ -645,11 +672,13 @@ function update() {
   const n = form.querySelectorAll('input:checked').length;
   const search = kind.value === 'search';
   const selected = n + ' selected';
+  if(n)selecting(true);
+  if(selectAll)selectAll.textContent=n===checks.length?'Deselect All':'Select All';
   count.textContent = n ? selected : total;
   count.classList.toggle('selected',n>0);
-  document.getElementById('selection-note').textContent = search ? 'Save these filters' : n ? selected : 'Select files using the tick or filename';
-  form.querySelector('.primary').disabled = !search && !n;
-  form.querySelector('.primary').textContent = search ? 'Save' : 'Add';
+  document.getElementById('selection-note').textContent = search ? 'Save these filters' : n ? selected : 'Select files using the checkbox or filename';
+  form.querySelector('#add-label').disabled = !search && !n;
+  form.querySelector('#add-label').textContent = search ? 'Save' : 'Add';
   removeButton.hidden = search;
   removeButton.disabled = search || !n;
   removeButton.textContent = kind.value==='album' ? 'Remove from album' : 'Remove tag';
@@ -675,8 +704,58 @@ for(const button of actions)button.onclick=()=>{
 tools.hidden=true;
 kind.onchange=()=>{nameField.value=''};
 document.getElementById('close-tools').onclick=closeTools;
-tools.onkeydown=e=>{if(e.key==='Escape')closeTools()};
+const selectAll=document.getElementById('select-all');
+const selectionBar=document.getElementById('selection-bar');
+const selectionToggle=document.getElementById('selection-toggle');
+const checks=[...grid.querySelectorAll('input[name=ids]')];
+function selecting(active){
+  if(!selectionBar)return;
+  selectionBar.hidden=!active;
+  selectionToggle.setAttribute('aria-pressed',String(active));
+  selectionToggle.title=active?'Cancel selection':'Select files';
+  selectionToggle.setAttribute('aria-label',selectionToggle.title);
+  if(!active){
+    if(!tools.hidden)closeTools();
+    for(const box of checks)box.checked=false;
+    update();
+    selectionToggle.focus();
+  }
+}
+function selectPage(all){
+  selecting(true);
+  for(const box of checks)box.checked=all;
+  update();
+}
+if(selectionToggle){
+  selectionToggle.onclick=()=>{
+    selecting(selectionBar.hidden);
+    if(!selectionBar.hidden)selectAll.focus();
+  };
+  document.getElementById('cancel-selection').onclick=()=>selecting(false);
+  selectAll.onclick=()=>selectPage(!checks.every(box=>box.checked));
+}
+document.addEventListener('keydown',event=>{
+  if(event.isComposing||event.defaultPrevented||event.altKey)return;
+  if(drawer.open && event.key==='F9'){event.preventDefault();drawer.close();return}
+  if(document.querySelector('dialog[open]'))return;
+  const editing=event.target.matches('input:not([type=checkbox]),textarea,select,video,[contenteditable]');
+  const ctrl=event.ctrlKey||event.metaKey;
+  if(event.key==='F9'){
+    event.preventDefault();sidebar.click();
+  }else if((ctrl && event.key.toLowerCase()==='f')||(!editing && !ctrl && event.key==='/')){
+    event.preventDefault();revealSearch(true);
+  }else if(!editing && ctrl && event.key.toLowerCase()==='a' && checks.length){
+    event.preventDefault();selectPage(true);
+  }else if(event.key==='Escape'){
+    if(!tools.hidden)closeTools();
+    else if(selectionBar && !selectionBar.hidden)selecting(false);
+    else if(!searchBar.hidden)revealSearch(false);
+    else return;
+    event.preventDefault();
+  }
+});
 form.addEventListener('change',update);
+window.addEventListener('pageshow',update);
 update();
 </script>
 </body>

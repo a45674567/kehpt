@@ -125,7 +125,7 @@ pub fn view(place: &str, mut points: Vec<Value>) -> Result<Value> {
         height * 100.
     );
     Ok(
-        json!({"land":include_str!("../../../kehpt/ui/brand/land.path"),"box":box_spec,"points":points,"total":total,"parent":parent,"world":path.is_empty(),"last":path.len()==LEVELS*2}),
+        json!({"land":include_str!("../../../kehpt/ui/land.path"),"box":box_spec,"points":points,"total":total,"parent":parent,"world":path.is_empty(),"last":path.len()==LEVELS*2}),
     )
 }
 

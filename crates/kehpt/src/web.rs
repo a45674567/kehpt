@@ -59,7 +59,10 @@ pub fn problem(status: u16, message: &str) -> Result<Reply> {
     Ok(r)
 }
 pub fn html(s: String) -> Result<Reply> {
-    Ok(reply("text/html; charset=utf-8", crate::brand::embed(&s)))
+    Ok(reply(
+        "text/html; charset=utf-8",
+        crate::ui_theme::embed(&s),
+    ))
 }
 pub fn header<'a>(r: &'a Request, k: &'static str) -> Option<&'a str> {
     r.headers()
@@ -778,14 +781,14 @@ mod tests {
 }
 
 #[cfg(test)]
-mod horizon_tests {
+mod theme_tests {
     use super::*;
 
     #[test]
     fn proof_export_includes_the_offline_theme_and_escapes_the_title() {
         let page = edit::proof_page("<script>bad()</script>", &json!([]), "example", None).unwrap();
-        assert!(page.contains("--primitive-butter: #FFE569"));
-        assert!(!page.contains("<!-- Horizon -->"));
+        assert!(page.contains("prefers-color-scheme"));
+        assert!(!page.contains("<!-- Theme -->"));
         assert!(!page.contains("<script>bad()</script>"));
     }
 }

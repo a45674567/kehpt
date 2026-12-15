@@ -5,8 +5,6 @@ include Cargo.toml Cargo.lock
 recursive-include crates *.rs *.toml *.sql *.json *.txt
 include NATIVE.md tools/package_native.sh
 include docs/python-reference.md
-recursive-include kehpt/ui/brand *.svg *.woff2 *.txt *.css
-recursive-include crates/kehpt-desktop *.ttf *.png
-recursive-include tools/desktop/icons *.png
-include tools/desktop/icon.ico
-include docs/horizon.png docs/workspace.png
+include kehpt/ui/theme.css kehpt/ui/favicon.svg kehpt/ui/land.path
+recursive-include tools/desktop/icons *.png *.svg *.ico
+include docs/workspace.png

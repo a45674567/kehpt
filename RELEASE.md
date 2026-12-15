@@ -20,11 +20,15 @@ cargo test --release --locked --workspace --bin kehpt enhance::tests -- --includ
 
 Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, including an odd-sized image across a stripe boundary. The AI models reduced error on a synthetic noisy flat field. The compiled CLI compacted a copy of the [public search trial](#offline-library-trials) catalogue. All 135 reference ranks matched the earlier run on 27 photos, with 102 first results and 135 in the top five. This measures compatibility on a small sample. Before a stable release, check physical GPU drivers, large libraries, moving subjects, tiled textures, fine detail and print output on representative photography.
 
-## Desktop identity
+## Desktop and browser checks on main
 
-Check the installed icon in Finder, the Start menu and the Linux launcher against the [Horizon Wide Native artwork](tools/desktop/icon.svg). The macOS build packages the supplied PNGs as an ICNS. Windows embeds the multi-size ICO in the installer and desktop executable. Linux installs all nine icon sizes in hicolor. Check the logo, keyboard focus and shortlist controls at the minimum window size and on a high-density display.
+Compare the [camera icon](tools/desktop/icons/kehpt.svg) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
 
-Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder and open the page directly. Confirm that the Ink signature and fonts load and that saving favourites works. The HTML includes the three font licenses. Check the Quicksand album and adjustment headings, Inter toolbar and Instrument Serif ampersand on a gallery titled Salt & Dust.
+- Check the sidebar, paths, form labels, keyboard focus, warnings and disabled actions in light and dark modes. Repeat with increased contrast.
+- Open an empty folder, a long path and a disconnected drive. Check that each state explains what to do next. Import a test card and confirm the progress text and final result stay visible.
+- Navigate with the keyboard at the minimum window size and on a high-density display. Increase text size and check that controls remain reachable and icon-only actions have accessible names. Verify the confirmation and cancellation paths for replacing project preferences.
+
+Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder. Open the page directly, save a list of favourites and load it in Deliver. Confirm that the browser makes no external requests.
 
 Use a shoot with both orientations and a burst. Verify that cached previews fit the native panel without stretching. Return from Review with Esc and check the active thumbnail and scroll position. In Develop, compare both sides with B, hide the inspector and filmstrip with P and F, and switch between RGB, luma and waveform. Check undo, redo, saving and reloading, then repeat on a narrow viewport with reduced motion. Confirm the three sizes of the inspector remain scrollable.
 

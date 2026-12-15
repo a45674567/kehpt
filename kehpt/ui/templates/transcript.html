@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transcript · {{ name }} · Kehpt</title>
-<!-- Horizon -->
+<!-- Theme -->
 <style>
 *{box-sizing:border-box}
 
@@ -14,7 +14,7 @@ header{position:sticky;top:0;background:var(--bg);padding:14px 0;border-bottom:1
 a,button{color:var(--accent)}
 a{text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
-h1{font:700 1.0625rem var(--rounded);margin:15px 0 4px;overflow-wrap:anywhere}
+h1{font:700 1.0625rem var(--font);margin:15px 0 4px;overflow-wrap:anywhere}
 p,small{color:var(--muted)}
 video,audio{display:block;width:100%;max-height:36vh;border-radius:10px;margin:0 0 14px}
 video{background:var(--photo-well)}
@@ -22,7 +22,7 @@ input{display:block;width:100%;background:var(--surface2);color:inherit;border:1
 ol{padding:0;list-style:none}
 li{display:grid;grid-template-columns:96px 1fr;align-items:start;gap:14px;padding:15px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 [hidden]{display:none}
-button,time{font:14px/1.6 var(--system);min-height:44px;padding:3px 6px;border:1px solid transparent;text-align:center}
+button,time{font:14px/1.6 var(--font);min-height:44px;padding:3px 6px;border:1px solid transparent;text-align:center}
 button{background:var(--surface2);cursor:pointer;border-radius:5px}
 button:hover,button[aria-current]{border-color:var(--accent)}
 time{color:var(--muted)}
@@ -30,7 +30,6 @@ time{color:var(--muted)}
 </head>
 <body>
 <main>
-<div class="signature" role="img" aria-label="Kehpt"></div> &nbsp;
 <a href="{{ url_for('index',q=query or None) }}">← Library</a>
 <h1>{{ name }}</h1>
 <small>Transcript · {{ language or 'Unknown language' }} · Approximate times</small>

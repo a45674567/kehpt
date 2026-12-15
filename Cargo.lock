@@ -1935,6 +1935,7 @@ dependencies = [
 name = "kehpt-desktop"
 version = "0.5.0-rc.5"
 dependencies = [
+ "ab_glyph",
  "base64",
  "eframe",
  "image",

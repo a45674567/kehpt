@@ -8,6 +8,7 @@ mkdir -p "$contents"/{MacOS,Frameworks,Resources} "$iconset" build/installers
 cp target/release/{kehpt,kehpt-desktop} "$contents/MacOS/"
 cp build/libraw_r.dylib "$contents/Frameworks/"
 cp -R build/notices "$resources/"
+cargo test --offline --locked --release -p kehpt-desktop --example mac_icon
 cargo run --offline --locked --release -p kehpt-desktop --example mac_icon -- "$iconset" "$resources"
 iconutil -c icns "$iconset" -o "$resources/Kehpt.icns"
 cp tools/desktop/Info.plist "$contents/"

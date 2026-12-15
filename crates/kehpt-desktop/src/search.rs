@@ -182,7 +182,11 @@ impl Search {
         if !ready {
             note(ui, "Enter the catalogue name of a scanned source above.");
         }
-        ui.checkbox(&mut self.all, "Process all remaining files on this drive");
+        crate::theme::check(
+            ui,
+            &mut self.all,
+            "Process all remaining files on this drive",
+        );
         note(
             ui,
             "Batches skip completed work. Large drives can take hours.",

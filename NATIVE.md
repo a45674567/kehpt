@@ -4,16 +4,16 @@ The desktop app starts the Rust engine installed beside it. The engine embeds th
 
 For the newer source build, see [Studio and Library on main](https://github.com/a45674567/kehpt/blob/main/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
 
-## Native edition
+## Desktop workflow
 
-This guide covers [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5).
+This guide covers [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5). In the newer source build, use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
 
 - **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. [Card suggestions](#card-suggestions) can fill in the destinations for you.
 - **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
 - **Review** outlines the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
 - **Develop** opens in the same tab. Save your edits and use the back arrow to return to the selected photo in Review. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page.
 - **Library** lists scanned folders and drives with their file counts. Select a source to reuse its scan settings. **Browse library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
-- **Proofs** use a separate light layout. Select the heart to mark a favourite, then choose **Save list**. The JSON file can be returned to the photographer for delivery.
+- **Proofs** open offline in a browser. Select the heart to mark a favourite, then choose **Save list**. The JSON file can be returned to the photographer for delivery.
 
 ## Desktop preview
 

@@ -1,7 +1,7 @@
 //! Keep one live status, even if the engine outpaces the screen.
 use crate::{
     canvas::count,
-    horizon::{bold, MINT, PANEL, PAPER, SUB},
+    theme::{accent, accent_bg, bold, paper, sub},
 };
 use eframe::egui;
 use serde::Deserialize;
@@ -152,92 +152,127 @@ impl Progress {
             .map_err(|_| std::io::Error::other("Could not read job status"))?;
         Ok(result)
     }
+    fn stop_button(&self, ui: &mut egui::Ui) {
+        let Some(cancel) = &self.cancel else { return };
+        let Ok(mut token) = cancel.try_lock() else {
+            return;
+        };
+        if token.requested {
+            ui.colored_label(sub(ui), "Stopping…");
+        } else if token.directory.is_some() {
+            if ui
+                .button("Stop")
+                .on_hover_text("Stop at the next safe point")
+                .clicked()
+            {
+                token.requested = true;
+                let worker = Arc::clone(cancel);
+                std::thread::spawn(move || {
+                    worker.lock().unwrap_or_else(|e| e.into_inner()).request();
+                });
+            }
+            if token.failed {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "Couldn’t stop the job. Try again.",
+                );
+            }
+        }
+    }
+
     pub fn show(&self, ctx: &egui::Context) {
         let update = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let seconds = self.started.elapsed().as_secs();
+        let duration = elapsed(self.started.elapsed().as_secs());
+        let determinate = update.total > 0;
         egui::TopBottomPanel::bottom("job-progress")
             .frame(
                 egui::Frame::new()
-                    .fill(PANEL)
-                    .inner_margin(egui::Margin::symmetric(24, 13)),
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(16, 10)),
             )
             .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing.y = 7.;
+                ui.spacing_mut().item_spacing = egui::vec2(8., 6.);
                 ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::Spinner::new().size(17.).color(MINT));
-                    ui.label(egui::RichText::new(self.title).font(bold(15.)).color(PAPER));
-                    if !update.stage.is_empty() && self.title != update.stage {
-                        ui.colored_label(SUB, format!("·  {}", update.stage));
+                    if !determinate {
+                        ui.add(egui::Spinner::new().size(16.).color(accent(ui)));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(cancel) = &self.cancel {
-                            if let Ok(mut token) = cancel.try_lock() {
-                                if token.requested {
-                                    ui.colored_label(MINT, "Stop requested");
-                                } else if token.directory.is_some() {
-                                    if ui
-                                        .button("Stop")
-                                        .on_hover_text("Stop at the next safe point")
-                                        .clicked()
-                                    {
-                                        token.request();
-                                    }
-                                    if token.failed {
-                                        ui.colored_label(
-                                            ui.visuals().error_fg_color,
-                                            "Couldn’t request stop",
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                        ui.colored_label(
-                            SUB,
-                            format!("{}:{:02} elapsed", seconds / 60, seconds % 60),
-                        );
-                    });
+                    ui.label(
+                        egui::RichText::new(self.title)
+                            .font(bold(14.))
+                            .color(paper(ui)),
+                    );
+                    if !update.stage.is_empty() && self.title != update.stage {
+                        ui.colored_label(sub(ui), &update.stage);
+                    }
+                    self.stop_button(ui);
                 });
-                if update.total > 0 {
+                if determinate {
                     let fraction = update.done as f32 / update.total as f32;
                     ui.add(
                         egui::ProgressBar::new(fraction)
-                            .fill(MINT)
-                            .desired_height(6.),
+                            .fill(accent_bg(ui))
+                            .desired_height(5.),
                     );
-                    ui.horizontal_wrapped(|ui| {
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if determinate {
+                        let percent = u128::from(update.done) * 100 / u128::from(update.total);
                         ui.label(
-                            egui::RichText::new(format!("{:.0}%", (fraction * 100.).floor()))
-                                .color(MINT)
-                                .font(bold(13.)),
-                        );
-                        ui.colored_label(
-                            PAPER,
-                            format!(
-                                "{} of {}",
+                            egui::RichText::new(format!(
+                                "{} of {} ({percent}%)",
                                 count(update.done as usize),
                                 count(update.total as usize)
-                            ),
+                            ))
+                            .size(13.)
+                            .color(paper(ui)),
                         );
-                        if update.bytes > 0 {
-                            ui.colored_label(
-                                SUB,
-                                format!("·  {:.1} MiB verified", update.bytes as f64 / 1_048_576.),
-                            );
-                        }
-                        if self.mounted {
-                            ui.colored_label(SUB, "·  Keep drives connected");
-                        }
-                    });
-                } else if self.mounted {
-                    ui.colored_label(SUB, "Keep drives connected until this finishes.");
-                }
+                    }
+                    if update.bytes > 0 {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{:.1} MB verified",
+                                update.bytes as f64 / 1_000_000.
+                            ))
+                            .size(13.)
+                            .color(sub(ui)),
+                        );
+                    }
+                    ui.label(
+                        egui::RichText::new(format!("{duration} elapsed"))
+                            .size(13.)
+                            .color(sub(ui)),
+                    );
+                    if self.mounted {
+                        ui.label(
+                            egui::RichText::new("Keep drives connected.")
+                                .size(13.)
+                                .color(sub(ui)),
+                        );
+                    }
+                });
             });
+    }
+}
+
+fn elapsed(seconds: u64) -> String {
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    if minutes < 60 {
+        format!("{minutes}:{seconds:02}")
+    } else {
+        format!("{}:{:02}:{seconds:02}", minutes / 60, minutes % 60)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn long_scans_show_hours_and_minutes() {
+        assert_eq!(elapsed(0), "0:00");
+        assert_eq!(elapsed(125), "2:05");
+        assert_eq!(elapsed(3661), "1:01:01");
+    }
+
     #[test]
     fn labels_distinguish_checks_and_long_jobs_without_exposing_paths() {
         for (args, title) in [

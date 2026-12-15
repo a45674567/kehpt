@@ -1,45 +1,61 @@
 use super::*;
 use canvas::count;
 use egui::{vec2, Align, Frame, Layout, Rect, ScrollArea, UiBuilder};
-use horizon::{basename, bold, card, MINT, PANEL, SUB};
+use theme::{basename, bold, card};
 
 impl Workspace {
     fn cull(&mut self, ui: &mut Ui) {
-        label(ui, "Genre");
-        ui.horizontal_wrapped(|ui| {
-            for genre in [
-                "General",
-                "Wedding",
-                "Portrait",
-                "Event",
-                "Sport",
-                "Landscape",
-                "Documentary",
-            ] {
-                if choice(ui, genre, self.genre.eq_ignore_ascii_case(genre)) {
-                    self.genre = genre.to_ascii_lowercase();
-                }
-            }
+        card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                label(ui, "Genre");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("genre")
+                        .width(156.)
+                        .height(340.)
+                        .selected_text(format!(
+                            "{}{}",
+                            self.genre[..1].to_ascii_uppercase(),
+                            &self.genre[1..]
+                        ))
+                        .show_ui(ui, |ui| {
+                            for genre in [
+                                "General",
+                                "Wedding",
+                                "Portrait",
+                                "Event",
+                                "Sport",
+                                "Landscape",
+                                "Documentary",
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.genre,
+                                    genre.to_ascii_lowercase(),
+                                    genre,
+                                );
+                            }
+                        });
+                });
+            });
+            note(
+                ui,
+                match self.genre.as_str() {
+                    "wedding" => "Gives extra weight to open eyes and sharpness.",
+                    "portrait" => "Prioritises sharp faces and open eyes.",
+                    "event" => "Balances exposure and sharpness with open eyes and expression.",
+                    "sport" => "Prioritises sharpness to catch fast action.",
+                    "landscape" => "Ranks detail and exposure without scoring faces.",
+                    "documentary" => "Gives more weight to expression and open eyes.",
+                    _ => "Balances sharpness, exposure, open eyes and expression.",
+                },
+            );
         });
-        note(
-            ui,
-            match self.genre.as_str() {
-                "wedding" => "Gives extra weight to open eyes and sharpness.",
-                "portrait" => "Prioritises sharp faces and open eyes.",
-                "event" => "Balances exposure and sharpness with open eyes and expression.",
-                "sport" => "Prioritises sharpness to catch fast action.",
-                "landscape" => "Ranks detail and exposure without scoring faces.",
-                "documentary" => "Gives more weight to expression and open eyes.",
-                _ => "Balances sharpness, exposure, open eyes and expression.",
-            },
-        );
-        ui.add_space(4.);
-        card().show(ui, |ui| {
-            label(ui, "Target share to keep");
+        card(ui).show(ui, |ui| {
+            label(ui, "Photos to Keep");
             ui.horizontal(|ui| {
                 ui.style_mut()
                     .text_styles
-                    .insert(egui::TextStyle::Button, bold(29.));
+                    .insert(egui::TextStyle::Button, bold(19.));
                 ui.add(
                     egui::DragValue::new(&mut self.percent)
                         .range(1..=100)
@@ -64,11 +80,6 @@ impl Workspace {
             });
             ui.spacing_mut().slider_width = ui.available_width();
             ui.spacing_mut().slider_rail_height = 6.;
-            ui.visuals_mut().selection.bg_fill = horizon::PAPER;
-            ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(85);
-            ui.visuals_mut().widgets.hovered.bg_fill = MINT;
-            ui.visuals_mut().widgets.active.bg_fill = MINT;
-            ui.visuals_mut().extreme_bg_color = Color32::from_gray(86);
             ui.add(
                 egui::Slider::new(&mut self.percent, 1..=100)
                     .show_value(false)
@@ -79,23 +90,32 @@ impl Workspace {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| note(ui, "100%"));
             });
         });
-        ui.checkbox(&mut self.pair_raw_jpeg, "Pair RAW + JPEG")
+        card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            crate::theme::check(ui, &mut self.pair_raw_jpeg, "Pair RAW + JPEG")
             .on_hover_text(
             "Review the RAW once and copy both originals together. Keep this on when re-culling.",
         );
-        ui.collapsing("Burst options", |ui| {
-            ui.checkbox(&mut self.protect_variations, "Separate creative variations")
+            ui.separator();
+            ui.collapsing("Burst Options", |ui| {
+                crate::theme::check(
+                    ui,
+                    &mut self.protect_variations,
+                    "Separate creative variations",
+                )
                 .on_hover_text(
                     "Give strong changes in colour, brightness or framing their own candidate.",
                 );
-            ui.checkbox(
-                &mut self.protect_brackets,
-                "Keep exposure brackets together",
-            )
-            .on_hover_text("Keep full sets even above your target, respecting manual rejects.");
+                crate::theme::check(
+                    ui,
+                    &mut self.protect_brackets,
+                    "Keep exposure brackets together",
+                )
+                .on_hover_text("Keep full sets even above your target, respecting manual rejects.");
+            });
         });
         note(ui, "Your manual ratings and flags always take priority.");
-        if primary(ui, "Cull shoot", self.strip.files.is_some_and(|n| n > 0)) {
+        if primary(ui, "Cull Shoot", self.strip.files.is_some_and(|n| n > 0)) {
             let shoot = self.shoot.clone();
             let percent = self.percent.to_string();
             let genre = self.genre.clone();
@@ -129,15 +149,15 @@ impl Workspace {
             }
             return;
         }
-        if action(ui, "Open Studio   ·   RAW, enhance & merge", true, false) {
+        if action(ui, "Open Studio", true, false) {
             self.studio.open = true;
         }
         ui.add_space(6.);
         let has = !shoot.is_empty() && self.strip.kept.is_some();
-        card().show(ui,|ui|{
+        card(ui).show(ui,|ui|{
             ui.set_width(ui.available_width());
             if let Some(n)=self.strip.kept{
-                ui.label(RichText::new(canvas::quantity(n,"keeper")).font(bold(26.)));
+                ui.label(RichText::new(canvas::quantity(n,"keeper")).font(bold(18.)));
                 note(ui,"Review decisions in the contact sheet. Open a frame to compare or develop it.");
             }else{
                 label(ui,"Start with a shortlist");
@@ -147,7 +167,7 @@ impl Workspace {
             if has{
                 let editor=self.editor.clone();let copies=self.editor_copies.clone();
                 let ready=editor.is_empty()||self.open_original||!copies.is_empty();
-                if primary(ui,"Open contact sheet",ready){
+                if primary(ui,"Open Contact Sheet",ready){
                     let mut args=vec!["review",&shoot];
                     if !editor.is_empty(){args.extend(["--editor",&editor]);if !self.open_original{args.extend(["--editor-copies",&copies]);}}
                     self.launch(&args,true);
@@ -189,12 +209,12 @@ impl Workspace {
                 if ui.button("Cancel").clicked() {
                     self.train_confirm = false;
                 }
-                if action(ui, "Replace & train", has, false) {
+                if action(ui, "Replace and Train", has, false) {
                     self.train_confirm = false;
                     self.launch(&["taste", "train", &shoot, "--project"], false);
                 }
             });
-        } else if action(ui, "Train preferences…", has, false) {
+        } else if action(ui, "Train Preferences…", has, false) {
             self.train_confirm = true;
         }
     }
@@ -202,18 +222,24 @@ impl Workspace {
     fn import(&mut self, ui: &mut Ui) {
         folder(ui, "Source folder", &mut self.card);
         folder(ui, "Save photos to", &mut self.library);
-        ui.horizontal_wrapped(|ui| {
-            label(ui, "Folder layout");
-            egui::ComboBox::from_id_salt("date")
-                .width(180.)
-                .selected_text(assistant::FORMATS[self.import_format].0)
-                .show_ui(ui, |ui| {
-                    for (i, (name, _)) in assistant::FORMATS.iter().enumerate() {
-                        ui.selectable_value(&mut self.import_format, i, *name);
-                    }
+        card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                label(ui, "Folder Layout");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("date")
+                        .width(160.)
+                        .selected_text(assistant::FORMATS[self.import_format].0)
+                        .show_ui(ui, |ui| {
+                            for (i, (name, _)) in assistant::FORMATS.iter().enumerate() {
+                                ui.selectable_value(&mut self.import_format, i, *name);
+                            }
+                        });
                 });
+            });
+            ui.separator();
+            theme::check(ui, &mut self.use_backup, "Make a second copy");
         });
-        ui.checkbox(&mut self.use_backup, "Make a second copy");
         if self.use_backup {
             folder(ui, "Second copy", &mut self.backup);
         }
@@ -239,7 +265,7 @@ impl Workspace {
             },
         );
         ui.horizontal_wrapped(|ui| {
-            for (button, flag) in [("Check import", "--dry-run"), ("Copy & verify", "--yes")] {
+            for (button, flag) in [("Check Import", "--dry-run"), ("Copy and Verify", "--yes")] {
                 if action(ui, button, ready, flag == "--yes") {
                     let (card, library) = (self.card.clone(), self.library.clone());
                     let mut args = vec![
@@ -274,9 +300,9 @@ impl Workspace {
         }
         ui.add_space(5.);
         ui.separator();
-        ui.collapsing("Card assistant",|ui|{
+        ui.collapsing("Card Assistant",|ui|{
             let mut enabled=self.assistant.enabled();
-            if ui.checkbox(&mut enabled,if cfg!(target_os="macos"){"Offer imports when a card connects"}else{"Remember successful imports on this computer"}).changed(){self.assistant.set_enabled(enabled);}
+            if crate::theme::check(ui, &mut enabled,if cfg!(target_os="macos"){"Offer imports when a card connects"}else{"Remember successful imports on this computer"}).changed(){self.assistant.set_enabled(enabled);}
             note(ui,"Kehpt learns the destination, backup and date layout from completed imports on this computer. You decide when to copy.");
             ui.horizontal_wrapped(|ui|{
                 if ui.button("Check for cards").clicked(){self.assistant.check();}
@@ -326,7 +352,7 @@ impl Workspace {
                 self.select_shoot(original);
                 self.new_location = destination;
             }
-            if action(ui, "Verify originals", !self.shoot.is_empty(), false) {
+            if action(ui, "Verify Originals", !self.shoot.is_empty(), false) {
                 self.launch(&["verify", &self.shoot.clone()], false);
             }
         }
@@ -339,7 +365,7 @@ impl Workspace {
         let (drive, path) = (self.drive.clone(), self.new_location.clone());
         let valid = !path.is_empty() && (!self.recover_drive || !drive.trim().is_empty());
         ui.horizontal_wrapped(|ui| {
-            for (name, check) in [("Check new location", true), ("Reconnect", false)] {
+            for (name, check) in [("Check New Location", true), ("Reconnect", false)] {
                 if action(ui, name, valid, !check) {
                     let mut args = if self.recover_drive {
                         vec!["library", "relink", &drive, &path]
@@ -364,19 +390,23 @@ impl Workspace {
             "e.g. Studio archive",
             false,
         );
-        ui.checkbox(&mut self.deep, "Deep scan");
-        note(
-            ui,
-            "Reads every file to verify its contents. Large drives can take hours.",
-        );
-        ui.checkbox(&mut self.places, "Include locations on the offline map");
-        note(
-            ui,
-            "Scanning with this off clears saved locations for this source.",
-        );
+        card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            crate::theme::check(ui, &mut self.deep, "Deep scan");
+            note(
+                ui,
+                "Reads every file to verify its contents. Large drives can take hours.",
+            );
+            ui.separator();
+            theme::check(ui, &mut self.places, "Include locations on the offline map");
+            note(
+                ui,
+                "Scanning with this off clears saved locations for this source.",
+            );
+        });
         if primary(
             ui,
-            "Scan media",
+            "Scan Media",
             !self.volume.is_empty() && !self.drive.trim().is_empty(),
         ) {
             let volume = self.volume.clone();
@@ -401,7 +431,7 @@ impl Workspace {
             note(ui,"Connect an account with rclone config, then enter the remote name without a colon.");
             ui.horizontal_wrapped(|ui|{ui.label("Remote");ui.text_edit_singleline(&mut self.remote);});
             note(ui,"Read-only access. Browsing and playback use your connection and data allowance.");
-            if primary(ui,"Browse cloud storage",!self.remote.trim().is_empty()){
+            if action(ui,"Browse Cloud Storage",!self.remote.trim().is_empty(),false){
                 let name=self.remote.trim().to_owned();self.launch(&["library","cloud",&name],true);
             }
         });
@@ -409,11 +439,21 @@ impl Workspace {
             if let Some(args) = self.search.controls(ui, &self.drive) {
                 self.launch(&args.iter().map(String::as_str).collect::<Vec<_>>(), false);
             }
-            if primary(ui, "Index video frames", !self.drive.trim().is_empty()) {
+            if action(
+                ui,
+                "Index Video Frames",
+                !self.drive.trim().is_empty(),
+                false,
+            ) {
                 self.launch(&["library", "index-videos", &self.drive.clone()], false);
             }
             note(ui, "For deep-scanned drives. Requires FFmpeg and FFprobe.");
-            if primary(ui, "Find faces in previews", !self.drive.trim().is_empty()) {
+            if action(
+                ui,
+                "Find Faces in Previews",
+                !self.drive.trim().is_empty(),
+                false,
+            ) {
                 self.launch(&["library", "faces", "--drive", &self.drive.clone()], false);
             }
             note(ui, "Review and name groups in People.");
@@ -421,7 +461,7 @@ impl Workspace {
     }
 
     fn catalogue(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Your catalogue").font(bold(26.)));
+        ui.label(RichText::new("Your Catalogue").font(bold(18.)));
         if let Some(error) = &self.strip.error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         } else if self.strip.loading() {
@@ -440,7 +480,7 @@ impl Workspace {
             canvas::empty_catalogue(ui, ui.available_height().min(525.) - 18.);
         }
         if !self.strip.drives.is_empty() {
-            if primary(ui, "Browse library", true) {
+            if action(ui, "Browse Library", true, false) {
                 let grade = self.library_grade.args();
                 let mut args = vec!["library", "browse"];
                 args.extend(grade.iter().map(String::as_str));
@@ -478,13 +518,13 @@ impl Workspace {
                         if d.deep { "Deep" } else { "Quick" }
                     ),
                 );
-                ui.add(egui::Label::new(RichText::new(&d.root).color(SUB)).truncate())
+                ui.add(egui::Label::new(RichText::new(&d.root).color(theme::sub(ui))).truncate())
                     .on_hover_text(&d.root);
             }
         }
     }
     fn steps(&self, ui: &mut Ui) {
-        ui.label(RichText::new("Moving your files").font(bold(25.)));
+        ui.label(RichText::new("Moving Your Files").font(bold(18.)));
         for (i, (title, text)) in [
             (
                 "Verify",
@@ -513,13 +553,14 @@ impl Workspace {
             ui.add_space(10.);
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(28., 28.), egui::Sense::hover());
-                ui.painter().circle_filled(r.center(), 14., horizon::RAISED);
+                ui.painter()
+                    .circle_filled(r.center(), 14., theme::raised(ui));
                 ui.painter().text(
                     r.center(),
                     egui::Align2::CENTER_CENTER,
                     i + 1,
                     bold(14.),
-                    ACCENT,
+                    theme::accent(ui),
                 );
                 label(ui, title);
             });
@@ -548,29 +589,36 @@ impl Workspace {
         if !self.switching {
             return;
         }
-        let mut open = true;
-        egui::Window::new("Open shoot")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(480.)
-            .anchor(egui::Align2::CENTER_CENTER, vec2(0., 0.))
+        let frame = Frame::popup(&ctx.style()).inner_margin(20);
+        let dialog = egui::Modal::new(egui::Id::new("open-shoot"))
+            .frame(frame)
             .show(ctx, |ui| {
-                ui.set_width(475.);
+                ui.set_width((ctx.screen_rect().width() - 64.).clamp(250., 440.));
+                ui.heading("Open Shoot");
+                note(ui, "Use the same folder in Cull, Review and Deliver.");
                 folder(ui, "Shoot folder", &mut self.next_shoot);
-                note(
-                    ui,
-                    "This folder follows you through Cull, Review and Deliver.",
-                );
-                if primary(ui, "Open shoot", !self.next_shoot.trim().is_empty()) {
-                    self.select_shoot(self.next_shoot.trim().to_owned());
-                    if self.page > 2 {
-                        self.page = 0;
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() {
+                        self.switching = false;
+                        return;
                     }
-                    self.switching = false;
-                }
+                    let ready = !self.next_shoot.trim().is_empty();
+                    if primary(ui, "Open", ready)
+                        || (ready
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            && !ui.ctx().wants_keyboard_input())
+                    {
+                        self.select_shoot(self.next_shoot.trim().to_owned());
+                        if self.page > 2 {
+                            self.page = 0;
+                        }
+                        self.switching = false;
+                    }
+                });
             });
-        self.switching &= open && !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if dialog.should_close() {
+            self.switching = false;
+        }
     }
 
     fn activity(&mut self, ctx: &egui::Context) {
@@ -584,7 +632,7 @@ impl Workspace {
         egui::TopBottomPanel::bottom("activity")
             .frame(
                 Frame::new()
-                    .fill(PANEL)
+                    .fill(ctx.style().visuals.window_fill)
                     .inner_margin(egui::Margin::symmetric(24, 12)),
             )
             .show(ctx, |ui| {
@@ -608,7 +656,7 @@ impl Workspace {
                             if self.error {
                                 ui.visuals().error_fg_color
                             } else {
-                                MINT
+                                theme::success(ui)
                             },
                             if self.error {
                                 "Couldn’t finish"
@@ -632,7 +680,11 @@ impl Workspace {
     fn offer(&mut self, ctx: &egui::Context) {
         if let Some(o) = self.assistant.offer().cloned() {
             egui::TopBottomPanel::top("card")
-                .frame(card())
+                .frame(
+                    Frame::new()
+                        .fill(ctx.style().visuals.window_fill)
+                        .inner_margin(12),
+                )
                 .show(ctx, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         label(ui, &format!("Card connected   ·   {}", o.card));
@@ -668,23 +720,16 @@ impl Workspace {
             self.assistant.update(ctx);
         }
         let old_page = self.page;
-        egui::TopBottomPanel::top("header")
-            .frame(
-                Frame::new()
-                    .fill(horizon::BG)
-                    .stroke(egui::Stroke::new(1.0_f32, horizon::RAISED)),
-            )
-            .exact_height(if ctx.screen_rect().height() > 790. {
-                78.
-            } else {
-                64.
-            })
-            .show(ctx, |ui| {
-                if horizon::header(ui, &self.logo, &mut self.page, &self.shoot, !busy) {
-                    self.next_shoot = self.shoot.clone();
-                    self.switching = true;
-                }
-            });
+        if self.navigation.show(
+            ctx,
+            &mut self.page,
+            &self.shoot,
+            !busy && !self.switching,
+            self.studio.open,
+        ) {
+            self.next_shoot = self.shoot.clone();
+            self.switching = true;
+        }
         if old_page != self.page {
             if old_page == 1 {
                 self.studio.pause();
@@ -736,7 +781,11 @@ impl Workspace {
             28
         };
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(horizon::BG).inner_margin(margin))
+            .frame(
+                Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(margin),
+            )
             .show(ctx, |ui| {
                 let browse_card = self.page == 3 && !self.strip.sheet.tiles.is_empty();
                 if (busy && !browse_card) || self.switching {
@@ -744,16 +793,23 @@ impl Workspace {
                 }
                 let area = ui.max_rect();
                 let width = area.width().min(1430.);
-                let gap = (width * 0.043).min(62.);
-                let narrow = width < 900. || area.height() < 390.;
+                let gap = 24.;
+                let empty = match self.page {
+                    0..=2 if !video && !(self.page == 1 && self.studio.open) => {
+                        self.shoot.is_empty()
+                    }
+                    3 => self.card.is_empty(),
+                    _ => false,
+                };
+                let narrow = empty || width < 790. || area.height() < 390.;
                 let form = if narrow {
-                    width.min(610.)
+                    width.min(580.)
                 } else {
-                    (width * 0.416).clamp(458., 580.)
+                    (width * 0.44).clamp(420., 500.)
                 };
                 let mut right = Rect::from_center_size(area.center(), vec2(form, area.height()));
                 if !narrow {
-                    right = right.translate(vec2((width - form) / 2. - gap * 0.46, 0.));
+                    right = right.translate(vec2((width - form) / 2., 0.));
                     let left = Rect::from_min_max(
                         area.center_top() - vec2(width / 2., 0.),
                         right.left_bottom() - vec2(gap, 0.),
@@ -783,7 +839,7 @@ impl Workspace {
                                 }
                             }
                         } else {
-                            card().show(ui, |ui| {
+                            card(ui).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.set_min_height((left.height() - 40.).max(60.));
                                 ScrollArea::vertical()
@@ -793,7 +849,6 @@ impl Workspace {
                                         if self.page == 4 {
                                             self.catalogue(ui);
                                         } else {
-                                            ui.add_space(((left.height() - 470.) / 2.).max(0.));
                                             self.steps(ui);
                                         }
                                     });
@@ -806,44 +861,61 @@ impl Workspace {
                         .id_salt(("settings", self.page))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            if right.height() < 645. {
-                                ui.spacing_mut().item_spacing.y = 5.;
-                                ui.spacing_mut().interact_size.y = 27.;
-                            }
-                            if self.page != 1 || !self.studio.open {
-                                ui.add_space(
-                                    ((right.height()
-                                        - [635., 570., 680., 650., 610., 530.][self.page])
-                                        / 2.)
-                                        .clamp(0., 96.),
-                                );
-                            }
                             if self.page == 1 && self.studio.open {
-                                ui.horizontal(|ui| {
-                                    horizon::symbol(
-                                        ui.painter(),
-                                        1,
-                                        ui.cursor().min + vec2(10., 17.),
-                                        ACCENT,
-                                    );
-                                    ui.add_space(28.);
-                                    ui.label(RichText::new("Studio").font(bold(27.)));
-                                });
                                 if narrow {
                                     self.studio.stage(ui);
                                 }
                             } else {
-                                horizon::heading(ui, self.page);
+                                let (title, description) = [
+                                    (
+                                        "Cull Photos",
+                                        "Choose how many photos to keep from each shoot.",
+                                    ),
+                                    (
+                                        "Review Photos",
+                                        "Compare similar frames, rate photos and edit your picks.",
+                                    ),
+                                    (
+                                        "Deliver Photos",
+                                        "Select a format and destination for your finished work.",
+                                    ),
+                                    (
+                                        "Import Photos",
+                                        "Copy photos into dated folders and verify each copy.",
+                                    ),
+                                    (
+                                        "Add a Source",
+                                        "Index a folder or drive to browse its photos offline.",
+                                    ),
+                                    (
+                                        "Reconnect Files",
+                                        "Update the links to a folder or drive you moved.",
+                                    ),
+                                ][self.page];
+                                ui.heading(title);
+                                note(ui, description);
+                                ui.add_space(6.);
                             }
                             if narrow {
                                 if self.page == 5 {
                                     ui.collapsing("Four steps to reconnect", |ui| self.steps(ui));
                                 }
-                                if self.page < 3 && !video && !(self.page == 1 && self.studio.open)
+                                if self.page < 3
+                                    && !video
+                                    && self.shoot.is_empty()
+                                    && !(self.page == 1 && self.studio.open)
                                 {
-                                    let mut shoot = self.shoot.clone();
-                                    folder(ui, "Shoot folder", &mut shoot);
-                                    self.select_shoot(shoot);
+                                    card(ui).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal_wrapped(|ui| {
+                                            label(ui, "No Shoot Open");
+                                            if ui.button("Open Shoot…").clicked() {
+                                                self.next_shoot.clear();
+                                                self.switching = true;
+                                            }
+                                        });
+                                        note(ui, "Open a folder or drop it here to get started.");
+                                    });
                                 }
                                 if self.page == 3 {
                                     canvas::compact_sheet(ui, &mut self.strip);

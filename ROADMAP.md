@@ -20,7 +20,7 @@ Tracks releases against the feature parity map in `GOALS.md` section 3.
 - `CULL-07` (partial): star ratings (`0`–`5`), side-by-side burst survey mode (`S`), and minimum-star filter in `kehpt review` (`POST /api/rate/<id>`).
 - `ING-01`: `kehpt import --rename` and `kehpt import --cull`.
 - `ALB-03` / evaluation: `kehpt copy-picks --min-stars N` and `kehpt eval --min-stars N`.
-- `CULL-02` / `CULL-03` / `PLAT-03`: OpenCV `< 5` cap + graceful cascade fallback warning; genre changes re-score from stored sub-scores; `Cmd+R` reload fix and `kehpt` branding in review UI & TUI.
+- `CULL-02` / `CULL-03` / `PLAT-03`: OpenCV `< 5` cap + graceful cascade fallback warning; genre changes re-score from stored sub-scores; `Cmd+R` reload fix and the Kehpt name in the review and terminal interfaces.
 - `CULL-08`: `kehpt insights` (`--apply`, `--reset`, `.kehpt_weights.json`) and Phase 2 learned taste model (`kehpt/taste.py`, `kehpt taste train/apply/status/predict/reset`, `kehpt cull --taste`, `corrections.embedding_json`, optional `onnxruntime` embedder).
 
 ## Release candidate 0.5.0rc1

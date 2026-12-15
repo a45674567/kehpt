@@ -1,5 +1,5 @@
 """Local browser screens and self-contained gallery exports."""
 
-from .horizon import embed_theme
+from .theme import embed_theme
 
 __all__ = ["embed_theme"]
