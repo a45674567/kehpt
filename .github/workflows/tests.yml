@@ -52,9 +52,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri libraw-dev ffmpeg
+          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri libraw-dev ffmpeg rclone
           cargo test --release --locked --offline -p kehpt --test system_raw -- --ignored
           cargo test --release --locked --offline --workspace --test video -- --ignored
+          cargo test --release --locked --offline -p kehpt --test cloud -- --ignored
           bash tools/desktop/linux.sh
       - name: Install, check and uninstall the Windows desktop package
         if: runner.os == 'Windows'

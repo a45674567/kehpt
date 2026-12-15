@@ -80,6 +80,12 @@ enum Action {
     Transcript {
         asset: i64,
     },
+    /// Browse one configured rclone remote in a read-only session
+    Cloud {
+        remote: String,
+        #[command(flatten)]
+        server: crate::web::ServerArgs,
+    },
     Browse {
         #[arg(long, default_value_t = 7843)]
         port: u16,
@@ -633,6 +639,9 @@ pub fn transcript(conn: &Connection, id: i64) -> Result<Value> {
     Ok(v)
 }
 pub fn run(args: Library) -> Result<Value> {
+    if let Action::Cloud { remote, server } = &args.action {
+        return crate::cloud::run(remote, server);
+    }
     let dir = destination(&args.store.unwrap_or(home()?.join("catalog")))?;
     if let Action::Scan { folder, .. } = &args.action {
         transfer::separate(&root(folder)?, &dir)?;
@@ -742,6 +751,7 @@ pub fn run(args: Library) -> Result<Value> {
             }
             Ok(json!({"transcribed":done,"cached":eligible.len()-done}))
         }
+        Action::Cloud { .. } => unreachable!(),
         Action::Browse {
             port,
             no_browser,

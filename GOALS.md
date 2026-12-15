@@ -58,8 +58,8 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`). Rust builds on main also record a scan plan, running copy log and completion status for recovery. |
 | CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. Post-RC1 Rust builds reconnect moved deep-indexed drives after checksum verification. |
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
-| CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
-| CAT-04 | Browse and play cloud files without downloading | PLANNED | |
+| CAT-03 | Connect cloud storage accounts | RC | On main, opt in to a read-only session for one configured rclone remote. Account setup stays in rclone. Provider trials pending. |
+| CAT-04 | Browse and play cloud files without downloading | RC | On main, in-memory listings, folder search, photo previews and range playback without saving local media. Network transfers still apply. |
 | CAT-05 | Find exact duplicates | RC | On main, compare SHA-256 hashes across deep scans, including offline entries. Read-only comparison. |
 | SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
 | SRCH-02 | Visual similarity search | RC | On main, offline pHash, colour and optional CLIP content matching for photos and representative video frames. One frame per clip. |

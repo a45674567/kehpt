@@ -121,6 +121,18 @@ kehpt library find --duplicates --drive Archive
 
 Only entries present at the last deep scan count. A later light or metadata scan removes that drive from this comparison. Two catalogue entries can point at the same physical file when indexed folders overlap. Reconnect, rescan and verify independent backups before removing anything. This view never deletes files. Use **Find similar** for visually related frames with different bytes.
 
+### Browse cloud storage
+
+**Online, optional.** Kehpt can read one account through a separately installed [rclone](https://rclone.org/install/) executable on your PATH. Use a trusted remote with the narrowest read permissions your provider offers. Configure it in rclone. Keep credentials out of Kehpt, filenames and commands.
+
+1. Run `rclone config` to connect your storage. Give the remote a simple name such as `Studio`. Check the name with `rclone listremotes`. It must work without interactive prompts.
+2. In **Library → Cloud storage**, enter `Studio` without the trailing colon. Choose **Browse cloud storage**. The command-line equivalent is `kehpt library cloud Studio`.
+3. Open a folder, search its filenames and select a supported photo or media file. Use **Up** to return or **Refresh** after files change. End the session in Kehpt when finished.
+
+The session lists one folder at a time in memory. Kehpt does not add it to your local catalogue, save a copy of the media, upload changes or store credentials. Rclone manages its own configuration and may refresh account tokens. Folder listings, previews and playback use network data. Each image preview reads the whole JPEG, PNG or WebP, up to 24 MiB. Browser-supported audio and video use requests of up to 4 MiB each. Playback or provider buffering may transfer an entire file. Some providers do not support seeking efficiently.
+
+The browser handles up to 20,000 entries and 8 MiB of listing data per folder. Duplicate names block a listing. Unsupported path components are hidden. Remote names must start with a letter or digit and use 2–128 ASCII letters, digits, spaces, dots, underscores or hyphens. Tests cover an isolated alias and a local WebDAV server. Check performance and account access on your provider before relying on it.
+
 ### Browse a drive by place
 
 In **Library**, choose a folder and enable **Index GPS for the offline Places map** before scanning. Choose **Browse library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.

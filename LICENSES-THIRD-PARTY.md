@@ -103,6 +103,8 @@ The native build includes Rust dependencies pinned in Cargo.lock and bundled SQL
 
 The native program optionally loads separately installed LibRaw, MediaPipe Tasks 1.4.0 and ONNX Runtime libraries and invokes FFmpeg, FFprobe, curl and whisper.cpp command-line tools. These programs and the CLIP and Whisper weights are separate downloads. Speech setup pins the ggml-tiny.bin conversion from ggerganov/whisper.cpp at revision 5359861c739e955e79d9a303bcbc70fb988958b1.
 
+The optional cloud browser invokes a separately installed [rclone](https://rclone.org/) executable under the [MIT licence](https://github.com/rclone/rclone/blob/master/COPYING). Kehpt does not bundle rclone or its provider plug-ins.
+
 ## Desktop packages
 
 The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. Kehpt adds a C interface for the camera white balance option to LibRaw on 2026-12-15. The notices directory includes LibRaw's copyright file, license, unmodified upstream source archive, the complete LGPL 2.1 extension `camera-wb.inc` and build scripts. The script `tools/desktop/raw.sh` appends that file to `src/libraw_c_api.cpp` before compilation on all platforms. Windows completes compilation with `tools/desktop/windows.ps1`. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.

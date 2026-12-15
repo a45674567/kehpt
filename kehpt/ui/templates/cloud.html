@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud storage · Kehpt</title>
+<!-- Horizon -->
+<style>
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:14px/1.45 var(--font);margin:0}
+header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:16px 4vw;border-bottom:1px solid var(--line)}
+header span:last-child{margin-left:auto;color:var(--accent)}
+h1,h2{font:600 19px/1.3 var(--rounded);margin:0;overflow-wrap:anywhere}
+h2{font-size:16px;margin-bottom:12px}
+main{padding:24px 4vw}
+button,input{background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:9px 14px;font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+button:enabled:hover,button[aria-pressed=true]{border-color:var(--accent)}
+#path{overflow-wrap:anywhere;flex:1;min-width:120px}
+input{min-width:0;width:min(100%,280px)}
+p,small{color:var(--muted)}
+.error{color:var(--red)}
+.columns{display:grid;grid-template-columns:minmax(270px,2fr) minmax(0,3fr);gap:24px}
+#files{display:grid;gap:5px;max-height:65dvh;overflow:auto}
+#files button{display:grid;grid-template-columns:52px 1fr auto;text-align:left;align-items:center;gap:12px;overflow-wrap:anywhere}
+#files b{font-weight:500;color:var(--accent);font-size:12px}
+#files small{white-space:nowrap}
+#preview{padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:14px;text-align:center;display:grid;place-content:center;min-height:30dvh;min-width:0;grid-template-columns:minmax(0,1fr)}
+video,audio,img{display:block;width:100%;max-height:60dvh;object-fit:contain}
+.row{justify-content:space-between;margin-top:10px}
+@media(max-width:760px){.columns{grid-template-columns:minmax(0,1fr);gap:12px}#preview{grid-row:1;min-height:80px}video,img{max-height:35dvh}#files{max-height:44dvh}header span:last-child{margin-left:0}}
+</style>
+</head>
+<body>
+<header><span class="signature" role="img" aria-label="Kehpt"></span><h1>Cloud storage</h1><span>Online · Read only</span></header>
+<main>
+<nav aria-label="Cloud folders">
+<button id="up" disabled>Up</button><strong id="path" dir="auto">Connecting…</strong>
+<input id="filter" type="search" placeholder="Search this folder" aria-label="Search this folder">
+<button id="refresh">Refresh</button>
+</nav>
+<p id="status" role="status"></p>
+<div class="columns">
+<section aria-label="Folder contents">
+<div id="files"></div>
+<div class="row"><button id="prev">Previous</button><span id="count"></span><button id="next">Next</button></div>
+</section>
+<section id="preview" aria-label="Media preview" aria-live="polite"></section>
+</div>
+<p>Opening a photo transfers the whole image, up to 24 MiB. Audio and video use range requests. Playback may transfer the full file. Your provider’s data charges may apply.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let files=[],offset=0,busy=false,active=null,depth=0;
+const limit=100;
+function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function clear(){
+  const media=document.querySelector('video,audio');
+  if(media){media.pause();media.removeAttribute('src');media.load()}
+  active=null;
+  el('preview').replaceChildren(node('p','Choose a photo, video or audio file to preview.'));
+}
+function preview(file,button){
+  clear();
+  document.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+  button.setAttribute('aria-pressed','true');active=file.id;
+  const type=file.mime.split('/')[0];
+  const media=document.createElement(type==='image'?'img':type);
+  if(type==='image')media.alt=file.name;
+  else{media.controls=true;media.preload='metadata';media.setAttribute('playsinline','')}
+  media.onerror=()=>{
+    if(active===file.id&&media.isConnected)el('preview').replaceChildren(node('p','Preview unavailable. Refresh the folder and check your connection or browser codec support.'));
+  };
+  el('preview').replaceChildren(node('h2',file.name),media);
+  media.src='/media/'+file.id;
+}
+function draw(){
+  const q=el('filter').value.trim().toLocaleLowerCase();
+  const results=q?files.filter(f=>f.name.toLocaleLowerCase().includes(q)):files;
+  const rows=results.slice(offset,offset+limit);
+  el('files').replaceChildren();
+  for(const file of rows){
+    const b=document.createElement('button');
+    b.disabled=busy||(!file.folder&&!file.mime);
+    const type=file.folder?'Folder':file.mime?.split('/')[0]||'File';
+    b.append(node('b',type),node('span',file.name),node('small',file.folder?'›':file.size<0?'':(file.size/1048576).toFixed(1)+' MiB'));
+    if(!file.folder)b.setAttribute('aria-pressed',String(file.id===active));
+    b.onclick=()=>file.folder?openFolder(file.id):preview(file,b);
+    el('files').append(b);
+  }
+  el('files').scrollTop=0;
+  el('count').textContent=results.length?(offset+1)+'–'+(offset+rows.length)+' of '+results.length:'No matches';
+  el('prev').disabled=busy||offset===0;
+  el('next').disabled=busy||offset+limit>=results.length;
+  el('up').disabled=busy||!depth;
+  el('refresh').disabled=busy;
+}
+async function openFolder(target){
+  if(busy)return;
+  busy=true;clear();draw();
+  el('status').className='';el('status').textContent='Reading folder…';
+  try{
+    const res=await fetch('/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Could not read folder.');
+    depth=data.parts.length;
+    el('path').textContent=[data.remote,...data.parts].join('  /  ');
+    files=data.files.sort((a,b)=>Number(b.folder)-Number(a.folder)||a.name.localeCompare(b.name,undefined,{numeric:true}));
+    offset=0;el('filter').value='';
+    el('status').textContent=files.length+' items'+(data.skipped?' · '+data.skipped+' unsupported names hidden':'')+' · Greyed out files have no preview';
+  }catch(e){
+    el('status').className='error';el('status').textContent=e.message;
+    if(!depth&&!files.length)el('path').textContent='Cloud storage';
+  }finally{busy=false;draw()}
+}
+el('prev').onclick=()=>{offset-=limit;draw()};
+el('next').onclick=()=>{offset+=limit;draw()};
+el('filter').oninput=()=>{offset=0;draw()};
+el('up').onclick=()=>openFolder('up');
+el('refresh').onclick=()=>openFolder('refresh');
+openFolder('root');
+</script>
+</body>
+</html>

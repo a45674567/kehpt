@@ -258,6 +258,7 @@ struct Workspace {
     style: String,
     examples: Vec<(String, String)>,
     adaptive: bool,
+    remote: String,
     library_grade: Grade,
     video_grade: Grade,
     video_file: String,
@@ -420,6 +421,7 @@ impl Workspace {
             style: String::new(),
             examples: Vec::new(),
             adaptive: true,
+            remote: String::new(),
             library_grade: Grade::default(),
             video_grade: Grade::default(),
             video_file: String::new(),
@@ -939,6 +941,15 @@ impl Workspace {
                     args.extend(grade.iter().map(String::as_str));
                     self.launch(&args, true);
                 }
+                ui.separator();
+                ui.collapsing("Cloud storage · optional",|ui|{
+                    ui.label("Install rclone and use rclone config to connect an account. Enter its remote name without a colon.");
+                    ui.horizontal_wrapped(|ui|{ui.label("Remote"); ui.text_edit_singleline(&mut self.remote);});
+                    ui.weak("Opens a separate read-only session. Browsing and playback use your connection and provider data allowance.");
+                    if primary(ui,"Browse cloud storage",!self.remote.trim().is_empty()){
+                        let name=self.remote.trim().to_owned();self.launch(&["library","cloud",&name],true);
+                    }
+                });
                 ui.separator();
                 folder(ui, "Drive or folder to index", &mut self.volume);
                 ui.horizontal(|ui| {

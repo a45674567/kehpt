@@ -152,7 +152,18 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
     )
 }
 fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
-    let mime = match ext(p).as_str() {
+    let mime = media_type(p)?;
+    let mut file = File::open(p)?;
+    let n = file.metadata()?.len();
+    media_reply(mime, n, range, |start, count| {
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = vec![];
+        (&mut file).take(count).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    })
+}
+pub fn media_type(p: &Path) -> Result<&'static str> {
+    Ok(match ext(p).as_str() {
         "mp4" => "video/mp4",
         "mov" => "video/quicktime",
         "webm" => "video/webm",
@@ -162,9 +173,14 @@ fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
         "flac" => "audio/flac",
         "m4a" => "audio/mp4",
         _ => bail!("Not playable"),
-    };
-    let mut file = File::open(p)?;
-    let n = file.metadata()?.len();
+    })
+}
+pub fn media_reply(
+    mime: &'static str,
+    n: u64,
+    range: Option<&str>,
+    fetch: impl FnOnce(u64, u64) -> Result<Vec<u8>>,
+) -> Result<Reply> {
     ensure!(n > 0, "Empty file");
     let (start, end) = if let Some(s) = range {
         let (from, to) = s
@@ -187,10 +203,13 @@ fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
         (0, n - 1)
     };
     ensure!(start <= end && end < n, "Invalid range");
-    let end = end.min(start + 4_194_303);
-    file.seek(SeekFrom::Start(start))?;
-    let mut bytes = vec![];
-    file.take(end - start + 1).read_to_end(&mut bytes)?;
+    let end = end.min(start.saturating_add(4_194_303));
+    let count = end - start + 1;
+    let bytes = fetch(start, count)?;
+    ensure!(
+        bytes.len() as u64 == count,
+        "Media changed or read was incomplete"
+    );
     let mut r = reply(mime, bytes);
     r.headers.push(("Accept-Ranges", "bytes".into()));
     if range.is_some() || end < n - 1 {

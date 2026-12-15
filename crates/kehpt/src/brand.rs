@@ -71,6 +71,7 @@ mod tests {
             include_str!("../../../kehpt/ui/templates/edit.html"),
             include_str!("../../../kehpt/ui/templates/proof.html"),
             include_str!("../../../kehpt/ui/templates/library.html"),
+            include_str!("../../../kehpt/ui/templates/cloud.html"),
             include_str!("../../../kehpt/ui/templates/transcript.html"),
         ] {
             let page = embed(template);

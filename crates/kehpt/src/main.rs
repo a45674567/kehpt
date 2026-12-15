@@ -1,6 +1,7 @@
 //! Native Kehpt executable.
 mod brand;
 mod browse;
+mod cloud;
 mod cull;
 mod edit;
 mod faces;
