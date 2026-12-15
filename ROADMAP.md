@@ -32,14 +32,14 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 [Desktop RC 4](https://github.com/a45674567/kehpt/releases) is the public preview. The following work on main is for evaluation ahead of RC 5. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
 - **Review and delivery** support optional creative variation detection and exposure bracket protection, explicit editor hand-off, searchable proofs and local print and digital quote requests.
-- **Develop** supports adaptive colour learning, Camera Raw point curves, the LightCraft colour mixer and vibrance, local linear and radial gradients, spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
+- **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, local linear and radial gradients, spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg.
 - **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. Linux browser checks exercise saved edits and video playback with generated media.
 
 ## Remaining milestones
 
 1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
-2. Add brush and subject masks, profile import and calibrated style evaluation.
+2. Add brush and subject masks and camera profile import. Validate learned styles on held-out, colour-managed reference shoots.
 3. Run the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
 4. Validate remote playback and seeking with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.

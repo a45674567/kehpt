@@ -28,6 +28,29 @@ fn engine() -> std::io::Result<Command> {
     Ok(command)
 }
 
+fn style_summary(v: &serde_json::Value) -> Option<String> {
+    let (improved, pairs) = (v["improved_pairs"].as_u64()?, v["pairs"].as_u64()?);
+    let (original, style) = (v["original_mean"].as_f64()?, v["style_mean"].as_f64()?);
+    let mut text=format!("Closer to the reference on {improved} of {pairs} photos. Lower colour error is better.\nMean CIEDE2000   Original {original:.2}   ·   Style {style:.2}");
+    if v["adaptive"] == true {
+        text.push_str(&format!(
+            "   ·   Global only {:.2}",
+            v["global_mean"].as_f64()?
+        ));
+    }
+    let worst = v["entries"]
+        .as_array()?
+        .iter()
+        .filter_map(|p| Some((p["pair"].as_u64()?, p["style_mean"].as_f64()?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((index, error)) = worst.filter(|_| pairs > 1) {
+        text.push_str(&format!(
+            "\nHighest mean error on pair {index} ({error:.2})."
+        ));
+    }
+    Some(text)
+}
+
 fn run(args: &[String]) -> Result<String, String> {
     let output = engine()
         .and_then(|mut cmd| cmd.args(args).output())
@@ -41,6 +64,9 @@ fn run(args: &[String]) -> Result<String, String> {
         });
     }
     let v: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+    if v["metric"] == "CIEDE2000" {
+        return style_summary(&v).ok_or_else(|| "Incomplete colour report".to_owned());
+    }
     let mut summary = Vec::new();
     for (key, label) in [
         ("total_images", "Photos"),
@@ -272,6 +298,7 @@ struct Workspace {
     delivery_grade: Grade,
     style: String,
     examples: Vec<(String, String)>,
+    test_pairs: Vec<(String, String)>,
     adaptive: bool,
     remote: String,
     library_grade: Grade,
@@ -355,44 +382,46 @@ impl Workspace {
             }
         }
     }
+    fn pair_list(ui: &mut Ui, pairs: &mut Vec<(String, String)>) {
+        for (i, (before, after)) in pairs.iter().enumerate() {
+            let name = |s: &str| {
+                Path::new(s)
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            ui.label(format!("{}   {} → {}", i + 1, name(before), name(after)))
+                .on_hover_text(format!("{before}\n{after}"));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(pairs.len() < 64, egui::Button::new("Add pair…"))
+                .clicked()
+            {
+                if let Some(before) = rfd::FileDialog::new()
+                    .set_title("Choose original")
+                    .pick_file()
+                {
+                    if let Some(after) = rfd::FileDialog::new()
+                        .set_title("Choose finished version")
+                        .pick_file()
+                    {
+                        pairs.push((before.display().to_string(), after.display().to_string()));
+                    }
+                }
+            }
+            if !pairs.is_empty() && ui.button("Remove last pair").clicked() {
+                pairs.pop();
+            }
+        });
+    }
     fn style_controls(&mut self, ui: &mut Ui) {
         ui.collapsing("Learn a style from examples", |ui| {
             ui.label(
                 "Choose the original and the finished version of the same photo for each pair.",
             );
-            for (i, (before, after)) in self.examples.iter().enumerate() {
-                let name = |s: &str| {
-                    Path::new(s)
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned()
-                };
-                ui.label(format!("{}   {} → {}", i + 1, name(before), name(after)))
-                    .on_hover_text(format!("{before}\n{after}"));
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(self.examples.len() < 64, egui::Button::new("Add pair…"))
-                    .clicked()
-                {
-                    if let Some(before) = rfd::FileDialog::new()
-                        .set_title("Choose original")
-                        .pick_file()
-                    {
-                        if let Some(after) = rfd::FileDialog::new()
-                            .set_title("Choose finished version")
-                            .pick_file()
-                        {
-                            self.examples
-                                .push((before.display().to_string(), after.display().to_string()));
-                        }
-                    }
-                }
-                if !self.examples.is_empty() && ui.button("Remove last pair").clicked() {
-                    self.examples.pop();
-                }
-            });
+            Self::pair_list(ui, &mut self.examples);
             ui.checkbox(
                 &mut self.adaptive,
                 "Adapt to each photo’s tones (at least two pairs)",
@@ -447,6 +476,22 @@ impl Workspace {
             ui.weak(
                 "The learned style applies to every eligible frame. Clear it to use saved edits.",
             );
+            ui.collapsing("Test this style on other photos", |ui| {
+                ui.label("Add pairs you left out of training. Match the crop and dimensions of each original and finished photo.");
+                Self::pair_list(ui,&mut self.test_pairs);
+                if self.test_pairs.iter().any(|(source,_)|self.examples.iter().any(|(before,_)|before==source)) {
+                    ui.weak("A test photo is also in your training list. This can make the score look better.");
+                }
+                if ui.add_enabled(!self.test_pairs.is_empty(),egui::Button::new("Measure colour error")).clicked(){
+                    let path=self.style.clone();
+                    let pairs=self.test_pairs.clone();
+                    let mut args=vec!["evaluate-style",&path];
+                    for (before,after) in &pairs {
+                        args.extend(["--pair",before,after]);
+                    }
+                    self.launch(&args,false);
+                }
+            });
         }
     }
 
@@ -506,6 +551,7 @@ impl Workspace {
             delivery_grade: Grade::default(),
             style: String::new(),
             examples: Vec::new(),
+            test_pairs: Vec::new(),
             adaptive: true,
             remote: String::new(),
             library_grade: Grade::default(),
@@ -1273,6 +1319,14 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn style_results_compare_baselines_and_identify_the_worst_pair() {
+        let report = serde_json::json!({"pairs":2,"improved_pairs":1,"original_mean":2.5,"global_mean":2.7,"style_mean":2.1,"adaptive":true,"entries":[{"pair":1,"style_mean":4.0},{"pair":2,"style_mean":0.2}]});
+        let s = style_summary(&report).unwrap();
+        assert!(
+            s.contains("1 of 2") && s.contains("Global only 2.70") && s.contains("pair 1 (4.00)")
+        );
+    }
     #[test]
     fn delivery_requires_a_child_folder() {
         for name in ["", "..", "a/b", "a\\b", "C:foo", ".photos"] {

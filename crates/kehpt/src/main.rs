@@ -189,6 +189,12 @@ enum Command {
         #[arg(long)]
         adaptive: bool,
     },
+    /// Measure CIEDE2000 error on held-out, aligned original/reference pairs.
+    EvaluateStyle {
+        profile: PathBuf,
+        #[arg(long, num_args = 2, required = true, value_names=["ORIGINAL","REFERENCE"])]
+        pair: Vec<PathBuf>,
+    },
     /// Show bundled notices.
     Licenses,
 }
@@ -371,6 +377,7 @@ fn run(command: Command) -> Result<Value> {
             pair,
             adaptive,
         } => style::learn(&output, &pair, adaptive),
+        Command::EvaluateStyle { profile, pair } => style::evaluate(&profile, &pair),
         Command::Licenses => {
             println!(
                 "{}\n{}\n{}",

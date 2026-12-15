@@ -1037,6 +1037,8 @@ fn adaptive_style_generalises_to_nearby_tones_and_rejects_invalid_profiles() {
         ("lowered.jpg", 115),
         ("shoot/a.jpg", 24),
         ("shoot/b.jpg", 141),
+        ("check-a.jpg", 54),
+        ("check-b.jpg", 111),
     ] {
         image::RgbImage::from_fn(128, 96, |x, _| image::Rgb([base + (x * 80 / 127) as u8; 3]))
             .save(t.join(path))
@@ -1083,6 +1085,40 @@ fn adaptive_style_generalises_to_nearby_tones_and_rejects_invalid_profiles() {
         let manifest: Value =
             serde_json::from_slice(&fs::read(t.join(dest).join("manifest.json")).unwrap()).unwrap();
         assert_eq!(manifest["style_sha256"].as_str().unwrap().len(), 64);
+        let check = run(
+            t,
+            &[
+                "evaluate-style",
+                style,
+                "--pair",
+                "shoot/a.jpg",
+                "check-a.jpg",
+                "--pair",
+                "shoot/b.jpg",
+                "check-b.jpg",
+            ],
+        );
+        assert_eq!(check["style_sha256"], manifest["style_sha256"]);
+        assert_eq!(check["pairs"], 2);
+        assert_eq!(check["metric"], "CIEDE2000");
+        assert!(!check.to_string().contains(".jpg"));
+        assert_eq!(check["entries"][0]["sample_count"], 128 * 96);
+        assert!(check["entries"][1]["style_p95"].is_number());
+        if version == 2 {
+            assert_eq!(check["improved_pairs"], 2);
+            assert!(check["style_mean"].as_f64().unwrap() < check["global_mean"].as_f64().unwrap());
+        } else {
+            assert_eq!(check["style_mean"], check["global_mean"]);
+        }
+        image::RgbImage::new(128, 72)
+            .save(t.join("crop.png"))
+            .unwrap();
+        assert!(!invoke(
+            t,
+            &["evaluate-style", style, "--pair", "shoot/a.jpg", "crop.png"]
+        )
+        .status
+        .success());
         let mut error = 0;
         for entry in manifest["entries"].as_array().unwrap() {
             let image = image::open(t.join(dest).join(entry["file"].as_str().unwrap()))

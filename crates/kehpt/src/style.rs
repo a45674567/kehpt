@@ -1,6 +1,8 @@
 //! Global histogram transfer with opt-in adaptation to source tones.
+mod evaluate;
 use crate::{photo::decode, storage::write_json};
 use anyhow::{ensure, Result};
+pub use evaluate::evaluate;
 use image::{imageops, RgbImage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

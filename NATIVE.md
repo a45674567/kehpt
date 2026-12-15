@@ -322,6 +322,18 @@ kehpt develop SHOOT Delivery --style studio.json
 
 Adaptive styles use 2–64 pairs. Kehpt gives more weight to examples with similar shadow, midtone and highlight levels in each channel. Unfamiliar lighting falls back towards the median curves. Turn adaptation off or omit `--adaptive` to learn one set of curves from one or more pairs. Both modes learn global colour and tone, without copying crops, masks or local retouching. Profiles contain curves and numerical summaries. Source paths and pixels stay out of the file. Keep the profile to repeat a delivery. The manifest records its SHA-256.
 
+### Measure a learned style on held-out photos
+
+In **Deliver**, choose the learned style, then open **Test this style on other photos**. Add original and finished pairs that you left out of training and select **Measure colour error**. Use a range of cameras and lighting. Each finished photo needs the original’s crop, orientation and dimensions. Kehpt rejects dimension changes. It cannot detect a shift, crop or local retouch at the same dimensions.
+
+```sh
+kehpt evaluate-style studio.json --pair shade.jpg shade-edit.jpg --pair dusk.jpg dusk-edit.jpg
+```
+
+A smaller CIEDE2000 value means the sampled colours are closer to your reference. Compare **Style** with **Original**. For adaptive profiles, compare it with **Global only** to check whether weighting by scene tones helped. Inspect the pair with the highest mean error. Keep a style only if you like the results on actual photos.
+
+Kehpt resolves the style from the full original and samples matching pixel centres on a grid of up to 256 × 256 points. It evaluates the sRGB render before JPEG compression using a D65 white point. Each pair contributes equally to the overall mean. The command reports each pair by number with a sample count, mean errors and the styled result’s 95th percentile. It includes the profile SHA-256 and omits filenames and pixels. The measurement cannot establish display calibration, subject quality or artistic preference.
+
 ### Adjust part of a photo with gradients
 
 Open **Local gradients** in **Develop**. Choose **+ Linear**, click where the effect should be strongest, then click where it should end. For a sky, place the first point above the horizon and the second near it. Choose **+ Radial** and click the centre and outer edge to adjust a circular area. Press **Esc** to cancel placement.
