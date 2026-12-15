@@ -11,6 +11,7 @@ mod learning;
 mod library;
 mod lut;
 mod models;
+mod orders;
 mod people;
 mod photo;
 mod places;
@@ -148,6 +149,15 @@ enum Command {
         /// Share unnamed face filters using confirmed Library groups on deep-scanned photos
         #[arg(long)]
         face_search: bool,
+        /// Offer print and digital order requests using a JSON price list
+        #[arg(long)]
+        price_list: Option<PathBuf>,
+    },
+    /// Validate a returned order and save an unpaid quote outside the shoot
+    Quote {
+        project: PathBuf,
+        request: PathBuf,
+        output: PathBuf,
     },
     /// Preview a completed proof gallery in the local browser.
     Proof {
@@ -321,14 +331,26 @@ fn run(command: Command) -> Result<Value> {
             )
         }
         Command::Video(args) => video::export(&args),
-        Command::Develop(batch) => edit::batch(&batch, None, false, false),
+        Command::Develop(batch) => edit::batch(&batch, None, false, false, None),
+        Command::Quote {
+            project,
+            request,
+            output,
+        } => orders::quote(&project, &request, &output),
         Command::Proof { folder, server } => web::proof(&folder, &server),
         Command::Gallery {
             batch,
             title,
             share_keywords,
             face_search,
-        } => edit::batch(&batch, Some(&title), share_keywords, face_search),
+            price_list,
+        } => edit::batch(
+            &batch,
+            Some(&title),
+            share_keywords,
+            face_search,
+            price_list.as_deref(),
+        ),
         Command::InspectPreset { path } => preset::load(&path),
         Command::LearnStyle {
             output,

@@ -327,11 +327,16 @@ pub fn html(name: &str, src: &str, data: Value) -> Result<String> {
     env.add_template(name, src)?;
     Ok(env.get_template(name)?.render(data)?)
 }
-pub fn proof_page(title: &str, photos: &Value, gallery_id: &str) -> Result<String> {
+pub fn proof_page(
+    title: &str,
+    photos: &Value,
+    gallery_id: &str,
+    prices: Option<&crate::orders::Prices>,
+) -> Result<String> {
     let page = html(
         "proof.html",
         include_str!("../../../kehpt/ui/templates/proof.html"),
-        json!({"title":title,"photos":photos,"gallery_id":gallery_id}),
+        json!({"title":title,"photos":photos,"gallery_id":gallery_id,"prices":prices}),
     )?;
     Ok(crate::brand::embed(&page))
 }
@@ -345,7 +350,9 @@ pub fn batch(
     title: Option<&str>,
     share_keywords: bool,
     face_search: bool,
+    price_list: Option<&Path>,
 ) -> Result<Value> {
+    let prices = price_list.map(crate::orders::Prices::load).transpose()?;
     let dir = root(&args.project)?;
     let to = destination(&args.dest)?;
     ensure!(
@@ -537,10 +544,16 @@ pub fn batch(
         }
         if let Some(title) = title {
             let id = uuid::Uuid::new_v4().simple().to_string();
-            let html = proof_page(title, &manifest["entries"], &id)?;
+            let html = proof_page(title, &manifest["entries"], &id, prices.as_ref())?;
             manifest["title"] = json!(title);
             atomic(&to.join("index.html"), html.as_bytes(), false)?;
-            set_meta(&db, &format!("proof:v1:{id}"), &issued)?;
+            let tx = db.unchecked_transaction()?;
+            set_meta(&tx, &format!("proof:v1:{id}"), &issued)?;
+            if let Some(ref prices) = prices {
+                manifest["prices"] = json!(prices);
+                set_meta(&tx, &format!("proof-prices:v1:{id}"), &manifest["prices"])?;
+            }
+            tx.commit()?;
             manifest["gallery_id"] = json!(id);
         }
         manifest["completed"] = json!(true);

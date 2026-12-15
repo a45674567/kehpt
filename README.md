@@ -43,7 +43,7 @@ Use the arrow keys to move between frames. Press **S** to compare a burst, **E**
 
 In Develop, press **B** to see the original beside your edit. Press **P** to hide the inspector or **F** to hide the filmstrip. Save your edits before moving to another frame. [See the workspace guide](NATIVE.md#native-edition).
 
-On `main`, [review an XMP preset](NATIVE.md#import-a-camera-raw-preset) or [learn a colour style](NATIVE.md#learn-a-colour-style-from-examples) from your own before and after photos. These tools are coming after RC 4.
+Source builds on `main` also let you [review an XMP preset](NATIVE.md#import-a-camera-raw-preset), [learn a colour style](NATIVE.md#learn-a-colour-style-from-examples) and [repair small distractions](NATIVE.md#remove-a-spot-or-small-distraction). These features require a build newer than RC 4.
 
 ### Share a proof gallery
 
@@ -51,9 +51,13 @@ On `main`, [review an XMP preset](NATIVE.md#import-a-camera-raw-preset) or [lear
 
 Your client can review the gallery offline. Their favourites stay separate from your ratings. Use the list they send back to create a delivery.
 
+On `main`, you can also [collect print and digital requests](NATIVE.md#collect-print-and-digital-requests) with a price list and verify the returned quote. Payments and printing are separate.
+
 ### Find a shoot later
 
 Scan a drive in **Library** to browse cached previews after you unplug it. Choose a deep scan to record file hashes before moving a drive. If you move a shoot or change drives, follow the [recovery guide](NATIVE.md#move-a-shoot-or-reconnect-a-drive).
+
+Source builds include an optional [read-only cloud browser](NATIVE.md#browse-cloud-storage) for storage configured in rclone.
 
 The review and editing pages run on your computer. A gallery is a folder you choose how to share. Optional search, face and transcription models have [separate setup steps](NATIVE.md#format-and-model-dependencies).
 

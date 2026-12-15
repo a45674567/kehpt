@@ -277,7 +277,12 @@ pub fn proof(folder: &Path, server: &ServerArgs) -> Result<Value> {
         );
     }
     let title = manifest["title"].as_str().unwrap_or("Proofs");
-    let page = edit::proof_page(title, &manifest["entries"], gallery_id)?;
+    let prices = manifest
+        .get("prices")
+        .cloned()
+        .map(crate::orders::Prices::parse)
+        .transpose()?;
+    let page = edit::proof_page(title, &manifest["entries"], gallery_id, prices.as_ref())?;
     serve(server, |req, url, _| {
         if req.method().as_str() != "GET" {
             return problem(405, "Proof previews are read-only");
@@ -647,7 +652,7 @@ mod horizon_tests {
 
     #[test]
     fn proof_export_includes_the_offline_theme_and_escapes_the_title() {
-        let page = edit::proof_page("<script>bad()</script>", &json!([]), "example").unwrap();
+        let page = edit::proof_page("<script>bad()</script>", &json!([]), "example", None).unwrap();
         assert!(page.contains("--primitive-butter: #FFE569"));
         assert!(!page.contains("<!-- Horizon -->"));
         assert!(!page.contains("<script>bad()</script>"));

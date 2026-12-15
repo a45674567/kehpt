@@ -1,0 +1,7 @@
+{
+  "currency": "USD",
+  "products": [
+    {"code": "digital", "name": "Full-resolution JPEG", "kind": "digital", "cents": 2500},
+    {"code": "print-8x10", "name": "8 × 10 inch print", "kind": "print", "cents": 1850}
+  ]
+}

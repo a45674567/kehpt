@@ -69,6 +69,9 @@ fn run(args: &[String]) -> Result<String, String> {
         }
     }
     let mut text = summary.join("     ·     ");
+    if let Some(subtotal) = v["quote"].as_str() {
+        text.push_str(&format!("Unpaid quote · {subtotal} subtotal"));
+    }
     if let Some(path) = v["profile"].as_str() {
         text.push_str(&format!("\nStyle saved to {path}"));
     }
@@ -248,6 +251,7 @@ struct Workspace {
     name: String,
     fav: String,
     proof_title: String,
+    prices: String,
     share_keywords: bool,
     face_search: bool,
     stars: u8,
@@ -277,6 +281,38 @@ struct Workspace {
 }
 
 impl Workspace {
+    fn order_controls(&mut self, ui: &mut Ui, shoot: &str) {
+        ui.collapsing("Print and digital requests", |ui| {
+            ui.weak("Add a price list to invite requests for this gallery. No payment or fulfilment is included.");
+            if ui.button("Choose price list JSON…").clicked() {
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("Prices", &["json"])
+                    .pick_file()
+                {
+                    self.prices = p.display().to_string();
+                }
+            }
+            if action(ui, "Check returned request…", !shoot.is_empty(), false) {
+                let Some(file) = rfd::FileDialog::new()
+                    .set_title("Select order request")
+                    .add_filter("Request", &["json"])
+                    .pick_file() else { return };
+                if let Some(out) = rfd::FileDialog::new()
+                    .set_title("Save checked quote outside the shoot")
+                    .set_file_name("quote.json")
+                    .save_file()
+                {
+                    self.launch(&["quote", shoot, &file.display().to_string(), &out.display().to_string()], false);
+                }
+            }
+        });
+        if !self.prices.is_empty() {
+            ui.label(format!("Sharing prices from {}", self.prices));
+            if ui.button("Remove prices").clicked() {
+                self.prices.clear();
+            }
+        }
+    }
     fn style_controls(&mut self, ui: &mut Ui) {
         ui.collapsing("Learn a style from examples", |ui| {
             ui.label(
@@ -411,6 +447,7 @@ impl Workspace {
             name: "Selects".into(),
             fav: String::new(),
             proof_title: "Proofs".into(),
+            prices: String::new(),
             share_keywords: false,
             face_search: false,
             stars: 0,
@@ -790,6 +827,7 @@ impl Workspace {
                         ui.label("Gallery title");
                         ui.text_edit_singleline(&mut self.proof_title);
                     });
+                    self.order_controls(ui, &shoot);
                     ui.checkbox(&mut self.face_search,"Share face filters from People").on_hover_text("Share group membership and face positions for confirmed groups on deep-scanned photos. Names stay private.");
                     ui.checkbox(
                         &mut self.share_keywords,
@@ -829,6 +867,11 @@ impl Workspace {
                         args.extend(["--favourites", &fav]);
                     }
                     let title = self.proof_title.trim().to_string();
+                    let prices = self.prices.clone();
+                    if self.format == 1 && !prices.is_empty() {
+                        args.extend(["--price-list", &prices]);
+                        self.prices.clear();
+                    }
                     if self.format == 1 && self.face_search {
                         args.push("--face-search");
                         self.face_search = false;

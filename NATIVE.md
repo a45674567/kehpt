@@ -157,6 +157,23 @@ kehpt gallery SHOOT Proofs --share-keywords
 
 This includes the entered terms in the gallery HTML and manifest. Check the wording before sharing. Library tags, source filenames and GPS fields are excluded. A client can search by photo number, combine words and filter the results to favourites. **Save list** returns all selected frames, including those hidden by a filter. Existing galleries are snapshots. Create a new one to change the published words.
 
+### Collect print and digital requests
+
+**Optional.** Copy [the sample price list](examples/prices.json) and replace the example prices and products with your own. In **Deliver → Proof gallery → Print and digital requests**, choose the JSON file. Check the amounts and currency in **Preview proof gallery** before sharing. Omit the list for a normal favourites gallery.
+
+Clients mark favourites and choose **Request prints & files**. They can select one digital copy of each digital product per photo and up to 99 prints of each size. **Save request** downloads a JSON file to send back to the photographer. Quantities stay in memory only until the page closes. The file contains item choices, the gallery ID, currency and subtotal. It includes no address or billing details.
+
+Choose **Check returned request** with the original shoot open. Save a new quote outside the shoot. Kehpt checks the private gallery record, recalculates the subtotal at the issued prices and verifies each original by SHA-256. Each request can contain up to 1,000 product lines. A quote does not authenticate the client or confirm payment. Check the order with the client and handle tax, shipping, payment and printing separately.
+
+```sh
+kehpt gallery SHOOT Proofs --price-list prices.json --saved-edits
+kehpt quote SHOOT order-request.json quote.json
+```
+
+For an approved digital delivery, choose the **quote** as the favourites file or run `kehpt develop SHOOT Delivery --favourites quote.json --saved-edits`. Only photos requested as digital files are included. A print-only quote will stop the export. Each eligible photo renders once. Repeat your chosen grade and delivery options. Product names and print sizes do not set the JPEG dimensions or crop.
+
+Use 1–12 products with unique codes, a name, `kind` of `print` or `digital` and a whole number of `cents` from 1 to 1,000,000. For example, 1850 means 18.50. Supported two-decimal currencies are USD, EUR, AUD, GBP, CAD, NZD, CHF, SGD, ZAR and INR.
+
 ### Group photos by person
 
 In **Library**, scan a named drive at light or deep depth. Choose **Find faces in previews** with that drive name, then **Browse library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.

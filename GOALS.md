@@ -46,7 +46,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. Local repairs stay on their original frame. No tracking across images. |
 | GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
 | GAL-02 | Face search and keyword search for clients | RC | On main, filter proofs by photographer-confirmed faces, shared keywords, photo numbers and favourites. No biometric uploads. |
-| GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
+| GAL-03 | Print and digital sales | PARTIAL | On main, optional price lists, offline requests, verified quotes and digital-only selections. Payments, tax, shipping and lab fulfilment remain open. |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
 | PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
 | PLAT-03 | Fully offline operation | SHIPPED | OpenCV fallback & `kehpt taste` (`scipy` solver) run offline; MediaPipe, CLIP search and Whisper use separate one-time online setup options |

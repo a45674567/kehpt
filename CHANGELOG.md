@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Offer print and digital requests in proof galleries. Check returned quantities and subtotals against the issued price list and render digital selections from the quote.
 - Browse a configured rclone remote in a separate read-only session. Search folders, view photos and stream supported media.
 - Repair small distractions with Heal and Clone. Save repairs per frame, undo them and render them in proofs and final JPEGs.
 - Review global Camera Raw XMP adjustments before applying them. Learn adaptive colour styles from paired originals and edits in Deliver.

@@ -1105,3 +1105,89 @@ fn adaptive_style_generalises_to_nearby_tones_and_rejects_invalid_profiles() {
     }
     assert!(errors[1] < 10 && errors[1] < errors[0], "{errors:?}");
 }
+
+#[test]
+fn offline_order_validates_issued_prices_quantities_and_originals() {
+    let temp = fixture(1);
+    let t = temp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let list = t.join("list.json");
+    let request = t.join("request.json");
+    let mut prices: Value =
+        serde_json::from_str(include_str!("../../../examples/prices.json")).unwrap();
+    prices["products"][0]["name"] = json!("A <script>unsafe()</script>");
+    fs::write(&list, prices.to_string()).unwrap();
+    run(
+        t,
+        &["gallery", "shoot", "proof", "--price-list", "list.json"],
+    );
+    let html = fs::read_to_string(t.join("proof/index.html")).unwrap();
+    assert!(!html.contains("<script>unsafe()"));
+    assert!(html.contains("id=\"orders\""));
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(t.join("proof/manifest.json")).unwrap()).unwrap();
+    let order = json!({"gallery_id":manifest["gallery_id"],"currency":"USD","subtotal_cents":6200,"items":[
+        {"file":"photo-000001.jpg","code":"digital","quantity":1},
+        {"file":"photo-000001.jpg","code":"print-8x10","quantity":2}
+    ]});
+    let args = ["quote", "shoot", "request.json", "quote.json"];
+    fs::write(&request, order.to_string()).unwrap();
+    fs::write(&list, "{}").unwrap();
+    assert_eq!(run(t, &args)["quote"], "USD 62.00");
+    let quote: Value = serde_json::from_slice(&fs::read(t.join("quote.json")).unwrap()).unwrap();
+    assert_eq!(quote["items"][1]["amount_cents"], 3700);
+    assert_eq!(quote["favourites"], json!(["photo-000001.jpg"]));
+    assert!(!invoke(t, &args).status.success());
+    assert_eq!(
+        run(
+            t,
+            &["develop", "shoot", "delivery", "--favourites", "quote.json"]
+        )["rendered"],
+        1
+    );
+    let mut print = order.clone();
+    print["items"].as_array_mut().unwrap().remove(0);
+    print["subtotal_cents"] = json!(3700);
+    fs::write(&request, print.to_string()).unwrap();
+    run(t, &["quote", "shoot", "request.json", "print.json"]);
+    assert!(!invoke(
+        t,
+        &["develop", "shoot", "digital", "--favourites", "print.json"]
+    )
+    .status
+    .success());
+    assert!(!t.join("digital").exists());
+    let reject = |invalid: Value| {
+        fs::write(&request, invalid.to_string()).unwrap();
+        assert!(!invoke(t, &["quote", "shoot", "request.json", "bad.json"])
+            .status
+            .success());
+        assert!(!t.join("bad.json").exists());
+    };
+    for (pointer, new) in [
+        ("/subtotal_cents", json!(1)),
+        ("/currency", json!("EUR")),
+        ("/items/1/code", json!("unknown")),
+        ("/items/0/file", json!("photo-123456.jpg")),
+        ("/items/1/quantity", json!(100)),
+        ("/items/1/quantity", json!(-1)),
+        ("/gallery_id", json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")),
+    ] {
+        let mut bad = order.clone();
+        *bad.pointer_mut(pointer).unwrap() = new;
+        reject(bad);
+    }
+    let mut duplicate = print.clone();
+    duplicate["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(print["items"][0].clone());
+    duplicate["subtotal_cents"] = json!(7400);
+    reject(duplicate);
+    let mut digital = order.clone();
+    digital["items"][0]["quantity"] = json!(2);
+    digital["subtotal_cents"] = json!(8700);
+    reject(digital);
+    fs::write(t.join("shoot/frame-1.jpg"), "changed").unwrap();
+    reject(order);
+}
