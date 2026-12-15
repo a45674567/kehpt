@@ -1450,6 +1450,29 @@ fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
         .to_rgb8();
     assert!(subject_mask[(80, 60)][0] > 225);
     assert!(subject_mask[(144, 12)][0] < 30);
+    let mut solid = frame.clone();
+    solid["gradients"][3]["solid"] = json!(true);
+    server.request("/edit/1/save", Some(&solid), "", 400);
+    solid["gradients"][3]
+        .as_object_mut()
+        .unwrap()
+        .remove("refine");
+    server.request("/edit/1/save", Some(&solid), "", 400);
+    solid["gradients"][3]
+        .as_object_mut()
+        .unwrap()
+        .remove("pattern");
+    let mask = image::load_from_memory(&server.post("/edit/1/preview", &solid))
+        .unwrap()
+        .to_rgb8();
+    assert!(mask[(80, 60)][0] > 225 && mask[(144, 12)][0] < 30);
+    server.post("/edit/1/save", &solid);
+    let reloaded = server.state();
+    assert_eq!(reloaded["gradients"], solid["gradients"]);
+    frame["revision"] = reloaded["revision"].clone();
+    solid["revision"] = reloaded["revision"].clone();
+    solid["gradients"][0]["solid"] = json!(true);
+    server.request("/edit/1/save", Some(&solid), "", 400);
     frame["inspect_gradient"] = json!(4);
     server.request("/edit/1/preview", Some(&frame), "", 400);
     frame["inspect_gradient"] = json!(1);

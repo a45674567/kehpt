@@ -102,6 +102,21 @@ Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterne
 
 These patterns isolate edge behaviour. Test actual hair, low contrast and similar foreground and background colours before relying on automatic separation. A preview may sample a different pattern from the full-resolution image.
 
+**Portrait cutout comparison.** A local Rust test composited five public photographic cutouts onto synthetic backgrounds. Compare the upper third of each cutout with its existing alpha channel. Include a pixel if the alpha crosses 50% in any of the four cardinal directions at a distance of three pixels per 512 pixels of long edge, rounded to the nearest pixel. Average absolute opacity errors equally across images. Lower values are better.
+
+| Background | Refine edges | Patterned background | Solid background |
+| --- | ---: | ---: | ---: |
+| Light grey-beige | 24.2% | 24.2% | 5.7% |
+| Dark grey | 38.4% | 38.4% | 7.4% |
+| Light with noise | 21.9% | 21.9% | 5.8% |
+| Dark with noise | 36.3% | 36.3% | 7.4% |
+| Light with noise and a brightness gradient | 24.6% | 24.6% | 22.7% |
+| Two-colour checkerboard | 33.0% | 26.8% | 50.8% |
+
+Use RGB (220, 209, 194) and (70, 71, 73) for the plain backgrounds. For checks, alternate the light tone with (135, 124, 103) at the sampling distance above. Add up to five code levels of noise per channel on noisy cases and a 32-level horizontal ramp on the gradient. Place both markers at 20% height, the background at 10% width and the subject at 50% width (44% on the last two portraits). Use 40% feather for both refinement modes and 60% tolerance for the solid colour key. Treat these as development examples. The cutouts helped tune the settings. Their manually edited boundaries do not establish accuracy on original hair, shadows or reflected light.
+
+The [Houlihanmartin](https://commons.wikimedia.org/?curid=140856704) (CC BY 3.0), [Zachary McCune](https://commons.wikimedia.org/?curid=121249578) (CC BY-SA 4.0), [Stansfield PL](https://commons.wikimedia.org/?curid=121249485) (CC BY-SA 3.0), [Eva Rinaldi](https://commons.wikimedia.org/?curid=85636326) (CC BY-SA 2.0) and [Ada de Luca](https://commons.wikimedia.org/?curid=98594786) (CC BY-SA 4.0) file pages give credits and licences. A sixth image had no opaque subject sample and was excluded before scoring. No portraits ship with Kehpt.
+
 #### Camera profile assessment
 
 Compare the 16-bit RGB input transform before JPEG encoding on a 33 × 33 × 33 RGB grid spanning 0–65535. A local Linux trial used Little CMS 2 with relative colorimetric intent and optimisation disabled as the independent sRGB reference. The two synthetic input profiles used sRGB primaries. For a linear curve, the largest 8-bit channel difference was one level. With a gamma 1.8 test curve, 46 of 107,811 channels differed by two levels. These checks isolate the conversion step. Calibrated camera response, white balance and rendering intent on real scenes remain open.

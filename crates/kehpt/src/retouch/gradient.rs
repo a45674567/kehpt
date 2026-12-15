@@ -1,6 +1,6 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
-use super::subject::{Guide, Selection};
+use super::subject::{Guide, Selection, Solid};
 use anyhow::{ensure, Result};
 use image::RgbImage;
 use rayon::prelude::*;
@@ -123,6 +123,8 @@ pub struct Gradient {
     refine: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pattern: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    solid: bool,
     invert: bool,
     feather: u8,
     exposure: f64,
@@ -165,6 +167,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
             valid
                 && (!g.refine || matches!(g.shape, Shape::Subject))
                 && (!g.pattern || g.refine)
+                && (!g.solid || (matches!(g.shape, Shape::Subject) && !g.refine))
                 && (1..=100).contains(&g.feather)
                 && (-4.0..=4.0).contains(&g.exposure)
                 && (-100..=100).contains(&g.saturation),
@@ -174,8 +177,13 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
     Ok(gradients)
 }
 
+enum Subject<'a> {
+    Guided(&'a Guide, Selection),
+    Solid(Solid),
+}
+
 struct Mask<'a> {
-    subject: Option<(&'a Guide, Selection)>,
+    subject: Option<Subject<'a>>,
     segments: Vec<Segment>,
     shape: Shape,
     origin: [f32; 2],
@@ -196,10 +204,14 @@ impl<'a> Mask<'a> {
             subject: guide
                 .filter(|_| matches!(g.shape, Shape::Subject))
                 .map(|guide| {
-                    (
-                        guide,
-                        guide.select(origin, [x, y], g.feather, g.refine, g.pattern),
-                    )
+                    if g.solid {
+                        Subject::Solid(guide.solid(origin, [x, y], g.feather))
+                    } else {
+                        Subject::Guided(
+                            guide,
+                            guide.select(origin, [x, y], g.feather, g.refine, g.pattern),
+                        )
+                    }
                 }),
             shape: g.shape,
             segments: Segment::compile(&g.strokes, w, h),
@@ -231,7 +243,8 @@ impl<'a> Mask<'a> {
             .map(|(x, p)| {
                 let x = (offset + x) as f32 + 0.5;
                 match &self.subject {
-                    Some((guide, mask)) => guide.sample(mask, x, y, p),
+                    Some(Subject::Guided(guide, mask)) => guide.sample(mask, x, y, p),
+                    Some(Subject::Solid(key)) => key.sample(p),
                     None => self.base(x, y),
                 }
             })

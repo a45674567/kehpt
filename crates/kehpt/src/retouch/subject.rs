@@ -17,6 +17,25 @@ struct Edge {
     foreground: [u8; 3],
 }
 
+// A colour key for a near-uniform studio background. The guide supplies
+// the sample colours, but even sub-grid gaps use the original pixel.
+pub struct Solid {
+    background: [u8; 3],
+    lower: f32,
+    upper: f32,
+}
+
+impl Solid {
+    pub fn sample(&self, pixel: &[u8; 3]) -> f32 {
+        if self.upper <= self.lower {
+            return 0.;
+        }
+        let distance = (difference(pixel, &self.background) as f32).sqrt();
+        let t = ((distance - self.lower) / (self.upper - self.lower)).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
+}
+
 pub struct Selection {
     alpha: Vec<u8>,
     edges: Vec<Edge>,
@@ -72,6 +91,41 @@ impl Guide {
         let col = ((x * self.scale[0]) as u32).min(self.grid.width() - 1);
         let row = ((y * self.scale[1]) as u32).min(self.grid.height() - 1);
         (row * self.grid.width() + col) as usize
+    }
+
+    pub fn solid(&self, subject: [f32; 2], background: [f32; 2], tolerance: u8) -> Solid {
+        let w = self.grid.width() as usize;
+        let h = self.grid.height() as usize;
+        let pixels = self.grid.as_raw().as_chunks::<3>().0;
+        let bg = self.index(background);
+        let fg = self.index(subject);
+        let (x, y) = (bg % w, bg / w);
+        let mut sum = [0u32; 3];
+        let mut count = 0;
+        for row in y.saturating_sub(3)..(y + 4).min(h) {
+            for col in x.saturating_sub(3)..(x + 4).min(w) {
+                for (total, channel) in sum.iter_mut().zip(pixels[row * w + col]) {
+                    *total += u32::from(channel);
+                }
+                count += 1;
+            }
+        }
+        let background = sum.map(|v| ((v + count / 2) / count) as u8);
+        let contrast = (difference(&pixels[fg], &background) as f32).sqrt();
+        // The default tolerance of 60 suppresses small sensor variations.
+        // Keep the foreground sample opaque even for subtle differences.
+        let t = f32::from(tolerance);
+        let upper = if fg == bg || contrast < 8. {
+            0.
+        } else {
+            (10. + t * 0.5).min(contrast)
+        };
+        let lower = (t * 0.15).min(upper * 0.5);
+        Solid {
+            background,
+            lower,
+            upper,
+        }
     }
 
     fn cost(&self, seed: usize) -> Vec<u32> {
@@ -317,6 +371,35 @@ impl Guide {
 mod tests {
     use super::*;
     use image::Rgb;
+
+    #[test]
+    fn solid_key_preserves_isolated_strands_and_rejects_noise() {
+        let img = RgbImage::from_fn(2048, 128, |x, y| {
+            if x < 900 || x == 1250 {
+                Rgb([115, 90, 70])
+            } else {
+                Rgb([70 + (x % 5) as u8, 70 + (y % 5) as u8, 72])
+            }
+        });
+        let guide = Guide::new(&img);
+        let key = guide.solid([300., 64.], [2048., 128.], 60);
+        assert_eq!(key.sample(&img[(1250, 60)].0), 1.);
+        assert_eq!(key.sample(&img[(1249, 60)].0), 0.);
+        let mid = key.sample(&[96, 72, 72]);
+        assert!(mid > 0.3 && mid < 0.7);
+        assert!(
+            guide
+                .solid([300., 64.], [2048., 128.], 20)
+                .sample(&[96, 72, 72])
+                > mid
+        );
+        assert_eq!(
+            guide
+                .solid([2048., 128.], [2048., 128.], 20)
+                .sample(&[255; 3]),
+            0.
+        );
+    }
 
     #[test]
     fn subject_follows_edges_and_leaves_disconnected_background_alone() {
