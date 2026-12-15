@@ -8,11 +8,7 @@ mkdir -p "$contents"/{MacOS,Frameworks,Resources} "$iconset" build/installers
 cp target/release/{kehpt,kehpt-desktop} "$contents/MacOS/"
 cp build/libraw_r.dylib "$contents/Frameworks/"
 cp -R build/notices "$resources/"
-for size in 16 32 128 256 512; do
-  cp "tools/desktop/icons/App-Primary-${size}.png" "$iconset/icon_${size}x${size}.png"
-  double=$((size*2))
-  cp "tools/desktop/icons/App-Primary-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
-done
+cargo run --offline --locked --release -p kehpt-desktop --example mac_icon -- "$iconset" "$resources"
 iconutil -c icns "$iconset" -o "$resources/Kehpt.icns"
 cp tools/desktop/Info.plist "$contents/"
 plutil -lint "$contents/Info.plist"
@@ -28,6 +24,9 @@ mount=$(mktemp -d)
 hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
 trap 'hdiutil detach "$mount"' EXIT
 test -L "$mount/Applications"
+for asset in KehptMenuTemplate.png KehptMenuTemplate@2x.png; do
+  cmp "$resources/$asset" "$mount/Kehpt.app/Contents/Resources/$asset"
+done
 cmp "$resources/Kehpt.icns" "$mount/Kehpt.app/Contents/Resources/Kehpt.icns"
 test "$(plutil -extract CFBundleIconFile raw "$mount/Kehpt.app/Contents/Info.plist")" = Kehpt.icns
 codesign --verify --deep --strict "$mount/Kehpt.app"

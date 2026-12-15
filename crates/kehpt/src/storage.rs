@@ -120,7 +120,7 @@ pub fn atomic(path: &Path, data: &[u8], replace: bool) -> Result<()> {
     if replace {
         stage.persist(path)?;
     } else {
-        stage.persist_noclobber(path)?;
+        publish_new(stage.into_temp_path(), path)?;
     }
     Ok(())
 }
@@ -158,7 +158,7 @@ pub fn copy_verified(src: &Path, target: &Path, hash: &str) -> Result<bool> {
         "SHA-256 mismatch copying {}",
         src.display()
     );
-    tmp.persist_noclobber(target)?;
+    publish_new(tmp.into_temp_path(), target)?;
     ensure!(digest(target)? == hash, "Destination verification failed");
     Ok(true)
 }
@@ -293,4 +293,91 @@ pub fn maybe(v: &Value) -> bool {
         && text(&v["colour_label"]) == "yellow"
         && text(&v["pick_flag"]).is_empty()
         && int(&v["human_override"]) == 0
+}
+
+// Some card, external and network filesystems do not support an exclusive
+// rename or hard links. Keep the staged copy until the new file verifies.
+fn exclusive_copy(source: &Path, target: &Path) -> Result<()> {
+    let mut input = File::open(source)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(input.metadata()?.permissions().mode() & 0o777);
+    }
+    let mut output = options.open(target)?;
+    let result = (|| -> Result<()> {
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()?;
+        ensure!(
+            !target.is_symlink() && digest(target)? == digest(source)?,
+            "Destination verification failed"
+        );
+        Ok(())
+    })();
+    // Never remove a pre-existing path or a replacement on failure.
+    #[cfg(unix)]
+    if result.is_err() {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (output.metadata(), target.symlink_metadata()) {
+            if a.dev() == b.dev() && a.ino() == b.ino() && b.is_file() {
+                let _ = fs::remove_file(target);
+            }
+        }
+    }
+    result
+}
+
+fn unsupported_rename(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::Unsupported
+        || (cfg!(target_os = "macos") && matches!(error.raw_os_error(), Some(45 | 102)))
+}
+
+pub fn publish_new(temp: tempfile::TempPath, target: &Path) -> Result<()> {
+    match temp.persist_noclobber(target) {
+        Ok(()) => Ok(()),
+        Err(failure) if unsupported_rename(&failure.error) => exclusive_copy(&failure.path, target),
+        Err(failure) => Err(failure.error.into()),
+    }
+    .with_context(|| {
+        format!(
+            "Cannot create {}. Check free space, permissions and whether a file already exists",
+            target.display()
+        )
+    })
+}
+
+#[cfg(test)]
+mod publish_tests {
+    use super::*;
+    #[test]
+    fn unsupported_volume_uses_verified_exclusive_creation() -> Result<()> {
+        assert!(unsupported_rename(&std::io::ErrorKind::Unsupported.into()));
+        #[cfg(target_os = "macos")]
+        assert!(unsupported_rename(&std::io::Error::from_raw_os_error(45)));
+        for kind in [
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::AlreadyExists,
+        ] {
+            assert!(!unsupported_rename(&kind.into()));
+        }
+        let folder = tempfile::tempdir()?;
+        let out = folder.path().join("original.nef");
+        let bytes = vec![0x5a; 1_100_001];
+        let staged = stage(&out, &bytes)?;
+        exclusive_copy(staged.path(), &out)?;
+        assert_eq!(fs::read(&out)?, bytes);
+        let other = stage(&out, b"different")?;
+        assert!(exclusive_copy(other.path(), &out).is_err());
+        assert!(publish_new(other.into_temp_path(), &out).is_err());
+        assert_eq!(fs::read(&out)?, bytes);
+        #[cfg(unix)]
+        {
+            let link = folder.path().join("alias");
+            std::os::unix::fs::symlink(&out, &link)?;
+            assert!(exclusive_copy(staged.path(), &link).is_err());
+        }
+        Ok(())
+    }
 }

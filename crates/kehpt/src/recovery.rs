@@ -68,7 +68,7 @@ fn backup(dir: &Path, catalog: bool, _writer: &Transaction<'_>) -> Result<PathBu
         ".kehpt-{label}-{}.bak",
         uuid::Uuid::new_v4().simple()
     ));
-    temp.persist_noclobber(&path)?;
+    publish_new(temp, &path)?;
     Ok(path)
 }
 

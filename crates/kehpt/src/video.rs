@@ -347,7 +347,7 @@ pub fn export(args: &Video) -> Result<Value> {
     let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize,"deinterlaced":input["interlaced"],"source_codec":input["codec"],
         "lut_sha256":grade.as_ref().map(|g|&g.sha256),"lut_strength":grade.as_ref().map(|g|g.strength),"video":info});
     fs::create_dir(&dest)?;
-    output.persist_noclobber(dest.join("video.mp4"))?;
+    publish_new(output, &dest.join("video.mp4"))?;
     let path = dest.join("manifest.json");
     write_json(&path, &manifest, false)?;
     Ok(json!({"rendered":1,"manifest":path}))

@@ -19,6 +19,9 @@ pub struct Library {
 }
 #[derive(clap::Subcommand)]
 enum Action {
+    /// Return file counts and cached photos without creating a catalogue.
+    #[command(hide = true)]
+    Overview,
     Scan {
         folder: PathBuf,
         #[arg(long)]
@@ -733,11 +736,52 @@ pub fn transcript(conn: &Connection, id: i64) -> Result<Value> {
     v["segments"] = serde_json::from_str(text(&v["segments"]))?;
     Ok(v)
 }
+// Show the last scan even while a drive is disconnected. Never open an
+// original or follow a path stored in the catalogue to build the filmstrip.
+fn overview(dir: &Path) -> Result<Value> {
+    if !database_path(dir, true)?.try_exists()? {
+        return Ok(json!({"files":0, "drives":[], "frames":[]}));
+    }
+    let mut conn = crate::recovery::existing(dir, true, true)?;
+    let db = conn.transaction()?;
+    let mut drives = rows(
+        &db,
+        "SELECT d.name,d.root,d.depth,count(a.id) files FROM drives d
+         LEFT JOIN assets a ON a.drive=d.id AND a.present=1
+         GROUP BY d.id ORDER BY d.scanned DESC,d.name",
+        [],
+    )?;
+    for drive in &mut drives {
+        drive["deep"] = json!(drive["depth"] == "deep");
+    }
+    let files: i64 = drives.iter().map(|d| int(&d["files"])).sum();
+    let cached = rows(
+        &db,
+        "SELECT path,preview FROM assets WHERE present=1 AND preview IS NOT NULL
+         ORDER BY id DESC LIMIT 24",
+        [],
+    )?;
+    let frames: Vec<_> = cached
+        .iter()
+        .filter_map(|a| {
+            let path = models::preview(dir, text(&a["preview"])).ok()?;
+            let filename = Path::new(text(&a["path"])).file_name()?.to_str()?;
+            path.is_file()
+                .then(|| json!({"filename":filename,"preview_path":path}))
+        })
+        .take(6)
+        .collect();
+    Ok(json!({"files":files, "drives":drives, "frames":frames}))
+}
+
 pub fn run(args: Library) -> Result<Value> {
     if let Action::Cloud { remote, server } = &args.action {
         return crate::cloud::run(remote, server);
     }
     let dir = destination(&args.store.unwrap_or(home()?.join("catalog")))?;
+    if let Action::Overview = &args.action {
+        return overview(&dir);
+    }
     if let Action::Scan { folder, .. } = &args.action {
         transfer::separate(&root(folder)?, &dir)?;
     }
@@ -753,7 +797,7 @@ pub fn run(args: Library) -> Result<Value> {
         db(&dir, true, true)?
     };
     match args.action {
-        Action::Evaluate { .. } => unreachable!(),
+        Action::Overview | Action::Evaluate { .. } => unreachable!(),
         Action::Relink {
             name,
             folder,
@@ -884,5 +928,34 @@ pub fn run(args: Library) -> Result<Value> {
             no_browser,
             grade,
         } => crate::browse::run(&dir, &mut conn, port, no_browser, grade.load()?),
+    }
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+
+    #[test]
+    fn empty_catalogue_stays_absent_and_offline_counts_use_last_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert_eq!(overview(dir).unwrap()["files"], 0);
+        assert_eq!(dir.read_dir().unwrap().count(), 0);
+        let conn = db(dir, true, true).unwrap();
+        conn.execute_batch(
+            "INSERT INTO drives(name,root,depth) VALUES('Travel','/offline','deep'),('New','/empty','metadata');
+             INSERT INTO assets(drive,path,present,preview) VALUES
+             (1,'day/one.jpg',1,'cached.jpg'), (1,'lost.jpg',0,'lost.jpg'), (1,'two.jpg',1,'../outside.jpg');"
+        ).unwrap();
+        fs::create_dir(dir.join("previews")).unwrap();
+        fs::write(dir.join("previews/cached.jpg"), b"jpeg").unwrap();
+        fs::write(dir.join("outside.jpg"), b"wrong").unwrap();
+        let result = overview(dir).unwrap();
+        assert_eq!(result["files"], 2);
+        assert_eq!(result["drives"][0]["name"], "New");
+        assert_eq!(result["drives"][0]["files"], 0);
+        assert_eq!(result["drives"][1]["files"], 2);
+        assert_eq!(result["frames"].as_array().unwrap().len(), 1);
+        assert_eq!(result["frames"][0]["filename"], "one.jpg");
     }
 }

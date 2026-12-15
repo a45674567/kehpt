@@ -157,6 +157,8 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     let mut verified = [0usize; 2];
     let mut failed = 0;
     let mut examples = String::new();
+    let total = plan.keys().filter(|(i, _)| dirs[*i].is_some()).count();
+    ingest::progress("Rechecking import", 0, total, 0);
     for ((i, name), entry) in plan {
         let Some(dir) = &dirs[i] else { continue };
         match check(dir, name, entry) {
@@ -172,6 +174,12 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
                 }
             }
         }
+        ingest::progress(
+            "Rechecking import",
+            verified.iter().sum::<usize>() + failed,
+            total,
+            0,
+        );
     }
     let n = verified.iter().sum::<usize>();
     ensure!(

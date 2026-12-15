@@ -1,6 +1,17 @@
 //! Plan a whole card before copying. Persist each verified result as it happens.
 use super::*;
 
+// Separate from the final JSON response. Only the desktop asks for these
+// records and filenames never travel in the progress stream.
+pub(super) fn progress(stage: &str, done: usize, total: usize, bytes: u64) {
+    if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
+        eprintln!(
+            "KEHPT_PROGRESS {}",
+            json!({"stage":stage,"done":done,"total":total,"bytes":bytes})
+        );
+    }
+}
+
 pub fn ingest(cmd: &Import) -> Result<Value> {
     if cmd.list_cards {
         return Ok(json!({"cards":cards()}));
@@ -20,29 +31,43 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
                 .all(|item| item != chrono::format::Item::Error),
         "Invalid folder format"
     );
+    progress("Finding photos", 0, 0, 0);
     let files: Vec<_> = walk(&src)?.into_iter().filter(|p| photo(p)).collect();
     let mut indexed = HashMap::new();
     let mut counts = HashMap::new();
     if dest.is_dir() {
-        for path in walk(&dest)?.into_iter().filter(|p| photo(p)) {
+        progress("Finding library photos", 0, 0, 0);
+        let library: Vec<_> = walk(&dest)?.into_iter().filter(|p| photo(p)).collect();
+        let n = library.len();
+        progress("Checking library for duplicates", 0, n, 0);
+        for (index, path) in library.into_iter().enumerate() {
             *counts
                 .entry(path.parent().unwrap().to_path_buf())
                 .or_insert(0usize) += 1;
             indexed.insert(digest(&path)?, path);
+            progress("Checking library for duplicates", index + 1, n, 0);
         }
     }
     let mut scanned = Vec::new();
+    progress("Reading photos and checksums", 0, files.len(), 0);
     for path in &files {
         let data = exif(path);
         let when = date(path, &data)?;
         scanned.push((when, data, PhotoCopy::read(path, !cmd.no_xmp)?));
+        progress(
+            "Reading photos and checksums",
+            scanned.len(),
+            files.len(),
+            0,
+        );
     }
     // The reference importer assigns sequence numbers in capture order.
     scanned.sort_by_key(|(when, _, _)| *when);
     let mut reserved = HashMap::new();
     let mut folders = std::collections::BTreeSet::new();
     let mut plan = Vec::new();
-    for (when, data, photo) in scanned {
+    progress("Planning folders", 0, files.len(), 0);
+    for (index, (when, data, photo)) in scanned.into_iter().enumerate() {
         let path = photo.source;
         let (target, companions, status) = if let Some(old) = indexed.get(&photo.hash) {
             let status = if reserved.contains_key(&utf(old)?.to_lowercase()) {
@@ -121,6 +146,7 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
             )?;
         }
         add(path, &photo.hash, "image", Some(target), second, status)?;
+        progress("Planning folders", index + 1, files.len(), 0);
     }
     let count = |status: &str| {
         plan.iter()
@@ -174,6 +200,9 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     write_json(&manifest, &summary, false)?;
     let mut entries = Vec::new();
     let result = execute(&plan, &log, &src, &dest, backup.as_deref(), &mut entries);
+    if result.is_ok() {
+        progress("Saving verification report", 0, 0, 0);
+    }
     let copied = entries.iter().filter(|e| e["copied"] == true).count();
     outcome["manifest"] = json!(manifest);
     outcome["copied"] = json!(copied);
@@ -296,6 +325,12 @@ fn execute(
         "error",
     ])?;
     writer.flush()?;
+    let total = plan
+        .iter()
+        .map(|i| usize::from(i.primary.is_some()) + usize::from(i.backup.is_some()))
+        .sum();
+    let mut verified = 0;
+    progress("Copying and verifying", 0, total, 0);
     for i in plan {
         let (mut primary, mut second) = ("", "");
         let result = (|| -> Result<&str> {
@@ -308,6 +343,8 @@ fn execute(
                 let to = within(dest, target)?;
                 let copied = transfer(entries, &source, &to, &i.hash)?;
                 primary = utf(target)?;
+                verified += i.size;
+                progress("Verifying destination", entries.len(), total, verified);
                 if i.status != "new" {
                     "skipped-duplicate"
                 } else if copied {
@@ -324,6 +361,8 @@ fn execute(
                 let to = within(drive, target)?;
                 transfer(entries, &source, &to, &i.hash)?;
                 second = utf(target)?;
+                verified += i.size;
+                progress("Verifying backup", entries.len(), total, verified);
             }
             Ok(status)
         })();

@@ -89,7 +89,7 @@ fn activate(src: &Path, dir: &Path, expected: Option<&str>, rollback: bool) -> R
         );
         temp.persist(&target)?;
     } else {
-        temp.persist_noclobber(&target)?;
+        publish_new(temp.into_temp_path(), &target)?;
     }
     ensure!(
         digest(&target)? == hash,

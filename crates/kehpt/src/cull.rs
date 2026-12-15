@@ -1,6 +1,8 @@
+mod overview;
 mod pairs;
 use crate::{brackets, photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
+pub use overview::overview;
 use rayon::prelude::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -727,14 +729,14 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
 /// Return only cache entries belonging to this project, with keepers first.
 /// Selecting a folder in the desktop app must not initialise or upgrade it.
 pub fn previews(dir: &Path) -> Result<Value> {
-    let db = Connection::open_with_flags(
-        database_path(dir, false)?,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    let db = crate::recovery::existing(dir, false, true)?;
+    Ok(json!(preview_rows(&db, dir)?))
+}
+
+fn preview_rows(db: &Connection, dir: &Path) -> Result<Vec<Value>> {
     let cache = dir.join(".kehpt_previews");
     let mut frames = rows(
-        &db,
+        db,
         "SELECT i.filename, i.preview_path FROM images i JOIN selections s ON i.id=s.image_id
          WHERE i.preview_path IS NOT NULL ORDER BY s.selected DESC, s.star DESC, i.id LIMIT 6",
         [],
@@ -746,7 +748,7 @@ pub fn previews(dir: &Path) -> Result<Value> {
             && within(dir, p).is_ok()
             && p.is_file()
     });
-    Ok(json!(frames))
+    Ok(frames)
 }
 
 pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {

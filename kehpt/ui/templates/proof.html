@@ -8,39 +8,86 @@
 <!-- Horizon -->
 <style>
 *{box-sizing:border-box}
-body{margin:0;color:var(--text);background:var(--bg);font:14px/1.5 var(--font);padding:0 5vw 5vw}
-.mast,.heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.mast{padding:16px 0;border-bottom:1px solid var(--line);font-size:13px}
-.heading{padding:clamp(24px,5vw,64px) 0}
-.heading div{max-width:310px;flex-shrink:0}
-.heading p:first-child{font-size:16px;color:var(--text)}
-#notice{font-size:13px}
-@media(max-width:760px){.heading{display:block}.heading div{margin-top:16px}.mast{padding:12px 0}}
-h1 em{font:italic 400 1em/1 "Instrument Serif",Georgia,serif}
-article{position:relative}
+body{--bg:#f9f8f4;--text:#171716;margin:0;color:var(--text);background:var(--bg);font:465 14px/1.5 var(--font);letter-spacing:-.25px;font-feature-settings:"cv11","ss01";padding:0 4vw 4vw}
 [hidden]{display:none!important}
-h1{font:500 clamp(44px,6.7vw,108px)/1.08 var(--font);letter-spacing:-.065em;margin:0;overflow-wrap:anywhere}
+button,a{font:inherit;letter-spacing:inherit;background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;padding:0}
+button:disabled{opacity:.55;cursor:default}
+button,a,.mast,.mast strong,.heading,nav,footer,#viewer div{display:flex;align-items:center;gap:10px}
+button,a{justify-content:center;transition:background .16s,color .16s}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mast,.heading,footer{justify-content:space-between}
+.mast{min-height:70px;border-bottom:1px solid #191a1c35}
+.mast strong{font-size:16px;font-weight:590;letter-spacing:-.5px}
+.mast .signature{width:27px;aspect-ratio:1;background:none}
+.signature svg{width:100%;height:100%;fill:currentColor;stroke:none}
+.mast>span{font-size:13px;color:var(--muted);text-align:right}
+.heading{min-height:154px;padding:19px 0;gap:24px}
+h1{font:490 clamp(44px,6.9vw,110px)/1 var(--font);letter-spacing:-.075em;margin:0;overflow-wrap:anywhere}
+h1 em{font:italic 400 1em/1 "Instrument Serif",Georgia,serif}
 p{margin:5px 0;color:var(--muted)}
-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:1;background:var(--bg);padding:15px 0;border-top:1px solid var(--border)}
-button,a{font:inherit;background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;padding:0}
-button:hover,a:hover{text-decoration:underline}
-nav button,dialog button{min-height:44px;padding:8px 12px;border-radius:8px}
-button:disabled{opacity:.5;cursor:default}
-#save{background:var(--primitive-ink);color:var(--primitive-paper);border-color:var(--primitive-ink);margin-left:auto}
-main{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:900px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){main{grid-template-columns:1fr}}
-.photo{display:block;background:var(--surface2);width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:8px}
+.heading p{flex:none;max-width:340px;font-size:17px;letter-spacing:-.4px;font-weight:415;color:var(--text)}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+#notice:empty{display:none}
+#notice:not(:empty),#empty{padding:12px 0}
+nav{gap:8px clamp(12px,1.7vw,27px);flex-wrap:wrap;position:sticky;top:0;z-index:1;background:var(--bg);padding:11px 0 12px;border-top:1px solid #1616162b}
+nav button,dialog button{min-height:44px;border-radius:24px;font-weight:510}
+nav button[aria-pressed]{color:var(--muted)}
+nav button[aria-pressed=true]{color:var(--text);font-weight:630}
+nav button[aria-pressed]:enabled:hover{text-decoration:underline;text-underline-offset:5px}
+#filter,#all{gap:8px}
+#filter svg{width:16px}
+#save,#order,dialog button{padding:8px 18px}
+#save{background:#1c1c1b;color:white}
+#save:enabled:hover{background:#393937}
+#order,dialog button{border:1px solid var(--line)}
+#order:enabled:hover,#orders button:not(#save-order):hover{background:var(--surface2)}
+#search{font:inherit;margin-left:auto;width:clamp(220px,20vw,320px);max-width:100%;min-height:40px;border:1px solid #18181838;background:transparent;color:inherit;border-radius:24px;padding:8px 16px}
+#search:focus{background:white}
+main{display:grid;gap:12px 18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+article{position:relative}
+.photo{display:block;background:var(--surface2);width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:5px;cursor:zoom-in}
 img{width:100%;height:100%;object-fit:contain}
-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
-footer button{font-weight:600}
-.pick{position:absolute;top:12px;right:12px;background:rgb(19 20 21/.75);color:var(--primitive-paper);width:44px;height:44px;border-radius:50%;font-size:23px;line-height:1}.pick:hover{text-decoration:none}
-.pick[aria-pressed=true]{color:var(--semantic-feedback-error);background:var(--primitive-paper)}
-article:has(.pick[aria-pressed=true]) .photo{outline:2px solid var(--primitive-butter)}
-dialog{background:var(--primitive-ink);color:white;border:0;width:96vw;padding:14px}
-dialog img{display:block;height:80vh}
+.photo img{display:block;object-fit:cover}
+footer{flex-wrap:wrap;color:#464645;font-size:13px;min-height:38px}
+footer a{width:40px;height:38px;justify-content:end}
+footer a:hover{color:black}
+.pick{color:white;width:44px;height:44px;border-radius:50%;background:#16161655;backdrop-filter:blur(16px);border:1px solid #ffffff60}
+article .pick{position:absolute;top:14px;right:14px}
+.pick:hover{background:#16161699}
+.pick svg{width:21px;height:21px}
+.pick[aria-pressed=true]{color:#e54b38;background:white}
+.pick[aria-pressed=true] svg{fill:currentColor}
+.words{overflow-wrap:anywhere;font-size:13px;margin-top:0}
+dialog{border:0;border-radius:14px}
 dialog::backdrop{background:#000d}
-dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
-#search{font:inherit;flex:1 1 180px;max-width:100%;min-width:0;min-height:44px;border:1px solid var(--border2);background:var(--surface);color:inherit;border-radius:8px;padding:8px 12px}
-.words{overflow-wrap:anywhere;font-size:13px}
+#viewer{background:var(--primitive-ink);color:white;width:96vw;padding:14px;max-height:96dvh}
+#viewer img{display:block;height:calc(96dvh - 92px)}
+#viewer div{justify-content:center;padding-top:10px}
+#viewer button{border-color:#ffffff52}
+#viewer button:hover{border-color:white}
+#viewer button:focus-visible{outline-color:white}
+#viewer .pick{padding:0}
+@media(max-width:990px){
+ main{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .heading p{max-width:260px;font-size:15px}
+ nav{position:static}
+ #search{order:2;width:100%;background:var(--surface)}
+ #filter{margin-right:auto}
+ #order,#save{padding-inline:12px}
+}
+@media(max-width:700px){
+ .heading{display:block;min-height:auto}
+ .heading p{margin-top:12px;max-width:none}
+ .mast{min-height:60px}
+ .mast>span{max-width:40%}
+ #order{order:1;width:100%}
+ #viewer{padding:8px}
+ #viewer div{gap:6px}
+ #viewer button{padding:6px 12px}
+ #viewer button span{display:none}
+}
+@media(max-width:600px){main{grid-template-columns:1fr}article .pick{top:10px;right:10px}}
+@media(max-width:390px){ #save{width:100%}}
 #people{display:flex;align-items:center;overflow-x:auto;gap:12px;padding:8px;margin-bottom:10px}
 #people button{flex:none;width:60px;height:60px;border-radius:50%;position:relative;overflow:hidden;background:var(--surface2);font-size:13px}
 #people button[aria-pressed=true]{outline:2px solid var(--text);outline-offset:3px}
@@ -60,26 +107,39 @@ dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 @media(max-width:480px){ #lines label{grid-column:1/-1}#lines img{grid-row:auto}#orders{padding:0 12px}}
 </style></head>
 <body>
-<header><div class="mast"><div class="signature" role="img" aria-label="Kehpt"></div><strong>Client proofs · {{ photos|length }} photograph{% if photos|length != 1 %}s{% endif %}</strong></div>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3.8 13A5.8 5.8 0 0 1 12 4.8 5.8 5.8 0 0 1 20.2 13Z"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+</svg>
+<header><div class="mast"><strong><span class="signature" role="img" aria-label="Kehpt"><svg viewBox="0 0 32 32"><path d="M0 0H9.5V14.7L20.7 0H32L20.7 14.7H11.25L0 29.4ZM10.95 17H21L32 32H22ZM1 32L7.9 22.95L14.55 32Z"/></svg></span>Client proofs</strong><span>Downloads are proof copies</span></div>
 <div class="heading"><h1>{{ title }}</h1>
-<div><p>Mark your favourites with a heart. Save the list for your photographer.</p>
-<p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></div></div></header>
-<nav><input id="search" type="search" aria-label="Find proofs" maxlength="200" placeholder="Search by photo number"><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button>{% if prices %}<button id="order" disabled>Request prints &amp; files</button>{% endif %}<button id="save">Save list</button></nav>
+<p>Choose your favourites, then save the list and send it to your photographer.</p></div></header>
+<nav aria-label="Gallery">
+<button id="all" aria-pressed="true">All photos <span>{{ photos|length }}</span></button>
+<button id="filter" aria-pressed="false" disabled><svg aria-hidden="true"><use href="#heart"/></svg>Favourites <span aria-live="polite" id="count"><span id="selected">0</span><span class="sr"> selected</span></span></button>
+<input id="search" type="search" aria-label="Find proofs" maxlength="200" placeholder="Search by photo number">
+{% if prices %}<button id="order" disabled>Request prints &amp; files</button>{% endif %}
+<button id="save" disabled title="Save your favourites and send the file to your photographer"><svg aria-hidden="true"><use href="#download"/></svg>Save list</button>
+</nav>
+<p id="notice" role="status"></p>
 <div hidden id="people" role="group" aria-label="Filter by person"><button id="all-people" aria-pressed="true">All</button></div>
 <p id="empty" hidden>No matching photographs. Try a different search or clear the filter.</p>
 <main>
 {% for photo in photos %}
 <article data-file="{{ photo.file }}" data-id="{{ photo.id }}">
-<button class="photo" aria-label="View {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
-<footer><span>#{{ photo.id }}</span><button class="pick" aria-label="Favourite photograph {{ photo.id }}" aria-pressed="false">♡</button>
-<a href="{{ photo.file }}" download>Download</a></footer>
+<button class="photo" aria-label="View full photograph {{ photo.id }}"><img src="{{ photo.file }}" alt="Photograph {{ photo.id }}" loading="lazy"></button>
+<footer><span class="number">#{{ photo.id }}</span><button class="pick" aria-label="Favourite photograph {{ photo.id }}" aria-pressed="false"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+<a href="{{ photo.file }}" download aria-label="Download proof {{ photo.id }}" title="Download proof"><svg aria-hidden="true"><use href="#download"/></svg></a></footer>
 {% if photo.people %}{% for face in photo.people %}<span class="region" hidden data-group="{{ face.group }}" data-x="{{ face.x }}" data-y="{{ face.y }}" data-w="{{ face.w }}" data-h="{{ face.h }}"></span>{% endfor %}{% endif %}
 {% if photo.keywords %}<p class="words">{{ photo.keywords|join(" · ") }}</p>{% endif %}
 </article>
 {% endfor %}
 </main>
-<dialog aria-label="Preview"><img alt="Preview">
-<div><button id="prev">← Previous</button><button id="close">Close</button><button id="next">Next →</button></div>
+<dialog id="viewer" aria-label="Preview"><img alt="Preview">
+<div><button id="prev" aria-label="Previous photograph">← <span>Previous</span></button>
+<button id="pick-preview" class="pick" aria-label="Favourite this photograph" aria-pressed="false"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+<button id="next" aria-label="Next photograph"><span>Next</span> →</button>
+<button id="close">Close</button></div>
 </dialog>
 {% if prices %}
 <dialog id="orders" aria-labelledby="order-title" data-currency="{{ prices.currency }}">
@@ -111,6 +171,7 @@ const people=document.getElementById('people');
 const filters=new Map();
 let person=null;
 for(const item of items){
+  item.querySelector('.number').textContent='#'+item.dataset.id.padStart(4,'0');
   item.groups=new Set();
   for(const region of item.querySelectorAll('.region')){
     const [group,x,y,w,h]=['group','x','y','w','h'].map(key=>Number(region.dataset[key]));
@@ -165,17 +226,20 @@ function draw(){
     if(!item.hidden)shown++;
     const pick = item.querySelector('.pick');
     pick.setAttribute('aria-pressed', String(fav));
-    pick.textContent = fav ? '♥' : '♡';
   }
   document.querySelector('#empty').hidden=shown>0;
-  document.querySelector('#count').textContent = (terms.length||person!==null?shown+' shown · ':'')+selected.size+' selected';
+  document.querySelector('#selected').textContent = selected.size;
   save.disabled = filter.disabled = !selected.size;
   if(document.getElementById("order"))document.getElementById("order").disabled=!selected.size;
-  filter.textContent = only ? 'Show all' : 'Show favourites';
+  filter.setAttribute('aria-pressed',String(only));
+  document.getElementById('all').setAttribute('aria-pressed',String(!only));
 }
 function view(item){
   current = item;
   dialog.querySelector('img').src = item.dataset.file;
+  dialog.querySelector('img').alt = 'Photograph '+item.dataset.id;
+  document.getElementById('pick-preview').setAttribute('aria-pressed',String(selected.has(item.dataset.file)));
+  document.getElementById('prev').disabled=document.getElementById('next').disabled=items.filter(i=>!i.hidden).length<2;
   if(!dialog.open) dialog.showModal();
 }
 function move(step){
@@ -188,6 +252,7 @@ document.querySelector('#next').onclick = ()=>move(1);
 dialog.onkeydown = e=>{
   if(e.key==='ArrowRight') move(1);
   if(e.key==='ArrowLeft') move(-1);
+  if(!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase()==='f')document.getElementById('pick-preview').click();
 };
 for(const item of items){
   item.querySelector('.photo').onclick = ()=>view(item);
@@ -199,7 +264,17 @@ for(const item of items){
     draw();
   };
 }
-filter.onclick = ()=>{only=!only;draw();};
+document.getElementById('pick-preview').onclick=()=>{
+  const visible=items.filter(i=>!i.hidden);
+  const at=visible.indexOf(current);
+  current.querySelector('.pick').click();
+  if(current.hidden){
+    if(visible.length<2)dialog.close();
+    else view(visible[(at+1)%visible.length]);
+  }else view(current);
+};
+filter.onclick = ()=>{only=true;draw();};
+document.getElementById('all').onclick=()=>{only=false;draw();};
 save.onclick = ()=>downloadList('favourites.json',{gallery_id:'{{ gallery_id }}', favourites:[...selected]});
 function downloadList(name,contents){
   const data = JSON.stringify(contents,null,2);

@@ -8,47 +8,86 @@
 <style>
 
 *{box-sizing:border-box}
-body{--side:clamp(275px,23vw,344px);--unit:13px;--tile:90px;--space:16px;margin:0;background:var(--bg);color:var(--text);font:var(--unit)/1.45 var(--system);display:flex;flex-direction:column;height:100dvh}
-body[data-size=compact]{--side:254px;--tile:68px;--space:8px}
-body[data-size=large]{--side:clamp(320px,27vw,400px);--unit:16px;--tile:118px}
-header,footer,.row,nav,.rail,.scope,.ticks{display:flex;align-items:center;gap:8px}
-header{padding:8px 24px;border-bottom:1px solid var(--line);min-height:64px}
-header strong{font:500 14px var(--font);padding:10px 16px;background:var(--surface2);border-radius:8px;margin-inline:16px}
-header small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
-small,footer,p,.ticks{color:var(--muted);font-size:var(--unit)}
-main{display:flex;flex:1;min-height:0}
-section{flex:1;display:flex;flex-direction:column;min-width:0;padding:var(--space) var(--space) 0;gap:8px}
-figure{display:flex;gap:var(--space);margin:0;flex:1;min-height:0}
+body{--bg:#111213;--surface:#1b1c1e;--surface2:#242527;--line:#ffffff18;--text:#f6f6f3;--muted:#acadb1;--side:clamp(320px,27vw,420px);--unit:14px;--tile:clamp(74px,7vw,112px);--space:clamp(16px,2.1vw,32px);--pad:clamp(16px,1.8vw,26px);margin:0;background:var(--bg);color:var(--text);font:465 var(--unit)/1.45 var(--font);letter-spacing:-.25px;font-feature-settings:"cv11","ss01";display:flex;flex-direction:column;height:100dvh}
+body[data-size=compact]{--side:286px;--unit:13px;--tile:68px;--space:12px;--pad:14px}
+body[data-size=large]{--side:clamp(348px,30vw,460px);--unit:16px;--tile:118px}
+header,.tools,main{padding-inline:var(--space)}
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:80px;flex:none;border-bottom:1px solid var(--line)}
+body .signature{display:flex;gap:8px;align-items:center;aspect-ratio:auto;width:auto;background:none;font-size:32px;font-weight:680;letter-spacing:-2.35px;line-height:1;padding-bottom:3px}
+.signature svg{width:31px;height:31px;fill:var(--accent);stroke:none;margin-top:4px}
+svg{display:block;flex:none;width:17px;height:17px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+button,select,a,footer,.row,.tools,.crumb,nav,.rail,.scope{display:flex;align-items:center;gap:8px}
+button,a,select{font:inherit;letter-spacing:inherit;text-decoration:none;color:inherit;justify-content:center;cursor:pointer;transition:background .14s,border-color .14s,color .14s}
+button,select,.back{padding:6px 12px;background:var(--surface2);border:1px solid #ffffff20;border-radius:10px;min-height:38px}
+button:disabled{opacity:.46;cursor:default}
+button:enabled:hover,select:hover,.back:hover{border-color:#ffffff4a;background:#303134}
+button[aria-pressed=true]{color:var(--accent);border-color:#ffe56955}
+nav{border:1px solid #ffffff0e;gap:2px;background:#1c1d1f;padding:4px;border-radius:40px}
+nav>*{display:flex;justify-content:center;align-items:center;gap:8px;color:#bcbcbf;padding:0 19px;height:38px;font-weight:525;border-radius:22px;font-size:14px;letter-spacing:-.25px}
+nav a:hover{background:#292a2c}
+nav [aria-current]{color:#141414;background:#f6f6f3;font-weight:615}
+.rail{justify-content:flex-end;gap:4px}
+.rail button,.tools .history button{background:none;color:var(--muted);padding:0;width:36px;min-height:36px;border-color:transparent;border-radius:50%}
+.rail button[aria-pressed=true]{background:var(--surface2);color:var(--text)}
+.rail #size{width:auto;padding-inline:8px;font-size:13px}
+.rail svg,.history svg{width:18px;height:18px}
+.tools{min-height:86px;gap:14px;flex:none}
+.tools button,.back{font-size:14px;font-weight:530;border-radius:26px;background:#212224;white-space:nowrap}
+.back{padding:0;width:36px;min-height:36px;flex:none}
+.crumb{flex:1;gap:12px;min-width:0}
+.crumb strong,.crumb small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.crumb small{max-width:38%;font-size:14px}
+.crumb strong{font-size:17px;font-weight:590;letter-spacing:-.5px}
+#file-type{text-transform:uppercase;letter-spacing:.04em;font:620 10px var(--font);background:#2a2b2d;color:var(--muted);border-radius:5px;padding:5px 7px}
+.history{gap:0}
+.tools>button{min-height:40px;padding:7px 17px;gap:10px}
+#before::before{content:"";width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;background:linear-gradient(90deg,transparent 44%,currentColor 44% 56%,transparent 56%)}
+#save{background:var(--accent);color:var(--primitive-ink);font-weight:650}
+#save:enabled:hover{background:#fff099}
+#save:disabled{background:#2a2b2d;color:#acadb1;border-color:transparent;opacity:1}
+small,footer,p{color:var(--muted);font-size:13px}
+main{display:flex;flex:1;min-height:0;gap:clamp(14px,1.5vw,24px)}
+section{flex:1;display:flex;flex-direction:column;min-width:0;gap:4px;padding-bottom:6px}
+figure{display:flex;gap:14px;margin:0;flex:1;min-height:0}
 figure div{position:relative;flex:1;min-width:0}
-figure img{width:100%;height:100%;position:absolute;object-fit:contain}
+figure img{width:100%;height:100%;position:absolute;object-fit:contain;border-radius:6px}
 figure b{position:absolute;top:8px;left:8px;background:rgb(19 20 21/.8);border-radius:5px;padding:4px 8px}
 img:not([src]){visibility:hidden}
-#film{display:flex;overflow-x:auto;gap:6px;scrollbar-width:thin;flex:none;padding:4px}
-#film a{width:var(--tile);aspect-ratio:3/2;flex:none;border:1px solid transparent;padding:2px;border-radius:6px}
-#film a[aria-current=true]{border-color:var(--edge);outline:1px solid var(--edge)}
-#film img{width:100%;height:100%;object-fit:contain;border-radius:4px}
-aside{width:var(--side);background:var(--surface);border-radius:12px;overflow:auto;scrollbar-width:thin;padding:0 var(--space) var(--space);margin-top:var(--space)}
-.rail{flex-direction:column;flex:none;padding:var(--space) 4px;gap:4px}
-footer,.row,.ticks{justify-content:space-between}
-footer{border-top:1px solid var(--line);padding-block:6px}
-button,select{font:inherit;color:var(--text);padding:6px 12px;background:var(--surface2);border:1px solid transparent;border-radius:7px;cursor:pointer;min-height:44px}
-button:disabled{opacity:.5;cursor:default}
-button:enabled:hover,select:hover{border-color:var(--border2)}
-button[aria-pressed=true]{color:var(--accent);background:var(--surface2)}
-#save{background:var(--accent);color:var(--primitive-ink);font-weight:650}
-.rail button{padding:8px;width:44px;background:none}
-.rail button[aria-pressed=true]{background:var(--surface2)}
-svg{display:block;margin:auto;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
-canvas{width:100%;height:88px;background:var(--photo-well);display:block;border-radius:5px}
-.scope {background:var(--bg);padding:2px;border-radius:8px;gap:2px;margin-bottom:8px}
-.scope button{background:none;flex:1;min-height:32px;padding:4px}
-.ticks{font-size:11px;margin:4px 0 12px}
-h3,summary{font:700 max(.9375rem,var(--unit))/1.4 var(--rounded);margin:0}
-h3{font-size:1.0625rem}
-details{border-top:1px solid var(--line);padding:12px 0}
-summary{cursor:pointer}
-summary small{font:400 12px var(--system);float:right;color:var(--accent)}
-label{display:block;margin:12px 0}
+#film{display:flex;overflow-x:auto;gap:4px;scrollbar-width:thin;scrollbar-color:#ffffff28 transparent;flex:none;padding:4px;margin-inline:-4px}
+#film a{width:var(--tile);aspect-ratio:3/2;flex:none;border:2px solid transparent;padding:2px;border-radius:12px;overflow:hidden}
+#film a:hover{border-color:#ffffff80}
+#film a[aria-current=true]{border-color:var(--accent)}
+#film img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+footer,.row{justify-content:space-between}
+footer{min-height:48px;padding-inline:4px;gap:16px}
+#metadata{display:flex;align-items:center;gap:12px;min-width:0;white-space:nowrap;overflow:hidden}
+#metadata span{overflow:hidden;text-overflow:ellipsis}
+#metadata svg{width:16px;height:16px}
+#status{overflow-wrap:anywhere;text-align:right}
+#status.error{color:var(--red)}
+footer:has(.error) #metadata{display:none}
+aside{flex:none;width:var(--side);background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff34 transparent;padding:18px var(--pad);margin-bottom:24px}
+.scope{gap:0}
+.scope button{background:none;border:none;color:var(--muted);font-size:12px;min-height:32px;padding:4px 6px;border-radius:6px}
+.scope button[aria-pressed=true]{color:var(--text);background:#ffffff0e}
+.scope button:first-child::before{content:"";width:9px;height:9px;border-radius:50%;background:#91dca4;box-shadow:-5px 0 #f6838a,5px 0 #94a4ff;margin:0 2px 0 5px}
+canvas{width:100%;height:94px;display:block;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#histogram{margin:8px 0 16px;background-image:linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:12.5% 25%}
+h3,summary{font:555 1em/1.4 var(--font);margin:0}
+#adjustments{font-size:1.55em;letter-spacing:-.8px}
+#reset{gap:6px;background:none;color:var(--muted);border-color:transparent;padding:0 4px;font-size:13px}
+#reset svg{width:14px}
+#reset:hover{color:var(--text)}
+details{border-top:1px solid var(--line);padding:13px 0}
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 4px 4px;color:var(--muted)}
+details[open]>summary::after{transform:rotate(225deg);margin-block:4px 0}
+summary small{margin-left:auto;font-size:12px;font-weight:465;color:var(--accent)}
+label{display:block;margin:13px 0}
+.row select{min-width:0}
+#transfer{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#transfer button{flex:1 0 auto;padding:6px 10px;font-size:13px}
 #swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:8px 0}
 #swatches button{background:transparent;border:0;padding:0;min-height:36px;min-width:0}
 #swatches button::before{content:"";display:block;width:16px;height:16px;border-radius:50%;margin:auto;background:var(--chip)}
@@ -64,27 +103,57 @@ label{display:block;margin:12px 0}
 #curves input{font:inherit;background:var(--surface2);color:var(--text);border-radius:6px;border:1px solid var(--border2);padding:8px;cursor:text}
 #curves button{padding:5px 8px}
 #curve{height:124px;margin:12px 0}
-output{font-variant-numeric:tabular-nums;color:var(--muted)}
+output{font-variant-numeric:tabular-nums;color:#dadadd;font-weight:560;font-size:.92em}
 input{display:block;accent-color:var(--text);width:100%;margin:2px 0 0;cursor:pointer}
-select{width:62%}
-.smoothing{border-top:1px solid var(--line);padding-top:12px}
+input[type=range]{appearance:none;height:20px;background:transparent;margin:3px 0 0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(to right,var(--accent) var(--fill),#424345 var(--fill));border-radius:4px}
+input[type=range]::-moz-range-track{height:4px;background:#424345;border-radius:4px}
+input[type=range]::-moz-range-progress{height:4px;background:var(--accent);border-radius:4px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-4.5px;border-radius:50%;background:white;box-shadow:0 1px 5px #0009}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:white;box-shadow:0 1px 5px #0009}
+input[type=range]:disabled{opacity:.45;cursor:default}
+select{width:61%}
 .smoothing small{display:block;font-size:12px}
-#reset{background:none;color:var(--accent);padding:0 4px}
-#status{overflow-wrap:anywhere}#status.error{color:var(--red)}
 [hidden]{display:none!important}
-@media(max-height:740px){label{margin:8px 0}details{padding:8px 0}canvas{height:68px}}
-@media(max-width:980px){header{padding-inline:12px}header strong,#size{display:none}}
-@media(max-width:800px){
- body{height:auto;--tile:60px;--space:8px}
- header{gap:8px;flex-wrap:wrap}header small{flex-basis:45%}nav{width:100%}nav button{flex:auto;padding-inline:6px}#undo,#redo{flex:none;width:44px}
- main{display:flex;flex-direction:column}section{height:50dvh;flex:none;position:sticky;top:0;background:var(--bg);z-index:1}
- footer{gap:4px;font-size:12px}footer button{white-space:nowrap;padding-inline:8px}
- .rail{flex-direction:row;justify-content:center;padding:0;order:1}
- aside{width:auto;order:2;margin:8px;padding-inline:16px}
- canvas{height:64px}
+@media(max-height:800px){
+ header{height:64px}.tools{min-height:66px}footer{min-height:34px}
+ label{margin:9px 0}details{padding:10px 0}#histogram{height:74px;margin-bottom:8px}
+ aside{margin-bottom:12px;padding-top:12px}
+}
+@media(max-width:1100px){
+ .tools{gap:8px}.tools>button{padding-inline:12px}
+ .crumb small,.crumb>svg,#file-type,.rail #size{display:none}
+ .crumb strong{font-size:15px}
+ .rail{gap:0}
+}
+@media(max-width:820px){
+ body,body[data-size]{height:auto;--tile:66px;--space:12px;--pad:16px;--unit:14px}
+ header{height:62px;grid-template-columns:1fr auto}
+ body .signature{font-size:23px;gap:5px;letter-spacing:-1.6px}
+ .signature svg{width:22px;height:22px;margin-top:2px}
+ nav{padding:3px}nav>*{padding-inline:10px;height:32px;font-size:13px}nav svg{display:none}
+ .rail{grid-column:1/-1;justify-content:center;position:absolute;top:68px;right:var(--space)}
+ .tools{flex-wrap:wrap;padding-block:12px}
+ .crumb{flex-basis:calc(100% - 240px)}
+ .history{margin-right:108px}
+ .tools>button{flex:1;padding-inline:8px;gap:5px;font-size:13px;min-height:42px}
+ main{flex-direction:column;gap:4px}
+ section{height:50dvh;flex:none;position:sticky;top:0;background:var(--bg);z-index:1;padding-block:4px}
+ footer{gap:4px;font-size:12px;min-height:28px}#metadata{gap:6px}#metadata span:nth-child(n+3){display:none}
+ aside{width:auto;overflow:visible;margin-bottom:8px;padding-inline:var(--pad)}
+ #histogram{height:64px}
  input[type=range]{height:36px}
  .scope button,summary{min-height:44px}
+ aside *{scroll-margin-top:52dvh}
 }
+@media(max-width:470px){
+ .tools>button svg,#before::before{display:none}
+ .tools>button{font-size:12px;padding-inline:4px}
+ .history button,.rail button{width:32px}
+ .history{margin-right:96px}
+ nav>*{padding-inline:8px;font-size:12px}
+}
+@media(max-height:540px) and (max-width:820px){section{position:static;height:75dvh}}
 .sampling{cursor:crosshair}
 #photo.painting{touch-action:none;cursor:crosshair}
 #ink{position:absolute;display:none;pointer-events:none;opacity:.56;overflow:hidden}
@@ -110,41 +179,67 @@ select{width:62%}
 </head>
 <body>
 <header>
-<div class="signature" role="img" aria-label="Kehpt"></div><strong>Develop</strong>
-<small title="{{ filename }}">#{{ image_id }} · {{ filename }}</small>
-<nav>
-<button id="undo" aria-label="Undo" title="Undo" disabled>↶</button>
-<button id="redo" aria-label="Redo" title="Redo" disabled>↷</button>
-<button id="size" aria-label="Workspace size">Standard</button>
-<button id="download" disabled>Download JPEG</button><button id="save" disabled>Save edits</button></nav>
+<div class="signature" role="img" aria-label="Kehpt"><svg viewBox="0 0 32 32"><path d="M0 0H9.5V14.7L20.7 0H32L20.7 14.7H11.25L0 29.4ZM10.95 17H21L32 32H22ZM1 32L7.9 22.95L14.55 32Z"/></svg>kehpt</div>
+<nav aria-label="Workspace">
+<a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Grid</a>
+<a href="/#photo={{ image_id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"/></svg>Review</a>
+<span aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6m4 0h8M3 12h11m4 0h3M3 19h3m4 0h11M9 2v6m8 1v6M7 16v6"/></svg>Develop</span>
+</nav>
+<div class="rail" role="group" aria-label="Workspace tools">
+<button id="size" aria-label="Workspace size" title="Change interface size">Standard</button>
+<button id="panel" aria-pressed="true" aria-controls="inspector" aria-label="Inspector" title="Inspector (P)"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M3 12h11m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button>
+<button id="compare" aria-pressed="false" aria-label="Before and after" title="Before and after (B)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 2v20"/></svg></button>
+<button id="strip" aria-pressed="true" aria-controls="film" aria-label="Filmstrip" title="Filmstrip (F)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 14h20M9 14v6m6-6v6"/></svg></button>
+</div>
 </header>
+<div class="tools">
+<a class="back" href="/#photo={{ image_id }}" aria-label="Back to review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
+<div class="crumb"><small id="project">Frame #{{ image_id }}</small>
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg>
+<strong title="{{ filename }}" id="filename">{{ filename }}</strong><span id="file-type" hidden></span></div>
+<div class="row history">
+<button id="undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h10a8 8 0 0 1 8 8"/></svg></button>
+<button id="redo" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6M21 11H11a8 8 0 0 0-8 8"/></svg></button>
+</div>
+<button id="before" aria-pressed="false">Show original</button>
+<button id="download" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>Download JPEG</button>
+<button id="save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 6 6L21 6"/></svg>Save edits</button>
+</div>
 <main>
 <section>
 <figure>
   <div id="original-pane" hidden><img alt="Original" id="original"><b>Before</b></div>
   <div><img alt="Preview of {{ filename }}" id="photo"><svg id="ink" aria-hidden="true"><polyline/></svg><span class="ring" hidden id="sample-ring"></span><span class="ring" hidden id="brush-ring"></span><span hidden id="guide"><i></i></span><b id="after" hidden>After</b></div>
 </figure>
+<footer><div id="metadata">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+<span id="frame-number">Frame #{{ image_id }}</span></div>
+<span role="status" id="status">Decoding original…</span></footer>
 <div id="film" aria-label="Project filmstrip" hidden></div>
-<footer><button id="before" aria-pressed="false">Show original</button><span role="status" id="status">Decoding original…</span></footer>
 </section>
 <aside id="inspector">
-<div class="row"><h3>Adjustments</h3><button id="reset">Reset</button></div>
-{% if session_tools %}
-<div class="row" style="flex-wrap:wrap;margin-bottom:8px" role="group" aria-label="Transfer edits">
-<button id="copy" data-adjust title="Copy adjustments within this review session">Copy edits</button>
-<button id="paste" data-adjust title="Apply copied edits and keep this frame’s exposure">Paste look</button>
-<button id="paste-all" data-adjust title="Apply copied edits including exposure">Paste all</button>
-</div>
-{% endif %}
+<div class="row"><h3>Histogram</h3>
 <div class="scope" role="group" aria-label="Histogram">
 <button aria-pressed="true">RGB</button><button aria-pressed="false">Luma</button><button aria-pressed="false">Waveform</button>
-</div>
-<canvas width="512" height="176" aria-label="Preview histogram"></canvas>
-<div class="ticks" aria-hidden="true"><span>0</span><span>64</span><span>128</span><span>192</span><span>255</span></div>
+</div></div>
+<canvas id="histogram" width="512" height="176" aria-label="Preview histogram"></canvas>
+<div class="row"><h3 id="adjustments">Adjustments</h3><button id="reset" title="Reset all adjustments, masks and repairs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset</button></div>
 <label class="row">Look
 <select id="look"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="mono">Monochrome</option></select>
 </label>
+{% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2)] %}
+<label>
+<span class="row">{{ title }}<output for="{{ key }}"></output></span>
+<input aria-label="{{ title }}" id="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="{{ 0.01 if session_tools else 0.05 }}">
+
+</label>
+{% endfor %}
+{% if not installed %}<p>Install <code>kehpt-render</code> to enable tone curves, vignettes and film grain. See the README for setup.</p>{% endif %}
 {% if session_tools %}
+<label><span class="row">Vibrance<output for="vibrance"></output></span>
+<input aria-label="Vibrance" id="vibrance" type="range" min="-100" max="100" step="1"></label>
+<div id="transfer" role="group" aria-label="Adjustment tools">
+<button type="button" data-adjust id="auto-exposure" title="Set exposure from the original. Review before saving.">Auto exposure</button>
 <input hidden id="preset-file" type="file" accept=".xmp">
 <button type="button" id="import-preset">Import XMP preset…</button>
 <dialog id="preset-dialog" aria-labelledby="preset-title">
@@ -154,20 +249,37 @@ select{width:62%}
 <p id="preset-skipped"></p>
 <form method="dialog" class="row"><button>Cancel</button><button type="button" id="preset-apply">Apply to preview</button></form>
 </dialog>
+</div>
 {% endif %}
-<h3>Light &amp; colour</h3>
-{% if session_tools %}<button type="button" data-adjust id="auto-exposure" title="Set exposure from the original. Review before saving.">Auto exposure</button>{% endif %}
-{% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2),('soften','Face softening',0,1)] %}
-<label class="{{ 'smoothing' if key == 'soften' }}">
-<span class="row">{{ title }}<output for="{{ key }}"></output></span>
-<input aria-label="{{ title }}" id="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="{{ 0.01 if session_tools else 0.05 }}">
-{% if key == 'soften' %}<small>Experimental. Check faces at full resolution.</small>{% endif %}
+{% for group,keys in groups.items() %}
+<details {% if group == 'Tone curve' %}open{% endif %} {{ 'hidden' if not installed }}>
+<summary>{{ group }}<small></small></summary>
+{% if group == 'Tone curve' %}<canvas id="curve" width="512" height="260" aria-label="Applied tone curve"></canvas>{% endif %}
+{% for key in keys %}
+<label>
+<span class="row">{{ controls[key][0] }}<output for="{{ key }}"></output></span>
+<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="100" step="1">
 </label>
 {% endfor %}
-{% if not installed %}<p>Install <code>kehpt-render</code> to enable tone curves, vignettes and film grain. See the README for setup.</p>{% endif %}
+</details>
+{% endfor %}
+
+<details>
+<summary>Portrait<small></small></summary>
+<label class="smoothing"><span class="row">Face softening<output for="soften"></output></span>
+<input aria-label="Face softening" id="soften" type="range" min="0" max="1" step="{{ 0.01 if session_tools else 0.05 }}">
+<small>Experimental. Check faces at full resolution.</small></label>
+</details>
 {% if session_tools %}
-<label><span class="row">Vibrance<output for="vibrance"></output></span>
-<input aria-label="Vibrance" id="vibrance" type="range" min="-100" max="100" step="1"></label>
+<details>
+<summary>Transfer edits<small></small></summary>
+<p>Copy the look from this frame, then choose another photo in the filmstrip. Paste the look to keep its exposure or paste all to replace it.</p>
+<div class="row" style="flex-wrap:wrap" role="group" aria-label="Transfer edits">
+<button id="copy" data-adjust title="Copy adjustments within this review session">Copy edits</button>
+<button id="paste" data-adjust title="Apply copied edits and keep this frame’s exposure">Paste look</button>
+<button id="paste-all" data-adjust title="Apply copied edits including exposure">Paste all</button>
+</div>
+</details>
 <details id="mixer">
 <summary>Colour mixer<small></small></summary>
 <div id="swatches" role="group" aria-label="Select colour range">
@@ -248,26 +360,9 @@ select{width:62%}
 <div class="row"><button id="add-point">Add point</button><button id="remove-point">Remove</button><button id="reset-channel">Reset channel</button></div>
 </details>
 {% endif %}
-{% for group,keys in groups.items() %}
-<details {{ 'hidden' if not installed }}>
-<summary>{{ group }}<small></small></summary>
-{% if group == 'Tone curve' %}<canvas id="curve" width="512" height="260" aria-label="Applied tone curve"></canvas>{% endif %}
-{% for key in keys %}
-<label>
-<span class="row">{{ controls[key][0] }}<output for="{{ key }}"></output></span>
-<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="100" step="1">
-</label>
-{% endfor %}
-</details>
-{% endfor %}
-<p>Use <code>--saved-edits</code> to export individual edits or <code>--match-edit {{ image_id }}</code> to apply this look to all keepers.</p>
+<p>To include these adjustments, choose saved edits in Deliver.</p>
 {% if state.changed %}<p>The original has changed. Saving replaces the old adjustments for this file.</p>{% endif %}
 </aside>
-<div class="rail" role="group" aria-label="Workspace tools">
-<button id="panel" aria-pressed="true" aria-controls="inspector" aria-label="Inspector" title="Inspector (P)"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M3 12h11m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button>
-<button id="compare" aria-pressed="false" aria-label="Before and after" title="Before and after (B)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 2v20"/></svg></button>
-<button id="strip" aria-pressed="true" aria-controls="film" aria-label="Filmstrip" title="Filmstrip (F)"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 14h20M9 14v6m6-6v6"/></svg></button>
-</div>
 </main>
 <script>
 const state={{ state|tojson }};
@@ -776,6 +871,12 @@ if(el('mixer')){
     comparing=false;schedule(0);remember();
   };
 }
+const adjustmentRanges=[...document.querySelectorAll('input[type=range]')];
+function fillSlider(input){
+  const fraction=(input.valueAsNumber-input.min)/(input.max-input.min);
+  input.style.setProperty('--fill',100*fraction+'%');
+}
+for(const slider of adjustmentRanges)slider.addEventListener('input',()=>fillSlider(slider));
 function refresh(){
   if(el('mixer'))el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
@@ -791,10 +892,11 @@ function refresh(){
     el(k).disabled=busy;
     if(k!=='look'){
       const n=Number(el(k).value);
-      document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : Math.round(n*100)+'%';
+      document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : k==='soften' ? Math.round(n*100)+'%' : n.toFixed(2);
     }
   }
   gradientControls();backdropControls();repairControls();drawPoints();
+  adjustmentRanges.forEach(fillSlider);
   for(const section of document.querySelectorAll('details:not(#gradients):not(#repairs):not(#curves):not(#backdrop)')){
     const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
     section.querySelector('small').textContent=edited?'Edited':'';
@@ -810,7 +912,8 @@ function plotCurve(hex){
     graph.moveTo(128*i,0);graph.lineTo(128*i,260);
     graph.moveTo(0,65*i);graph.lineTo(512,65*i);
   }
-  graph.moveTo(0,260);graph.lineTo(512,0);graph.stroke();
+  graph.stroke();
+  graph.setLineDash([6,6]);graph.beginPath();graph.moveTo(0,260);graph.lineTo(512,0);graph.stroke();graph.setLineDash([]);
   graph.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--primitive-butter').trim();graph.lineWidth=4;graph.beginPath();
   for(let i=0;i<256;i++){
     const y=hex?parseInt(hex.slice(i*2,i*2+2),16):i;
@@ -824,7 +927,7 @@ function histogram(img){
   const ctx=small.getContext('2d');
   ctx.drawImage(img,0,0,256,160);
   const data=ctx.getImageData(0,0,256,160).data;
-  const canvas=document.querySelector('canvas'), chart=canvas.getContext('2d');
+  const canvas=el('histogram'), chart=canvas.getContext('2d');
   chart.clearRect(0,0,512,176);
   chart.globalCompositeOperation='lighter';
   const luma=i=>Math.round(.2126*data[i]+.7152*data[i+1]+.0722*data[i+2]);
@@ -837,11 +940,17 @@ function histogram(img){
     return;
   }
   const colors=scope==='RGB'?['#cc5149','#54bd70','#4a7fd2']:['white'];
-  colors.forEach((color,c)=>{
+  const channels=colors.map((_,c)=>{
     const bins=new Uint32Array(256);
     for(let i=c;i<data.length;i+=4) bins[scope==='RGB'?data[i]:luma(i)]++;
-    chart.fillStyle=color; chart.globalAlpha=.78;
-    for(let i=0;i<256;i++) chart.fillRect(i*2,176,2,-Math.min(172,Math.sqrt(bins[i])*4));
+    return bins;
+  });
+  const peak=Math.max(...channels.map(bins=>Math.max(...bins)));
+  channels.forEach((bins,c)=>{
+    chart.fillStyle=colors[c];chart.globalAlpha=.78;
+    chart.beginPath();chart.moveTo(0,176);
+    for(let i=0;i<256;i++)chart.lineTo(i*2+1,176-Math.sqrt(bins[i]/peak)*168);
+    chart.lineTo(512,176);chart.closePath();chart.fill();
   });
 }
 async function request(action,settings){
@@ -983,11 +1092,33 @@ function centerFilm(){
   const active=el('film').querySelector('[aria-current=true]');
   if(active)el('film').scrollLeft=active.offsetLeft-el('film').offsetLeft-(el('film').clientWidth-active.clientWidth)/2;
 }
+async function showProject(){
+  const ext=/[.]([a-z0-9]{1,6})$/i.exec(el('filename').textContent);
+  if(ext){
+    el('file-type').textContent=ext[1].toUpperCase();
+    el('file-type').hidden=false;
+  }
+  try{
+    const project=await (await fetch('/api/project')).json();
+    const name=project.directory?.split(/[\\/]/).filter(Boolean).pop();
+    if(name)el('project').textContent=name;
+  }catch{} // The frame number also works without a project title.
+}
+function showMetadata(row,index,total){
+  el('frame-number').textContent=(index+1)+' / '+total;
+  for(const label of [row.camera,row.focal_mm&&row.focal_mm+' mm',row.aperture&&'ƒ/'+row.aperture,row.iso&&'ISO '+row.iso]){
+    if(!label)continue;
+    const span=document.createElement('span');
+    span.textContent=label;
+    el('metadata').append(span);
+  }
+}
 async function loadFilm(){
   try{
     const rows=await (await fetch('/api/selections')).json();
     const id=Number(location.pathname.split('/').pop());
     const index=rows.findIndex(r=>r.id===id);
+    if(index>=0)showMetadata(rows[index],index,rows.length);
     if(index<0||rows.length<2)throw Error();
     for(const row of rows.slice(Math.max(0,index-12),index+13)){
       const link=document.createElement('a'),thumb=new Image();
@@ -1032,7 +1163,7 @@ async function commit(save){
 el('save').onclick=()=>commit(true);
 el('download').onclick=()=>commit(false);
 window.addEventListener('beforeunload',e=>{if(dirty()&&!state.changed){e.preventDefault();e.returnValue=''}});
-apply(state.settings);remember();loadFilm();
+apply(state.settings);remember();showProject();loadFilm();
 </script>
 </body>
 </html>

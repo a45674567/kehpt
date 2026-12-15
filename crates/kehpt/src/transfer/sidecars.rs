@@ -79,8 +79,7 @@ impl Sidecar {
                 "A sidecar appeared during export: {}",
                 dest.display()
             );
-            tmp.persist_noclobber(&dest)
-                .context("Cannot create new sidecar")?;
+            publish_new(tmp.into_temp_path(), &dest).context("Cannot create new sidecar")?;
         }
         Ok(())
     }
