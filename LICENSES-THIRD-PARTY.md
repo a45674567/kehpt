@@ -1,6 +1,6 @@
 # Third-party software and redistribution
 
-The [MIT license](LICENSE) covers Kehpt's original source. Retain the notices below when redistributing third-party code. The desktop installers include a dependency list, license texts and the LibRaw sources and build instructions. The Python reference package declares its dependencies separately and ships without model weights.
+Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`). Retain the notices below when redistributing third-party code. The desktop installers include a dependency list, license texts and the LibRaw sources and build instructions. The Python reference package declares its dependencies separately and ships without model weights.
 
 - [LightCraft and craft-libs](#lightcraft-rendering-code) supply rendering code under MIT.
 - [Rust application](#rust-application) lists native dependencies and optional tools.
