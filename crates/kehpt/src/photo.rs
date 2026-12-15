@@ -131,7 +131,15 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
                 open(h, data.as_mut_ptr().cast(), data.len()) == 0 && unpack(h) == 0,
                 "Cannot decode RAW"
             );
-            if get(h, 0) > 0. && get(h, 1) > 0. && get(h, 2) > 0. {
+            // LibRaw's camera mode also handles missing multipliers, camera
+            // white samples and files with white balance already applied.
+            // The desktop build exposes the flag without depending on offsets
+            // in the version-specific libraw_data_t. Keep stock ABI support.
+            if let Ok(camera_wb) =
+                lib.get::<unsafe extern "C" fn(Handle)>(b"kehpt_libraw_camera_wb")
+            {
+                camera_wb(h);
+            } else if get(h, 0) > 0. && get(h, 1) > 0. && get(h, 2) > 0. {
                 for i in 0..4 {
                     let m = get(h, i);
                     set(h, i, if m > 0. { m } else { get(h, 1) });

@@ -341,7 +341,14 @@ fn test_negative() -> Vec<u8> {
     bytes.resize(PIXELS as usize, 0);
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
-            let level = (64 + x * 18 + y * 5) as u16;
+            // Red sites have half the sensitivity. With no AsShotNeutral,
+            // camera WB should recover a neutral ramp via LibRaw's fallback.
+            let signal = (64 + x * 18 + y * 5) as u16;
+            let level = if x % 2 == 0 && y % 2 == 0 {
+                signal / 2
+            } else {
+                signal
+            };
             bytes.extend(level.to_le_bytes());
         }
     }
@@ -373,6 +380,11 @@ fn packaged_raw_import_review_export_and_reconnect() {
     };
     let image = image::load_from_memory(&jpeg).unwrap().into_rgb8();
     assert_eq!(image.dimensions(), (160, 120));
+    let [red, green, blue] = image.get_pixel(82, 60).0;
+    assert!(
+        red.abs_diff(green) < 10 && green.abs_diff(blue) < 10,
+        "Missing camera WB fallback, neutral patch rendered as {red}/{green}/{blue}"
+    );
     assert!(image.get_pixel(145, 60)[1] > image.get_pixel(15, 60)[1] + 30);
     fs::rename(t.join("primary"), t.join("new location")).unwrap();
     let result = pkg.run(&["relink", "new location"]);

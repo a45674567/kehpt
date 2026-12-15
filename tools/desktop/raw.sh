@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Unmodified LGPL 2.1 source is shipped alongside each dynamically loaded library.
+# Ship upstream source, the C interface extension and build scripts with LibRaw.
 set -euo pipefail
 mkdir -p build/raw build/notices
+cp tools/desktop/{camera-wb.inc,raw.sh,windows.ps1} build/notices/
 cd build
 src=notices/LibRaw-0.22.0.tar.gz
 curl -fsSL --retry 3 https://codeload.github.com/LibRaw/LibRaw/tar.gz/refs/tags/0.22.0 -o "$src"
@@ -13,6 +14,7 @@ else
 fi
 tar -xzf "$src" -C raw --strip-components=1
 cd raw
+cat ../notices/camera-wb.inc >> src/libraw_c_api.cpp
 cp COPYRIGHT ../notices/LibRaw-COPYRIGHT.txt
 cp LICENSE.LGPL ../notices/LibRaw-LICENSE.txt
 mkdir -p bin lib object
