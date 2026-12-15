@@ -13,7 +13,9 @@ use std::{
 const CLIP: &str = "6b7c523703ae26e39be4b03774966f8571c7f523";
 pub const VERSION: &str = "clip-b32:6b7c523703ae26e39be4b03774966f8571c7f523:crop224-v1";
 pub const SPEECH: &str = "whisper.cpp:5359861c739e955e79d9a303bcbc70fb988958b1:ggml-tiny";
-const MODELS: [(&str, &str, &str); 5] = [
+pub const SUBJECT: usize = 5;
+pub const MATTING: usize = 6;
+const MODELS: [(&str, &str, &str); 7] = [
     (
         "clip-tokenizer.json",
         "tokenizer.json",
@@ -35,6 +37,8 @@ const MODELS: [(&str, &str, &str); 5] = [
         "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
     ),
     ("face_landmarker.task","https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task","64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
+    ("birefnet-lite-512.onnx","https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model.onnx","1cb0fb360dadd15af77c639085d77a9df67db0c64315560c3de005f676345ac2"),
+    ("vitmatte-small.onnx","https://huggingface.co/Xenova/vitmatte-small-composition-1k/resolve/6bc1297f6140f055a227b6d2cfe8c093281f35d2/onnx/model.onnx","bf28d2e0be2c073286e88d60ad649d7123da2749a2d99133fd1098d5887e0225"),
 ];
 pub fn file(index: usize, install: bool) -> Result<PathBuf> {
     let (name, remote, expected) = MODELS[index];
@@ -49,10 +53,12 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
         match index {
             3 => "--speech",
             4 => "",
+            SUBJECT => "--subject",
+            MATTING => "--matting",
             _ => "--search",
         }
     );
-    let url = if index == 4 {
+    let url = if index >= 4 {
         remote.to_string()
     } else if index == 3 {
         format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/{remote}")
@@ -73,7 +79,11 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
                 "--max-time",
                 "900",
                 "--max-filesize",
-                "128000000",
+                if index == SUBJECT {
+                    "192000000"
+                } else {
+                    "128000000"
+                },
                 "--output"
             ])
             .arg(tmp.path())
@@ -87,13 +97,20 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
     tmp.persist(&path)?;
     Ok(path)
 }
-pub fn setup(search: bool, speech: bool, library_only: bool) -> Result<Value> {
+pub fn setup(
+    search: bool,
+    speech: bool,
+    library_only: bool,
+    subject: bool,
+    matting: bool,
+) -> Result<Value> {
     ensure!(
         !library_only || search || speech,
         "Choose --search or --speech with --library-only"
     );
     let mut files = vec![];
-    if !library_only {
+    let with_faces = !library_only && !subject && !matting;
+    if with_faces {
         files.push(file(4, true)?);
     }
     if search {
@@ -104,7 +121,13 @@ pub fn setup(search: bool, speech: bool, library_only: bool) -> Result<Value> {
     if speech {
         files.push(file(3, true)?);
     }
-    if library_only {
+    if subject {
+        files.push(file(SUBJECT, true)?);
+    }
+    if matting {
+        files.push(file(MATTING, true)?);
+    }
+    if !with_faces {
         return Ok(json!({"verified":files}));
     }
     Ok(
@@ -114,13 +137,17 @@ pub fn setup(search: bool, speech: bool, library_only: bool) -> Result<Value> {
 fn session(index: usize) -> Result<Session> {
     open_model(&file(index, false)?)
 }
-fn open_model(path: &Path) -> Result<Session> {
+pub fn runtime() -> Result<PathBuf> {
     let lib = PathBuf::from(
         std::env::var_os("ORT_DYLIB_PATH")
             .context("Set ORT_DYLIB_PATH to the absolute ONNX Runtime shared library path")?,
     );
     ensure!(lib.is_absolute() && lib.is_file(), "Invalid ORT_DYLIB_PATH");
-    ort::init_from(lib)?.commit();
+    Ok(lib)
+}
+
+fn open_model(path: &Path) -> Result<Session> {
+    ort::init_from(runtime()?)?.commit();
     Ok(Session::builder()?
         .with_intra_threads(2)
         .map_err(|e| anyhow::anyhow!("{e}"))?

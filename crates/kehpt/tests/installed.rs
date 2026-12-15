@@ -1899,3 +1899,39 @@ fn paired_captures_share_review_and_keep_both_verified_originals() {
         );
     }
 }
+
+#[test]
+fn saved_matte_survives_offline_reopen_without_models() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut frame = server.state();
+    let baseline = server.post("/edit/1/download", &frame);
+    server.request("/edit/1/select-subject", Some(&frame), "", 400);
+    // An incompressible alpha plane exercises the larger editor-only body budget.
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::none());
+    let data: Vec<u8> = (0..512 * 512)
+        .map(|i| if i % 512 < 256 { 255 } else { 0 })
+        .collect();
+    z.write_all(&data).unwrap();
+    let encoded = base64::encode(z.finish().unwrap());
+    frame["gradients"] = json!([{"shape":"matte","matte":{"width":512,"height":512,"zlib":encoded},
+        "invert":false,"exposure":-2.0,"saturation":0,"feather":60}]);
+    let after = server.post("/edit/1/download", &frame);
+    assert!(after != baseline);
+    server.request("/api/rate", Some(&frame), "", 413);
+    server.post("/edit/1/save", &frame);
+    drop(server);
+    let server = pkg.start(&["review", "shoot"]);
+    let saved = server.state();
+    assert_eq!(saved["gradients"], frame["gradients"]);
+    assert!(server.post("/edit/1/download", &saved) == after);
+    let mut broken = saved.clone();
+    broken["gradients"][0]["matte"]["zlib"] = json!("invalid");
+    server.request("/edit/1/save", Some(&broken), "", 400);
+    assert_eq!(server.state()["revision"], saved["revision"]);
+    pkg.run(&["develop", "shoot", "out", "--saved-edits"]);
+    assert!(fs::read(t.join("out/photo-000001.jpg")).unwrap() == after);
+}

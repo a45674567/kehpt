@@ -12,6 +12,9 @@ pub struct Tools {
 }
 
 impl Tools {
+    pub fn choose_onnx(&mut self, ui: &mut Ui) {
+        picker(ui, "ONNX Runtime library", &mut self.onnx);
+    }
     pub fn command(&self, args: &[String]) -> io::Result<Command> {
         let mut cmd = engine()?;
         if matches!(args.first().map(String::as_str), Some("library" | "video")) {
@@ -24,6 +27,11 @@ impl Tools {
                 if let Some(path) = file {
                     cmd.env(key, path);
                 }
+            }
+        }
+        if args.first().is_some_and(|name| name == "review") {
+            if let Some(path) = &self.onnx {
+                cmd.env("ORT_DYLIB_PATH", path);
             }
         }
         Ok(cmd)
@@ -118,7 +126,7 @@ impl Search {
         ui.label(
             "Choose trusted tools for this session. Skip tools already configured on your system.",
         );
-        picker(ui, "ONNX Runtime library", &mut self.tools.onnx);
+        self.tools.choose_onnx(ui);
         picker(ui, "whisper-cli", &mut self.tools.whisper);
         picker(ui, "FFmpeg", &mut self.tools.ffmpeg);
         picker(ui, "FFprobe", &mut self.tools.probe);
@@ -207,7 +215,7 @@ mod tests {
         );
     }
     #[test]
-    fn picker_paths_only_reach_library_and_video() {
+    fn picker_paths_are_scoped_to_consumers() {
         let tools = Tools {
             onnx: Some(std::env::current_exe().unwrap()),
             ..Default::default()
@@ -215,6 +223,7 @@ mod tests {
         for (name, expected) in [
             ("cull", false),
             ("setup", false),
+            ("review", true),
             ("library", true),
             ("video", true),
         ] {

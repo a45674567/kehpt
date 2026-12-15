@@ -166,7 +166,12 @@ select{width:61%}
 #guide::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;background:var(--accent);border-radius:50%}
 #guide i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed white}
 #gradient-tools .row{margin-top:8px}
-#gradient-help:empty{display:none}
+#gradient-help:empty,#mask-status:empty{display:none}
+#select-subject{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:8px 0 12px}
+#select-subject svg{color:var(--primitive-butter)}
+#mask-status{margin:8px 0;line-height:1.45}
+#mask-status.error{color:#ffad9d}
+#refine-matte{width:100%;margin-top:10px}
 #repairs .row,#backdrop .row,#gradients .row{flex-wrap:wrap}
 #bg-colour{background:var(--surface2);border:1px solid var(--border2);border-radius:6px;width:84px;height:34px}
 #bg-help:empty{display:none}
@@ -302,7 +307,11 @@ select{width:61%}
 </details>
 <details id="gradients">
 <summary>Local masks<small id="gradient-count"></small></summary>
-<p>Pick a subject and background, place a gradient or paint a mask.</p>
+<p>Select a subject, place a gradient or paint a mask.</p>
+<button id="select-subject" title="Find the foreground with the optional local BiRefNet model">
+<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7V3h5m6 0h5v4m0 6v4h-5m-6 0H2v-4"/><circle cx="10" cy="10" r="4"/></svg>
+Select subject automatically</button>
+<p id="mask-status" role="status" aria-live="polite"></p>
 <div class="row"><button id="add-subject">+ Subject</button><button id="add-brush">+ Brush</button></div>
 <div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button></div>
 <label id="pen-options" hidden><span class="row">Brush radius<output id="pen-radius"></output></span>
@@ -312,6 +321,7 @@ select{width:61%}
 <div class="row"><select id="layer" aria-label="Selected mask"></select><button id="remove-gradient">Remove</button></div>
 <div class="row"><button id="paint" aria-pressed="false">Paint</button><button id="erase" aria-pressed="false">Erase</button></div>
 <div class="row"><button id="invert" aria-pressed="false">Invert</button><button id="redraw">Reposition</button></div>
+<button id="refine-matte" title="Refine hair and soft edges with the optional local ViTMatte model. Undo restores the original mask.">Refine fine edges</button>
 <button id="solid-background" hidden aria-pressed="false" title="Exclude colours similar to the background sample, even in small gaps">Solid background</button>
 <button id="refine-edges" hidden aria-pressed="false" title="Recover fine strands and gaps near contrasting edges">Refine edges</button>
 <button id="sample-pattern" hidden aria-pressed="false" title="Sample several colours around the background point. Check for matching colours inside the subject.">Patterned background</button>
@@ -533,18 +543,24 @@ function gradientControls(){
     inspect?(g?.shape==='subject'?'Check the white area. Refine with Paint and Erase, or reposition both points.':'White shows full effect. Black protects the photo.'):'';
   for(const item of document.querySelectorAll('#gradient-tools button,#gradient-tools input,#layer'))item.disabled=lock;
   penControls(lock);
+  el('select-subject').disabled=lock||!ready||waiting||gradients.length>=8||!!drawing||!!pen;
+  el('refine-matte').hidden=!g||!['subject','matte','brush'].includes(g.shape);
+  el('refine-matte').disabled=lock||!ready||waiting||!!drawing||!!pen;
   if(!g)return;
-  el('redraw').hidden=g.shape==='brush';
+  el('redraw').hidden=g.shape==='brush'||g.shape==='matte';
+  if(g.shape==='matte'&&!drawing&&!pen)el('gradient-help').textContent=inspect?
+    'White shows the selection. Paint or erase to correct it. Undo restores the previous mask.':
+    'Adjust the selected area or invert the mask to edit the background.';
   el('solid-background').hidden=g.shape!=='subject';
   el('solid-background').setAttribute('aria-pressed',String(!!g.solid));
-  el('local-soft-label').textContent=g.solid?'Tolerance':'Feather';
+  el('local-soft-label').textContent=g.solid?'Tolerance':g.shape==='matte'?'Brush feather':'Feather';
   if(g.solid&&!drawing&&!pen)el('gradient-help').textContent='Sample an even background. Increase tolerance to remove more nearby colours. Check clothing and hair with Show mask.';
   el('refine-edges').hidden=g.shape!=='subject';
   el('refine-edges').setAttribute('aria-pressed',String(!!g.refine));
   el('sample-pattern').hidden=g.shape!=='subject'||!g.refine;
   el('sample-pattern').setAttribute('aria-pressed',String(!!g.pattern));
   const select=el('layer');
-  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject'}[m.shape]));
+  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject',matte:'Subject matte'}[m.shape]));
   if(select.dataset.labels!==labels.join()){
     select.replaceChildren(...labels.map((s,i)=>new Option(s,i)));
     select.dataset.labels=labels.join();
@@ -588,7 +604,32 @@ function placeGradient(point){
   }
   remember();
 }
+async function createMatte(refine){
+  if(busy||!ready||waiting||drawing||pen||comparing)return;
+  const status=el('mask-status');
+  const original=gradients[layer];
+  busy=true;refresh();
+  status.classList.remove('error');
+  status.textContent=refine?'Refining edges locally…':'Looking for a subject on this computer…';
+  try{
+    const response=await request(refine?'refine-matte':'select-subject',values());
+    const {matte}=await response.json();
+    if(!matte?.zlib)throw new Error('The model returned an empty mask.');
+    const {invert,exposure,saturation,feather}=refine?original:{invert:false,exposure:0,saturation:0,feather:60};
+    const next={shape:'matte',matte,invert,exposure,saturation,feather};
+    if(refine)gradients=gradients.map((g,i)=>i===layer?next:g);
+    else{layer=gradients.length;gradients=[...gradients,next]}
+    stopRepair();showMask=false;inspect=true;
+    status.textContent='';
+    remember();schedule(0);
+  }catch(e){
+    status.classList.add('error');
+    status.textContent=e.message+' For setup, see Review → Automatic masks in the desktop app.';
+  }finally{busy=false;refresh()}
+}
 if(el('gradients')){
+  el('select-subject').onclick=()=>createMatte(false);
+  el('refine-matte').onclick=()=>createMatte(true);
   for(const shape of ['linear','radial','subject'])el('add-'+shape).onclick=()=>beginGradient(shape);
   el('redraw').onclick=()=>beginGradient(gradients[layer].shape,true);
   el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
@@ -957,6 +998,7 @@ async function request(action,settings){
   const response=await fetch(location.pathname+'/'+action,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({settings,
+      layer:action==='refine-matte'?layer:undefined,
       gradients:state.gradients?(settings===state.defaults?[]:gradients):undefined,
       inspect_gradient:inspect&&action==='preview'&&settings!==state.defaults?layer:undefined,
       backdrop:state.spots?(settings===state.defaults?null:background):undefined,

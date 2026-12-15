@@ -1892,6 +1892,7 @@ dependencies = [
  "chrono",
  "clap",
  "csv",
+ "flate2",
  "image",
  "kamadak-exif",
  "kehpt-render",

@@ -106,7 +106,10 @@ pub fn serve(
             );
             let url = url::Url::parse(&base)?.join(req.url())?;
             status = 413;
-            let limit = if url.path() == "/api/preset" {
+            // Eight 512px alpha planes, even when incompressible, fit in 3 MiB.
+            let limit = if url.path().starts_with("/edit/") && req.method().as_str() == "POST" {
+                3 * 1024 * 1024
+            } else if url.path() == "/api/preset" {
                 1024 * 1024
             } else {
                 65536
@@ -381,6 +384,8 @@ pub fn review(
         .transpose()?;
     // A review process serves one project. Never put edits on the OS clipboard
     // or persist them across review sessions.
+    // One mask worker per local Review process, even with several tabs.
+    let mask_slot = std::sync::Arc::new(());
     let mut copied: Option<Value> = None;
     let mut cache: Option<(PathBuf, String, image::RgbImage)> = None;
     serve(server, |req, url, data| {
@@ -542,7 +547,8 @@ pub fn review(
             ("GET", ["edit", i])
             | (
                 "POST",
-                ["edit", i, "preview" | "download" | "save" | "auto-exposure" | "copy" | "paste" | "paste-all"],
+                ["edit", i, "select-subject" | "refine-matte" | "preview" | "download" | "save"
+                | "auto-exposure" | "copy" | "paste" | "paste-all"],
             ) => {
                 let id = i.parse()?;
                 let p = edit::original(&dir, &conn, id)?;
@@ -642,6 +648,20 @@ pub fn review(
                     tx.commit()?;
                     return json(json!({"revision":revision}));
                 }
+                let masking = matches!(path[2], "select-subject" | "refine-matte");
+                let refine = path[2] == "refine-matte";
+                if masking {
+                    ensure!(
+                        refine || gradients.len() < 8,
+                        "Remove a mask before adding another."
+                    );
+                    if std::sync::Arc::strong_count(&mask_slot) > 1 {
+                        return problem(
+                            429,
+                            "Another mask is being processed. Try again when it finishes.",
+                        );
+                    }
+                }
                 let full = path[2] == "download";
                 let mut im = if full {
                     photo::decode(&p)?
@@ -662,6 +682,29 @@ pub fn review(
                 let mask_only =
                     path[2] == "preview" && data["show_mask"] == true && background.is_some();
                 backdrop::apply(&mut im, background, mask_only)?;
+                if masking {
+                    let layer = if refine {
+                        let index = serde_json::from_value::<usize>(data["layer"].clone())?;
+                        Some(
+                            gradients
+                                .get(index)
+                                .context("Choose an existing mask")?
+                                .clone(),
+                        )
+                    } else {
+                        None
+                    };
+                    let slot = mask_slot.clone();
+                    return Ok(self::background(move || {
+                        let _slot = slot;
+                        crate::matte::preflight(refine)?;
+                        let result = crate::matte::generate(&im, layer.as_ref())?;
+                        if stamp(&p)? != (n, t) || digest(&p)? != hash {
+                            return problem(409, "Original changed. Reload the editor.");
+                        }
+                        json(json!({"matte":result}))
+                    }));
+                }
                 let inspect = if path[2] == "preview" && !data["inspect_gradient"].is_null() {
                     Some(serde_json::from_value::<usize>(
                         data["inspect_gradient"].clone(),

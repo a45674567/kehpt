@@ -445,6 +445,25 @@ Each new mask starts at −0.5 EV. Adjust **Exposure** and **Saturation**, or re
 
 Save the edits on this frame. Kehpt applies the masks after repairs and backdrop replacement, before global colour and tone. **Apply saved edits** includes them in delivery and proofs. Editor hand-off of rendered JPEGs includes them too. Copying a look and matching repairs skip masks. The black-and-white mask stays out of exports. Older builds can fail to read brush and subject masks or discard them if you save the photo again. Keep a backup before opening an edited project in an older version.
 
+### Automatic subject masks on main
+
+**Source builds after RC 5 only.** This experimental local tool makes a mask for exposure and saturation. It can select multiple foreground objects. Check hair, clothing and background details before delivery. Back up a project before opening it in an earlier version, which may reject or discard the new mask format.
+
+1. Before starting a review session, open **Review → Automatic masks** in Desktop. Choose a trusted ONNX Runtime shared library for your platform supporting API 20. The selection lasts for this desktop session. The library picker is shared with local search.
+2. Download **BiRefNet Lite** for automatic selection (192 MB), **ViTMatte** for edge refinement (104 MB), or both. Only the chosen downloads contact Hugging Face. Check the [BiRefNet conversion](https://huggingface.co/studioludens/birefnet-lite-512/tree/962e67969ec6acec9c19fab76acee4f5e22e990c) and [ViTMatte conversion](https://huggingface.co/Xenova/vitmatte-small-composition-1k/tree/6bc1297f6140f055a227b6d2cfe8c093281f35d2) and their upstream terms before commercial use. Weights and ONNX Runtime are separate from the app.
+3. In **Develop → Local masks**, choose **Select subject automatically**. Inspect the white selection, use **Paint** and **Erase** to correct it, then choose **Show result** and adjust exposure or saturation. Automatic selections start at zero exposure change. **Invert** targets the background.
+4. For softer edges, choose **Refine fine edges** on a subject or brush mask. Mark enough foreground and background for the refiner to recognise both. The refiner combines the current selection and corrections into one opacity map and preserves your adjustment values. Use **Undo** to recover the original strokes and markers before saving. **Brush feather** affects brush corrections.
+5. **Save edits** stores the mask with this frame. Reopening, rendering a full-size JPEG and creating a proof gallery from saved edits work offline without either model. Recreate the selection if subsequent repairs or a background replacement change the outline.
+
+For CLI setup, install curl and set `ORT_DYLIB_PATH` to an absolute path to the trusted shared library before opening Review. Either flag works independently.
+
+```sh
+kehpt setup --subject --matting
+kehpt review SHOOT
+```
+
+Kehpt checks each download against a pinned SHA-256 digest. Selection and refinement run on the CPU in separate short-lived processes with a 45-second timeout per step. The longest edge of the saved mask is 512 pixels. Large prints may reveal missed detail. See the [sample checks](RELEASE.md#automatic-mask-checks-on-main).
+
 ### Replace a plain studio background
 
 In **Develop**, open **Studio backdrop**. Choose a replacement colour, select **Pick background**, then click a plain area in the photo. Adjust **Tolerance** to include more or fewer similar colours in the connected area. Reduce **Opacity** to retain some of the original texture and shadows.

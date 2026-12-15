@@ -1,8 +1,9 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
 use super::subject::{Guide, Selection, Solid};
+use crate::matte::Matte;
 use anyhow::{ensure, Result};
-use image::RgbImage;
+use image::{GrayImage, RgbImage};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,6 +16,7 @@ enum Shape {
     Radial,
     Brush,
     Subject,
+    Matte,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -114,6 +116,8 @@ fn smooth(t: f32) -> f32 {
 pub struct Gradient {
     shape: Shape,
     #[serde(skip_serializing_if = "Option::is_none")]
+    matte: Option<Matte>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     start: Option<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     end: Option<[f64; 2]>,
@@ -156,6 +160,13 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
             );
         }
         let valid = match (g.shape, g.start, g.end) {
+            (Shape::Matte, None, None) => {
+                let Some(matte) = &g.matte else {
+                    anyhow::bail!("Missing subject mask");
+                };
+                matte.decode()?;
+                true
+            }
             (Shape::Brush, None, None) => !g.strokes.is_empty(),
             (Shape::Linear | Shape::Radial | Shape::Subject, Some(a), Some(b)) => {
                 a.iter().chain(&b).all(|v| (0.0..=1.0).contains(v))
@@ -165,6 +176,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
         };
         ensure!(
             valid
+                && (matches!(g.shape, Shape::Matte) == g.matte.is_some())
                 && (!g.refine || matches!(g.shape, Shape::Subject))
                 && (!g.pattern || g.refine)
                 && (!g.solid || (matches!(g.shape, Shape::Subject) && !g.refine))
@@ -180,6 +192,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
 enum Subject<'a> {
     Guided(&'a Guide, Selection),
     Solid(Solid),
+    Matte(GrayImage, [f32; 2]),
 }
 
 struct Mask<'a> {
@@ -195,13 +208,20 @@ struct Mask<'a> {
     saturation: f32,
 }
 impl<'a> Mask<'a> {
-    fn new(g: &Gradient, w: u32, h: u32, guide: Option<&'a Guide>) -> Self {
+    fn new(g: &Gradient, w: u32, h: u32, guide: Option<&'a Guide>) -> Result<Self> {
         let scale = |[x, y]: [f64; 2]| [x as f32 * w as f32, y as f32 * h as f32];
         let origin = scale(g.start.unwrap_or([0., 0.]));
         let [x, y] = scale(g.end.unwrap_or([1., 1.]));
         let delta = [x - origin[0], y - origin[1]];
-        Self {
-            subject: guide
+        let subject = if let Some(matte) = &g.matte {
+            let pixels = matte.decode()?;
+            let scale = [
+                pixels.width() as f32 / w as f32,
+                pixels.height() as f32 / h as f32,
+            ];
+            Some(Subject::Matte(pixels, scale))
+        } else {
+            guide
                 .filter(|_| matches!(g.shape, Shape::Subject))
                 .map(|guide| {
                     if g.solid {
@@ -212,7 +232,10 @@ impl<'a> Mask<'a> {
                             guide.select(origin, [x, y], g.feather, g.refine, g.pattern),
                         )
                     }
-                }),
+                })
+        };
+        Ok(Self {
+            subject,
             shape: g.shape,
             segments: Segment::compile(&g.strokes, w, h),
             origin,
@@ -222,14 +245,14 @@ impl<'a> Mask<'a> {
             invert: g.invert,
             gain: (g.exposure as f32).exp2() - 1.,
             saturation: g.saturation as f32 / 100.,
-        }
+        })
     }
     fn base(&self, x: f32, y: f32) -> f32 {
         let (x, y) = (x - self.origin[0], y - self.origin[1]);
         let t = match self.shape {
             Shape::Linear => 1. - (x * self.delta[0] + y * self.delta[1]) * self.norm,
             Shape::Radial => 1. - ((x * x + y * y) * self.norm).sqrt(),
-            Shape::Brush | Shape::Subject => 0.,
+            Shape::Brush | Shape::Subject | Shape::Matte => 0.,
         };
         smooth(t * self.width)
     }
@@ -245,6 +268,19 @@ impl<'a> Mask<'a> {
                 match &self.subject {
                     Some(Subject::Guided(guide, mask)) => guide.sample(mask, x, y, p),
                     Some(Subject::Solid(key)) => key.sample(p),
+                    Some(Subject::Matte(plane, [sx, sy])) => {
+                        let (w, h) = plane.dimensions();
+                        let u = (x * sx - 0.5).clamp(0., (w - 1) as f32);
+                        let v = (y * sy - 0.5).clamp(0., (h - 1) as f32);
+                        let (a, b) = (u as u32, v as u32);
+                        let row = |j| {
+                            let l = f32::from(plane[(a, j)][0]);
+                            let r = f32::from(plane[((a + 1).min(w - 1), j)][0]);
+                            l + (r - l) * u.fract()
+                        };
+                        let top = row(b);
+                        (top + (row((b + 1).min(h - 1)) - top) * v.fract()) / 255.
+                    }
                     None => self.base(x, y),
                 }
             })
@@ -265,6 +301,20 @@ impl<'a> Mask<'a> {
             weight
         }
     }
+}
+
+// Bake the selection including corrections, leaving inversion editable.
+pub fn coverage(mut rgb: RgbImage, layer: &Gradient) -> Result<GrayImage> {
+    ensure!(
+        matches!(layer.shape, Shape::Matte | Shape::Subject | Shape::Brush),
+        "Choose a subject or brush mask to refine."
+    );
+    let mut base = layer.clone();
+    base.invert = false;
+    apply(&mut rgb, &[base], Some(0))?;
+    Ok(GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
+        image::Luma([rgb[(x, y)][0]])
+    }))
 }
 
 // A single conversion in and out of linear sRGB preserves precision through
@@ -294,7 +344,7 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
     let masks: Vec<_> = gradients
         .iter()
         .map(|g| Mask::new(g, w, h, guide.as_ref()))
-        .collect();
+        .collect::<Result<_>>()?;
     let decode = &*LINEAR;
     let encode = &*SRGB;
     photo

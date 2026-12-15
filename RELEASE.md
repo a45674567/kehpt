@@ -274,3 +274,18 @@ On Desktop RC 2, ExifTool 13.25 read these values after three successive manual 
 | Rate again | 4 | Green | 1 |
 
 GExiv2 0.14.3 with Exiv2 0.28.5 returned `-1` for the empty reject label through `get_tag_string`. Changing the adjacent pick value to `0` made the reported label change to `0`. The sidecar itself contained an empty label. Confirm the results in Lightroom Classic and Capture One, including clearing an existing colour label, before marking that round trip verified.
+
+### Automatic mask checks on main
+
+Run `kehpt setup --subject --matting` with curl installed. Use a trusted ONNX Runtime shared library supporting API 20. For the [five credited cutouts](#subject-edge-checks), composite each onto RGB (220, 209, 194) and onto the motorcycle photo in row 18 of the COCO validation subset from the library trial. Fit the portrait to a maximum long edge of 1,300 pixels, stretch the background to those dimensions and write JPEGs at quality 96. Keep reference alpha channels outside the project.
+
+On Linux, the Rust editor processed each JPEG through automatic selection and then edge refinement. Decode each saved alpha plane, scale the reference alpha to its dimensions by bilinear interpolation and compare opacity in percentage points. Boundary pixels are those with both sides of the 50% reference threshold in a clipped 7 × 7 neighbourhood. Average the mean absolute errors equally across images.
+
+| Five portraits per background | Whole frame, initial | Whole frame, refined | Edges, initial | Edges, refined |
+| --- | ---: | ---: | ---: | ---: |
+| Plain | 0.27 | 0.19 | 4.34 | 3.13 |
+| Motorcycle scene | 2.14 | 1.88 | 10.78 | 9.27 |
+
+Edge error fell in all ten examples. The worst busy-scene result still had 22.67 points of boundary error. The test uses five foregrounds with pre-existing hand-edited outlines. It does not measure accuracy on unedited hair or generalise to other scenes. The 512-pixel CPU model was chosen after a 1,024-pixel experiment exhausted the 8 GiB test environment. The smaller standalone trial used about 2.1 GiB of peak resident memory.
+
+The live browser test exercised both models, Undo, Redo, a local exposure change, saving, reopening without a working runtime, a failed second selection and JPEG download. The batch JPEG matched the download byte for byte. The regular browser suite supplies synthetic planes to exercise these controls without downloading models. Rust tests cover malformed streams, opacity scaling, manual corrections, inversion, missing models and offline export. Repeat the live check on clean Mac and Windows installations before general availability.

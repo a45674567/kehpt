@@ -59,6 +59,36 @@ async function editor(page) {
   await page.click('#show-bg');
   await ready();
   await page.click('#gradients summary');
+  // Exercise both editor operations without requiring weights or a runtime in CI.
+  // The real Rust backend still validates, renders and scales each returned plane.
+  const matte = opacity => {
+    const alpha = Buffer.alloc(512 * 352);
+    for (let y = 0; y < 352; y++) alpha.fill(opacity, y * 512 + 190, y * 512 + 322);
+    return { width: 512, height: 352, zlib: require('node:zlib').deflateSync(alpha).toString('base64') };
+  };
+  await page.route('**/edit/1/select-subject', route => route.fulfill({json: {matte: matte(255)}}));
+  await page.route('**/edit/1/refine-matte', route => {
+    const data = route.request().postDataJSON();
+    assert.equal(data.layer, 0);
+    assert.equal(data.gradients[0].shape, 'matte');
+    return route.fulfill({json: {matte: matte(145)}});
+  });
+  await page.click('#select-subject');
+  await page.waitForSelector('#refine-matte:enabled');
+  const auto = await pixels();
+  assert.ok(auto[0][0] < 15 && auto[1][0] > 240);
+  assert.ok(await page.isHidden('#redraw'));
+  await page.click('#refine-matte');
+  await ready();
+  assert.ok(Math.abs((await pixels())[1][0] - 145) < 4);
+  await page.click('#undo');
+  await ready();
+  assert.deepEqual(await pixels(), auto);
+  await page.click('#undo');
+  await ready();
+  assert.ok(await page.isHidden('#gradient-tools'));
+  await page.unroute('**/edit/1/select-subject');
+  await page.unroute('**/edit/1/refine-matte');
   const mark = async fraction => {
     const r = await page.locator('#photo').boundingBox();
     await page.mouse.click(r.x + r.width / 2 + Math.min(r.width, r.height * 1.5) * fraction, r.y + r.height / 2);

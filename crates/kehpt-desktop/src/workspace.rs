@@ -144,6 +144,16 @@ impl Workspace {
                 }
             }
         });
+        ui.collapsing("Automatic masks",|ui|{
+            note(ui,"Optional · In Develop, open Local masks to select a subject or refine hair and soft edges. These experimental models work at 512 pixels. Check the result before delivery.");
+            self.search.tools.choose_onnx(ui);
+            note(ui,"Choose a trusted ONNX Runtime library for this session. Downloads below come from Hugging Face. Check the model terms before commercial use.");
+            ui.horizontal_wrapped(|ui|{
+                for (label,flag) in [("BiRefNet Lite · 192 MB","--subject"),("ViTMatte · 104 MB","--matting")]{
+                    if ui.button(format!("Download {label}")).clicked(){self.launch(&["setup",flag],false);}
+                }
+            });
+        });
         ui.collapsing("External editor", |ui| self.editor_controls(ui));
         ui.add_space(5.);
         label(ui, "Save decisions");

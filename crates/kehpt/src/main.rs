@@ -14,6 +14,7 @@ mod landmarks;
 mod learning;
 mod library;
 mod lut;
+mod matte;
 mod models;
 mod orders;
 mod people;
@@ -57,12 +58,24 @@ enum Command {
     /// Index and search drives, organize media and gather verified copies.
     Library(library::Library),
 
+    #[command(hide = true)]
+    MaskWorker {
+        #[arg(long)]
+        refine: bool,
+    },
+
     /// Install and verify selected optional offline models.
     Setup {
         #[arg(long)]
         search: bool,
         #[arg(long)]
         speech: bool,
+        /// Download BiRefNet Lite for automatic subject selection
+        #[arg(long, conflicts_with = "library_only")]
+        subject: bool,
+        /// Download ViTMatte for optional mask refinement
+        #[arg(long, conflicts_with = "library_only")]
+        matting: bool,
         /// Download only the requested library models, skipping face landmarks
         #[arg(long)]
         library_only: bool,
@@ -313,11 +326,17 @@ fn run(command: Command) -> Result<Value> {
         } => install::run(&directory, sha256.as_deref(), rollback),
         Command::Library(args) => library::run(args),
 
+        Command::MaskWorker { refine } => {
+            matte::worker(refine)?;
+            Ok(Value::Null)
+        }
         Command::Setup {
             search,
             speech,
             library_only,
-        } => models::setup(search, speech, library_only),
+            subject,
+            matting,
+        } => models::setup(search, speech, library_only, subject, matting),
 
         Command::Config => reports::config(),
         Command::Stats { directory } => reports::stats(&directory),

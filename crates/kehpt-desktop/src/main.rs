@@ -104,7 +104,7 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
     }
     if let Some(items) = v["verified"].as_array() {
         return Ok(format!(
-            "Local model files verified   {}. Choose the required tools before indexing.",
+            "Local model files verified   {}. Choose the required tools before using them.",
             items.len()
         ));
     }
