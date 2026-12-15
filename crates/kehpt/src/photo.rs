@@ -247,6 +247,24 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
     }
 }
 
+// ImageReader narrows the TIFF decoding buffer to the raster byte count.
+// For small thumbnails the ICC tag alone can exceed that budget. Read it
+// under the TIFF library's metadata limits first, then limit the raster.
+type ProfiledDecoder = (Box<dyn ImageDecoder>, Option<Vec<u8>>);
+fn decoder_with_profile(path: &Path) -> Result<ProfiledDecoder> {
+    let reader = ImageReader::open(path)?.with_guessed_format()?;
+    if reader.format() == Some(image::ImageFormat::Tiff) {
+        let mut decoder = image::codecs::tiff::TiffDecoder::new(reader.into_inner())?;
+        let profile = decoder.icc_profile()?;
+        decoder.set_limits(image::Limits::default())?;
+        Ok((Box::new(decoder), profile))
+    } else {
+        let mut decoder = reader.into_decoder()?;
+        let profile = decoder.icc_profile()?;
+        Ok((Box::new(decoder), profile))
+    }
+}
+
 pub fn decode(path: &Path) -> Result<RgbImage> {
     decode_with_profile(path, None)
 }
@@ -264,16 +282,13 @@ pub fn decode_with_profile(path: &Path, profile: Option<&CameraProfile>) -> Resu
             .with_context(|| format!("Reading {}", path.display()));
     }
     ensure!(profile.is_none(), "A camera ICC requires a RAW original");
-    let mut decoder = ImageReader::open(path)?
-        .with_guessed_format()?
-        .into_decoder()?;
+    let (mut decoder, icc) = decoder_with_profile(path)?;
     let (w, h) = decoder.dimensions();
     ensure!(
         u64::from(w) * u64::from(h) <= 250_000_000,
         "Image exceeds 250 MP"
     );
     let orientation = decoder.orientation()?;
-    let icc = decoder.icc_profile()?;
     let mut im = DynamicImage::from_decoder(decoder)?;
     im.apply_orientation(orientation);
     if let Some(bytes) = icc {
@@ -459,6 +474,16 @@ pub fn linear_profile() -> moxcms::ColorProfile {
     profile
 }
 
+// moxcms stamps each encoding with the current UTC time. Only the ICC
+// dateTimeNumber at header bytes 24..36 may differ for a Studio round trip.
+// Compare every colour tag, including curves and any embedded LUTs.
+fn same_studio_profile(source: &[u8], target: &[u8]) -> bool {
+    source.len() >= 128
+        && source.len() == target.len()
+        && source[..24] == target[..24]
+        && source[36..] == target[36..]
+}
+
 pub fn linear(path: &Path, remaining: u64) -> Result<image::Rgb32FImage> {
     use moxcms::{ColorProfile, DataColorSpace, Layout};
     ensure!(
@@ -473,16 +498,13 @@ pub fn linear(path: &Path, remaining: u64) -> Result<image::Rgb32FImage> {
         );
         return Ok(image);
     }
-    let mut decoder = ImageReader::open(path)?
-        .with_guessed_format()?
-        .into_decoder()?;
+    let (mut decoder, icc) = decoder_with_profile(path)?;
     let (w, h) = decoder.dimensions();
     ensure!(
         w > 0 && h > 0 && u64::from(w) * u64::from(h) <= remaining,
         "Image set exceeds Studio memory budget"
     );
     let orientation = decoder.orientation()?;
-    let icc = decoder.icc_profile()?;
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
     let (w, h) = (image.width(), image.height());
@@ -505,7 +527,7 @@ pub fn linear(path: &Path, remaining: u64) -> Result<image::Rgb32FImage> {
         _ => bail!("Unsupported embedded colour space"),
     };
     // A colour-managed round trip through a bounded transform would clip HDR values.
-    if layout == Layout::Rgb && bytes == target.encode()? {
+    if layout == Layout::Rgb && same_studio_profile(&bytes, &target.encode()?) {
         return image::Rgb32FImage::from_raw(w, h, source).context("Invalid linear image");
     }
     let transform =

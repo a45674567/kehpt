@@ -168,6 +168,47 @@ fn radiance_and_source_hashes_survive_float_export() {
 }
 
 #[test]
+fn dated_linear_tiffs_keep_hdr_samples_but_different_curves_are_converted() {
+    use tiff::{encoder::colortype::RGB32Float, encoder::TiffEncoder, tags::Tag};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let render = |name: &str, gamma: f32, blue: f32| {
+        let mut profile = moxcms::ColorProfile::new_srgb();
+        profile.cicp = None;
+        profile.red_trc = Some(moxcms::curve_from_gamma(gamma));
+        profile.green_trc = profile.red_trc.clone();
+        profile.blue_trc = profile.red_trc.clone();
+        let mut bytes = profile.encode().unwrap();
+        // Force 2000-01-01 UTC without depending on a delay between processes.
+        bytes[24..36].copy_from_slice(&[7, 208, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]);
+        let input = format!("{name}-input.tif");
+        let output = format!("{name}-output.tif");
+        {
+            let file = fs::File::create(dir.join(&input)).unwrap();
+            let mut tiff = TiffEncoder::new(file).unwrap();
+            let mut frame = tiff.new_image::<RGB32Float>(1, 1).unwrap();
+            frame
+                .encoder()
+                .write_tag(Tag::IccProfile, bytes.as_slice())
+                .unwrap();
+            frame.write_data(&[0.5, 0.125, blue]).unwrap();
+        }
+        invoke(dir, &["develop", "--float", "-o", &output, &input], true);
+        image::open(dir.join(output))
+            .unwrap()
+            .into_rgb32f()
+            .get_pixel(0, 0)
+            .0
+    };
+
+    assert_eq!(render("linear", 1.0, 2.25), [0.5, 0.125, 2.25]);
+    let converted = render("gamma", 2.0, 0.25);
+    assert!((converted[0] - 0.25).abs() < 0.001);
+    assert!((converted[1] - 0.015625).abs() < 0.001);
+}
+
+#[test]
 fn cancelled_job_publishes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
