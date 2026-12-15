@@ -30,7 +30,7 @@ npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
 CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
 ```
 
-This checks the Develop controls and video player against the running Rust engine. The test generates a temporary studio image and an MKV clip, checks local playback across a section boundary and removes the catalogue after the run.
+This checks the Develop controls, keyboard navigation, exposure bracket review and video player against the running Rust engine. The test generates a temporary studio image and an MKV clip, checks local playback across a section boundary and removes the catalogue after the run.
 
 ### Full-resolution rendering
 

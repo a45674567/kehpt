@@ -46,6 +46,7 @@ fn run(args: &[String]) -> Result<String, String> {
         ("total_images", "Photos"),
         ("kept", "Kept"),
         ("variation_groups", "Variations separated"),
+        ("bracket_sets", "Exposure brackets"),
         ("maybe", "Maybes"),
         ("rejected", "Rejected"),
         ("copied", "Files copied"),
@@ -251,6 +252,7 @@ struct Workspace {
     genre: String,
     percent: u32,
     protect_variations: bool,
+    protect_brackets: bool,
     card: String,
     library: String,
     backup: String,
@@ -484,6 +486,7 @@ impl Workspace {
             genre: "general".into(),
             percent: 25,
             protect_variations: false,
+            protect_brackets: false,
             card: String::new(),
             library: String::new(),
             backup: String::new(),
@@ -720,7 +723,7 @@ impl Workspace {
                     });
                 ui.add_space(12.);
                 ui.checkbox(&mut self.protect_variations,"Separate creative variations").on_hover_text("Give strong changes in colour, brightness or framing their own shortlist candidate.");
-                ui.label("Keep manual decisions");
+                ui.checkbox(&mut self.protect_brackets,"Keep exposure brackets together").on_hover_text("Keep every detected exposure in a set, even above the target. Manual rejects stay rejected.");
                 ui.weak("Your ratings and flags take priority over the target.");
                 ui.add_space(8.);
                 if ui
@@ -746,6 +749,9 @@ impl Workspace {
                         &genre,
                         "--no-export",
                     ];
+                    if self.protect_brackets {
+                        args.push("--protect-brackets");
+                    }
                     if self.protect_variations {
                         args.push("--protect-variations");
                     }

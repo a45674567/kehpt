@@ -31,7 +31,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 [Desktop RC 4](https://github.com/a45674567/kehpt/releases) is the public preview. The following work on main is for evaluation ahead of RC 5. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
-- **Review and delivery** support optional creative variation detection, explicit editor hand-off, searchable proofs and local print and digital quote requests.
+- **Review and delivery** support optional creative variation detection and exposure bracket protection, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, Camera Raw point curves, the LightCraft colour mixer and vibrance, spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg.
 - **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. Linux browser checks exercise saved edits and video playback with generated media.

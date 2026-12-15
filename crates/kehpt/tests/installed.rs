@@ -1289,3 +1289,121 @@ fn lightcraft_mixer_and_vibrance_roundtrip_in_xmp_and_proof_delivery() {
     }
     assert_eq!(fs::read(path).unwrap(), original);
 }
+
+// The first IFD points to a camera name and an Exif sub-IFD containing
+// exposure time, aperture, ISO and the original capture time.
+fn shutter_sample(jpeg: &[u8], denominator: u32) -> Vec<u8> {
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    let field = |data: &mut Vec<u8>, tag: u16, kind: u16, n: u32, value: u32| {
+        data.extend(tag.to_le_bytes());
+        data.extend(kind.to_le_bytes());
+        data.extend(n.to_le_bytes());
+        data.extend(value.to_le_bytes());
+    };
+    tiff.extend(2u16.to_le_bytes());
+    field(&mut tiff, 272, 2, 7, 38);
+    field(&mut tiff, 34665, 4, 1, 46);
+    tiff.extend([0; 4]);
+    tiff.extend(b"Camera\0\0");
+    tiff.extend(4u16.to_le_bytes());
+    field(&mut tiff, 33434, 5, 1, 100);
+    field(&mut tiff, 33437, 5, 1, 108);
+    field(&mut tiff, 34855, 3, 1, 100);
+    field(&mut tiff, 36867, 2, 20, 116);
+    tiff.extend([0; 4]);
+    for n in [1, denominator, 4, 1] {
+        tiff.extend(n.to_le_bytes());
+    }
+    tiff.extend(b"2026:03:12 09:10:15\0");
+    let mut data = vec![255, 216, 255, 225];
+    data.extend(((tiff.len() + 8) as u16).to_be_bytes());
+    data.extend(b"Exif\0\0");
+    data.extend(tiff);
+    data.extend(&jpeg[2..]);
+    data
+}
+
+#[test]
+fn brackets_survive_shortlist_limits_reselection_and_manual_decisions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let shoot = t.join("shoot");
+    let jpeg = fs::read(shoot.join("portrait.jpg")).unwrap();
+    for (i, speed) in [125, 250, 60, 125, 250, 60, 125].into_iter().enumerate() {
+        fs::write(
+            shoot.join(format!("frame{i}.jpg")),
+            shutter_sample(&jpeg, speed),
+        )
+        .unwrap();
+    }
+    let mut args = vec!["cull", "shoot", "--no-export", "--count", "1"];
+    let ordinary = pkg.run(&args);
+    assert_eq!(ordinary["kept"], 1);
+    assert_eq!(ordinary["bracket_sets"], 0);
+    args.extend(["--protect-brackets", "--protect-variations"]);
+    for _ in 0..2 {
+        let result = pkg.run(&args);
+        assert_eq!(result["bracket_sets"], 2);
+        assert_eq!(result["kept"], 6);
+    }
+    let reselect = [
+        "cull",
+        "shoot",
+        "--no-export",
+        "--count",
+        "1",
+        "--stages",
+        "select",
+    ];
+    assert_eq!(pkg.run(&reselect)["kept"], 6);
+    fs::write(
+        t.join("picks.txt"),
+        (0..6)
+            .map(|i| format!("frame{i}.jpg\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let eval = pkg.run(&["eval", "shoot", "picks.txt", "--strict"]);
+    assert_eq!(eval["f1"], 1.);
+    assert_eq!(eval["multiple_reference_picks_per_group"], json!([]));
+    let manual;
+    {
+        let server = pkg.start(&["review", "shoot"]);
+        let frames: Vec<Value> =
+            serde_json::from_slice(&server.get("/api/selections?filter=brackets")).unwrap();
+        assert_eq!(frames.len(), 6);
+        for f in &frames {
+            assert_eq!(f["bracket_size"], 3);
+            assert_eq!(f["selected"], true);
+            assert_eq!(f["reason"], "exposure bracket");
+        }
+        let dark = frames
+            .iter()
+            .find(|r| r["filename"] == "frame1.jpg")
+            .unwrap();
+        assert_eq!(dark["bracket_ev"], -1.);
+        manual = dark["id"].clone();
+        server.post(
+            &format!("/api/override/{manual}"),
+            &json!({"selected":false}),
+        );
+    }
+    assert_eq!(pkg.run(&args)["kept"], 5);
+    assert_eq!(pkg.run(&reselect)["kept"], 5);
+    {
+        let server = pkg.start(&["review", "shoot"]);
+        let frames: Vec<Value> =
+            serde_json::from_slice(&server.get("/api/selections?filter=brackets")).unwrap();
+        assert!(frames
+            .iter()
+            .any(|r| r["id"] == manual && r["human_override"] == true && r["selected"] == false));
+    }
+    let plain = pkg.run(&args[..5]);
+    assert_eq!(plain["bracket_sets"], 0);
+    assert_eq!(plain["kept"], 1);
+    assert_eq!(
+        fs::read(shoot.join("frame1.jpg")).unwrap(),
+        shutter_sample(&jpeg, 250)
+    );
+}

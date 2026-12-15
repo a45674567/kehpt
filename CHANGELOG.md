@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Keep likely exposure brackets together during culling and compare the frames from dark to light in Survey. Fix Enter closing a photo as soon as it opens from the grid.
 - Adjust vibrance and eight colour ranges in Develop with the LightCraft mixer adapted to sRGB. Import the corresponding Camera Raw XMP controls.
 - Measure ranked search results, speech word errors and confirmed face suggestions against private local references with `kehpt library evaluate`.
 - Replace plain studio backgrounds in Develop with a solid colour. Inspect the selection mask, refine tolerance and opacity and save the result per photo.

@@ -107,6 +107,7 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8, strict: bool) -> Result<Value
     let mut manual = 0;
     let mut reasons = BTreeMap::<String, usize>::new();
     let mut groups = BTreeMap::<i64, BTreeSet<String>>::new();
+    let sets = crate::brackets::read(&db)?;
     let selected = selections(&db)?;
     let total: usize = db.query_row("SELECT COUNT(*) FROM images", [], |r| r.get(0))?;
     for r in &selected {
@@ -119,7 +120,12 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8, strict: bool) -> Result<Value
         }
         if actual.contains(&key) {
             if let Some(group) = r["group_id"].as_i64() {
-                groups.entry(group).or_default().insert(key.clone());
+                if !sets
+                    .get(&group)
+                    .is_some_and(|set| set.contains_key(&int(&r["id"])))
+                {
+                    groups.entry(group).or_default().insert(key.clone());
+                }
             }
             if r["selected"] != 1 || int(&r["star"]) < min as i64 {
                 let reason = if r["selected"] == 1 {

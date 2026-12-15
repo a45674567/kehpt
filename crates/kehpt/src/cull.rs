@@ -1,4 +1,4 @@
-use crate::{photo::*, storage::*, variation::Signature};
+use crate::{brackets, photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
 use rayon::prelude::*;
 use rusqlite::{params, Connection};
@@ -30,6 +30,9 @@ pub struct Options {
     /// Separate large changes in colour, brightness, framing and aspect ratio within bursts
     #[arg(long)]
     pub protect_variations: bool,
+    /// Keep complete shutter brackets together, even above the target. Manual flags win.
+    #[arg(long)]
+    pub protect_brackets: bool,
     #[arg(long, default_value_t = 3.)]
     pub timestamp_window: f64,
     #[arg(long, default_value_t = 0.05)]
@@ -205,6 +208,7 @@ impl Quality {
     }
 }
 struct Frame {
+    capture: Option<brackets::Capture>,
     id: i64,
     time: Option<f64>,
     hash: u64,
@@ -268,6 +272,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     ensure!(
         !opt.protect_variations || cluster,
         "Include the cluster stage with --protect-variations"
+    );
+    ensure!(
+        !opt.protect_brackets || cluster,
+        "Include the cluster stage with --protect-brackets"
     );
     let scoring = enabled("score");
     let select = enabled("select");
@@ -414,6 +422,11 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             .find(|(k, _)| camera.as_deref().unwrap_or("").to_lowercase().contains(k))
             .map_or(0., |o| o.1);
         frames.push(Frame {
+            capture: if opt.protect_brackets {
+                brackets::Capture::from_exif(&ex)
+            } else {
+                None
+            },
             id,
             time: ts.map(|t| t + offset),
             hash,
@@ -447,9 +460,27 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     });
     let mut groups: Vec<Vec<&Frame>> = vec![];
     let mut start = 0;
+    let mut sets = brackets::Sets::new();
+    let mut protected = HashSet::new();
     if cluster {
         let mut variations = json!({});
-        for f in &frames {
+        for (index, f) in frames.iter().enumerate() {
+            if protected.contains(&f.id) {
+                continue;
+            }
+            if opt.protect_brackets {
+                if let Some(set) = brackets::detect(
+                    frames[index..]
+                        .iter()
+                        .map(|x| (x.id, x.time, x.hash, x.capture.as_ref())),
+                    opt.timestamp_window,
+                ) {
+                    protected.extend(set.keys().copied());
+                    groups.push(frames[index..index + set.len()].iter().collect());
+                    sets.insert(groups.len() as i64, set);
+                    continue;
+                }
+            }
             let Some(t) = f.time else {
                 groups.push(vec![f]);
                 continue;
@@ -461,6 +492,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             }
             let mut separate = None;
             let group = groups[start..].iter_mut().find(|g| {
+                if protected.contains(&g[0].id) {
+                    return false;
+                }
                 let related = if let Some(v) = &f.vector {
                     let anchor = g[0];
                     t - anchor.time.unwrap() <= opt.timestamp_window
@@ -495,6 +529,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 groups.push(vec![f])
             }
         }
+        set_meta(&tx, brackets::KEY, &json!(sets))?;
         set_meta(&tx, "variation_groups:v1", &variations)?;
         tx.execute("DELETE FROM groups", [])?;
     } else if select {
@@ -503,6 +538,16 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             let group = rows(&tx, "SELECT group_id FROM groups WHERE image_id=?", [f.id])?;
             let key = group.first().map(|v| int(&v["group_id"])).unwrap_or(-f.id);
             persisted.entry(key).or_insert_with(Vec::new).push(f);
+        }
+        for (id, set) in brackets::read(&tx)? {
+            ensure!(
+                persisted
+                    .get(&id)
+                    .is_some_and(|group| group.len() == set.len()
+                        && group.iter().all(|f| set.contains_key(&f.id))),
+                "Bracket membership changed. Run the cluster stage again."
+            );
+            protected.extend(set.keys().copied());
         }
         groups = persisted.into_values().collect();
     }
@@ -519,7 +564,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 .filter(|f| f.manual.is_none())
                 .max_by(|a, b| a.score.total_cmp(&b.score).then(b.id.cmp(&a.id)))
         };
-        if let Some(f) = top {
+        if let Some(f) = top.filter(|f| !protected.contains(&f.id)) {
             candidates.push(f)
         }
         if !cluster {
@@ -550,7 +595,12 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             .unwrap_or(((photos.len() as f64 * pct / 100.) as usize).max(1))
             .min(photos.len());
         let quota = target
-            .saturating_sub(frames.iter().filter(|f| f.manual == Some(true)).count())
+            .saturating_sub(
+                frames
+                    .iter()
+                    .filter(|f| f.manual.unwrap_or_else(|| protected.contains(&f.id)))
+                    .count(),
+            )
             .min(candidates.len());
         let cut = if quota > 0 {
             candidates[quota - 1].score
@@ -571,7 +621,8 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             .map(|f| f.id)
             .collect();
         for f in frames.iter().filter(|f| f.manual.is_none()) {
-            let keep = chosen.contains(&f.id);
+            let bracket = protected.contains(&f.id);
+            let keep = bracket || chosen.contains(&f.id);
             let star = if !keep {
                 0
             } else if f.score >= 0.85 {
@@ -584,7 +635,9 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 2
             };
             let explanation;
-            let (label, flag, reason) = if keep {
+            let (label, flag, reason) = if bracket {
+                ("green", "pick", "exposure bracket")
+            } else if keep {
                 explanation = f.quality.keep_reason();
                 ("green", "pick", explanation.as_str())
             } else if borderline.contains(&f.id) {
@@ -602,7 +655,11 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             };
             let distance = (f.score - if cut == 0. { 0.25 } else { cut }).abs();
             let confidence = (1. - 1. / (1. + (distance * 15. - 3.).exp())).clamp(0.5, 0.99);
-            let confidence = (confidence * 1000.).round_ties_even() / 1000.;
+            let confidence = if bracket {
+                0.5
+            } else {
+                (confidence * 1000.).round_ties_even() / 1000.
+            };
             tx.execute("INSERT INTO selections(image_id,selected,star,colour_label,pick_flag,reason,ai_confidence,human_override)VALUES(?,?,?,?,?,?,?,0)",params![f.id,keep,star,label,flag,reason,confidence])?;
         }
     }
@@ -653,6 +710,7 @@ pub fn status(conn: &Connection, dir: &Path) -> Result<Value> {
             |r| r.get::<_, i64>(0)
         )? - int(&v["maybe"])
     );
+    v["bracket_sets"] = json!(brackets::read(conn)?.len());
     v["variation_groups"] = json!(meta(conn, "variation_groups:v1")?
         .as_object()
         .map_or(0, |m| m.len()));

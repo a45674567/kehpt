@@ -120,6 +120,14 @@ For a RAW workflow, choose **Let the external editor open originals** or omit `-
 
 Kehpt sends one file to the selected application. The application decides whether to open it, start an import or show another prompt. A successful launch does not confirm a catalogue import or transfer Kehpt’s editable settings. JPEG copies remain in the folder after the editor closes.
 
+### Keep exposure brackets together
+
+In Cull, enable **Keep exposure brackets together** or run `kehpt cull SHOOT --protect-brackets --no-export`. The option is off by default. Kehpt keeps every frame in a likely set, counting those frames towards the target even if the whole set takes you over it. Your manual keeps and rejects take precedence.
+
+In Review, choose **Brackets**, open a frame and press **S** to compare the set from dark to light. EV labels measure stops relative to the middle exposure. Automatic bracket picks also appear under **Uncertain** for inspection. Running just `--stages select` uses the saved sets. Run a full cull with the option off to clear the grouping.
+
+Kehpt looks for 3, 5, 7 or 9 consecutive, visually similar photos with evenly spaced shutter speeds, matching camera model, ISO and aperture, and original capture times within the burst window (at most four seconds). Lens and focal length must match when present. Ordinary exposure changes can look like a bracket. Missing metadata, interleaved cameras, longer sequences or changes in ISO or aperture can prevent detection. You still need an HDR editor to merge the frames.
+
 ### Give creative variations a separate chance
 
 Turn on **Separate creative variations** in Cull or add `--protect-variations`. Within a potential burst, Kehpt checks each candidate against the first frame using aspect ratio and a 5 × 5 grid of preview colours. Large shifts in colour, brightness or composition can start a new group. Each group gets a separate chance at the shortlist. Your target and manual decisions still apply.

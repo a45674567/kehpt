@@ -384,6 +384,7 @@ pub fn review(
                     .unwrap_or(0)
                     .clamp(0, 5);
                 let mut list = vec![];
+                let sets = crate::brackets::read(&conn)?;
                 let variations = meta(&conn, "variation_groups:v1")?;
                 for mut r in selections(&conn)? {
                     if let Some(reason) = variations
@@ -392,9 +393,16 @@ pub fn review(
                     {
                         r["variation"] = json!(reason);
                     }
+                    if let Some(set) = sets.get(&int(&r["group_id"])) {
+                        if let Some(delta) = set.get(&int(&r["id"])) {
+                            r["bracket_ev"] = json!(delta);
+                            r["bracket_size"] = json!(set.len());
+                        }
+                    }
                     let kept = int(&r["selected"]) != 0;
                     if int(&r["star"]) < min
                         || match q.get("filter").map(|f| f.as_ref()) {
+                            Some("brackets") => r["bracket_ev"].is_null(),
                             Some("kept") => !kept,
                             Some("maybe") => !maybe(&r),
                             Some("rejected") => kept || maybe(&r),

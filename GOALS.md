@@ -30,7 +30,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CULL-02 | Scoring: sharpness, exposure, blinks, expression | SHIPPED | MediaPipe FaceLandmarker + OpenCV `< 5` Haar fallback (OpenCV 5 issue fixed in `v0.4.0`) |
 | CULL-03 | Genre-aware presets | SHIPPED | `--genre`, `--target`, `--count`; genre changes re-score from stored sub-scores (`v0.4.0`) |
 | CULL-04 | Burst grouping | SHIPPED | pHash + timestamp window; handles `--time-offset` per camera |
-| CULL-05 | Intent-aware duplicates (true duplicate vs creative variation) | PARTIAL | Optional ONNX grouping and, on main, a second check for changes in composition, brightness, colour and aspect ratio. Strict evaluation reports bursts with several reference picks. Intent accuracy needs representative shoots. |
+| CULL-05 | Intent-aware duplicates (true duplicate vs creative variation) | PARTIAL | Optional ONNX grouping and, on main, a second check for changes in composition, brightness, colour and aspect ratio. Optional shutter bracket protection keeps whole sets for review. Strict evaluation reports ordinary bursts with several reference picks. Intent accuracy needs representative shoots. |
 | CULL-06 | AI-assisted review (keep/reject UI) | SHIPPED | Local browser UI (`kehpt review`) with Keep/Reject/Maybe/Uncertain filters, filmstrip, and XMP export |
 | CULL-07 | Survey (compare) mode, one-click rating brush, grid and loupe views | RC | Survey, keyboard stars, loupe, grid and click/drag rating brush. |
 | CULL-08 | Learns the user's culling preferences over time | SHIPPED | `kehpt insights` (`--apply`/`--reset`) + Phase 2 learned taste model (`kehpt taste`, `kehpt cull --taste`, `corrections.embedding_json`, optional `onnxruntime` embedder) in `v0.4.0` |

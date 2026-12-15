@@ -182,6 +182,7 @@
   <button class="filter-btn" aria-pressed="false" data-filter="maybe" onclick="setFilter('maybe')">Maybe <span id="stat-maybe"></span></button>
   <button class="filter-btn" aria-pressed="false" data-filter="rejected" onclick="setFilter('rejected')">Rejected <span id="stat-rejected"></span></button>
   <button class="filter-btn" aria-pressed="false" data-filter="uncertain" onclick="setFilter('uncertain')">Uncertain <span id="stat-uncertain"></span></button>
+  <button hidden class="filter-btn" aria-pressed="false" data-filter="brackets" onclick="setFilter('brackets')">Brackets <span id="stat-brackets"></span></button>
   <select id="brush" class="sort-select" aria-label="Rating brush" onchange="setBrush()">
     <option value="">Rating brush off</option>
     <option value="5">Brush · 5 stars</option>
@@ -303,6 +304,9 @@ async function loadProject() {
     document.getElementById('frame-title').textContent = title;
 
     allImages = sels;
+    const brackets=sels.filter(i=>i.bracket_size).length;
+    document.getElementById('stat-brackets').textContent=brackets;
+    document.querySelector('[data-filter="brackets"]').hidden=!brackets;
     applyFilterAndSort();
   } catch(e) {
     document.getElementById('grid').innerHTML =
@@ -327,9 +331,15 @@ function setSort(s) {
   applyFilterAndSort();
 }
 
+function bracketLabel(img){
+  if(!img.bracket_size)return '';
+  const delta=img.bracket_ev;
+  return 'Set '+img.group_id+' · '+(delta>0?'+':'')+delta+' EV';
+}
 function applyFilterAndSort() {
   let imgs = [...allImages];
 
+  if (currentFilter === 'brackets') imgs = imgs.filter(i => i.bracket_size);
   if (currentFilter === 'kept')     imgs = imgs.filter(i => i.selected);
   if (currentFilter === 'rejected') imgs = imgs.filter(i => !i.selected && !i.maybe);
   if (currentFilter === 'maybe')    imgs = imgs.filter(i => i.maybe);
@@ -341,7 +351,7 @@ function applyFilterAndSort() {
   const getter = { composite: i => i.composite || 0,
                    ts: i => i.capture_ts || 0,
                    sharpness: i => i.sharpness || 0 };
-  imgs.sort((a,b) => mult * ((getter[key]?.(a)||0) - (getter[key]?.(b)||0)));
+  imgs.sort((a,b) => (currentFilter==='brackets' && a.group_id!==b.group_id) ? a.group_id-b.group_id : mult * ((getter[key]?.(a)||0) - (getter[key]?.(b)||0)));
 
   filteredImages = imgs;
   renderGrid(imgs);
@@ -370,7 +380,7 @@ function renderGrid(imgs) {
     const badgeText = img.selected ? '✓' : img.maybe ? '–' : '×';
     return `
     <div class="card ${cardClass}" aria-current="${activeId===img.id}" tabindex="0" data-id="${img.id}" data-idx="${idx}" onclick="if(!brush.value)openLightbox(${idx})"
-         onkeydown="if(event.target===this && event.key==='Enter')openLightbox(${idx})">
+         onkeydown="if(event.target===this && event.key==='Enter'){event.preventDefault();openLightbox(${idx})}">
       <div class="card-img-wrap">
         <img class="card-img loading" loading="lazy" draggable="false" src="/api/preview/${img.id}"
           onload="this.classList.remove('loading')"
@@ -384,7 +394,7 @@ function renderGrid(imgs) {
       </div>
       <div class="card-info">
         <div class="card-name" title="${esc(img.filename)}">${esc(img.filename)}</div>
-        <small>Quality ${Math.round(q*100)}%</small>
+        <small>${img.bracket_size?esc(bracketLabel(img)):'Quality '+Math.round(q*100)+'%'}</small>
         <div class="stars" aria-label="${img.star||0} stars">${starsHtml(img.star)}</div>
         <small>${img.human_override?'Manual · ':''}${decision}</small>
       </div>
@@ -497,7 +507,7 @@ function renderLightbox() {
   document.getElementById('frame-number').textContent='Frame '+(lbIndex+1)+' of '+filteredImages.length+' · '+(img.selected?'Kept':img.maybe?'Maybe':'Rejected');
   document.getElementById('lb-stars').innerHTML=[1,2,3,4,5].map(n=>
     '<button class="'+(n>img.star?'off':'')+'" aria-label="'+(img.star===n?'Clear rating':n+' stars')+'" onclick="lbRate('+(n===img.star?0:n)+')">★</button>').join('');
-  document.getElementById('lb-reason').textContent=[img.reason,img.variation?'Separate burst · '+img.variation+' change':''].filter(Boolean).join(' · ');
+  document.getElementById('lb-reason').textContent=[img.reason,bracketLabel(img),img.variation?'Separate burst · '+img.variation+' change':''].filter(Boolean).join(' · ');
   document.getElementById('lb-meta').textContent=[img.camera,img.focal_mm&&img.focal_mm+' mm',img.aperture&&'ƒ/'+img.aperture,img.iso&&'ISO '+img.iso].filter(Boolean).join('  ·  ');
   document.getElementById('lb-scores').innerHTML=[['Quality',img.composite],['Sharpness',img.sharpness],['Exposure',img.exposure],['Confidence',img.ai_confidence]].map(([label,v])=>{
     const n=Math.round((v||0)*100);
@@ -638,7 +648,7 @@ function surveyOpen() {
   if (!cur) return;
   const members = (cur.group_id === null || cur.group_id === undefined) ? [] :
     allImages.filter(i => i.group_id === cur.group_id)
-             .sort((a, b) => (a.capture_ts || 0) - (b.capture_ts || 0));
+             .sort((a, b) => cur.bracket_size ? a.bracket_ev-b.bracket_ev : (a.capture_ts || 0) - (b.capture_ts || 0));
   if (members.length < 2) { showToast('No other frames in this group', ''); return; }
   svIds = members.map(m => m.id);
   svFocus = Math.max(0, svIds.indexOf(cur.id));
@@ -672,7 +682,7 @@ function renderSurvey() {
         <span>Q ${((m.composite||0)*100).toFixed(0)}%</span>
         <span>Shp ${((m.sharpness||0)*100).toFixed(0)}%</span>
         ${m.blink_flag ? '<span style="color:var(--red)">Blink</span>' : ''}
-        ${m.id === top.id ? '<span class="sv-top">Top score</span>' : ''}
+        ${m.bracket_size ? '<span class="sv-top">'+esc(bracketLabel(m))+'</span>' : m.id === top.id ? '<span class="sv-top">Top score</span>' : ''}
       </div>
     </div>`;
   }).join('');

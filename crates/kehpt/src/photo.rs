@@ -317,6 +317,9 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
             out[key] = json!(f.display_value().to_string().trim_matches('"').trim());
         }
     }
+    if let Some(f) = field(Tag::ExposureMode) {
+        out["exposure_mode"] = json!(f.value.get_uint(0));
+    }
     if let Some(f) = field(Tag::PhotographicSensitivity) {
         out["iso"] = json!(f.value.get_uint(0));
     }

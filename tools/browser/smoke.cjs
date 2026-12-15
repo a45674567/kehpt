@@ -101,6 +101,53 @@ async function editor(page) {
   console.log('Passed backdrop selection, mask, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 
+// Generate a second shoot from the editor chart. Only the exposure metadata
+// varies, so image similarity cannot distinguish the three captures.
+async function brackets(page) {
+  const dir = path.join(cwd, 'brackets');
+  fs.mkdirSync(dir);
+  const jpeg = fs.readFileSync(path.join(cwd, 'shoot', 'studio.jpg'));
+  fs.writeFileSync(path.join(dir, 'other.jpg'), jpeg);
+  for (const speed of [125, 250, 60]) {
+    const tiff = Buffer.alloc(136);
+    const entry = (at, tag, type, size, value) => {
+      tiff.writeUInt16LE(tag, at);
+      tiff.writeUInt16LE(type, at + 2);
+      tiff.writeUInt32LE(size, at + 4);
+      tiff.writeUInt32LE(value, at + 8);
+    };
+    tiff.write('II*');
+    tiff.writeUInt32LE(8, 4);
+    tiff.writeUInt16LE(2, 8);
+    entry(10, 272, 2, 7, 38);
+    entry(22, 34665, 4, 1, 46);
+    tiff.write('Camera', 38);
+    tiff.writeUInt16LE(4, 46);
+    entry(48, 33434, 5, 1, 100);
+    entry(60, 33437, 5, 1, 108);
+    entry(72, 34855, 3, 1, 100);
+    entry(84, 36867, 2, 20, 116);
+    [1, speed, 4, 1].forEach((v, i) => tiff.writeUInt32LE(v, 100 + i * 4));
+    tiff.write('2026:03:12 09:10:15', 116);
+    const app1 = Buffer.from([255, 216, 255, 225, 0, tiff.length + 8]);
+    fs.writeFileSync(path.join(dir, speed + '.jpg'), Buffer.concat([
+      app1, Buffer.from('Exif\0\0'), tiff, jpeg.subarray(2)
+    ]));
+  }
+  execFileSync(app, ['cull', 'brackets', '--count', '1', '--no-export', '--protect-brackets'], options);
+  await page.goto(await serve('review', 'brackets'));
+  await page.click('[data-filter="brackets"]');
+  assert.equal(await page.locator('.card').count(), 3);
+  await page.locator('.card').first().press('Enter');
+  await page.waitForSelector('#lb-reason:visible');
+  assert.match(await page.innerText('#lb-reason'), /exposure bracket/);
+  await page.keyboard.press('s');
+  await page.waitForSelector('#survey.open');
+  const labels = await page.locator('.sv-top').allTextContents();
+  assert.deepEqual(labels.map(s => s.split(' · ')[1]), ['-1 EV', '0 EV', '+1.06 EV']);
+  console.log('Passed bracket filter, explanations and dark-to-light survey order');
+}
+
 async function playback(page) {
   fs.mkdirSync(path.join(cwd, 'drive'));
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=12:duration=24',
@@ -160,6 +207,7 @@ async function main() {
       return route.abort();
     });
     await editor(page);
+    await brackets(page);
     await playback(page);
     assert.deepEqual(failures, []);
   } finally {
