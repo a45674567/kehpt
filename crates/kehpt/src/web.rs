@@ -41,8 +41,13 @@ pub fn problem(status: u16, message: &str) -> Result<Reply> {
     r.status = status;
     Ok(r)
 }
+pub fn embed_theme(page: &str) -> String {
+    const THEME: &str = include_str!("../../../kehpt/ui/templates/horizon.html");
+    page.replacen("<!-- Horizon -->", THEME, 1)
+}
+
 pub fn html(s: String) -> Result<Reply> {
-    Ok(reply("text/html; charset=utf-8", s))
+    Ok(reply("text/html; charset=utf-8", embed_theme(&s)))
 }
 pub fn header<'a>(r: &'a Request, k: &'static str) -> Option<&'a str> {
     r.headers()
@@ -256,7 +261,7 @@ pub fn proof(folder: &Path, server: &ServerArgs) -> Result<Value> {
             return problem(405, "Proof previews are read-only");
         }
         if matches!(url.path(), "/" | "/index.html") {
-            return html(page.clone());
+            return Ok(reply("text/html; charset=utf-8", page.clone()));
         }
         let file = url.path().strip_prefix('/').unwrap_or_default();
         let Some(hash) = images.get(file) else {
@@ -519,5 +524,18 @@ mod tests {
         rate(&mut conn, Some(1), &json!({"selected":false}), true)?;
         assert_eq!(selections(&conn)?[0]["star"], 0);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod horizon_tests {
+    use super::*;
+
+    #[test]
+    fn proof_export_includes_the_offline_theme_and_escapes_the_title() {
+        let page = edit::proof_page("<script>bad()</script>", &json!([]), "example").unwrap();
+        assert!(page.contains("--butter:#FFE569"));
+        assert!(!page.contains("<!-- Horizon -->"));
+        assert!(!page.contains("<script>bad()</script>"));
     }
 }

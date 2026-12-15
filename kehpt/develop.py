@@ -19,6 +19,7 @@ from jinja2 import Environment, PackageLoader
 from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
 from . import native
+from .ui import embed_theme
 from .db import ProjectDB
 from .delivery import sha256_file
 from .ingestion import RAW_EXTENSIONS, SUPPORTED_EXTENSIONS
@@ -384,7 +385,7 @@ def export_images(
             html = env.get_template("proof.html").render(
                 title=gallery_title, photos=report["entries"], gallery_id=gallery_id
             )
-            atomic_text(dest / "index.html", html)
+            atomic_text(dest / "index.html", embed_theme(html))
             with ProjectDB(project) as db:
                 db.set_meta(f"proof:v1:{gallery_id}", issued)
             report["gallery_id"] = gallery_id

@@ -2,6 +2,8 @@
 
 from flask import abort, request
 
+from . import embed_theme
+
 
 def secure_local(app):
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -19,6 +21,8 @@ def secure_local(app):
 
     @app.after_request
     def local_response(response):
+        if response.mimetype == "text/html" and not response.direct_passthrough:
+            response.set_data(embed_theme(response.get_data(as_text=True)))
         response.headers.update(
             {
                 "Cache-Control": "no-store",

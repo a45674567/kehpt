@@ -1,19 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kehpt — Review</title>
+<!-- Horizon -->
 <style>
-  :root {
-    --bg: #0f0f0e; --surface: #1a1a18; --surface2: #242422;
-    --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.13);
-    --text: #e8e8e2; --text2: #b4b4ab; --text3: #99998e;
-    --green: #2ecc71; --red: #e74c3c; --amber: #f39c12;
-    --blue: #3498db; --accent: #4a90d9;
-    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --mono: 'Courier New', monospace;
-  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--text); font-family: var(--font);
          font-size: 14px; min-height: 100vh; }
@@ -21,9 +14,7 @@
   .header { background: var(--surface); border-bottom: 1px solid var(--border);
             padding: 0 1.5rem; height: 54px; display: flex; align-items: center;
             gap: 1.5rem; position: sticky; top: 0; z-index: 100; }
-  .logo { font-weight: 700; font-size: 16px; color: var(--text);
-          letter-spacing: -0.03em; }
-  .logo span { color: var(--accent); }
+  #project-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stats { display: flex; gap: 1.25rem; margin-left: auto; }
   .stat { text-align: center; }
   .stat .val { font-size: 18px; font-weight: 600; line-height: 1; }
@@ -31,7 +22,7 @@
                text-transform: uppercase; margin-top: 2px; }
   .stat.kept .val { color: var(--green); }
   .stat.rejected .val { color: var(--red); }
-  .stat.maybe .val { color: #f1c40f; }
+  .stat.maybe .val { color: var(--butter); }
 
   .toolbar { background: var(--surface); border-bottom: 1px solid var(--border);
              padding: 0.6rem 1.5rem; display: flex; gap: 0.75rem;
@@ -41,7 +32,7 @@
                 font-size: 12px; cursor: pointer; transition: all 0.15s; }
   .filter-btn:hover { border-color: var(--accent); color: var(--text); }
   .filter-btn.active { background: var(--accent); border-color: var(--accent);
-                        color: #fff; }
+                        color: var(--ink); }
   .sort-select { background: var(--surface2); border: 1px solid var(--border2);
                  color: var(--text2); padding: 5px 10px; border-radius: 6px;
                  font-size: 12px; }
@@ -53,7 +44,7 @@
   .toolbar-right { margin-left: auto; display: flex; gap: 0.5rem; }
   .btn { padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer;
          border: none; font-family: var(--font); transition: all 0.15s; }
-  .btn-export { background: var(--accent); color: #fff; }
+  .btn-export { background: var(--accent); color: var(--ink); }
   .btn-export:hover { opacity: 0.85; }
 
   .grid-wrap { padding: 1.25rem 1.5rem; }
@@ -62,11 +53,11 @@
           gap: 8px; }
   .card { background: var(--surface); border: 1px solid var(--border);
           border-radius: 8px; overflow: hidden; cursor: pointer;
-          transition: border-color 0.15s, transform 0.1s; position: relative; }
-  .card:hover { border-color: var(--border2); transform: translateY(-1px); }
-  .card.kept { border-color: rgba(46,204,113,0.35); }
-  .card.rejected { border-color: rgba(231,76,60,0.15); }
-  .card.maybe { border-color: rgba(241,196,15,0.45); }
+          transition: border-color 0.15s; position: relative; }
+  .card:hover { border-color: var(--border2); }
+  .card.kept { border-color: var(--green); }
+  .card.rejected { border-color: var(--red); }
+  .card.maybe { border-color: var(--amber); }
 
   .card-img-wrap { position: relative; aspect-ratio: 3/2; background: #111;
                    overflow: hidden; }
@@ -82,6 +73,7 @@
                             border: none; cursor: pointer; font-size: 14px;
                             display: flex; align-items: center; justify-content: center;
                             transition: transform 0.1s; }
+  .keep-btn, .reject-btn { color: var(--ink); }
   .keep-btn { background: var(--green); }
   .keep-btn:hover { transform: scale(1.15); }
   .reject-btn { background: var(--red); }
@@ -93,6 +85,12 @@
   .painting .card-overlay { display: none; }
   .painting { user-select: none; }
   .card:focus-visible { outline: 2px solid var(--accent); }
+  @media(max-width:520px) {
+    .header .stats { overflow-x:auto; padding-block:6px; }
+    .stat .lbl { font-size:9px; }
+    .grid-wrap { padding:10px; }
+    .toolbar .toolbar-right { flex-wrap:wrap; margin:0; }
+  }
   @media(max-width:900px) {
     .toolbar .kbd-guide, #project-path { display:none; }
     .header { padding:0 12px; gap:8px; }
@@ -104,13 +102,13 @@
   .badge { display: inline-block; font-size: 10px; font-weight: 700;
            padding: 2px 7px; border-radius: 10px; text-transform: uppercase;
            letter-spacing: 0.05em; }
-  .badge-keep { background: rgba(46,204,113,0.9); color: #fff; }
-  .badge-reject { background: rgba(231,76,60,0.7); color: #fff; }
-  .badge-maybe { background: rgba(241,196,15,0.92); color: #3a3000; }
-  .badge-override { background: rgba(243,156,18,0.9); color: #fff; }
+  .badge-keep { background: var(--green); color: var(--ink); }
+  .badge-reject { background: var(--red); color: var(--ink); }
+  .badge-maybe { background: var(--amber); color: var(--ink); }
+  .badge-override { background: var(--blue); color: var(--ink); }
 
   .card-blink { position: absolute; bottom: 6px; left: 6px;
-                background: rgba(231,76,60,0.85); color: #fff;
+                background: var(--red); color: var(--ink);
                 font-size: 10px; padding: 2px 6px; border-radius: 4px; }
 
   .card-info { padding: 8px 10px; }
@@ -122,7 +120,7 @@
   .score-chip.good { color: var(--green); }
   .score-chip.bad  { color: var(--red); }
   .score-chip.mid  { color: var(--amber); }
-  .stars { color: #f1c40f; font-size: 11px; }
+  .stars { color: var(--butter); font-size: 11px; }
 
   .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.93);
               display: flex; flex-direction: column; align-items: center;
@@ -142,8 +140,8 @@
   .lb-score .l { font-size: 10px; color: var(--text3); text-transform: uppercase;
                  letter-spacing: 0.06em; }
   .lb-actions { margin-left: auto; display: flex; gap: 0.75rem; }
-  .lb-keep { background: var(--green); color: #fff; }
-  .lb-reject { background: var(--red); color: #fff; }
+  .lb-keep { background: var(--green); color: var(--ink); }
+  .lb-reject { background: var(--red); color: var(--ink); }
   .lb-close { background: var(--surface2); color: var(--text2); }
   .lb-strip { display: flex; gap: 6px; padding: 6px 1rem; overflow-x: auto;
               width: 100%; justify-content: center; background: var(--surface);
@@ -157,14 +155,14 @@
   .lb-thumb.is-kept { box-shadow: 0 0 0 1px var(--green); }
   .lb-thumb.is-rejected { box-shadow: 0 0 0 1px var(--red); }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%);
-            background: rgba(255,255,255,0.08); border: none; color: #fff;
+            background: rgba(255,255,255,0.08); border: none; color: var(--paper);
             width: 44px; height: 44px; border-radius: 50%; font-size: 20px;
             cursor: pointer; display: flex; align-items: center;
             justify-content: center; }
   .lb-prev { left: 1rem; }
   .lb-next { right: 1rem; }
   .lb-nav:hover { background: rgba(255,255,255,0.18); }
-  .lb-stars { color: #f1c40f; font-size: 14px; letter-spacing: 2px; margin-top: 2px; }
+  .lb-stars { color: var(--butter); font-size: 14px; letter-spacing: 2px; margin-top: 2px; }
   .stars .off, .lb-stars .off { color: var(--text3); }
 
   .survey { position: fixed; inset: 0; background: rgba(0,0,0,0.97);
@@ -215,7 +213,7 @@
 <body>
 
 <div class="header">
-  <div class="logo">keh<span>pt</span></div>
+  <div class="signature">Kehpt</div>
   <div id="project-path" style="color:var(--text3);font-size:12px;"></div>
   <div class="stats">
     <div class="stat kept"><div class="val" id="stat-kept">-</div><div class="lbl">Kept</div></div>

@@ -1,35 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>{{ title }} · Proofs</title>
+<!-- Horizon -->
 <style>
 *{box-sizing:border-box}
-body{margin:0;color:#242723;background:#f7f6f2;font:14px/1.5 system-ui,sans-serif;padding:0 5vw 5vw}
+body{margin:0;color:var(--text);background:var(--bg);font:14px/1.5 var(--font);padding:0 5vw 5vw}
 header{padding:6vh 0 3vh}
-h1{font:normal clamp(36px,5vw,70px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:0 0 16px;overflow-wrap:anywhere}
-p{margin:5px 0;color:#5c6159}
-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#f7f6f2;padding:15px 0;border-top:1px solid #d6d7d0}
+h1{font:italic 400 clamp(44px,6vw,84px)/1.1 "Instrument Serif",Georgia,serif;letter-spacing:-.025em;margin:28px 0 16px;overflow-wrap:anywhere}
+p{margin:5px 0;color:var(--muted)}
+nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:1;background:var(--bg);padding:15px 0;border-top:1px solid var(--border)}
 button,a{font:inherit;background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;padding:0}
 button:hover,a:hover{text-decoration:underline}
-nav button{border:1px solid #abafa9;padding:9px 13px;border-radius:4px}
+nav button{border:1px solid var(--border2);padding:9px 13px;border-radius:9px}
 button:disabled{opacity:.5;cursor:default}
-#save{background:#304535;color:white;border-color:#304535;margin-left:auto}
+#save{background:var(--ink);color:white;border-color:var(--ink);margin-left:auto}
 main{display:grid;gap:28px 16px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
-.photo{display:block;background:#eeece6;width:100%;aspect-ratio:3/2}
+.photo{display:block;background:var(--surface2);width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:8px}
 img{width:100%;height:100%;object-fit:contain}
-footer{display:flex;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:10px;gap:8px;font-size:13px}
 footer button{font-weight:600}
-button[aria-pressed=true]{color:#993829}
-dialog{background:#161714;color:white;border:0;width:96vw;padding:14px}
+.pick{padding:7px 10px;border-radius:99px}
+.pick[aria-pressed=true]{color:var(--ink);background:var(--butter)}
+article:has(.pick[aria-pressed=true]) .photo{outline:3px solid var(--butter)}
+dialog{background:var(--ink);color:white;border:0;width:96vw;padding:14px}
 dialog img{display:block;height:80vh}
 dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 </style></head>
 <body>
-<header><h1>{{ title }}</h1>
+<header><div class="signature">Kehpt</div><h1>{{ title }}</h1>
 <p>{{ photos|length }} photographs · Select your favourites, then save the list and send it to your photographer.</p>
 <p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></header>
 <nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>

@@ -9,8 +9,8 @@ use std::{
     time::Duration,
 };
 
-const ACCENT: Color32 = Color32::from_rgb(192, 226, 169);
-const INK: Color32 = Color32::from_rgb(25, 35, 31);
+const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
+const INK: Color32 = Color32::from_rgb(19, 20, 21);
 const PAGES: [&str; 6] = ["Cull", "Review", "Deliver", "Import", "Library", "Recovery"];
 
 fn engine() -> std::io::Result<Command> {
@@ -139,13 +139,17 @@ fn folder(ui: &mut Ui, label: &str, path: &mut String) {
 }
 
 fn primary(ui: &mut Ui, label: &str, enabled: bool) -> bool {
-    ui.add_enabled(
-        enabled,
-        egui::Button::new(RichText::new(label).color(INK).strong())
-            .fill(ACCENT)
-            .min_size(egui::vec2(165., 40.)),
-    )
-    .clicked()
+    action(ui, label, enabled, true)
+}
+
+fn action(ui: &mut Ui, label: &str, enabled: bool, emphasis: bool) -> bool {
+    let button = if emphasis {
+        egui::Button::new(RichText::new(label).color(INK).strong()).fill(ACCENT)
+    } else {
+        egui::Button::new(label)
+    };
+    ui.add_enabled(enabled, button.min_size(egui::vec2(165., 40.)))
+        .clicked()
 }
 
 fn delivery_path(parent: &str, name: &str) -> Option<String> {
@@ -191,11 +195,17 @@ impl Workspace {
     fn new(ctx: &egui::Context, smoke: bool) -> Self {
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
-        style.visuals.panel_fill = Color32::from_rgb(31, 38, 36);
-        style.visuals.extreme_bg_color = Color32::from_rgb(20, 26, 24);
-        style.visuals.override_text_color = Some(Color32::from_rgb(222, 231, 223));
-        style.visuals.selection.bg_fill = Color32::from_rgb(54, 81, 65);
+        style.visuals.panel_fill = Color32::from_rgb(20, 21, 22);
+        style.visuals.extreme_bg_color = Color32::from_rgb(29, 30, 32);
+        style.visuals.override_text_color = Some(Color32::from_rgb(248, 248, 245));
+        style.visuals.selection.bg_fill = Color32::from_rgb(73, 65, 25);
+        style.visuals.selection.stroke = egui::Stroke::new(1., ACCENT);
         style.visuals.hyperlink_color = ACCENT;
+        style.visuals.slider_trailing_fill = true;
+        style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(45, 46, 48);
+        style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1., ACCENT);
+        style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1., ACCENT);
+        style.visuals.error_fg_color = Color32::from_rgb(255, 171, 148);
         style.spacing.item_spacing = egui::vec2(10., 10.);
         style.spacing.button_padding = egui::vec2(14., 8.);
         style.spacing.interact_size.y = 32.;
@@ -292,8 +302,8 @@ impl Workspace {
     fn controls(&mut self, ui: &mut Ui) {
         let (title, desc) = [
             (
-                "Choose your keepers",
-                "Group bursts and rank frames. Your manual decisions stay in place.",
+                "Choose a target",
+                "Choose how much of the shoot to shortlist. Kehpt groups similar frames for you to compare.",
             ),
             (
                 "Review & edit",
@@ -313,8 +323,8 @@ impl Workspace {
             ),
             ("Reconnect your files", "Restore links after moving an entire shoot or a catalogued drive. Keep the folder structure and filenames intact."),
         ][self.page];
-        ui.label(RichText::new(title).size(30.).strong());
-        ui.label(desc);
+        ui.label(RichText::new(title).size(34.));
+        ui.colored_label(Color32::from_rgb(182, 183, 186), desc);
         ui.add_space(16.);
         if self.page <= 2 {
             folder(ui, "Shoot folder", &mut self.shoot);
@@ -334,12 +344,26 @@ impl Workspace {
                         "landscape",
                         "documentary",
                     ] {
-                        ui.selectable_value(&mut self.genre, genre.into(), genre);
+                        let mut label = genre.to_owned();
+                        label[..1].make_ascii_uppercase();
+                        ui.selectable_value(&mut self.genre, genre.into(), label);
                     }
                 });
                 ui.add_space(6.);
-                ui.label(RichText::new("Target share to keep").strong());
-                ui.add(egui::Slider::new(&mut self.percent, 1..=100).suffix("%"));
+                egui::Frame::new()
+                    .fill(ui.visuals().extreme_bg_color)
+                    .inner_margin(16)
+                    .corner_radius(10)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Shortlist size").strong());
+                            let value = format!("{}%", self.percent);
+                            ui.label(RichText::new(value).size(24.).color(ACCENT));
+                        });
+                        ui.spacing_mut().slider_width = ui.available_width();
+                        ui.visuals_mut().selection.bg_fill = ACCENT;
+                        ui.add(egui::Slider::new(&mut self.percent, 1..=100).show_value(false));
+                    });
                 ui.add_space(12.);
                 ui.horizontal(|ui| {
                     if primary(ui, "Cull shoot", has) {
@@ -363,9 +387,7 @@ impl Workspace {
                         self.launch(&["status", &shoot], false);
                     }
                 });
-                ui.weak(
-                    "Results are stored in the shoot folder. Export XMP separately after review.",
-                );
+                ui.weak("Your manual ratings stay in place. Export XMP after review.");
             }
             1 => {
                 if primary(ui, "Open review & editor", has) {
@@ -478,7 +500,8 @@ impl Workspace {
                     for (button, flag) in
                         [("Check import", "--dry-run"), ("Copy & verify", "--yes")]
                     {
-                        if primary(ui, button, !card.is_empty() && !library.is_empty()) {
+                        let ready = !card.is_empty() && !library.is_empty();
+                        if action(ui, button, ready, flag == "--yes") {
                             let mut args = vec!["import", &card, &library, flag];
                             if !backup.is_empty() {
                                 args.extend(["--backup", &backup]);
@@ -529,7 +552,7 @@ impl Workspace {
                 };
                 ui.horizontal(|ui| {
                     for (label, check) in [("Check new location", true), ("Reconnect", false)] {
-                        if primary(ui, label, valid) {
+                        if action(ui, label, valid, !check) {
                             let mut args = if self.recover_drive {
                                 vec!["library", "relink", &drive, &volume]
                             } else {
@@ -593,7 +616,7 @@ impl eframe::App for Workspace {
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(Color32::from_rgb(18, 24, 22))
+                    .fill(Color32::from_rgb(19, 20, 21))
                     .inner_margin(20),
             )
             .show(ctx, |ui| {
@@ -601,8 +624,8 @@ impl eframe::App for Workspace {
                 ui.label(RichText::new("Kehpt").size(32.).color(ACCENT).strong());
                 ui.add_space(34.);
                 ui.add_enabled_ui(!busy, |ui| {
-                    for (i, title) in PAGES.iter().enumerate() {
-                        let label = RichText::new(*title).size(17.);
+                    for i in [3, 0, 1, 2, 4, 5] {
+                        let label = RichText::new(PAGES[i]).size(16.);
                         let button = egui::Button::new(label).selected(i == self.page);
                         if ui.add_sized([ui.available_width(), 42.], button).clicked() {
                             self.page = i;
@@ -613,6 +636,8 @@ impl eframe::App for Workspace {
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.weak(env!("CARGO_PKG_VERSION"));
                     ui.label("Local workspace");
+                    ui.separator();
+                    ui.label(RichText::new("You decide what stays.").italics());
                 });
             });
         egui::CentralPanel::default()
@@ -650,7 +675,7 @@ impl eframe::App for Workspace {
                             })
                             .strong()
                             .color(if self.error {
-                                Color32::LIGHT_RED
+                                ui.visuals().error_fg_color
                             } else {
                                 ACCENT
                             }),

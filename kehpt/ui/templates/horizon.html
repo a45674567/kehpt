@@ -1,0 +1,52 @@
+<style>
+/* Kehpt Horizon Wide · B3.4 */
+:root {
+  color-scheme:dark;
+  --ink:#131415;
+  --paper:#F8F8F5;
+  --butter:#FFE569;
+  --bg:#141516;
+  --surface:#1D1E20;
+  --surface2:#2D2E30;
+  --panel:var(--surface);
+  --border:#414244;
+  --line:var(--border);
+  --border2:#9A9B9E;
+  --text:var(--paper);
+  --text2:#B6B7BA;
+  --text3:#9A9B9E;
+  --muted:var(--text2);
+  --green:#7DD9CC;
+  --red:#FFAB94;
+  --amber:var(--butter);
+  --blue:#A2C8FF;
+  --accent:var(--butter);
+  --font:Inter,system-ui,sans-serif;
+  --mono:ui-monospace,monospace;
+  accent-color:var(--accent);
+}
+[data-theme="light"] {
+  color-scheme:light;
+  --text:var(--ink);
+  --bg:var(--paper);
+  --muted:#595B5D;
+  --surface:#fff;
+  --surface2:#EAE9E3;
+  --border:#D1D3D5;
+  --border2:#6F7073;
+  --accent:var(--ink);
+}
+.signature {
+  display:inline-block;
+  flex:none;
+  font:700 24px/1.3 var(--font);
+  letter-spacing:-1.1px;
+  color:var(--text);
+}
+:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+button,select,input {font-family:var(--font)}
+::selection {color:var(--ink);background:var(--butter)}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {transition:none!important;animation:none!important}
+}
+</style>

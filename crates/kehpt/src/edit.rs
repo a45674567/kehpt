@@ -320,11 +320,12 @@ pub fn html(name: &str, src: &str, data: Value) -> Result<String> {
     Ok(env.get_template(name)?.render(data)?)
 }
 pub fn proof_page(title: &str, photos: &Value, gallery_id: &str) -> Result<String> {
-    html(
+    let page = html(
         "proof.html",
         include_str!("../../../kehpt/ui/templates/proof.html"),
         json!({"title":title,"photos":photos,"gallery_id":gallery_id}),
-    )
+    )?;
+    Ok(crate::web::embed_theme(&page))
 }
 
 pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {

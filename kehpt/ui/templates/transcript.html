@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transcript · {{ name }} · Kehpt</title>
+<!-- Horizon -->
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--accent:#b9e8cc;--muted:#a7adb4}
-body{background:#141516;color:#f2f3ef;font:16px/1.55 system-ui,sans-serif;margin:0}
+
+body{background:var(--bg);color:var(--text);font:16px/1.55 var(--font);margin:0}
 main{max-width:850px;margin:auto;padding:30px clamp(16px,4vw,42px)}
-header{position:sticky;top:0;background:#141516;padding:14px 0;border-bottom:1px solid #37393c}
+header{position:sticky;top:0;background:var(--bg);padding:14px 0;border-bottom:1px solid #37393c}
 a,button{color:var(--accent)}
 a{text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
@@ -17,18 +18,19 @@ h1{font-size:25px;letter-spacing:-.6px;margin:15px 0 4px;overflow-wrap:anywhere}
 p,small{color:var(--muted)}
 video,audio{display:block;width:100%;max-height:36vh;border-radius:10px;margin:0 0 14px}
 video{background:#090a0b}
-input{display:block;width:100%;background:#222528;color:inherit;border:1px solid #424549;padding:10px 12px;border-radius:6px;font:inherit;margin:8px 0}
+input{display:block;width:100%;background:var(--surface2);color:inherit;border:1px solid var(--border2);padding:10px 12px;border-radius:6px;font:inherit;margin:8px 0}
 ol{padding:0;list-style:none}
 li{display:grid;grid-template-columns:96px 1fr;align-items:start;gap:14px;padding:15px 0;border-bottom:1px solid #26282b;overflow-wrap:anywhere}
 [hidden]{display:none}
 button,time{font:14px/1.6 monospace;padding:3px 6px;border:1px solid transparent;text-align:center}
-button{background:#232e2a;cursor:pointer;border-radius:5px}
+button{background:var(--surface2);cursor:pointer;border-radius:5px}
 button:hover,button[aria-current]{border-color:var(--accent)}
 time{color:var(--muted)}
 </style>
 </head>
 <body>
 <main>
+<div class="signature">Kehpt</div> &nbsp; 
 <a href="{{ url_for('index',q=query or None) }}">← Library</a>
 <h1>{{ name }}</h1>
 <small>Transcript · {{ language or 'Unknown language' }} · Approximate times</small>
