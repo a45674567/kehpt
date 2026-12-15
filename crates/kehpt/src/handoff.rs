@@ -70,6 +70,11 @@ impl Editor {
             };
             let mut image = photo::decode(&original)?;
             crate::retouch::apply(&mut image, &crate::retouch::read(&record)?);
+            crate::retouch::backdrop::apply(
+                &mut image,
+                crate::retouch::backdrop::read(&record)?,
+                false,
+            )?;
             edit::render(&mut image, &settings, None)?;
             let jpeg = photo::delivery_jpeg(&image)?;
             ensure!(

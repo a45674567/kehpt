@@ -1148,3 +1148,50 @@ fn point_curves_roundtrip_across_editor_preset_delivery_and_proof() {
         assert!(fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == jpeg);
     }
 }
+
+#[test]
+fn studio_backdrop_is_frame_local_and_the_mask_never_reaches_delivery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let path = t.join("shoot/portrait.jpg");
+    let original = fs::read(&path).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut frame = server.state();
+    let before = server.post("/edit/1/download", &frame);
+    let background = json!({"x":0.1,"y":0.1,"colour":[255,0,10],"tolerance":42,"opacity":100});
+    frame["backdrop"] = background.clone();
+    frame["backdrop"]["x"] = json!(1.1);
+    server.request("/edit/1/save", Some(&frame), "", 400);
+    frame["backdrop"] = background.clone();
+    frame["show_mask"] = json!(true);
+    let mask = server.post("/edit/1/preview", &frame);
+    let mask = image::load_from_memory(&mask).unwrap().to_rgb8();
+    assert!(mask[(16, 12)].0.iter().all(|c| *c > 240));
+    assert!(mask[(144, 108)].0.iter().all(|c| *c < 15));
+    let after = server.post("/edit/1/download", &frame);
+    let rendered = image::load_from_memory(&after).unwrap().to_rgb8();
+    let rgb = rendered[(16, 12)].0;
+    assert!(rgb[0] > 240 && rgb[1] < 15 && rgb[2] < 30);
+    server.post("/edit/1/save", &frame);
+    let saved = server.state();
+    assert_eq!(saved["backdrop"], background);
+    assert!(saved.get("show_mask").is_none());
+    server.post("/edit/1/copy", &saved);
+    let pasted: Value = serde_json::from_slice(&server.post("/edit/1/paste", &saved)).unwrap();
+    assert!(pasted["settings"].get("backdrop").is_none());
+    for (mode, folder, opts, expected) in [
+        ("develop", "saved", vec!["--saved-edits"], &after),
+        ("gallery", "proof", vec!["--saved-edits"], &after),
+        ("develop", "match", vec!["--match-edit", "1"], &before),
+    ] {
+        let mut args = vec![mode, "shoot", folder];
+        args.extend(opts);
+        pkg.run(&args);
+        assert!(&fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == expected);
+        let manifest = fs::read_to_string(t.join(folder).join("manifest.json")).unwrap();
+        assert_eq!(manifest.contains("\"backdrop\""), folder == "saved");
+    }
+    assert_eq!(fs::read(path).unwrap(), original);
+}

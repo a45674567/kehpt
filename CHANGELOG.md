@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Replace plain studio backgrounds in Develop with a solid colour. Inspect the selection mask, refine tolerance and opacity and save the result per photo.
 - Preview local video in 20-second sections with FFmpeg when the browser cannot play the original codec. Seek by time or enable automatic playback across sections without exporting a file.
 - Import and edit Camera Raw RGB and channel point curves in Develop. Drag points or enter precise values, then use the saved curves in proofs and exports.
 - Keep drive, folder, album and duplicate filters when saving library searches. Remove a search without changing files or albums.

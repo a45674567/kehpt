@@ -273,6 +273,14 @@ kehpt develop SHOOT Delivery --style studio.json
 
 Adaptive styles use 2–64 pairs. Kehpt gives more weight to examples with similar shadow, midtone and highlight levels in each channel. Unfamiliar lighting falls back towards the median curves. Turn adaptation off or omit `--adaptive` to learn one set of curves from one or more pairs. Both modes learn global colour and tone, without copying crops, masks or local retouching. Profiles contain curves and numerical summaries. Source paths and pixels stay out of the file. Keep the profile to repeat a delivery. The manifest records its SHA-256.
 
+### Replace a plain studio background
+
+In **Develop**, open **Studio backdrop**. Choose a replacement colour, select **Pick background**, then click a plain area in the photo. Adjust **Tolerance** to include more or fewer similar colours in the connected area. Reduce **Opacity** to retain some of the original texture and shadows.
+
+Use **Show mask** to check the selection. White shows full replacement, grey shows partial coverage and black protects the original. Choose **Show result** to return to the photo. **Resample** moves the starting point. **Clear** removes the replacement. Each change supports undo. Save the edit for this frame and use **Apply saved edits** for proofing or delivery. Copying a look or matching burst repairs leaves the backdrop behind.
+
+Kehpt samples the repaired photo before applying global colour adjustments. The mask is recalculated at each output resolution. Inspect a full-size JPEG around hair, shadows and clothing before delivery. Similar colours that touch can merge. This tool works best on a plain backdrop with strong subject contrast. It cannot identify a person or replace a complex scene. The mask view is only for inspection and never appears in exports.
+
 ### Remove a spot or small distraction
 
 In **Develop**, expand **Spot repair**. Choose **Heal** to match the colour at the edge of the repair or **Clone** to copy the sample as it is. Set radius as a percentage of the shorter image edge and adjust opacity.

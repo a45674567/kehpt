@@ -1,4 +1,4 @@
-use crate::{cull, edit, photo, storage::*, transfer};
+use crate::{cull, edit, photo, retouch::backdrop, storage::*, transfer};
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, TransactionBehavior::Immediate};
 use serde_json::{json, Value};
@@ -533,7 +533,8 @@ pub fn review(
                     } else {
                         crate::retouch::read(&old)?
                     };
-                    let state = json!({"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
+                    let background = if changed { None } else { backdrop::read(&old)? };
+                    let state = json!({"backdrop":background,"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
                     return html(edit::html(
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
@@ -546,6 +547,7 @@ pub fn review(
                 }
                 let settings = edit::validate(&data["settings"])?;
                 let spots = crate::retouch::read(&data)?;
+                let background = backdrop::read(&data)?;
                 if path[2] == "copy" {
                     copied = Some(settings);
                     return json(json!({"copied":id}));
@@ -584,7 +586,7 @@ pub fn review(
                     set_meta(
                         &tx,
                         &key,
-                        &json!({"sha256":hash,"revision":revision,"settings":settings,"spots":spots}),
+                        &json!({"sha256":hash,"revision":revision,"settings":settings,"spots":spots,"backdrop":background}),
                     )?;
                     tx.commit()?;
                     return json(json!({"revision":revision}));
@@ -606,7 +608,14 @@ pub fn review(
                     cache.as_ref().unwrap().2.clone()
                 };
                 crate::retouch::apply(&mut im, &spots);
-                let (_, curve) = edit::render(&mut im, &settings, None)?;
+                let mask_only =
+                    path[2] == "preview" && data["show_mask"] == true && background.is_some();
+                backdrop::apply(&mut im, background, mask_only)?;
+                let curve = if mask_only {
+                    std::array::from_fn(|i| i as u8)
+                } else {
+                    edit::render(&mut im, &settings, None)?.1
+                };
                 if stamp(&p)? != (n, t) || (full && digest(&p)? != hash) {
                     return problem(409, "Original changed. Reload the editor.");
                 }

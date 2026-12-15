@@ -1,4 +1,4 @@
-use crate::{faces, photo::*, storage::*};
+use crate::{faces, photo::*, retouch::backdrop, storage::*};
 use anyhow::{ensure, Context, Result};
 use image::{imageops, RgbImage};
 use kehpt_render::lightcraft::Finish;
@@ -493,6 +493,7 @@ pub fn batch(
             args.auto_exposure && !saved,
             words,
             spots,
+            if saved { backdrop::read(&edit)? } else { None },
             !saved && reference.as_ref().is_some_and(|a| r["group_id"] == a.group),
         ));
     }
@@ -526,7 +527,7 @@ pub fn batch(
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter, words, spots, align) in &files {
+        for (id, path, hash, settings, meter, words, spots, background, align) in &files {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
@@ -550,6 +551,7 @@ pub fn batch(
                 image = resize(image, size)
             }
             crate::retouch::apply(&mut image, spots);
+            backdrop::apply(&mut image, *background, false)?;
             let (count, _) = render(&mut image, &settings, curves.as_deref())?;
             if let Some(lut) = &lut {
                 lut.apply(&mut image);
@@ -565,6 +567,9 @@ pub fn batch(
                 if *align {
                     entry["repair_reference"] = json!(args.track_repairs);
                     entry["matched_repairs"] = json!(spots.len());
+                }
+                if let Some(b) = background {
+                    entry["backdrop"] = json!(b);
                 }
                 if !spots.is_empty() {
                     entry["spots"] = json!(spots);

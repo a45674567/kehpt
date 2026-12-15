@@ -80,7 +80,9 @@ select{width:62%}
 .ring{position:absolute;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 1px #151516;pointer-events:none;transform:translate(-50%,-50%)}
 #sample-ring{border-color:var(--accent);border-style:dashed}
 #after{pointer-events:none}
-#repairs .row{flex-wrap:wrap}
+#repairs .row,#backdrop .row{flex-wrap:wrap}
+#bg-colour{background:var(--surface2);border:1px solid var(--border2);border-radius:6px;width:84px;height:34px}
+#bg-help:empty{display:none}
 #preset-dialog{width:min(440px,94vw);max-height:84dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:12px;padding:22px}
 #preset-dialog::backdrop{background:rgb(0 0 0/.65)}
 #preset-changes{font:inherit;font-variant-numeric:tabular-nums;white-space:pre-line;text-transform:capitalize}
@@ -146,6 +148,18 @@ select{width:62%}
 {% endfor %}
 {% if not installed %}<p>Install <code>kehpt-render</code> to enable tone curves, vignettes and film grain. See the README for setup.</p>{% endif %}
 {% if session_tools %}
+<details id="backdrop">
+<summary>Studio backdrop<small id="backdrop-state"></small></summary>
+<p>Pick a plain background to replace connected colours on this photo. Check the mask around hair and clothing.</p>
+<div class="row"><button id="sample-bg" aria-pressed="false">Pick background</button><button id="clear-bg">Clear</button></div>
+<p id="bg-help" aria-live="polite"></p>
+<label class="row">Replacement<input id="bg-colour" type="color" value="#d9cdc1"></label>
+<label><span class="row">Tolerance<output id="tol-value"></output></span>
+<input id="bg-tolerance" type="range" min="1" max="100" value="26"></label>
+<label><span class="row">Opacity<output id="alpha-value"></output></span>
+<input id="bg-opacity" type="range" min="1" max="100" value="100"></label>
+<button id="show-bg" aria-pressed="false">Show mask</button>
+</details>
 <details id="repairs">
 <summary>Spot repair<small id="repair-count"></small></summary>
 <p>Frame #{{ image_id }} · Use this ID in Deliver to match saved repairs within this burst.</p>
@@ -196,14 +210,14 @@ const state={{ state|tojson }};
 const el=id=>document.getElementById(id);
 const controls=Object.keys(state.defaults);
 const values=()=>({...Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)])),...(Object.keys(points).length?{point_curves:points}:{})});
-let spots=state.spots||[];
+let spots=state.spots||[],background=state.backdrop||null,showMask=false,picking=false;
 const samePoints=(a,b)=>JSON.stringify(a||{})===JSON.stringify(b||{});
-const dirty=()=>state.changed || !samePoints(points,state.settings.point_curves)|| JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
+const dirty=()=>state.changed || JSON.stringify(background)!==JSON.stringify(state.backdrop||null) || !samePoints(points,state.settings.point_curves)|| JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
 let scope='RGB', pair=false, loadingOriginal=false, originalURL, previous, historyIndex=-1;
 const revisions=[];
 function remember(){
-  const snapshot={...values(),spots};
-  if(previous&&previous.spots===spots&&samePoints(previous.point_curves,points)&&controls.every(k=>previous[k]===snapshot[k]))return;
+  const snapshot={...values(),spots,background};
+  if(previous&&previous.spots===spots&&previous.background===background&&samePoints(previous.point_curves,points)&&controls.every(k=>previous[k]===snapshot[k]))return;
   revisions.splice(historyIndex+1);
   revisions.push(snapshot);
   if(revisions.length>50)revisions.shift();
@@ -214,7 +228,7 @@ function remember(){
 function travel(step){
   if(busy||!revisions[historyIndex+step])return;
   previous=revisions[historyIndex+=step];
-  spots=previous.spots;apply(previous);
+  spots=previous.spots;background=previous.background;apply(previous);
 }
 let comparing=false, busy=false, waiting=false, queued=false, timer, version=0, photoURL, ready=false;
 let repairing=false,sample=null,pointer=null;
@@ -236,7 +250,55 @@ function drawBrush(){
   }
 }
 function stopRepair(){
-  repairing=false;sample=pointer=null;
+  repairing=picking=false;sample=pointer=null;
+}
+function backdropControls(){
+  const pick=el('sample-bg');
+  if(!pick)return;
+  if(!background)showMask=false;
+  pick.disabled=busy||!ready||comparing||loadingOriginal;
+  pick.textContent=picking?'Cancel':background?'Resample':'Pick background';
+  pick.setAttribute('aria-pressed',String(picking));
+  el('backdrop-state').textContent=background?'Edited':'';
+  el('show-bg').disabled=busy||!background||comparing;
+  el('show-bg').textContent=showMask?'Show result':'Show mask';
+  el('show-bg').setAttribute('aria-pressed',String(showMask));
+  el('clear-bg').disabled=busy||!background;
+  el('bg-help').textContent=picking?'Click the background in the photo. Esc cancels.':
+    showMask?'White marks the replacement. Black protects the original.':'';
+  const colour=el('bg-colour'),tol=el('bg-tolerance'),alpha=el('bg-opacity');
+  for(const item of [colour,tol,alpha])item.disabled=busy||comparing;
+  if(background){
+    const hex='#'+background.colour.map(c=>c.toString(16).padStart(2,'0')).join('');
+    if(colour.value!==hex)colour.value=hex;
+    tol.value=background.tolerance;
+    alpha.value=background.opacity;
+  }
+  el('tol-value').textContent=tol.value;
+  el('alpha-value').textContent=alpha.value+'%';
+}
+function replaceBackdrop(point){
+  const colour=el('bg-colour').value.slice(1).match(/../g).map(s=>parseInt(s,16));
+  background={x:point.x,y:point.y,colour,tolerance:Number(el('bg-tolerance').value),opacity:Number(el('bg-opacity').value)};
+  schedule();
+}
+if(el('backdrop')){
+  el('sample-bg').onclick=()=>{
+    const next=!picking;
+    stopRepair();picking=next;refresh();
+  };
+  el('clear-bg').onclick=()=>{stopRepair();background=null;comparing=false;schedule(0);remember()};
+  el('show-bg').onclick=()=>{stopRepair();showMask=!showMask;schedule(0)};
+  el('backdrop').ontoggle=()=>{
+    if(!el('backdrop').open){
+      picking=false;
+      if(showMask){showMask=false;schedule(0)}else refresh();
+    }
+  };
+  for(const item of document.querySelectorAll('#backdrop input')){
+    item.oninput=()=>{if(background)replaceBackdrop(background);else backdropControls()};
+    item.onchange=()=>{if(background)remember()};
+  }
 }
 function repairControls(){
   if(!el('repairs'))return;
@@ -247,7 +309,7 @@ function repairControls(){
   el('clear-repairs').disabled=busy||!spots.length;
   el('repair').textContent=repairing?'Cancel':'Pick source';
   el('repair').setAttribute('aria-pressed',String(repairing));
-  el('photo').classList.toggle('sampling',repairing&&!comparing);
+  el('photo').classList.toggle('sampling',(repairing||picking)&&!comparing);
   el('brush-help').textContent=spots.length>=96?'Repair limit reached. Undo or clear to continue.':
     sample?'Click the spot to repair on the edited photo. Press Esc to cancel.':
     repairing?'Click a clean area on the edited photo to sample. Press Esc to cancel.':
@@ -262,12 +324,17 @@ if(el('repairs')){
     return x>=0&&x<=1&&y>=0&&y<=1?{x,y}:null;
   };
   photo.draggable=false;
-  el('repair').onclick=()=>{if(repairing)stopRepair();else repairing=true;repairControls()};
-  el('repairs').ontoggle=()=>{if(!el('repairs').open){stopRepair();repairControls()}};
+  el('repair').onclick=()=>{const next=!repairing;stopRepair();repairing=next;if(showMask){showMask=false;schedule(0)}else refresh()};
+  el('repairs').ontoggle=()=>{if(!el('repairs').open&&repairing){stopRepair();refresh()}};
   el('radius').oninput=el('opacity').oninput=repairControls;
   photo.onpointermove=e=>{if(repairing){pointer=point(e);drawBrush()}};
   photo.onpointerleave=()=>{pointer=null;drawBrush()};
   photo.onclick=e=>{
+    if(picking&&!el('sample-bg').disabled){
+      const seed=point(e);
+      if(seed){stopRepair();replaceBackdrop(seed);remember()}
+      return;
+    }
     if(!repairing||el('repair').disabled)return;
     const target=point(e);
     if(!target)return;
@@ -277,7 +344,7 @@ if(el('repairs')){
   };
   el('clear-repairs').onclick=()=>{spots=[];stopRepair();schedule(0);remember()};
   new ResizeObserver(drawBrush).observe(photo);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&repairing){stopRepair();repairControls()}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(repairing||picking)){stopRepair();refresh()}});
 }
 let points={},drawPoints=()=>{};
 if(el('curves')){
@@ -418,8 +485,8 @@ function refresh(){
       document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : Math.round(n*100)+'%';
     }
   }
-  repairControls();drawPoints();
-  for(const section of document.querySelectorAll('details:not(#repairs):not(#curves)')){
+  backdropControls();repairControls();drawPoints();
+  for(const section of document.querySelectorAll('details:not(#repairs):not(#curves):not(#backdrop)')){
     const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
     section.querySelector('small').textContent=edited?'Edited':'';
   }
@@ -471,7 +538,10 @@ function histogram(img){
 async function request(action,settings){
   const response=await fetch(location.pathname+'/'+action,{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({settings,spots:state.spots?(settings===state.defaults?[]:spots):undefined,stamp:state.stamp,digest:state.digest,revision:state.revision})
+    body:JSON.stringify({settings,
+      backdrop:state.spots?(settings===state.defaults?null:background):undefined,
+      show_mask:state.spots&&action==='preview'&&settings!==state.defaults?showMask:undefined,
+      spots:state.spots?(settings===state.defaults?[]:spots):undefined,stamp:state.stamp,digest:state.digest,revision:state.revision})
   });
   if(!response.ok){
     const info=await response.json().catch(()=>({}));
@@ -495,7 +565,7 @@ async function preview(){
     histogram(el('photo'));
     plotCurve(result.headers.get('X-Kehpt-Curve'));
     ready=true;
-    message(comparing?'Original · preview':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
+    message(comparing?'Original · preview':showMask?'Backdrop mask · preview only':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
   }catch(e){
     if(current===version)message(e.message,true);
   }finally{
@@ -560,7 +630,7 @@ if(el('preset-file')){
   };
   dialog.onclose=()=>{if(ready)message(dirty()?'Unsaved edits':'Ready')};
 }
-el('reset').onclick=()=>{spots=[];apply(state.defaults);remember()};
+el('reset').onclick=()=>{spots=[];background=null;apply(state.defaults);remember()};
 el('undo').onclick=()=>travel(-1);
 el('redo').onclick=()=>travel(1);
 el('size').onclick=()=>{
@@ -636,7 +706,7 @@ async function commit(save){
     const response=await request(save?'save':'download',settings);
     if(save){
       state.revision=(await response.json()).revision;
-      state.settings=settings;if(state.spots)state.spots=spots;state.changed=false;
+      state.settings=settings;if(state.spots){state.spots=spots;state.backdrop=background}state.changed=false;
       message('Saved in project');
     }else{
       const link=document.createElement('a');
