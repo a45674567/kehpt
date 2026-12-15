@@ -287,13 +287,16 @@ fn scan(
             cached += 1;
             let id = int(&old["id"]);
             tx.execute("UPDATE assets SET present=1 WHERE id=?", [id])?;
-            // Older scans could decode Sigma previews but missed the PROP table.
-            if capture && old["camera"].is_null() && ext(&path) == "x3f" {
+            // Fill missing RAW metadata without rebuilding a valid preview.
+            if capture
+                && (old["camera"].is_null() || text(&old["camera"]).starts_with('"'))
+                && matches!(ext(&path).as_str(), "x3f" | "raf" | "orf" | "rw2" | "cr3")
+            {
                 let info = read_exif(&path, places);
                 if info["camera"].is_string() {
                     tx.execute(
                         "UPDATE assets SET camera=?,captured=coalesce(?,captured) WHERE id=?",
-                        params![info["camera"], info["capture_ts"], id],
+                        params![info["camera"].as_str(), info["capture_ts"].as_f64(), id],
                     )?;
                     metadata = Some(info);
                 }
@@ -326,7 +329,7 @@ fn scan(
                 }
             }
             let id:i64=tx.query_row("INSERT INTO assets(drive,path,size,mtime,depth,preview,phash,rgb,digest,camera,captured,present) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)
- ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,camera_data["camera"].as_str(),camera_data["capture_ts"]],|r|r.get(0))?;
+ ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,camera_data["camera"].as_str(),camera_data["capture_ts"].as_f64()],|r|r.get(0))?;
             metadata = Some(camera_data);
             if !same {
                 tx.execute("DELETE FROM speech WHERE asset=?", [id])?;

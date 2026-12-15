@@ -1720,3 +1720,35 @@ fn library_only_import_recheck_refuses_unrecorded_backup_and_linked_media() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires the LibRaw shared library from the desktop package"]
+fn cached_raw_scan_restores_plain_camera_name_and_preserves_preview() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = Installation::new(t);
+    fs::create_dir(t.join("shoot")).unwrap();
+    // A TIFF negative routed through the ORF path exercises the same
+    // catalogue repair as the proprietary headers in the parser tests.
+    fs::write(t.join("shoot/test.orf"), test_negative()).unwrap();
+    let args = [
+        "library", "scan", "shoot", "--name", "Test", "--depth", "deep",
+    ];
+    assert_eq!(pkg.run(&args)["unavailable_previews"], 0);
+    let row = || pkg.run(&["library", "find"])[0].clone();
+    let first = row();
+    assert_eq!(first["camera"], "Test body");
+    assert!(first["preview"].is_string() && first["captured"].is_null());
+    for old in [None, Some("\"Test body\"")] {
+        {
+            let db = rusqlite::Connection::open(t.join("library/catalog.sqlite3")).unwrap();
+            db.execute("UPDATE assets SET camera=?", [old]).unwrap();
+            db.execute("DELETE FROM asset_details", []).unwrap();
+        }
+        assert_eq!(pkg.run(&args)["cached"], 1);
+        let restored = row();
+        assert_eq!(restored["camera"], first["camera"]);
+        assert_eq!(restored["preview"], first["preview"]);
+        assert_eq!(restored["info"], first["info"]);
+    }
+}

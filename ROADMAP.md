@@ -39,10 +39,10 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Remaining milestones
 
-1. Extend the [three-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
+1. Extend the [ten-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
 2. Check the optional subject edge refinement on hair and patterned backgrounds. Evaluate Adobe DCP support. Validate camera ICC transforms and learned styles on held-out, colour-managed reference shoots.
-3. Run the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
-4. Validate remote playback and seeking with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.
+3. Extend the [initial search and speech checks](RELEASE.md#offline-library-trials) using the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
+4. Repeat the [WebDAV playback checks](RELEASE.md#offline-library-trials) with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
 See [the coverage table](GOALS.md) for feature-level scope.

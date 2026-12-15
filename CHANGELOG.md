@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Read camera and exposure details from Canon CR3, Fujifilm RAF, Olympus ORF and Panasonic RW2 files. Restore missing camera names on rescan and keep cached previews.
 - Review and export individual AVCHD clips. Deinterlace flagged frames, preserve timing when seeking across sections and stop previews at the end of the picture track.
 - Verify photos and XMP sidecars again after a drive move or card disconnect. Choose Verify library or Verify backup in Import, or run `kehpt verify-import`.
 - Recover fine details and gaps on contrasting subject boundaries with the optional Refine edges control.

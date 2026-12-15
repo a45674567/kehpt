@@ -1,5 +1,6 @@
 mod camera;
 pub use camera::CameraProfile;
+mod raw_exif;
 mod x3f;
 use crate::storage::*;
 use anyhow::{bail, ensure, Context, Result};
@@ -329,7 +330,7 @@ pub fn exif(path: &Path) -> Value {
 }
 
 pub fn read_exif(path: &Path, places: bool) -> Value {
-    use exif::{In, Reader, Tag};
+    use exif::{In, Tag};
     let mut out = json!({});
     let Ok(file) = fs::File::open(path) else {
         return out;
@@ -337,16 +338,20 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
     if ext(path) == "x3f" {
         return x3f::read(BufReader::new(file)).unwrap_or(out);
     }
-    let Ok(meta) = Reader::new().read_from_container(&mut BufReader::new(file)) else {
+    let Some(parts) = raw_exif::read(file, &ext(path), places) else {
         return out;
     };
     if places {
-        if let Some((lat, lon)) = crate::places::coordinates(&meta) {
+        if let Some((lat, lon)) = parts.iter().find_map(crate::places::coordinates) {
             out["latitude"] = json!(lat);
             out["longitude"] = json!(lon);
         }
     }
-    let field = |tag| meta.get_field(tag, In::PRIMARY);
+    let field = |tag| {
+        parts
+            .iter()
+            .find_map(|meta| meta.get_field(tag, In::PRIMARY))
+    };
     for (tag, key) in [
         (Tag::Model, "camera"),
         (Tag::LensModel, "lens"),
@@ -359,8 +364,18 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
     if let Some(f) = field(Tag::ExposureMode) {
         out["exposure_mode"] = json!(f.value.get_uint(0));
     }
-    if let Some(f) = field(Tag::PhotographicSensitivity) {
-        out["iso"] = json!(f.value.get_uint(0));
+    let sensitivity = |tag| field(tag).and_then(|f| f.value.get_uint(0));
+    let mut iso = sensitivity(Tag::PhotographicSensitivity);
+    if ext(path) == "rw2" {
+        // Panasonic's RAW directory may carry sensitivity instead of Exif.
+        let raw = |id| sensitivity(Tag(exif::Context::Tiff, id));
+        iso = iso
+            .filter(|n| *n > 0 && *n != 65535)
+            .or_else(|| raw(0x17).filter(|n| *n > 0 && *n != 65535))
+            .or_else(|| raw(0x37).filter(|n| *n > 0 && *n != 65535));
+    }
+    if let Some(n) = iso {
+        out["iso"] = json!(n);
     }
     for (tag, key) in [
         (Tag::FNumber, "aperture"),

@@ -245,6 +245,8 @@ kehpt library browse
 
 Light and deep photo scans read EXIF camera, capture time, lens, ISO, aperture, shutter speed and focal length when available. Deep scans can also use FFprobe on PATH to read codec, bitrate, frame rate, timecode and signed decimal QuickTime location tags. Set a light or deep scan when using Places. Previously indexed drives need one rescan to collect the new details.
 
+On main, Kehpt reads Canon CR3 camera and exposure directories, the embedded JPEG metadata in Fujifilm RAF, and TIFF-based headers in Olympus ORF and Panasonic RW2. Files from different models vary. Run **Cull** again to update a shoot or repeat a **Light** or **Deep** scan to fill in missing library camera names. Existing previews stay cached on an unchanged drive. GPS indexing remains opt-in.
+
 For Sigma X3F photos, Kehpt can read the camera model, lens ID, time, ISO, nominal aperture, shutter speed and focal length from plain version 2 property lists. The timestamp displays in UTC. A lens ID is the number recorded by the camera. Run another light or deep scan to fill in missing camera details on older library entries, or run a full cull to refresh a shoot. Some X3F variants omit these properties or use a different layout.
 
 GPS indexing is off by default. Enabling it stores precise coordinates in the local catalogue. Anyone with access to the catalogue can read them. Scanning the same named drive again with GPS off removes its entries from Places, including missing files. Existing backups and browser history can retain earlier locations. The map uses bundled Natural Earth outlines and has no street-level tiles or network requests. Original files and verified copies may contain location metadata.

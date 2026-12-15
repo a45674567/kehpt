@@ -76,7 +76,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | PARTIAL | On main, optional two-pass image stabilisation with local FFmpeg and libvidstab. Gyroscope sync, lens calibration and rolling-shutter compensation remain open. |
 | VIEW-05 | LUT preview overlay | RC | On main, preview 3D .cube files on cached stills and alongside playing SDR video. Export graded JPEGs, proofs and MP4 review copies. |
-| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | RC | On main, camera and exposure details on light or deep scans, including plain Sigma X3F property lists. FFprobe adds available stream fields on deep scans. GPS requires opt-in. |
+| VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | RC | On main, camera and exposure details on light or deep scans, including Canon CR3, Fujifilm RAF, Olympus ORF, Panasonic RW2 and plain Sigma X3F property lists. FFprobe adds available stream fields on deep scans. GPS requires opt-in. |
 
 ## 4. Full Rust migration
 

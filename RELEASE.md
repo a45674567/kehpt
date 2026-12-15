@@ -62,6 +62,22 @@ After importing the same three files and one test XMP to a library and backup, t
 
 This checks file handling on three examples. The matching files establish that the render paths agree. Mask accuracy around hair and other difficult boundaries still needs visual review. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
 
+#### Additional RAW formats
+
+The packaged Linux engine read these seven CC0 samples from [raw.pixls.us](https://raw.pixls.us/). Each download matched the repository’s SHA-256. The engine culled each photo on its own, read the camera model and produced matching JPEGs through proof and delivery at a 1,400-pixel maximum edge. The same comparison passed at 960 pixels with a synthetic RGB input profile. All source hashes stayed unchanged.
+
+| Sample ID | Camera | Format |
+| --- | --- | --- |
+| 1582 | Sony ILCE-7S | ARW |
+| 4659 | Canon EOS R6 | CR3 |
+| 2726 | Fujifilm FinePix S5000 | RAF |
+| 1803 | Olympus E-3 | ORF |
+| 1395 | Panasonic DMC-LX3 | RW2 |
+| 2239 | Pentax K10D | PEF |
+| 8172 | Pentax K-r | DNG |
+
+Rescanning restored the missing camera models for CR3, RAF, ORF and RW2 and kept the cached previews. A separate file listed as DNG (3839) began with a JPEG header and failed RAW decoding. It is excluded from the seven successful checks. Single files cannot establish model-wide compatibility, white-balance accuracy or culling quality.
+
 ### Camera video checks
 
 Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, AAC, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.
@@ -140,6 +156,14 @@ From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` an
 2. Run `kehpt library scan SOURCE --name Test --depth light --semantic`. Repeat with `kehpt library index-photos` and verify zero additions. Search by description with `kehpt library find "a cup of coffee" --semantic --save Coffee` and rerun with `kehpt library find --bin Coffee`. Record top results and incorrect matches against known subjects.
 3. Run `kehpt library transcribe Test` twice. Verify speech and silence counts and cache reuse. Search for a known phrase. Open the corresponding transcript in the browser and check playback from a timestamp. Review word errors, alignment, memory use and processing time for long clips in the intended languages.
 4. Disconnect the source and repeat both searches. Verify transcripts and cached previews work offline. Reconnect, change a test file and rescan. Confirm its old result disappears before reindexing. Check interrupted indexing, a damaged model, a file without audio and a missing decoder.
+
+### Offline library trials
+
+A local Linux trial used three sample photos (cat, coffee and rocket) and six labelled CLIP descriptions. All six ranked the expected photo first. The report was identical after disconnecting the source. With only three candidates, this tests the workflow and gives little evidence about search quality on a real drive.
+
+A separate run used Whisper Tiny with English selected and five English sentences synthesised with FFmpeg’s Flite voices. Each voice read the same 47 words. The transcription contained 59 word errors out of 235 reference words (25.1%). Errors varied by voice, with 3 for slt, 21 for kal, 2 for rms, 2 for awb and 31 for kal16. Treat transcripts as search aids and check the recording before quoting it. Natural speech, noise and People rankings need separate evaluation.
+
+On an isolated loopback WebDAV server, rclone read a JPEG and a 7.7 MB H.264 clip. Three byte ranges matched the source exactly, including a range crossing 4 MiB. Chromium displayed the photo and resumed playback after seeks to 21, 1 and 17 seconds. No catalogue was created. Repeat against live accounts to assess provider limits, latency and reconnect behaviour.
 
 ## Review and delivery checks
 
