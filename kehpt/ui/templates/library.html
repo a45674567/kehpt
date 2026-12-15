@@ -128,7 +128,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 {% if filters.duplicates %}<p class="hint">Matching SHA-256 hashes across deep scans. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
 {% if filters.mode %}
 <p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
-{% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached photos indexed{{ ' on this drive' if filters.drive else '' }}.
+{% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached previews indexed{{ ' on this drive' if filters.drive else '' }}.
 {% if coverage.indexed < coverage.photos %}Run <code>kehpt library index-photos</code> to include new photos.{% endif %}
 {% endif %}</p>
 {% endif %}
@@ -154,7 +154,8 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <article>
 {% set ext = row.path.rsplit('.',1)[-1].lower() %}
 <div class="media">
-{% if row.preview %}<a href="/preview/{{ row.id }}" target="_blank" rel="noopener"><img loading="lazy" alt="{{ row.path }}" src="/preview/{{ row.id }}"></a>
+{% if row.preview and '.'+ext in playable and online[row.drive] and row.present %}<video controls preload="none" poster="/preview/{{ row.id }}" src="/play/{{ row.id }}"></video>
+{% elif row.preview %}<a href="/preview/{{ row.id }}" target="_blank" rel="noopener"><img loading="lazy" alt="{{ row.path }}" src="/preview/{{ row.id }}"></a>
 {% elif '.'+ext in playable and online[row.drive] and row.present %}<video controls preload="none" src="/play/{{ row.id }}"></video>
 {% else %}{{ ext|upper|truncate(12) }}{% endif %}
 </div>
@@ -186,9 +187,11 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <script>
 const regions=document.getElementById('regions');
 if(regions)regions.onchange=()=>{if(regions.value)document.getElementById('pin-'+regions.value).click()};
+<!-- video-lut -->
 const grade=document.getElementById('grade');
 function previewGrade(enabled){
   grade.setAttribute('aria-pressed',String(enabled));
+  if(typeof linkVideoPreview==='function')for(const video of document.querySelectorAll('.media video'))linkVideoPreview(video);
   for(const link of document.querySelectorAll('.media a')){
     const url=link.pathname+(enabled?'?lut=1':'');
     link.href=url;

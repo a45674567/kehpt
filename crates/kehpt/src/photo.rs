@@ -341,6 +341,12 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
     out
 }
 
+pub fn signature(im: &RgbImage) -> (String, String) {
+    let means = [0, 1, 2]
+        .map(|i| im.pixels().map(|p| p[i] as f64).sum::<f64>() / (im.width() * im.height()) as f64);
+    (format!("{:016x}", phash(im)), json!(means).to_string())
+}
+
 pub fn phash(im: &RgbImage) -> u64 {
     let scaled = imageops::resize(im, 32, 32, FilterType::Lanczos3);
     let mut cos = [[0.; 32]; 8];

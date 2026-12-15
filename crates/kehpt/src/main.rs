@@ -17,6 +17,7 @@ mod recovery;
 mod reports;
 mod storage;
 mod transfer;
+mod video;
 mod web;
 
 use anyhow::{Context, Result};
@@ -129,6 +130,8 @@ enum Command {
     CopyPicks(transfer::Picks),
     /// Develop full-resolution keepers to a new directory.
     Develop(edit::Batch),
+    /// Export a local SDR MP4 review copy with optional motion correction and 3D LUT
+    Video(video::Video),
     /// Build a private proof index and static client gallery.
     Gallery {
         #[command(flatten)]
@@ -306,6 +309,7 @@ fn run(command: Command) -> Result<Value> {
                 !no_csv,
             )
         }
+        Command::Video(args) => video::export(&args),
         Command::Develop(batch) => edit::batch(&batch, None, false, false),
         Command::Proof { folder, server } => web::proof(&folder, &server),
         Command::Gallery {

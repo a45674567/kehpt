@@ -62,7 +62,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CAT-04 | Browse and play cloud files without downloading | PLANNED | |
 | CAT-05 | Find exact duplicates | RC | On main, compare SHA-256 hashes across deep scans, including offline entries. Read-only comparison. |
 | SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
-| SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash, colour or indexed CLIP content. No video matching. |
+| SRCH-02 | Visual similarity search | RC | On main, offline pHash, colour and optional CLIP content matching for photos and representative video frames. One frame per clip. |
 | SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
 | SRCH-04 | Face detection and grouping into people | RC | On main, opt-in Haar detection on cached previews, visually similar crops, manual group confirmation, name search and drive-level removal. Test real-world recall. |
 | SRCH-05 | Places view on a world map from GPS | RC | On main, opt-in EXIF and QuickTime locations, local Natural Earth outlines, grouped pins, search and offline drill-down. |
@@ -71,11 +71,11 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | ALB-01 | Albums | RC | Local albums across indexed sources. |
 | ALB-02 | Gather: say which drives to plug in, then collect the files | RC | Missing-drive preflight and verified gathering. |
 | ALB-03 | Verified transfer to any destination | RC | SHA-256 verification and JSON manifests for local destinations. |
-| VIEW-01 | Media browser with real-time playback | PARTIAL | Online files in browser-supported formats, including range requests. |
+| VIEW-01 | Media browser with real-time playback | PARTIAL | Range playback for browser-supported files. FFmpeg can make H.264 review copies. Additional codecs still require conversion. |
 | VIEW-02 | RAW photo preview | RC | Embedded RAW previews or half-size fallback, cached offline. |
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
-| VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
-| VIEW-05 | LUT preview overlay | PARTIAL | On main, preview 3D .cube files on cached stills and apply them to proofs and delivery. Video grading remains open. |
+| VIEW-04 | In-app stabilisation (Gyroflow-class) | PARTIAL | On main, optional two-pass image stabilisation with local FFmpeg and libvidstab. Gyroscope sync, lens calibration and rolling-shutter compensation remain open. |
+| VIEW-05 | LUT preview overlay | RC | On main, preview 3D .cube files on cached stills and alongside playing SDR video. Export graded JPEGs, proofs and MP4 review copies. |
 | VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | RC | On main, camera and exposure details on light or deep scans. FFprobe adds available stream fields on deep scans. GPS requires opt-in. |
 
 ## 4. Full Rust migration

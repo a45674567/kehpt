@@ -43,6 +43,14 @@ fn render(src: &str, data: Value) -> Result<Reply> {
         }
     });
     let source = src
+        .replace(
+            "<!-- video-lut -->",
+            if data["lut_strength"].is_number() {
+                include_str!("../../../kehpt/ui/templates/video-grade.js")
+            } else {
+                ""
+            },
+        )
         .replace("filters.items()", "filters|items")
         .replace("drives|sum(attribute='total')", "total")
         .replace("row.path.rsplit('.',1)[-1].lower()", "row.ext")
@@ -199,6 +207,7 @@ pub fn run(
     no_browser: bool,
     grade: Option<crate::lut::Cube>,
 ) -> Result<Value> {
+    let mut grid = None;
     serve(
         &ServerArgs {
             port,
@@ -286,6 +295,11 @@ pub fn run(
                         models::cached_bytes(dir, &name)?
                     };
                     Ok(reply("image/jpeg", bytes))
+                }
+                ("GET", ["video-lut"]) => {
+                    let lut = grade.as_ref().context("No LUT selected")?;
+                    let pixels = grid.get_or_insert_with(|| lut.video_grid());
+                    Ok(reply("application/octet-stream", pixels.clone()))
                 }
                 ("GET", ["play", id]) => {
                     let r=rows(conn,"SELECT a.*,d.root FROM assets a JOIN drives d ON a.drive=d.id WHERE a.id=?",[id.parse::<i64>()?])?.pop().context("Missing asset")?;

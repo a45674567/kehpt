@@ -50,7 +50,19 @@ fn triple(words: &[&str]) -> Result<[f32; 3]> {
     Ok(v)
 }
 
+// One bounded, display-referred grid includes the selected blend and input
+// domain. Both the browser and FFmpeg interpolate this same RGB byte table.
+pub const VIDEO_SIZE: u32 = 65;
 impl Cube {
+    pub fn video_grid(&self) -> Vec<u8> {
+        let n = VIDEO_SIZE;
+        let mut image = RgbImage::from_fn(n * n, n, |x, y| {
+            image::Rgb([x % n, x / n, y].map(|v| ((v * 255 + (n - 1) / 2) / (n - 1)) as u8))
+        });
+        self.apply(&mut image);
+        image.into_raw()
+    }
+
     fn parse(src: &str, strength: u8) -> Result<Self> {
         let mut size = None;
         let (mut min, mut max) = (None, None);

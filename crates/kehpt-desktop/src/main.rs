@@ -252,6 +252,9 @@ struct Workspace {
     auto_exposure: bool,
     delivery_grade: Grade,
     library_grade: Grade,
+    video_grade: Grade,
+    video_file: String,
+    stabilize: bool,
     volume: String,
     drive: String,
     deep: bool,
@@ -313,6 +316,9 @@ impl Workspace {
             auto_exposure: false,
             delivery_grade: Grade::default(),
             library_grade: Grade::default(),
+            video_grade: Grade::default(),
+            video_file: String::new(),
+            stabilize: false,
             volume: String::new(),
             drive: String::new(),
             deep: false,
@@ -414,7 +420,7 @@ impl Workspace {
         ui.label(RichText::new(title).size(36.));
         ui.colored_label(Color32::from_rgb(182, 183, 186), desc);
         ui.add_space(16.);
-        if self.page <= 2 {
+        if self.page < 2 || (self.page == 2 && self.format != 3) {
             folder(ui, "Shoot folder", &mut self.shoot);
         }
         let shoot = self.shoot.clone();
@@ -591,10 +597,52 @@ impl Workspace {
                     ui.text_edit_singleline(&mut self.name);
                 });
                 ui.horizontal(|ui| {
-                    for (i, name) in ["JPEGs", "Proof gallery", "Originals"].iter().enumerate() {
+                    for (i, name) in ["JPEGs", "Proof gallery", "Originals", "Video"]
+                        .iter()
+                        .enumerate()
+                    {
                         ui.selectable_value(&mut self.format, i, *name);
                     }
                 });
+                if self.format == 3 {
+                    if ui.button("Choose SDR video…").clicked() {
+                        if let Some(p) = rfd::FileDialog::new()
+                            .add_filter(
+                                "Video",
+                                &[
+                                    "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg", "mpeg",
+                                ],
+                            )
+                            .pick_file()
+                        {
+                            self.video_file = p.display().to_string();
+                        }
+                    }
+                    ui.label(&self.video_file);
+                    ui.checkbox(
+                        &mut self.stabilize,
+                        "Stabilise motion (two passes with automatic crop)",
+                    );
+                    self.video_grade.controls(ui);
+                    ui.weak("Creates an H.264 MP4 review copy with the first audio track. Requires FFmpeg and FFprobe on PATH, plus libvidstab for stabilisation.");
+                    let dest = delivery_path(&self.dest, &self.name);
+                    if primary(
+                        ui,
+                        "Render video",
+                        dest.is_some() && !self.video_file.is_empty(),
+                    ) {
+                        let source = self.video_file.clone();
+                        let output = dest.unwrap();
+                        let options = self.video_grade.args();
+                        let mut args = vec!["video", &source, &output];
+                        args.extend(options.iter().map(String::as_str));
+                        if self.stabilize {
+                            args.push("--stabilize");
+                        }
+                        self.launch(&args, false);
+                    }
+                    return;
+                }
                 ui.add(egui::Slider::new(&mut self.stars, 0..=5).text("Minimum stars"));
                 if self.format != 2 {
                     ui.checkbox(&mut self.edits, "Apply saved edits where available");
@@ -809,6 +857,10 @@ impl Workspace {
                     self.launch(&args, false);
                 }
                 ui.separator();
+                if primary(ui, "Index video frames", !self.drive.trim().is_empty()) {
+                    self.launch(&["library", "index-videos", &self.drive.clone()], false);
+                }
+                ui.weak("For deep-scanned drives. Requires FFmpeg and FFprobe.");
                 if primary(ui, "Find faces in previews", !self.drive.trim().is_empty()) {
                     self.launch(&["library", "faces", "--drive", &self.drive.clone()], false);
                 }

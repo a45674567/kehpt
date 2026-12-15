@@ -185,7 +185,25 @@ kehpt gallery SHOOT Proofs --saved-edits --auto-exposure --lut dusk.cube --lut-s
 kehpt develop SHOOT Delivery --saved-edits --auto-exposure --lut dusk.cube --lut-strength 70
 ```
 
-Use a UTF-8 RGB `.cube` file designed for sRGB, up to 16 MiB, with 2–65 samples per axis. Kehpt supports `DOMAIN_MIN` and `DOMAIN_MAX`, trilinear interpolation and 0–100% blending after other adjustments. The default is 100%. Video, log conversion and 1D shaper tables are unsupported. Each run reads the file once. Delivery and proof manifests record its SHA-256 and strength. Keep the LUT and repeat the delivery options when rendering favourites.
+Use a UTF-8 RGB `.cube` file designed for sRGB, up to 16 MiB, with 2–65 samples per axis. Kehpt supports `DOMAIN_MIN` and `DOMAIN_MAX`, trilinear interpolation and 0–100% blending after other adjustments. The default is 100%. Log conversion and 1D shaper tables are unsupported. Each run reads the file once. Delivery and proof manifests record its SHA-256 and strength. Keep the LUT and repeat the delivery options when rendering favourites.
+
+### Work with video
+
+**Find clips offline.** Deep scan the drive, keep it connected and choose **Index video frames** in Library. Kehpt selects a representative frame from the first 30 frames of each supported clip. Disconnect the drive and use **Find similar** on the cached image. This compares one frame per clip with other cached images. To include those frames in optional local text-to-image search, run `library index-photos` after indexing the videos.
+
+**Check a look.** Choose a 3D LUT before opening the library, enable **Preview LUT** and play a browser-compatible SDR clip. A graded view appears under the player. Play, pause and seek in the original. The comparison uses the browser’s video decoder, scales the longer edge to at most 512 pixels and may drop preview frames on slower machines. The original stays unchanged.
+
+**Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. Optionally select a LUT and enable **Stabilise motion**. The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges. This is optical stabilisation with no gyroscope or camera calibration input.
+
+```sh
+kehpt library index-videos Trip
+kehpt library browse --lut dusk.cube --lut-strength 70
+kehpt video "Handheld take.mov" Review --stabilize --lut dusk.cube --lut-strength 70
+```
+
+Indexing and export require FFmpeg and FFprobe on PATH. Install a build with libx264 and AAC for MP4 output, libvidstab for stabilisation and the lut3d filter for grading. Kehpt invokes your local executables. It does not bundle these codecs. Supported input containers include MP4, MOV, WebM, AVI, MKV, MXF and MPEG when the decoder is available. Use standard dynamic range footage. Files tagged PQ or HLG are rejected.
+
+The new folder contains `video.mp4` and a manifest with the source and output checksums. The export keeps the first video stream and, when present, the first audio stream as AAC. It omits subtitles, chapters and additional tracks. The browser and renderer interpolate the same 65-sample-per-axis display LUT. Decoder colour conversion and compression can change the final appearance. Keep your original for mastering.
 
 ## Move a shoot or reconnect a drive
 

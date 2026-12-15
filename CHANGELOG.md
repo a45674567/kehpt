@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Index representative video frames for offline search, preview a LUT alongside playback and render stabilised or graded SDR review copies using local FFmpeg.
 - Find faces in offline previews, confirm groups in People and optionally share face filters without private names in client proofs.
 - Explore opt-in photo and video locations on an offline world map. Search indexed camera and exposure details after unplugging drives.
 - Add searchable proof keywords in Review. Share them only when selected for a gallery. Clients can combine keyword or photo number searches with favourites.

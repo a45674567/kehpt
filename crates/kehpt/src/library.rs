@@ -38,6 +38,10 @@ enum Action {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Cache a representative frame for visual search on a deep-scanned drive
+    IndexVideos {
+        drive: String,
+    },
     IndexPhotos {
         #[arg(long)]
         drive: Option<String>,
@@ -291,12 +295,9 @@ fn scan(
                     Ok(p) => {
                         let im = decode(&p)?;
                         preview = Some(file_name(&p)?.to_owned());
-                        ph = Some(format!("{:016x}", phash(&im)));
-                        let means = [0, 1, 2].map(|i| {
-                            im.pixels().map(|p| p[i] as f64).sum::<f64>()
-                                / (im.width() * im.height()) as f64
-                        });
-                        rgb = Some(json!(means).to_string());
+                        let (fingerprint, colour) = signature(&im);
+                        ph = Some(fingerprint);
+                        rgb = Some(colour);
                     }
                     Err(e) => {
                         eprintln!("Cannot preview {}: {e}", path.display());
@@ -668,6 +669,7 @@ pub fn run(args: Library) -> Result<Value> {
         Action::Faces { drive, clear } => {
             crate::people::index(&dir, &mut conn, drive.as_deref(), clear)
         }
+        Action::IndexVideos { drive } => crate::video::index(&dir, &mut conn, &drive),
         Action::IndexPhotos { drive } => models::index(&dir, &conn, drive.as_deref()),
         Action::Find(mut f) => {
             if let Some(name) = &f.saved {
