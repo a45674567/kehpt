@@ -201,6 +201,7 @@ select{width:62%}
 <div class="row"><button id="paint" aria-pressed="false">Paint</button><button id="erase" aria-pressed="false">Erase</button></div>
 <div class="row"><button id="invert" aria-pressed="false">Invert</button><button id="redraw">Reposition</button></div>
 <button id="refine-edges" hidden aria-pressed="false" title="Recover fine strands and gaps near contrasting edges">Refine edges</button>
+<button id="sample-pattern" hidden aria-pressed="false" title="Sample several colours around the background point. Check for matching colours inside the subject.">Patterned background</button>
 <label><span class="row">Exposure<output id="local-ev-value"></output></span>
 <input id="local-ev" type="range" min="-4" max="4" step="0.05"></label>
 <label><span class="row">Saturation<output id="local-sat-value"></output></span>
@@ -440,6 +441,8 @@ function gradientControls(){
   el('redraw').hidden=g.shape==='brush';
   el('refine-edges').hidden=g.shape!=='subject';
   el('refine-edges').setAttribute('aria-pressed',String(!!g.refine));
+  el('sample-pattern').hidden=g.shape!=='subject'||!g.refine;
+  el('sample-pattern').setAttribute('aria-pressed',String(!!g.pattern));
   const select=el('layer');
   const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject'}[m.shape]));
   if(select.dataset.labels!==labels.join()){
@@ -489,7 +492,8 @@ if(el('gradients')){
   for(const shape of ['linear','radial','subject'])el('add-'+shape).onclick=()=>beginGradient(shape);
   el('redraw').onclick=()=>beginGradient(gradients[layer].shape,true);
   el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
-  el('refine-edges').onclick=()=>{updateGradient({refine:gradients[layer].refine?undefined:true});remember()};
+  el('refine-edges').onclick=()=>{updateGradient({refine:gradients[layer].refine?undefined:true,pattern:undefined});remember()};
+  el('sample-pattern').onclick=()=>{updateGradient({pattern:gradients[layer].pattern?undefined:true});remember()};
   el('invert').onclick=()=>{updateGradient({invert:!gradients[layer].invert});remember()};
   el('remove-gradient').onclick=()=>{
     stopRepair();gradients=gradients.filter((g,i)=>i!==layer);

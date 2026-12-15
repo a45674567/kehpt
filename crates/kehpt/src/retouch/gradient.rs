@@ -121,6 +121,8 @@ pub struct Gradient {
     strokes: Vec<Stroke>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     refine: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pattern: bool,
     invert: bool,
     feather: u8,
     exposure: f64,
@@ -162,6 +164,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
         ensure!(
             valid
                 && (!g.refine || matches!(g.shape, Shape::Subject))
+                && (!g.pattern || g.refine)
                 && (1..=100).contains(&g.feather)
                 && (-4.0..=4.0).contains(&g.exposure)
                 && (-100..=100).contains(&g.saturation),
@@ -192,7 +195,12 @@ impl<'a> Mask<'a> {
         Self {
             subject: guide
                 .filter(|_| matches!(g.shape, Shape::Subject))
-                .map(|guide| (guide, guide.select(origin, [x, y], g.feather, g.refine))),
+                .map(|guide| {
+                    (
+                        guide,
+                        guide.select(origin, [x, y], g.feather, g.refine, g.pattern),
+                    )
+                }),
             shape: g.shape,
             segments: Segment::compile(&g.strokes, w, h),
             origin,

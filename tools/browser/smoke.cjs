@@ -157,6 +157,15 @@ async function editor(page) {
   assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'false');
   await page.click('#redo');
   await ready();
+  await page.click('#sample-pattern');
+  await ready();
+  assert.equal(await page.getAttribute('#sample-pattern', 'aria-pressed'), 'true');
+  await page.click('#refine-edges');
+  await ready();
+  assert.ok(await page.isHidden('#sample-pattern'));
+  await page.click('#undo');
+  await ready();
+  assert.equal(await page.getAttribute('#sample-pattern', 'aria-pressed'), 'true');
   const subject = await pixels();
   assert.ok(subject[1].every(c => c > 240) && subject[2].every(c => c < 15));
   await page.click('#paint');
@@ -210,6 +219,7 @@ async function editor(page) {
   assert.ok(await page.isHidden('#refine-edges'));
   await page.selectOption('#layer', '3');
   assert.ok(await page.isVisible('#refine-edges'));
+  assert.equal(await page.getAttribute('#sample-pattern', 'aria-pressed'), 'true');
   assert.equal(await page.getAttribute('#invert', 'aria-pressed'), 'true');
   assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'true');
   assert.equal(await page.inputValue('#luminance_blue'), '1');

@@ -88,6 +88,28 @@ A separate test grouped each JPEG with two blurred variants at one-second interv
 
 For style transfer, use each of the ten auto-exposure renders as input and its Warm render as the reference. Train on nine pairs and hold the remaining camera out, rotating through all ten cameras. Mean CIEDE2000 across the ten trials fell from 3.13 to 1.29 with global curves and 1.28 with adaptive curves. This checks recovery of a built-in look. It gives little evidence of an adaptive advantage or calibrated colour accuracy.
 
+#### Subject edge checks
+
+Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterned -- --nocapture`. The test measures mean absolute opacity error near a synthetic wavy boundary with diagonal strands. It compares **Refine edges** with and without **Patterned background** at widths of 512, 1,024, 2,048 and 4,096 pixels. Opacity ranges from 0 to 1.
+
+| Background | Local Linux result |
+| --- | --- |
+| Three checkerboards at four widths | Mean across 12 cases fell from 0.195 to 0.013. All improved. |
+| Two flat backgrounds at four widths | Same error with both settings in all eight cases. |
+| Continuous texture at four widths | Three improved. At 512 pixels the error rose from 0.010 to 0.023. |
+
+These patterns isolate edge behaviour. Test actual hair, low contrast and similar foreground and background colours before relying on automatic separation. A preview may sample a different pattern from the full-resolution image.
+
+#### Camera profile assessment
+
+Compare the 16-bit RGB input transform before JPEG encoding on a 33 × 33 × 33 RGB grid spanning 0–65535. A local Linux trial used Little CMS 2 with relative colorimetric intent and optimisation disabled as the independent sRGB reference. The two synthetic input profiles used sRGB primaries. For a linear curve, the largest 8-bit channel difference was one level. With a gamma 1.8 test curve, 46 of 107,811 channels differed by two levels. These checks isolate the conversion step. Calibrated camera response, white balance and rendering intent on real scenes remain open.
+
+**DCP decision.** Keep DCP application disabled. [Adobe’s DNG specification 1.7.1.0](https://helpx.adobe.com/content/dam/help/en/photoshop/pdf/DNG_Spec_1_7_1_0.pdf#page=100) describes separate camera calibration, white balance, illuminant interpolation, D50 conversion and hue/saturation mapping steps. The ICC path currently receives white-balanced camera RGB without the full calibration and neutral data needed to reproduce that sequence.
+
+ExifTool inspection of [five public profile files](https://github.com/Beep6581/RawTherapee/tree/ed85e6628fdc7a7ef305cb8c32c7075f70111abf/rtdata/dcpprofiles) found hue/saturation maps in all five. The Nikon D3S and Pentax K-r examples use one illuminant and no forward matrix. The Canon EOS 40D, EOS R6 and Pentax K10D examples use two illuminants with forward matrices. The 40D and K10D also include look tables and large tone curves. Applying a single matrix would drop colour adjustments in every example. No profiles are bundled.
+
+For a first validation case, use the K-r DNG (8172) and a matching profile. Verify as-shot neutral and analog balance, compare the D50 transform and hue/saturation map separately with an independent renderer, then test the dual-illuminant path. Reject unsupported tags that affect rendering and mismatched camera models before output.
+
 ### Camera video checks
 
 Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, AAC, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.

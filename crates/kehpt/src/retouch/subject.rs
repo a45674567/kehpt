@@ -20,6 +20,7 @@ struct Edge {
 pub struct Selection {
     alpha: Vec<u8>,
     edges: Vec<Edge>,
+    tones: Vec<[u8; 3]>,
 }
 
 impl Edge {
@@ -112,7 +113,58 @@ impl Guide {
         cost
     }
 
-    fn segment(&self, subject: [f32; 2], background: [f32; 2], feather: u8) -> Vec<u8> {
+    // A single sample of a striped or checked background misses recurring
+    // colours. Look for up to four common tones in a 13x13 patch of the
+    // bounded guide grid. Exclude colours which favour the subject marker.
+    fn pattern(&self, fg: usize, bg: usize) -> Vec<[u8; 3]> {
+        let w = self.grid.width() as usize;
+        let h = self.grid.height() as usize;
+        let pixels = self.grid.as_raw().as_chunks::<3>().0;
+        let (x, y) = (bg % w, bg / w);
+        let mut samples = Vec::new();
+        for b in y.saturating_sub(6)..(y + 7).min(h) {
+            for a in x.saturating_sub(6)..(x + 7).min(w) {
+                let p = pixels[b * w + a];
+                if difference(&p, &pixels[fg]) > difference(&p, &pixels[bg])
+                    && difference(&p, &pixels[fg]) > 48 * 48
+                {
+                    samples.push(p);
+                }
+            }
+        }
+        let mut tones = vec![];
+        for _ in 0..4 {
+            let best = samples
+                .iter()
+                .map(|p| {
+                    let count = samples
+                        .iter()
+                        .filter(|q| difference(p, q) < 24 * 24)
+                        .count();
+                    (count, *p)
+                })
+                .max();
+            let Some((count, p)) = best else { break };
+            if count < 12 {
+                break;
+            }
+            tones.push(p);
+            samples.retain(|q| difference(q, &p) > 32 * 32);
+        }
+        // Preserve the standard result for flat or undersampled patches.
+        if tones.len() < 2 {
+            tones.clear();
+        }
+        tones
+    }
+
+    fn segment(
+        &self,
+        subject: [f32; 2],
+        background: [f32; 2],
+        feather: u8,
+        tones: &[[u8; 3]],
+    ) -> Vec<u8> {
         let fg = self.index(subject);
         let bg = self.index(background);
         let pixels = self.grid.as_raw().as_chunks::<3>().0;
@@ -120,7 +172,14 @@ impl Guide {
             return vec![0; pixels.len()];
         }
         let positive = self.cost(fg);
-        let negative = self.cost(bg);
+        let mut negative = self.cost(bg);
+        // Provide a short path back to the sampled background for repeated
+        // colours separated by strong edges, including gaps between strands.
+        for (value, p) in negative.iter_mut().zip(pixels) {
+            for tone in tones {
+                *value = (*value).min(512 + 4 * difference(p, tone));
+            }
+        }
         let softness = 0.04 + 0.0096 * f32::from(feather);
         positive
             .into_iter()
@@ -140,14 +199,24 @@ impl Guide {
         background: [f32; 2],
         feather: u8,
         refine: bool,
+        pattern: bool,
     ) -> Selection {
-        let alpha = self.segment(subject, background, feather);
+        let tones = if refine && pattern {
+            self.pattern(self.index(subject), self.index(background))
+        } else {
+            Vec::new()
+        };
+        let alpha = self.segment(subject, background, feather, &tones);
         let edges = if refine {
             self.edges(&alpha)
         } else {
             Vec::new()
         };
-        Selection { alpha, edges }
+        Selection {
+            alpha,
+            edges,
+            tones,
+        }
     }
 
     fn edges(&self, mask: &[u8]) -> Vec<Edge> {
@@ -196,7 +265,20 @@ impl Guide {
         if selection.edges.is_empty() {
             return base;
         }
-        selection.edges[self.index([x, y])].refine(pixel, base)
+        let mut edge = selection.edges[self.index([x, y])];
+        // At a transition, the average of two background colours may not
+        // exist in the photo. Use the closest sampled tone only if the local
+        // estimate supports it and the edge retains enough contrast.
+        if edge.background != edge.foreground && !selection.tones.is_empty() {
+            if let Some(tone) = selection.tones.iter().min_by_key(|t| difference(pixel, t)) {
+                if difference(&edge.background, tone) < 96 * 96
+                    && difference(&edge.foreground, tone) >= 48 * 48
+                {
+                    edge.background = *tone;
+                }
+            }
+        }
+        edge.refine(pixel, base)
     }
 
     // Joint interpolation respects edges in the full-resolution image.
@@ -246,7 +328,7 @@ mod tests {
             }
         });
         let guide = Guide::new(&photo);
-        let mask = guide.segment([600., 400.], [100., 400.], 50);
+        let mask = guide.segment([600., 400.], [100., 400.], 50, &[]);
         let at = |x, y| guide.weight(&mask, x as f32 + 0.5, y as f32 + 0.5, &photo[(x, y)].0);
         for y in [0, 399, 799] {
             for x in [0, 100, 445, 755, 1199] {
@@ -276,7 +358,7 @@ mod tests {
         });
         let g = Guide::new(&img);
         let sample = |refine| {
-            let s = g.select([100., 120.], [3800., 120.], 60, refine);
+            let s = g.select([100., 120.], [3800., 120.], 60, refine, false);
             let at = |x, y| g.sample(&s, x as f32 + 0.5, y as f32 + 0.5, &img[(x, y)].0);
             [at(2057, 120), at(2038, 134), at(2057, 121), at(2038, 135)]
         };
@@ -310,17 +392,92 @@ mod tests {
     }
 
     #[test]
+    fn fine_strands_on_patterned_backgrounds() {
+        // Known opacity on a wavy edge with a series of narrow diagonal
+        // strands. Compare the same geometry at preview and delivery sizes.
+        for scale in [1, 2, 4, 8] {
+            for pattern in 0..6 {
+                let (w, h) = (512 * scale, 96 * scale);
+                let width = scale as f32;
+                let center = w / 2;
+                let fg = [45., 32., 20.];
+                let alpha = |x: u32, y: u32| {
+                    let u = (x as f32 - center as f32 + 0.5) / width;
+                    let v = (y as f32 + 0.5) / width;
+                    let hair = (0.105 + 0.5 / width
+                        - ((v - 0.4 * u + 1.2 * (v * 0.3).sin()).rem_euclid(3.) - 1.5).abs())
+                        * width;
+                    let body = (0.5 - (u - 0.7 * (v * 0.6).sin()) * width).clamp(0., 1.);
+                    body.max(hair.clamp(0., 1.) * (3. - u).clamp(0., 1.))
+                };
+                let photo = RgbImage::from_fn(w, h, |x, y| {
+                    let a = alpha(x, y);
+                    let base = [220., 209., 194.];
+                    let tile = (x / (3 * scale) + y / (3 * scale)) % 2;
+                    let bg = match pattern {
+                        1 if tile == 0 => [181., 170., 155.],
+                        2 if tile == 0 => [141., 130., 115.],
+                        3 if tile == 0 => [100., 169., 227.],
+                        4 => [85., 72., 60.],
+                        5 => {
+                            let t = ((x as f32 + y as f32) * 0.21).cos() * 25.;
+                            base.map(|z| z + t)
+                        }
+                        _ => base,
+                    };
+                    Rgb(std::array::from_fn(|i| {
+                        (a * fg[i] + (1. - a) * bg[i]).round() as u8
+                    }))
+                });
+                let guide = Guide::new(&photo);
+                let error = |patterned| {
+                    let mask = guide.select(
+                        [w as f32 * 0.25, h as f32 / 2.],
+                        [w as f32 * 0.75, h as f32 / 2.],
+                        40,
+                        true,
+                        patterned,
+                    );
+                    let mut sum = 0.;
+                    for x in center - 4 * scale..center + 4 * scale {
+                        for y in 0..h {
+                            let observed = guide.sample(
+                                &mask,
+                                x as f32 + 0.5,
+                                y as f32 + 0.5,
+                                &photo[(x, y)].0,
+                            );
+                            sum += (alpha(x, y) - observed).abs();
+                        }
+                    }
+                    sum / (8 * scale * h) as f32
+                };
+                let base = error(false);
+                let adjusted = error(true);
+                eprintln!("width={w} pattern={pattern} standard={base:.4} patterned={adjusted:.4}");
+                match pattern {
+                    0 | 4 => assert_eq!(base, adjusted, "Flat backgrounds must be unchanged"),
+                    1..=3 => assert!(adjusted < 0.04 && adjusted < base * 0.25),
+                    // Continuous texture has no fixed palette. The sampled version
+                    // can lose some detail at the smallest resolution.
+                    _ => assert!(adjusted < 0.04),
+                }
+            }
+        }
+    }
+
+    #[test]
     fn flat_areas_and_collapsed_markers_cannot_identify_a_subject() {
         let photo = RgbImage::from_pixel(320, 200, Rgb([110, 110, 110]));
         let guide = Guide::new(&photo);
         assert!(guide
-            .segment([30., 40.], [220., 130.], 60)
+            .segment([30., 40.], [220., 130.], 60, &[])
             .iter()
             .all(|p| *p == 0));
         let photo = RgbImage::from_fn(1, 200, |_, y| Rgb([y as u8; 3]));
         let guide = Guide::new(&photo);
         assert!(guide
-            .segment([0., 40.], [0.9, 40.], 10)
+            .segment([0., 40.], [0.9, 40.], 10, &[])
             .iter()
             .all(|p| *p == 0));
     }
