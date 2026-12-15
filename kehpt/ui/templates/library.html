@@ -55,7 +55,7 @@ footer{justify-content:center;margin-top:22px}
 <body>
 <main>
 <aside>
-<div class="signature">Kehpt</div>
+<div class="signature" role="img" aria-label="Kehpt">Kehpt</div>
 <a href="/" class="{{ 'active' if not filters.drive and not filters.album }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
 <h2>Drives</h2>
 {% for d in drives %}

@@ -32,7 +32,7 @@ dialog::backdrop{background:#000d}
 dialog div{display:flex;gap:32px;justify-content:center;padding:12px 0 0}
 </style></head>
 <body>
-<header><div class="signature">Kehpt</div><h1>{{ title }}</h1>
+<header><div class="signature" role="img" aria-label="Kehpt">Kehpt</div><h1>{{ title }}</h1>
 <p>{{ photos|length }} photographs · Select your favourites, then save the list and send it to your photographer.</p>
 <p id="notice">Your choices stay in this browser. Downloads are proof copies.</p></header>
 <nav><span aria-live="polite" id="count"></span><button id="filter">Show favourites</button><button id="save">Save list</button></nav>

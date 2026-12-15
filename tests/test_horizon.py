@@ -13,6 +13,7 @@ def test_theme_is_local_and_self_contained(name):
     page = embed_theme(source)
     assert "<!-- Horizon -->" not in page
     assert page.count("--butter:#FFE569") == 1
+    assert 'class="signature" role="img" aria-label="Kehpt"' in page
     assert "prefers-reduced-motion" in page
     assert "https://fonts." not in page
     theme = "light" if name == "proof" else "dark"
