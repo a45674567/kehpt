@@ -245,6 +245,9 @@ struct Workspace {
     strip: strip::Strip,
     page: usize,
     shoot: String,
+    editor: String,
+    editor_copies: String,
+    open_original: bool,
     genre: String,
     percent: u32,
     protect_variations: bool,
@@ -287,6 +290,37 @@ struct Workspace {
 }
 
 impl Workspace {
+    fn editor_controls(&mut self, ui: &mut Ui) {
+        if ui.button("Choose external editor…").clicked() {
+            let picker = rfd::FileDialog::new().set_title("Choose a trusted editor application");
+            #[cfg(windows)]
+            let picker = picker.add_filter("Application", &["exe"]);
+            if let Some(program) = picker.pick_file() {
+                self.editor = program.display().to_string();
+                self.open_original = false;
+            }
+        }
+        if self.editor.is_empty() {
+            return;
+        }
+        ui.label(&self.editor);
+        if ui.button("Remove editor").clicked() {
+            self.editor.clear();
+            self.editor_copies.clear();
+            self.open_original = false;
+            return;
+        }
+        ui.checkbox(
+            &mut self.open_original,
+            "Let the external editor open originals",
+        );
+        if self.open_original {
+            ui.weak("The other application may change the original. Use a backup.");
+        } else {
+            folder(ui, "JPEG copies outside the shoot", &mut self.editor_copies);
+            ui.weak("Each handoff creates a new full-resolution JPEG with saved edits.");
+        }
+    }
     fn order_controls(&mut self, ui: &mut Ui, shoot: &str) {
         ui.collapsing("Print and digital requests", |ui| {
             ui.weak("Add a price list to invite requests for this gallery. No payment or fulfilment is included.");
@@ -444,6 +478,9 @@ impl Workspace {
             strip: Default::default(),
             page: 0,
             shoot: String::new(),
+            editor: String::new(),
+            editor_copies: String::new(),
+            open_original: false,
             genre: "general".into(),
             percent: 25,
             protect_variations: false,
@@ -725,8 +762,19 @@ impl Workspace {
                 });
             }
             1 => {
-                if primary(ui, "Open review & editor", has) {
-                    self.launch(&["review", &shoot], true);
+                self.editor_controls(ui);
+                let editor = self.editor.clone();
+                let copies = self.editor_copies.clone();
+                let ready = has && (editor.is_empty() || self.open_original || !copies.is_empty());
+                if primary(ui, "Open review & editor", ready) {
+                    let mut args = vec!["review", &shoot];
+                    if !editor.is_empty() {
+                        args.extend(["--editor", &editor]);
+                        if !self.open_original {
+                            args.extend(["--editor-copies", &copies]);
+                        }
+                    }
+                    self.launch(&args, true);
                 }
                 ui.add_space(10.);
                 ui.separator();

@@ -313,17 +313,18 @@ pub fn proof(folder: &Path, server: &ServerArgs) -> Result<Value> {
     })
 }
 
-pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Result<Value> {
+pub fn review(
+    dir: &Path,
+    server: &ServerArgs,
+    editor: Option<PathBuf>,
+    editor_copies: Option<PathBuf>,
+) -> Result<Value> {
     let dir = root(dir)?;
     let mut conn = db(&dir, false, false)?;
-    let editor = editor.as_deref().map(absolute).transpose()?;
-    if let Some(program) = &editor {
-        ensure!(
-            program.is_file()
-                || (cfg!(target_os = "macos") && program.is_dir() && photo::ext(program) == "app"),
-            "Select an executable or macOS application"
-        );
-    }
+    let editor = editor
+        .as_deref()
+        .map(|program| crate::handoff::Editor::new(&dir, program, editor_copies.as_deref()))
+        .transpose()?;
     // A review process serves one project. Never put edits on the OS clipboard
     // or persist them across review sessions.
     let mut copied: Option<Value> = None;
@@ -338,8 +339,9 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
             ("GET", [""]) => {
                 let page = include_str!("../../../kehpt/ui/templates/review.html")
                     .replace("id=\"keywords\" hidden", "id=\"keywords\"");
-                html(if editor.is_some() {
+                html(if let Some(editor) = editor.as_ref() {
                     page.replace("id=\"editor\" hidden", "id=\"editor\"")
+                        .replace("Open in editor", editor.label())
                 } else {
                     page
                 })
@@ -468,19 +470,7 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 let Some(program) = editor.as_ref().filter(|_| data.is_object()) else {
                     return problem(403, "Configure an editor and send a JSON request");
                 };
-                let p = edit::original(&dir, &conn, i.parse()?)?;
-                crate::recovery::check(&conn, i.parse()?, &p, &digest(&p)?)?;
-                let mut launch = if cfg!(target_os = "macos") && program.is_dir() {
-                    let mut cmd = Command::new("/usr/bin/open");
-                    cmd.arg("-a").arg(program);
-                    cmd
-                } else {
-                    Command::new(program)
-                };
-                let mut child = launch.arg(p).spawn()?;
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
+                program.open(&dir, &conn, i.parse()?)?;
                 json(json!({"success":true}))
             }
             ("GET", ["edit", i])

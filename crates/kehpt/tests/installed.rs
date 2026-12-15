@@ -999,3 +999,103 @@ fn tracked_repairs_follow_motion_skip_uncertainty_and_never_update_project_edits
         assert_eq!(read("tracked", i) != read("normal", i), i == 2);
     }
 }
+
+#[test]
+fn rendered_editor_handoff_is_new_equal_to_saved_download_and_outside_shoot() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
+    let t = pkg.path();
+    let folder = t.join("Editor Copies");
+    fs::create_dir(&folder).unwrap();
+    let source = t.join("shoot/portrait.jpg");
+    let before = fs::read(&source).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    // A local stand-in records exactly what is passed to the external app.
+    #[cfg(unix)]
+    let editor = {
+        use std::os::unix::fs::PermissionsExt;
+        let app = t.join("Mock Editor");
+        fs::write(
+            &app,
+            "#!/bin/sh\n[ \"$#\" = 1 ] || exit 1\nprintf '%s\\n' \"$1\" >> received.txt\n",
+        )
+        .unwrap();
+        fs::set_permissions(&app, fs::Permissions::from_mode(0o755)).unwrap();
+        app
+    };
+    // Use a trusted process with no document handlers for Windows CI.
+    #[cfg(windows)]
+    let editor = std::path::PathBuf::from(pkg.command().get_program());
+    let editor = editor.to_str().unwrap();
+    assert!(!pkg
+        .command()
+        .args([
+            "review",
+            "shoot",
+            "--editor",
+            editor,
+            "--editor-copies",
+            "shoot",
+            "--no-browser"
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let server = pkg.start(&[
+        "review",
+        "shoot",
+        "--editor",
+        editor,
+        "--editor-copies",
+        "Editor Copies",
+    ]);
+    assert!(String::from_utf8(server.get("/"))
+        .unwrap()
+        .contains("Open JPEG copy in editor"));
+    let mut edit = server.state();
+    edit["settings"]["exposure"] = json!(-1.2);
+    edit["spots"] = json!([{"mode":"clone","source_x":0.25,"source_y":0.5,"x":0.75,"y":0.5,"radius":0.05,"opacity":1.}]);
+    server.post("/edit/1/save", &edit);
+    let rendered = server.post("/edit/1/download", &server.state());
+    server.request(
+        "/api/open/1",
+        Some(&json!({})),
+        "Origin: https://example.org\r\n",
+        403,
+    );
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    for _ in 0..2 {
+        server.post(
+            "/api/open/1",
+            &json!({"path":"untrusted","editor":"ignored"}),
+        );
+    }
+    let paths = fs::read_dir(&folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect::<Vec<_>>();
+    assert_eq!(paths.len(), 2);
+    for path in &paths {
+        assert!(fs::read(path).unwrap() == rendered);
+    }
+    #[cfg(unix)]
+    {
+        let mut received = String::new();
+        for _ in 0..100 {
+            received = fs::read_to_string(t.join("received.txt")).unwrap_or_default();
+            if received.lines().count() == 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        for path in &paths {
+            let absolute = fs::canonicalize(path).unwrap();
+            assert!(received.lines().any(|s| Path::new(s) == absolute));
+        }
+    }
+    assert!(fs::read(&source).unwrap() == before);
+    fs::write(source, "changed").unwrap();
+    server.request("/api/open/1", Some(&json!({})), "", 400);
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+}

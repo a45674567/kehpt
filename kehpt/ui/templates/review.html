@@ -444,13 +444,16 @@ window.addEventListener('pointerup', async () => {
 });
 
 async function openEditor() {
-  const img = filteredImages[lbIndex];
+  const img = filteredImages[lbIndex],button=document.getElementById('editor');
+  if(button.disabled||!img)return;
+  button.disabled=true;
   try {
     const r = await fetch('/api/open/' + img.id, {method:'POST',
       headers:{'Content-Type':'application/json'}, body:'{}'});
-    if (!r.ok) throw new Error();
+    if (!r.ok) throw new Error((await r.json()).error||'Could not open photo');
     showToast('Sent to editor', 'success');
-  } catch { showToast('Could not open original', 'error'); }
+  } catch(e) { showToast(e.message||'Could not open photo', 'error'); }
+  finally{button.disabled=false}
 }
 
 async function quickOverride(e, imageId, selected) {

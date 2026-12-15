@@ -108,6 +108,18 @@ Keep the SQLite project alongside its originals. Back up the whole directory wit
 
 These features are in source builds after Desktop RC 4.
 
+### Send a photo to another editor
+
+In **Review**, choose a trusted external application. Select its executable on Windows or Linux, or the application bundle on macOS. Choose an existing folder outside the shoot for JPEG copies, then open the review session. Open a frame and choose **Open JPEG copy in editor**. Each click creates a new full-resolution JPEG with the frame’s saved adjustments and repairs. Save any pending changes in Develop first. Extra effects selected in Deliver are separate.
+
+```sh
+kehpt review SHOOT --editor "/path/to/editor" --editor-copies "/path/to/Editor Copies"
+```
+
+For a RAW workflow, choose **Let the external editor open originals** or omit `--editor-copies`. The button then reads **Open original in editor**. The other app receives the source path and may change the file or its sidecar. Use a backed-up shoot. End Review to change the app or destination.
+
+Kehpt sends one file to the selected application. The application decides whether to open it, start an import or show another prompt. A successful launch does not confirm a catalogue import or transfer Kehpt’s editable settings. JPEG copies remain in the folder after the editor closes.
+
 ### Give creative variations a separate chance
 
 Turn on **Separate creative variations** in Cull or add `--protect-variations`. Within a potential burst, Kehpt checks each candidate against the first frame using aspect ratio and a 5 × 5 grid of preview colours. Large shifts in colour, brightness or composition can start a new group. Each group gets a separate chance at the shortlist. Your target and manual decisions still apply.

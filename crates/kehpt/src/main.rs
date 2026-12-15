@@ -5,6 +5,7 @@ mod cloud;
 mod cull;
 mod edit;
 mod faces;
+mod handoff;
 mod install;
 mod landmarks;
 mod learning;
@@ -93,6 +94,9 @@ enum Command {
         server: web::ServerArgs,
         #[arg(long)]
         editor: Option<PathBuf>,
+        /// Send a full-resolution JPEG with saved edits to an existing folder outside the shoot
+        #[arg(long, requires = "editor")]
+        editor_copies: Option<PathBuf>,
     },
     /// Hash-verify a card into a dated library and optional backup.
     Import(transfer::Import),
@@ -208,6 +212,7 @@ fn guided() -> Result<Value> {
                 host: "127.0.0.1".into(),
             },
             None,
+            None,
         )
     };
     match prompt("1 Cull   2 Status   3 Export XMP   4 Review   5 Verify originals   6 Reconnect shoot   q Quit\nChoice")?.as_str() {
@@ -307,7 +312,8 @@ fn run(command: Command) -> Result<Value> {
             directory,
             server,
             editor,
-        } => web::review(&directory, &server, editor),
+            editor_copies,
+        } => web::review(&directory, &server, editor, editor_copies),
         Command::Import(args) => transfer::ingest(&args),
         Command::CopyPicks(args) => transfer::picks(&args),
         Command::Cull { directory, options } => cull::run(&directory, &options),

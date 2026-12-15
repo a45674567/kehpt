@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Choose an external editor from Desktop. Send a full-resolution JPEG with saved edits or explicitly open the original.
 - Optionally track spot repairs across unedited keepers in the same burst during export. Skip uncertain matches and keep the project unchanged.
 - Separate large colour, framing and brightness changes within bursts on request. Review the reason and compare keeper recall with strict filename and override checks.
 - Offer print and digital requests in proof galleries. Check returned quantities and subtotals against the issued price list and render digital selections from the quote.
