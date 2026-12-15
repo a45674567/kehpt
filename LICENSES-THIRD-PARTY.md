@@ -115,7 +115,18 @@ The optional Rust command `kehpt setup --enhance` fetches two ONNX conversions. 
 - [SwinIR colour denoising, noise level 25](https://huggingface.co/Heliosoph/swinir-onnx/tree/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef) from [SwinIR](https://github.com/JingyunLiang/SwinIR), Apache-2.0 upstream.
 - [Real-ESRGAN general x4v3](https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/tree/c6a971706797c7502945a2b4c4274fce4900d4ab) from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause upstream.
 
-Design references for the Rust implementations include [rclip](https://github.com/yurijmikhalevich/rclip), [Photoboggan](https://github.com/alexh3o/photoboggan), [LocalSR](https://github.com/HerRei/local-upscale) and [RustORamaGUI](https://github.com/Jarnold93/RustORamaGUI). Their applications and model bundles are not included.
+## Photography workflow references
+
+Kehpt implements these workflows independently in Rust. The table links to the exact revisions reviewed for licensing. This roadmap work incorporates no source, translations of source, assets or model bundles from these projects.
+
+| Project | Licence reviewed | How Kehpt uses the reference |
+| --- | --- | --- |
+| [RustORamaGUI](https://github.com/Jarnold93/RustORamaGUI/blob/99ebdd85151ad51f1f86bd396a75dc0402f6a1fc/LICENSE) | MIT | Sequence alignment and merging workflows |
+| [rclip](https://github.com/yurijmikhalevich/rclip/blob/618a52661b8b9ca96f24f339cd134a14295cdd3b/LICENSE) | MIT | Ranking a catalogue with images and words |
+| [LocalSR desktop](https://github.com/HerRei/local-upscale/blob/ade64f71b76ff488844f4f5c7939ea6e9a6952e6/LICENSE) | AGPL-3.0-only with [additional terms](https://github.com/HerRei/local-upscale/blob/ade64f71b76ff488844f4f5c7939ea6e9a6952e6/LICENSE-EXCEPTIONS) | Local enhancement and detail previews |
+| [Photoboggan](https://github.com/alexh3o/photoboggan/blob/4cc8cd80ef952acb22a35afa6b197f40698ef311/LICENSE) | GPL v3 | Progressive browsing and offline catalogue workflows |
+
+For future code reuse from either MIT project, record the exact source files and revision, retain the upstream copyright and permission notice, and review dependencies separately. Keep LocalSR desktop and Photoboggan as workflow references. Translating their code into Rust would not remove its licence obligations. LocalSR's additional terms distinguish its desktop code, GPU runtime permissions, mobile app, plugins, photographs and model licences. Check the terms for each model and conversion independently of the surrounding software.
 
 ## Documentation photographs
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Stop an import after the current photo, its sidecars and any backup finish verification. Run the same import again to reuse verified copies.
+- Save Library searches with a reference image and positive or negative descriptions. Kehpt warns if the reference has changed.
+- Dismiss a suggested pair of similar photos and restore it later. Exact checksum matches stay visible.
+- Set white balance from a grey point on the original, compare larger details and apply the same colour correction on CPU or GPU.
+- Adjust denoising, texture enhancement and enlargement strength. At zero, 2× size works without a model.
+- Focus stacks can compensate for small magnification changes. Panorama detects vertical as well as horizontal sweeps.
+
 ## Desktop 0.5.0-rc.6
 
 - Select a subject with optional BiRefNet Lite and refine edges with ViTMatte. Both models run locally.

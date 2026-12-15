@@ -22,11 +22,13 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 
 Switch tasks in the sidebar without reopening your shoot. The workspace follows your system’s light or dark appearance.
 
-Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [Studio and Library guide](docs/studio.md) for setup, hardware requirements and limits.
+Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [RC 6 Studio and Library guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) for setup, hardware requirements and limits.
 
 ![Cull in Desktop RC 6, with the photo grid, target count and genre settings](docs/workspace.png)
 
 *Photographs from [NASA’s Apollo 11 archive](https://images.nasa.gov/search?q=Apollo%2011). Your own photos appear when you open a folder.*
+
+**Building from source?** The [development guide](docs/studio.md) covers the new Stop control, saved visual searches, duplicate decisions, grey point picker, adjustable AI strength, focus alignment and vertical panoramas. These changes are pending release.
 
 ## Your first shoot
 

@@ -47,17 +47,17 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ### Seven-phase photography roadmap
 
-The [Studio and Library guide](docs/studio.md) covers the first implementation in RC 6. Field validation remains open.
+[Desktop RC 6](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) has the first implementation. [Current source](docs/studio.md) adds the following changes. See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
 
-| Phase | Available in RC 6 | Next acceptance check |
-| --- | --- | --- |
-| 1 | Paged import previews and live job progress | Slow cards and interrupted transfers on real drives |
-| 2 | Mixed visual search, model status and FP16 compaction | Relevance and latency on large catalogues |
-| 3 | Offline visual comparison, explicit face decisions and tag suggestions | Measure false positives on consented portrait sets |
-| 4 | Linear RAW to 16-bit sRGB or 32-bit floating TIFF, detail previews | Compare calibrated camera charts and exposure ramps |
-| 5 | Local tiled SwinIR and Real-ESRGAN | Measure print quality, artifacts and full-shoot processing time |
-| 6 | Translation-aligned fusion, HDR and focus stacks | Test motion and focus breathing on real sequences |
-| 7 | Horizontal panorama registration and optional GPU finishing | Test Metal, Vulkan and DirectX hardware and wide-angle lens distortion |
+| Phase | Available in RC 6 | Added on main since RC 6 | Next acceptance check |
+| --- | --- | --- | --- |
+| 1 | Progressive contact sheet and live job progress | Stop import, checks or verification and retry safely | Interrupt transfers on slow removable drives |
+| 2 | Mixed search, model status and compact FP16 index | Save and reopen image and text queries, including offline references | Measure latency and relevance on large catalogues |
+| 3 | Visual comparison, explicit face decisions and keyword suggestions | Dismiss and restore visual pairs while preserving checksum matches | Measure false positives on consented portrait sets |
+| 4 | Linear RAW development, detail previews and 16-bit or floating TIFF | Sample a neutral point and inspect a larger crop | Compare calibrated charts and exposure ramps |
+| 5 | Local tiled SwinIR and Real-ESRGAN | Blend with the original or a Lanczos enlargement in linear light | Check print quality, artifacts and processing time across a full shoot |
+| 6 | Translation-aligned fusion, HDR and focus stacking | Compensate for small focus breathing when the scene supports it | Test motion and breathing across real lenses |
+| 7 | Horizontal panoramas and optional GPU finishing | Vertical sweeps and CPU/GPU white balance | Test physical Metal, Vulkan and DirectX adapters and wide-angle distortion |
 
 ## Remaining milestones
 
