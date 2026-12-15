@@ -3,15 +3,21 @@ $ErrorActionPreference = "Stop"
 if ($env:KEHPT_TRIAL_ENVIRONMENT -ne "github-hosted") {
     throw "Use a fresh GitHub-hosted Windows runner for installer transitions"
 }
-$previous = if ($env:KEHPT_UPGRADE_BASELINE -eq "rc3") { "previous-rc3" } else { "previous" }
+$previous = switch ($env:KEHPT_UPGRADE_BASELINE) {
+    "rc1" { "previous" }
+    "rc3" { "previous-rc3" }
+    default { throw "Expected rc1 or rc3 as the upgrade baseline" }
+}
 $trial = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
 $dest = Join-Path $trial "Kehpt Desktop"
 $env:KEHPT_TEST_PACKAGE = $dest
 $env:KEHPT_UPGRADE_PROJECT = Join-Path $trial "Client shoot"
 New-Item -ItemType Directory -Path $env:KEHPT_UPGRADE_PROJECT -Force | Out-Null
 function Invoke-KehptTrialProcess($file, $options) {
+    Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Starting $(Split-Path -Leaf $file)"
     $process = Start-Process -FilePath $file -ArgumentList $options -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "$file failed with exit code $($process.ExitCode)" }
+    Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Finished $(Split-Path -Leaf $file)"
 }
 $flags = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 try {
@@ -20,10 +26,12 @@ try {
         Invoke-KehptTrialProcess "build\upgrade\$package.exe" "$flags /DIR=`"$dest`""
         Invoke-KehptTrialProcess "$dest\kehpt-desktop.exe" "--check-install"
         $env:KEHPT_UPGRADE_PHASE = $phase
+        Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Checking the saved project and chart"
         & .\build\upgrade\check.exe --ignored --nocapture
         if ($LASTEXITCODE) { throw "Project check failed after $phase" }
     }
 } finally {
+    $phase = "remove"
     if (Test-Path "$dest\unins000.exe") {
         Invoke-KehptTrialProcess "$dest\unins000.exe" $flags
     }

@@ -75,16 +75,22 @@ jobs:
               -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
               bash -se < tools/desktop/upgrade-linux.sh
           done
-      - name: Upgrade, downgrade and remove the per-user Windows app
+      - name: Upgrade, roll back and remove the Windows app from RC 1
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         env:
           KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
-        run: |
-          foreach ($baseline in "rc1", "rc3") {
-            $env:KEHPT_UPGRADE_BASELINE = $baseline
-            ./tools/desktop/upgrade-windows.ps1
-          }
+          KEHPT_UPGRADE_BASELINE: rc1
+        run: ./tools/desktop/upgrade-windows.ps1
+      - name: Upgrade, roll back and remove the Windows app from RC 3
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
+          KEHPT_UPGRADE_BASELINE: rc3
+        run: ./tools/desktop/upgrade-windows.ps1
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'
         with:

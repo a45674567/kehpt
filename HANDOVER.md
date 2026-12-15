@@ -10,6 +10,14 @@ See [native setup](NATIVE.md). Rust embeds the browser templates and calls the L
 
 After RC 1, the Rust [Recovery workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive) was exercised on Linux with a relocated copy of the three-camera project. All three renders matched the release output byte for byte. The desktop drive test also preserved four indexed images. Automated checks cover dry runs, missing and changed files, rollback after a simulated second-row failure and SQLite snapshots with committed WAL records.
 
+### RC 4 validation on Linux
+
+The installed engine at [da9388c](https://github.com/a45674567/kehpt/commit/da9388c87b3732f2e2f965f5276a2c6168720455) passed all 30 installed workflow checks with an empty executable search path. The saved edits on the Canon CR2, Nikon NEF and Sigma X3F samples produced byte-identical JPEGs to RC 3. All six original and sidecar hashes were unchanged. A separate Chromium check covered transcript search and playback on FLAC and MP4 at a 390-pixel viewport.
+
+A local scale check repeated the four chart images 250 times with distinct JPEG comments and timestamps ten seconds apart. The first cull took 7.43 seconds and the repeat took 0.08 seconds. Both selected all 250 sharp frames. A deep scan took 2.54 seconds, reused all entries on a second scan and returned all 1,000 records offline. These small synthetic files measure cache and selection behaviour. They cannot predict speed or keeper recall on a wedding shoot.
+
+After moving that folder, changing one byte while retaining the file size and timestamp blocked both project and catalogue reconnection. Restoring the original allowed recovery with the same asset IDs, previews, hashes and selections. Export protected an existing 90,000-byte foreign XMP. Explicit replacement backed it up byte for byte and preserved all 1,000 original hashes.
+
 ## Python reference
 
 - The local review server uses Waitress on loopback. The brush writes up to 250 ratings per transaction. A CLI-selected executable or macOS application can open an original from the lightbox.
