@@ -35,7 +35,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Cull** can [pair RAW and JPEG files](NATIVE.md#review-raw-and-jpeg-together) for one review decision and verified delivery of both originals.
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
-- **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS and M2TS clips.
+- **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS and M2TS clips.
 - **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
 ## Remaining milestones

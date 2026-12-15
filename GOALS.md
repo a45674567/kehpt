@@ -61,9 +61,9 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CAT-03 | Connect cloud storage accounts | RC | On main, opt in to a read-only session for one configured rclone remote. Account setup stays in rclone. Anonymous Internet Archive playback checked. Account renewal and reconnect trials pending. |
 | CAT-04 | Browse and play cloud files without downloading | RC | On main, in-memory listings, folder search, photo previews and range playback without saving local media. Network transfers still apply. |
 | CAT-05 | Find exact duplicates | RC | On main, compare SHA-256 hashes across deep scans, including offline entries. Read-only comparison. |
-| SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
+| SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. On main, download the model and index previews in batches from Desktop. Accuracy needs field validation. |
 | SRCH-02 | Visual similarity search | RC | On main, offline pHash, colour and optional CLIP content matching for photos and representative video frames. One frame per clip. |
-| SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
+| SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. On main, choose local tools, language and batch size from Desktop. |
 | SRCH-04 | Face detection and grouping into people | RC | On main, opt-in Haar detection on cached previews, visually similar crops, manual group confirmation, name search and drive-level removal. Test real-world recall. |
 | SRCH-05 | Places view on a world map from GPS | RC | On main, opt-in EXIF and QuickTime locations, local Natural Earth outlines, grouped pins, search and offline drill-down. |
 | SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo descriptions rerun against current indexes. On main, also retain drive, folder, album and exact duplicate filters. |

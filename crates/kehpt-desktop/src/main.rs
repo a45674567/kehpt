@@ -10,6 +10,7 @@ use std::{
 };
 
 mod horizon;
+mod search;
 mod strip;
 const ACCENT: Color32 = Color32::from_rgb(255, 229, 105);
 const INK: Color32 = Color32::from_rgb(19, 20, 21);
@@ -51,8 +52,9 @@ fn style_summary(v: &serde_json::Value) -> Option<String> {
     Some(text)
 }
 
-fn run(args: &[String]) -> Result<String, String> {
-    let output = engine()
+fn run(args: &[String], tools: &search::Tools) -> Result<String, String> {
+    let output = tools
+        .command(args)
         .and_then(|mut cmd| cmd.args(args).output())
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
@@ -66,6 +68,12 @@ fn run(args: &[String]) -> Result<String, String> {
     let v: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
     if v["metric"] == "CIEDE2000" {
         return style_summary(&v).ok_or_else(|| "Incomplete colour report".to_owned());
+    }
+    if let Some(items) = v["verified"].as_array() {
+        return Ok(format!(
+            "Local model files verified   {}. Choose the required tools before indexing.",
+            items.len()
+        ));
     }
     let mut summary = Vec::new();
     for (key, label) in [
@@ -95,6 +103,10 @@ fn run(args: &[String]) -> Result<String, String> {
         ("duplicates_in_source", "Repeated on card"),
         ("sidecars", "New sidecars"),
         ("indexed", "Indexed"),
+        ("transcribed", "Transcribed"),
+        ("cached", "Cached"),
+        ("remaining", "Remaining"),
+        ("no_audio", "Without audio"),
         ("new_checksums", "First-time checksums"),
     ] {
         if let Some(n) = v[key].as_u64() {
@@ -135,8 +147,9 @@ struct Session {
     url: Option<String>,
 }
 impl Session {
-    fn start(args: &[String]) -> std::io::Result<Self> {
-        let mut child = engine()?
+    fn start(args: &[String], tools: &search::Tools) -> std::io::Result<Self> {
+        let mut child = tools
+            .command(args)?
             .args(args)
             .args(["--port", "0", "--no-browser"])
             .stderr(Stdio::piped())
@@ -307,6 +320,7 @@ struct Workspace {
     adaptive: bool,
     remote: String,
     library_grade: Grade,
+    search: search::Search,
     video_grade: Grade,
     video_file: String,
     stabilize: bool,
@@ -562,6 +576,7 @@ impl Workspace {
             adaptive: true,
             remote: String::new(),
             library_grade: Grade::default(),
+            search: search::Search::default(),
             video_grade: Grade::default(),
             video_file: String::new(),
             stabilize: false,
@@ -583,7 +598,7 @@ impl Workspace {
         self.message.clear();
         self.error = false;
         if server {
-            match Session::start(&args) {
+            match Session::start(&args, &self.search.tools) {
                 Ok(s) => self.session = Some(s),
                 Err(e) => {
                     self.message = e.to_string();
@@ -593,8 +608,9 @@ impl Workspace {
         } else {
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
+            let tools = self.search.tools.clone();
             std::thread::spawn(move || {
-                let _ = tx.send(run(&args));
+                let _ = tx.send(run(&args, &tools));
             });
         }
     }
@@ -1233,6 +1249,9 @@ impl Workspace {
                     self.launch(&args, false);
                 }
                 ui.separator();
+                if let Some(args) = self.search.controls(ui, &self.drive) {
+                    self.launch(&args.iter().map(String::as_str).collect::<Vec<_>>(), false);
+                }
                 if primary(ui, "Index video frames", !self.drive.trim().is_empty()) {
                     self.launch(&["library", "index-videos", &self.drive.clone()], false);
                 }

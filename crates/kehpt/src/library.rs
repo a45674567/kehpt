@@ -8,7 +8,6 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 #[derive(clap::Args)]
@@ -44,6 +43,9 @@ enum Action {
         drive: String,
     },
     IndexPhotos {
+        /// Process at most this many previews that still need indexing
+        #[arg(long)]
+        batch_size: Option<usize>,
         #[arg(long)]
         drive: Option<String>,
     },
@@ -81,6 +83,9 @@ enum Action {
         dry_run: bool,
     },
     Transcribe {
+        /// Process at most this many clips that still need transcription
+        #[arg(long, conflicts_with = "force")]
+        batch_size: Option<usize>,
         drive: String,
         ids: Vec<i64>,
         #[arg(long)]
@@ -142,7 +147,7 @@ pub fn media(s: &str) -> bool {
     crate::video::supported(s) || matches!(s, "mp3" | "wav" | "ogg" | "m4a" | "flac")
 }
 fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
-    let data=Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
+    let data=crate::video::ffprobe()?.args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
     let v: Value = serde_json::from_slice(&data.stdout)?;
     let mut info = json!({});
     for item in v["streams"].as_array().context("No streams")? {
@@ -761,7 +766,7 @@ pub fn run(args: Library) -> Result<Value> {
             );
             let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth, places)?;
             if semantic {
-                report["search"] = models::index(&dir, &conn, Some(&name))?;
+                report["search"] = models::index(&dir, &conn, Some(&name), None)?;
             }
             Ok(report)
         }
@@ -769,7 +774,10 @@ pub fn run(args: Library) -> Result<Value> {
             crate::people::index(&dir, &mut conn, drive.as_deref(), clear)
         }
         Action::IndexVideos { drive } => crate::video::index(&dir, &mut conn, &drive),
-        Action::IndexPhotos { drive } => models::index(&dir, &conn, drive.as_deref()),
+        Action::IndexPhotos { drive, batch_size } => {
+            ensure!(batch_size != Some(0), "Use a positive batch size");
+            models::index(&dir, &conn, drive.as_deref(), batch_size)
+        }
         Action::ForgetSearch { name } => {
             forget(&conn, &name)?;
             Ok(json!({"removed":name}))
@@ -801,8 +809,18 @@ pub fn run(args: Library) -> Result<Value> {
             ids,
             language,
             force,
+            batch_size,
         } => {
-            let all=rows(&conn,"SELECT a.*,d.root,t.version,t.requested FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN speech t ON t.asset=a.id WHERE a.present=1 AND d.name=?",[drive])?;
+            ensure!(batch_size != Some(0), "Use a positive batch size");
+            let all = rows(
+                &conn,
+                "SELECT a.*,d.root,t.version,t.requested,m.info FROM assets a
+                 JOIN drives d ON a.drive=d.id
+                 LEFT JOIN media m ON m.asset=a.id
+                 LEFT JOIN speech t ON t.asset=a.id
+                 WHERE a.present=1 AND d.name=? ORDER BY a.id",
+                [drive],
+            )?;
             let eligible = all
                 .iter()
                 .filter(|r| {
@@ -815,20 +833,44 @@ pub fn run(args: Library) -> Result<Value> {
                 "No matching media"
             );
             let mut done = 0;
+            let mut cached = 0;
+            let mut silent = 0;
             for r in &eligible {
+                // A deep scan can establish that a clip has no audio track.
+                // Missing probe data is inconclusive, so still try those clips.
+                if ids.is_empty()
+                    && serde_json::from_str::<Value>(text(&r["info"])).is_ok_and(|info| {
+                        info.get("Video").is_some() && info.get("Audio").is_none()
+                    })
+                {
+                    silent += 1;
+                    continue;
+                }
                 if !force
                     && r["version"] == models::SPEECH
                     && r["requested"].as_str() == language.as_deref()
                 {
+                    cached += 1;
+                    continue;
+                }
+                if batch_size == Some(done) {
                     continue;
                 }
                 let path = source(r)?;
-                let (lang, segments, body) = models::transcribe(&path, language.as_deref())?;
+                let (lang, segments, body) = models::transcribe(&path, language.as_deref())
+                    .with_context(|| format!("Transcribing {}", text(&r["path"])))?;
                 source(r)?;
                 ensure!(conn.execute("INSERT OR REPLACE INTO speech SELECT id,?,?,?,?,? FROM assets WHERE id=? AND size=? AND mtime=? AND present=1",params![models::SPEECH,language,lang,body,segments.to_string(),r["id"],r["size"],r["mtime"]])?==1,"Source changed during transcription");
                 done += 1;
             }
-            Ok(json!({"transcribed":done,"cached":eligible.len()-done}))
+            let mut result = json!({"transcribed":done,"cached":cached});
+            if batch_size.is_some() {
+                result["remaining"] = json!(eligible.len() - done - cached - silent);
+            }
+            if silent > 0 {
+                result["no_audio"] = json!(silent);
+            }
+            Ok(result)
         }
         Action::Cloud { .. } => unreachable!(),
         Action::Browse {

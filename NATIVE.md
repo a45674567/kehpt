@@ -210,6 +210,28 @@ kehpt library forget-search Ceremony
 
 A saved search stores the query and filters. Its contents can change when you rescan, add a tag or change an album. Reusing a name replaces the search. Select **×** beside a search to remove it. Files and albums stay in place. Older versions continue to see text-only searches. Filtered searches are hidden in versions that cannot apply the filters.
 
+### Set up photo and speech search in Desktop
+
+On main, open **Library → Photo and speech search**. The model downloads and processing are optional. Use only trusted local programs and libraries. Installers do not include these extra tools.
+
+1. Choose **Download CLIP** for visual search or **Download Whisper Tiny** for speech. Each button uses curl and HTTPS to fetch only the selected model files from Hugging Face. Kehpt checks SHA-256 and reuses verified files. It does not send media, filenames or transcripts to the model host.
+2. For CLIP, select the ONNX Runtime shared library supporting API 20. For speech, select the **whisper-cli** and **FFmpeg** executables. Choose **FFprobe** before a deep scan to read stream metadata and skip video clips without audio. You can skip tools already configured on your system. Picker choices last until you quit. **Clear** restores the system setting.
+3. Scan a folder with a drive name or enter the name of a previously scanned drive. A light or deep scan supplies photo previews. Use a deep scan and **Index video frames** to include a representative frame per supported video.
+4. Choose **Index photo previews** or **Transcribe recordings**. Leave the language blank for automatic detection or enter a Whisper language code such as `en`. A language change replaces each completed transcript. Keep the drive connected for transcription. Allow about 115 MB of temporary disk space per hour of audio in the longest clip.
+5. The first batch defaults to 250 previews or 10 clips. Repeat until **Remaining** reaches zero or select **Process all remaining files on this drive**. Batches skip completed work with the same settings. A failure stops that batch and preserves completed files. Check any reported source or tool problem before retrying.
+6. Open **Browse library**. Choose **Photo content** to describe an image or **Text & speech** to find words. The catalogue retains the index and transcript text offline. Reconnect the source for playback.
+
+CLI equivalents for a drive already scanned as Archive follow.
+
+```sh
+kehpt setup --library-only --search
+kehpt setup --library-only --speech
+kehpt library index-photos --drive Archive --batch-size 250
+kehpt library transcribe Archive --language en --batch-size 10
+```
+
+Omit `--batch-size` for the whole drive. A forced transcription cannot be batched. For command-line tool selection set `ORT_DYLIB_PATH`, `KEHPT_WHISPER`, `KEHPT_FFMPEG` or `KEHPT_FFPROBE` to absolute file paths. See [dependencies](#format-and-model-dependencies).
+
 ### Measure library search and speech
 
 Use a dedicated deep-scanned drive with permission to evaluate the material. Keep the labels private and outside the indexed folder. Use `kehpt library find --drive Trial` to look up IDs and label all relevant results before checking the ranking. Prepare semantic indexes or speech transcripts first if you want to test those features. The evaluator reads the existing catalogue in a single snapshot, even if the drive is disconnected.

@@ -1340,3 +1340,64 @@ fn selection_rejects_ambiguous_groups_without_erasing_existing_picks() {
     run(t, &["cull", "shoot", "--stages", "select", "--no-export"]);
     assert_eq!(decisions(), before);
 }
+
+#[test]
+fn library_batches_reject_ambiguous_requests_and_skip_known_silent_video() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    fs::write(t.join("shoot/no-audio.mp4"), "sample").unwrap();
+    run(
+        t,
+        &[
+            "library", "scan", "shoot", "--name", "Trial A", "--depth", "deep",
+        ],
+    );
+    let db = Connection::open(t.join("store/catalog.sqlite3")).unwrap();
+    let changed=db.execute("UPDATE media SET info=? WHERE asset IN (SELECT id FROM assets WHERE path='no-audio.mp4')",[r#"{"Video":"h264"}"#]).unwrap();
+    assert_eq!(changed, 1);
+    drop(db);
+    let result = run(
+        t,
+        &[
+            "library",
+            "transcribe",
+            "--batch-size",
+            "2",
+            "--",
+            "Trial A",
+        ],
+    );
+    assert_eq!(
+        result,
+        json!({"cached":0,"remaining":0,"transcribed":0,"no_audio":1})
+    );
+    for args in [
+        &["setup", "--library-only"][..],
+        &["library", "transcribe", "Trial A", "--batch-size", "0"],
+        &[
+            "library",
+            "transcribe",
+            "Trial A",
+            "--force",
+            "--batch-size",
+            "1",
+        ],
+        &[
+            "library",
+            "index-photos",
+            "--drive=Trial A",
+            "--batch-size",
+            "0",
+        ],
+        &[
+            "library",
+            "index-photos",
+            "--drive=Missing",
+            "--batch-size",
+            "1",
+        ],
+    ] {
+        assert!(!invoke(t, args).status.success(), "{args:?}");
+    }
+    assert!(!t.join(".kehpt/models").exists());
+}

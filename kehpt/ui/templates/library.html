@@ -152,7 +152,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 {% if filters.mode %}
 <p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
 {% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached previews indexed{{ ' on this drive' if filters.drive else '' }}.
-{% if coverage.indexed < coverage.photos %}Run <code>kehpt library index-photos</code> to include new photos.{% endif %}
+{% if coverage.indexed < coverage.photos %}In Desktop, end this session and choose Library → Photo and speech search → Index photo previews. You can also run <code>kehpt library index-photos</code>.{% endif %}
 {% endif %}</p>
 {% endif %}
 {% if filters.drive and not filters.place and not filters.duplicates and (folders or filters.folder) %}

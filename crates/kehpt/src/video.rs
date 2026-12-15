@@ -5,6 +5,26 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{fs, io::Write, path::PathBuf, process::Command};
 
+// A desktop file picker can supply an exact program path for this session
+// without adding an arbitrary folder of executables to the search path.
+fn tool(key: &str, default: &str) -> Result<Command> {
+    let Some(value) = std::env::var_os(key) else {
+        return Ok(Command::new(default));
+    };
+    let path = PathBuf::from(value);
+    ensure!(
+        path.is_absolute() && path.is_file(),
+        "Choose a trusted absolute path for {default}"
+    );
+    Ok(Command::new(path))
+}
+pub fn ffmpeg() -> Result<Command> {
+    tool("KEHPT_FFMPEG", "ffmpeg")
+}
+pub fn ffprobe() -> Result<Command> {
+    tool("KEHPT_FFPROBE", "ffprobe")
+}
+
 #[derive(clap::Args)]
 pub struct Video {
     source: PathBuf,
@@ -32,7 +52,7 @@ fn run(command: &mut Command, step: &str) -> Result<Vec<u8>> {
 }
 const FORMATS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mxf";
 fn inspect(path: &std::path::Path) -> Result<Value> {
-    let raw=crate::bounded::output(Command::new("ffprobe").args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
+    let raw=crate::bounded::output(ffprobe()?.args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
         "-show_entries","stream=codec_type,codec_name,width,height,color_transfer,field_order,duration:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),512*1024,"ffprobe","Cannot inspect this clip. Check the container and codec.")?;
     let data: Value = serde_json::from_slice(&raw)?;
     let streams = data["streams"].as_array().context("No media streams")?;
@@ -96,7 +116,7 @@ pub fn review(asset: &Value, start: u64) -> Result<crate::web::Reply> {
         (start as f64) < length,
         "Start time is past the end of the clip"
     );
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = ffmpeg()?;
     cmd.args([
         "-nostdin",
         "-v",
@@ -203,8 +223,8 @@ pub fn export(args: &Video) -> Result<Value> {
     let stage = tempfile::Builder::new()
         .prefix(".kehpt-video-")
         .tempdir_in(parent)?;
-    let ffmpeg = || {
-        let mut cmd = Command::new("ffmpeg");
+    let render = || -> Result<Command> {
+        let mut cmd = ffmpeg()?;
         cmd.current_dir(stage.path())
             .env("OMP_NUM_THREADS", "4")
             .args([
@@ -220,7 +240,7 @@ pub fn export(args: &Video) -> Result<Value> {
             ])
             .arg(&src)
             .args(["-map", "0:V:0", "-filter_threads", "2"]);
-        cmd
+        Ok(cmd)
     };
     let mut filters = Vec::new();
     if input["interlaced"] == true {
@@ -228,7 +248,7 @@ pub fn export(args: &Video) -> Result<Value> {
     }
     if args.stabilize {
         run(
-            ffmpeg().args([
+            render()?.args([
                 "-an",
                 "-vf",
                 &video_filter(
@@ -269,7 +289,7 @@ pub fn export(args: &Video) -> Result<Value> {
         .tempfile_in(stage.path())?
         .into_temp_path();
     run(
-        ffmpeg()
+        render()?
             .args([
                 "-map",
                 "0:a:0?",
@@ -347,7 +367,7 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         if !target.is_file() {
             let info = inspect(&file)?;
             let jpeg = run(
-                Command::new("ffmpeg")
+                ffmpeg()?
                     .args([
                         "-nostdin",
                         "-v",

@@ -78,7 +78,8 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
             ])
             .arg(tmp.path())
             .arg(url)
-            .status()?
+            .status()
+            .context("Install curl on PATH for the optional model download")?
             .success()
             && digest(tmp.path())? == expected,
         "Failed to download and verify {name}"
@@ -86,8 +87,15 @@ pub fn file(index: usize, install: bool) -> Result<PathBuf> {
     tmp.persist(&path)?;
     Ok(path)
 }
-pub fn setup(search: bool, speech: bool) -> Result<Value> {
-    let mut files = vec![file(4, true)?];
+pub fn setup(search: bool, speech: bool, library_only: bool) -> Result<Value> {
+    ensure!(
+        !library_only || search || speech,
+        "Choose --search or --speech with --library-only"
+    );
+    let mut files = vec![];
+    if !library_only {
+        files.push(file(4, true)?);
+    }
     if search {
         for i in 0..3 {
             files.push(file(i, true)?);
@@ -95,6 +103,9 @@ pub fn setup(search: bool, speech: bool) -> Result<Value> {
     }
     if speech {
         files.push(file(3, true)?);
+    }
+    if library_only {
+        return Ok(json!({"verified":files}));
     }
     Ok(
         json!({"verified":files,"faces":"Set KEHPT_MEDIAPIPE_1_4 for landmark scoring. Haar scoring is built in."}),
@@ -142,12 +153,25 @@ fn image_vector(model: &mut Session, path: &Path) -> Result<Vec<f32>> {
     let out = model.run(ort::inputs!["pixel_values"=>tensor])?;
     normalized(out[0].try_extract_tensor::<f32>()?.1)
 }
-pub fn index(dir: &Path, conn: &Connection, drive: Option<&str>) -> Result<Value> {
-    let assets=rows(conn,"SELECT a.id,a.preview FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview AND v.version=? WHERE a.present=1 AND a.preview IS NOT NULL AND v.asset IS NULL AND (? IS NULL OR d.name=?)",params![VERSION,drive,drive])?;
+pub fn index(
+    dir: &Path,
+    conn: &Connection,
+    drive: Option<&str>,
+    batch_size: Option<usize>,
+) -> Result<Value> {
+    if let Some(name) = drive {
+        ensure!(
+            conn.prepare("SELECT 1 FROM drives WHERE name=?")?
+                .exists([name])?,
+            "Unknown drive. Scan it first or check its name."
+        );
+    }
+    let assets=rows(conn,"SELECT a.id,a.preview FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN photo_vectors v ON v.asset=a.id AND v.preview=a.preview AND v.version=? WHERE a.present=1 AND a.preview IS NOT NULL AND v.asset IS NULL AND (? IS NULL OR d.name=?) ORDER BY a.id",params![VERSION,drive,drive])?;
+    let available = assets.len();
     let mut done = 0;
     if !assets.is_empty() {
         let mut model = session(2)?;
-        for r in assets {
+        for r in assets.into_iter().take(batch_size.unwrap_or(available)) {
             let path = preview(dir, text(&r["preview"]))?;
             let vec: Vec<u8> = image_vector(&mut model, &path)?
                 .iter()
@@ -156,7 +180,11 @@ pub fn index(dir: &Path, conn: &Connection, drive: Option<&str>) -> Result<Value
             done+=conn.execute("INSERT OR REPLACE INTO photo_vectors(asset,preview,version,vector) SELECT id,preview,?,? FROM assets WHERE id=? AND preview=? AND present=1",params![VERSION,vec,int(&r["id"]),text(&r["preview"])])?;
         }
     }
-    Ok(json!({"indexed":done}))
+    let mut result = json!({"indexed":done});
+    if batch_size.is_some() {
+        result["remaining"] = json!(available - done);
+    }
+    Ok(result)
 }
 pub fn preview(dir: &Path, name: &str) -> Result<PathBuf> {
     ensure!(
@@ -227,7 +255,7 @@ pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, St
         "Invalid language code"
     );
     ensure!(
-        Command::new("ffmpeg")
+        crate::video::ffmpeg()?
             .args([
                 "-nostdin",
                 "-v",
@@ -239,7 +267,8 @@ pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, St
             .arg(p)
             .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
             .arg(&audio)
-            .status()?
+            .status()
+            .context("Choose FFmpeg in Library or install it on PATH")?
             .success(),
         "FFmpeg audio extraction failed"
     );
@@ -252,7 +281,8 @@ pub fn transcribe(p: &Path, language: Option<&str>) -> Result<(String, Value, St
             .arg("-f")
             .arg(audio)
             .stdout(std::process::Stdio::null())
-            .status()?
+            .status()
+            .context("Choose whisper-cli in Library or install it on PATH")?
             .success(),
         "Whisper inference failed"
     );

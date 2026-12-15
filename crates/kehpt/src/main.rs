@@ -63,6 +63,9 @@ enum Command {
         search: bool,
         #[arg(long)]
         speech: bool,
+        /// Download only the requested library models, skipping face landmarks
+        #[arg(long)]
+        library_only: bool,
     },
 
     Config,
@@ -302,7 +305,11 @@ fn run(command: Command) -> Result<Value> {
         } => install::run(&directory, sha256.as_deref(), rollback),
         Command::Library(args) => library::run(args),
 
-        Command::Setup { search, speech } => models::setup(search, speech),
+        Command::Setup {
+            search,
+            speech,
+            library_only,
+        } => models::setup(search, speech, library_only),
 
         Command::Config => reports::config(),
         Command::Stats { directory } => reports::stats(&directory),
