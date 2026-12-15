@@ -10,9 +10,11 @@ check_no_python() {
     exit 1
   fi
 }
+previous=/trial/previous.deb
+if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc3 ]]; then previous=/trial/previous-rc3.deb; fi
 check_no_python
 apt-get update -qq -o APT::Update::Error-Mode=any
-apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri /trial/previous.deb
+apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri "$previous"
 useradd --create-home --shell /bin/bash photographer
 export KEHPT_UPGRADE_PROJECT=/home/photographer/project
 export KEHPT_TEST_PACKAGE=/usr/lib/kehpt
@@ -22,11 +24,11 @@ for phase in initial upgrade rollback reinstall; do
   case "$phase" in
     initial) ;;
     upgrade|reinstall) apt-get install -y --no-install-recommends /trial/candidate.deb ;;
-    rollback) apt-get install -y --no-install-recommends --allow-downgrades /trial/previous.deb ;;
+    rollback) apt-get install -y --no-install-recommends --allow-downgrades "$previous" ;;
   esac
   check_no_python
   test -f /usr/share/applications/kehpt.desktop
-  if [[ $phase == upgrade || $phase == reinstall ]]; then
+  if [[ $phase == upgrade || $phase == reinstall || ${KEHPT_UPGRADE_BASELINE:-rc1} == rc3 ]]; then
     test "$(readlink -f /usr/bin/kehpt)" = "$KEHPT_TEST_PACKAGE/kehpt"
     runuser -u photographer -- kehpt --version
   else

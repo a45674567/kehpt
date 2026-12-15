@@ -1,5 +1,10 @@
 # Changelog
 
+## Desktop 0.5.0-rc.4 · Unreleased
+
+- Check XMP destinations before export and verify the original packet again just before replacement. Preserve new sidecars and stop on ambiguous names.
+- Test upgrade, rollback and reinstall against both RC 1 and RC 3. Compare automatic picks and rendered colour on a fresh four-frame chart during each transition.
+
 ## Desktop 0.5.0-rc.3 · Horizon
 
 - Applied Horizon Wide artwork, type and controls to the Rust app, local browser pages and proof exports.

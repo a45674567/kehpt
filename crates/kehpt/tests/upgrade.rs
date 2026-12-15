@@ -51,7 +51,11 @@ fn project_survives_installer_change() {
     let app = Installation::new(&project);
     let phase = env::var("KEHPT_UPGRADE_PHASE").unwrap();
     let expected_version = match phase.as_str() {
-        "initial" | "rollback" => "0.5.0-rc.1",
+        "initial" | "rollback" => match env::var("KEHPT_UPGRADE_BASELINE").as_deref() {
+            Ok("rc3") => "0.5.0-rc.3",
+            Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
+            _ => panic!("Unknown upgrade baseline"),
+        },
         "upgrade" | "reinstall" => env!("CARGO_PKG_VERSION"),
         _ => panic!("Unknown installer phase"),
     };
@@ -111,10 +115,88 @@ fn project_survives_installer_change() {
         "Editor and proof return disagree"
     );
     match phase.as_str() {
-        "rollback" => assert!(jpeg == delivered("initial"), "RC 1 render changed"),
+        "rollback" => assert!(jpeg == delivered("initial"), "Baseline render changed"),
         "reinstall" => assert!(jpeg == delivered("upgrade"), "Candidate render changed"),
         _ => (),
     }
     assert!(fs::read(project.join("shoot/photo.dng")).unwrap() == dng::test_negative());
+    compare_chart(&app, &phase);
     println!("Verified {phase} with Kehpt {expected_version}");
+}
+
+// Use a fresh project per phase so this comparison cannot pass by using a
+// previous engine's cached scores or previews. The existing project above
+// separately exercises migration and persistence.
+fn compare_chart(app: &Installation, phase: &str) {
+    let shoot = format!("chart-{phase}");
+    let folder = app.path().join(&shoot);
+    fs::create_dir(&folder).unwrap();
+    let sharp = image::RgbImage::from_fn(256, 192, |x, y| {
+        let red = if (x / 8 + y / 8) % 2 == 0 { 200 } else { 90 };
+        image::Rgb([red, (80 + y / 2) as u8, (80 + x / 2) as u8])
+    });
+    sharp.save(folder.join("focus.jpg")).unwrap();
+    image::imageops::blur(&sharp, 5.)
+        .save(folder.join("soft.jpg"))
+        .unwrap();
+    for (name, value) in [("dark", 0), ("clipped", 255)] {
+        image::RgbImage::from_pixel(256, 192, image::Rgb([value; 3]))
+            .save(folder.join(format!("{name}.jpg")))
+            .unwrap();
+    }
+    let truth = format!("{shoot}.txt");
+    fs::write(app.path().join(&truth), "focus.jpg\n").unwrap();
+    let count = app.run(&[
+        "cull",
+        &shoot,
+        "--genre",
+        "landscape",
+        "--count",
+        "1",
+        "--no-export",
+    ]);
+    assert_eq!(count["total_images"], 4);
+    let metrics = app.run(&["eval", &shoot, &truth]);
+    assert_eq!(metrics["matched"], 1);
+    assert_eq!(metrics["recall"], 1.0, "{metrics}");
+    assert_eq!(metrics["precision"], 1.0, "{metrics}");
+    let out = format!("render-{phase}");
+    let result = app.run(&[
+        "develop",
+        &shoot,
+        &out,
+        "--exposure",
+        "0.25",
+        "--shadows",
+        "20",
+        "--vignette",
+        "-27",
+    ]);
+    assert_eq!(result["rendered"], 1);
+    let render = |dir: &str| {
+        let files = fs::read_dir(app.path().join(dir)).unwrap();
+        let jpg = files
+            .flatten()
+            .map(|f| f.path())
+            .find(|p| p.extension().is_some_and(|ext| ext == "jpg"))
+            .unwrap();
+        image::open(jpg).unwrap().into_rgb8()
+    };
+    let candidate = render(&out);
+    assert_eq!(candidate.dimensions(), (256, 192));
+    if phase != "initial" {
+        let reference = render("render-initial");
+        assert_eq!(candidate.dimensions(), reference.dimensions());
+        let delta: u64 = candidate
+            .iter()
+            .zip(reference.iter())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        let mean = delta as f64 / candidate.len() as f64;
+        println!("{phase} chart mean absolute RGB difference {mean:.4}");
+        assert!(
+            mean <= 1.,
+            "Chart changed by more than one 8-bit level on average"
+        );
+    }
 }

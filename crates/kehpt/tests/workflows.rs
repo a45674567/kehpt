@@ -925,3 +925,59 @@ fn renamed_photos_do_not_inherit_another_frames_planned_sidecar() {
         }
     }
 }
+
+#[test]
+fn export_preflights_all_destinations_before_backups_or_writes() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch("UPDATE selections SET selected=(image_id=1)")
+        .unwrap();
+    let first = t.join("shoot/frame-1.xmp");
+    fs::write(&first, b"client edits").unwrap();
+    let second = t.join("shoot/frame-2.XMP");
+    fs::create_dir(&second).unwrap();
+    for mode in [&["--dry-run"][..], &[]] {
+        let mut args = vec!["export", "shoot", "--overwrite-sidecars"];
+        args.extend_from_slice(mode);
+        let result = invoke(t, &args);
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("Not a sidecar"));
+        assert_eq!(fs::read(&first).unwrap(), b"client edits");
+        assert!(!first.with_extension("xmp.kehpt-bak").exists());
+        assert!(!t.join("shoot/kehpt_selections.csv").exists());
+    }
+    fs::remove_dir(&second).unwrap();
+    fs::write(&second, b"another edit").unwrap();
+    let report = run(t, &["export", "shoot", "--overwrite-sidecars", "--dry-run"]);
+    assert_eq!(report["backed_up"], 2);
+    assert_eq!(fs::read(&first).unwrap(), b"client edits");
+    assert_eq!(fs::read(&second).unwrap(), b"another edit");
+    assert!(!t.join("shoot/frame-2.XMP.kehpt-bak").exists());
+    let report = run(t, &["export", "shoot", "--overwrite-sidecars"]);
+    assert_eq!(report["backed_up"], 2);
+    assert_eq!(
+        fs::read(t.join("shoot/frame-2.XMP.kehpt-bak")).unwrap(),
+        b"another edit"
+    );
+}
+
+#[test]
+fn distinct_upper_and_lower_case_sidecars_are_ambiguous() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let lower = t.join("shoot/frame-1.xmp");
+    let upper = t.join("shoot/frame-1.XMP");
+    fs::write(&lower, "lower").unwrap();
+    if upper.exists() {
+        return;
+    } // Case-insensitive volume.
+    fs::write(&upper, "upper").unwrap();
+    let out = invoke(t, &["export", "shoot", "--overwrite-sidecars"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Ambiguous XMP files"));
+    assert_eq!(fs::read(&lower).unwrap(), b"lower");
+    assert_eq!(fs::read(&upper).unwrap(), b"upper");
+}

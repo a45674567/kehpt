@@ -108,11 +108,15 @@ pub fn digest(p: &Path) -> Result<String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
-pub fn atomic(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+pub fn stage(path: &Path, data: &[u8]) -> Result<NamedTempFile> {
     ensure!(!path.is_symlink(), "Refusing symlink");
     let mut stage = NamedTempFile::new_in(path.parent().context("Missing parent folder")?)?;
     stage.write_all(data)?;
     stage.as_file().sync_all()?;
+    Ok(stage)
+}
+pub fn atomic(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+    let stage = stage(path, data)?;
     if replace {
         stage.persist(path)?;
     } else {

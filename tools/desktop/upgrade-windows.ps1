@@ -3,6 +3,7 @@ $ErrorActionPreference = "Stop"
 if ($env:KEHPT_TRIAL_ENVIRONMENT -ne "github-hosted") {
     throw "Use a fresh GitHub-hosted Windows runner for installer transitions"
 }
+$previous = if ($env:KEHPT_UPGRADE_BASELINE -eq "rc3") { "previous-rc3" } else { "previous" }
 $trial = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
 $dest = Join-Path $trial "Kehpt Desktop"
 $env:KEHPT_TEST_PACKAGE = $dest
@@ -15,7 +16,7 @@ function Invoke-KehptTrialProcess($file, $options) {
 $flags = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 try {
     foreach ($phase in "initial", "upgrade", "rollback", "reinstall") {
-        $package = if ($phase -in "initial", "rollback") { "previous" } else { "candidate" }
+        $package = if ($phase -in "initial", "rollback") { $previous } else { "candidate" }
         Invoke-KehptTrialProcess "build\upgrade\$package.exe" "$flags /DIR=`"$dest`""
         Invoke-KehptTrialProcess "$dest\kehpt-desktop.exe" "--check-install"
         $env:KEHPT_UPGRADE_PHASE = $phase

@@ -1,10 +1,10 @@
-# Kehpt Desktop RC 3 and Python reference 0.5.0rc1
+# Kehpt Desktop RC 4 development and Python reference 0.5.0rc1
 
-[Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
+[Desktop RC 3](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.3) shipped from e6b1346 with the Horizon identity. [Desktop RC 2](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.2) shipped from a6bfa44. [Desktop RC 1](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.1) remains available for upgrade and rollback tests. See [setup](NATIVE.md), [feature coverage](GOALS.md) and [field checks](RELEASE.md).
 
 ## Native candidate
 
-The Rust engine and desktop app now use 0.5.0-rc.3. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1 installers and a generated camera file. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
+The Rust engine and desktop app now use 0.5.0-rc.4 on main. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1 and RC 3 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
 

@@ -59,7 +59,8 @@ impl Installation {
             if matches!(
                 std::env::var("KEHPT_UPGRADE_PHASE").as_deref(),
                 Ok("initial" | "rollback")
-            ) {
+            ) && std::env::var("KEHPT_UPGRADE_BASELINE").as_deref() != Ok("rc3")
+            {
                 cmd.env("KEHPT_LIBRAW", raw);
             } else {
                 cmd.env_remove("KEHPT_LIBRAW");

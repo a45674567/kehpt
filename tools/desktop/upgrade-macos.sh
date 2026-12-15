@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Simulate Finder's replace operation in a private Applications directory.
 set -euo pipefail
+previous=build/upgrade/previous.dmg
+if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc3 ]]; then previous=build/upgrade/previous-rc3.dmg; fi
 trial=$(mktemp -d)
 app="$trial/Applications/Kehpt.app"
 export KEHPT_UPGRADE_PROJECT="$trial/Client shoot"
@@ -18,7 +20,7 @@ install_image() {
 }
 for phase in initial upgrade rollback reinstall; do
   case "$phase" in
-    initial) install_image build/upgrade/previous.dmg ;;
+    initial) install_image "$previous" ;;
     upgrade)
       mv "$app" "$trial/Original.app"
       install_image build/upgrade/candidate.dmg

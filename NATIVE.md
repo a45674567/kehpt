@@ -18,7 +18,7 @@ The desktop packages include the Rust engine and a dynamically loaded LibRaw bui
 
 ## Upgrade or restore the desktop app
 
-Main builds identify themselves as **0.5.0-rc.3**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+The published preview is **0.5.0-rc.3**. Source builds on main identify themselves as **0.5.0-rc.4**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -85,6 +85,8 @@ Each confirmed import creates a run under `kehpt_import_logs` in the library. Th
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.
 
 Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
+
+**Protect sidecars** on main by checking the plan with `kehpt export SHOOT --dry-run`. Resolve ambiguous pairs such as two distinct files named `frame.xmp` and `frame.XMP` before you export. The application checks destinations before writing and rechecks each existing packet against its original SHA-256 after staging. If an editor saved a change in the meantime, review it before retrying. Stop other metadata writers while exporting. The filesystem cannot lock out a separate editor between the final check and rename. Earlier writes in a batch can remain if a later file changes.
 
 **Preview proofs** with Desktop RC 2 or later. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
 

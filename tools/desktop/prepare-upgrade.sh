@@ -6,29 +6,36 @@ mkdir -p "$out"
 case "$(uname -s)" in
   Darwin)
     file=Kehpt-macOS-arm64.dmg
+    rc3=1e77cf92146d42b6a13d9ebe2dce69782743f5d7d5d190e50eaf5d84ac350284
     expected=64ca0d896530d151a04f72d51037e1ac453f9378c748180a0a7a8c5b2b4ecf19
     ;;
   Linux)
     file=Kehpt-Linux-amd64.deb
+    rc3=1b022da4f5cbb92853dc97bac5d7345a16e7fb6aeb750a8d78aafe58786a487e
     expected=b93c5e0a71aab4085097a8f314f3cb0da8062b626c164a8b9783f49156f3c2ae
     ;;
   MINGW*|MSYS*)
     file=Kehpt-Windows-x64.exe
+    rc3=b961266d705fa0317ce13749c9ef7c438237a0eea1c43d94aa2a1def4c1891d4
     expected=fd226144960964392db63b2c41aa4a61f99123f1a09925250b5b2f2731addc6f
     ;;
   *) exit 1 ;;
 esac
 ext=${file##*.}
-baseline="$out/previous.$ext"
-if [[ ! -f "$baseline" ]]; then
-  curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
-    "https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.1/$file" -o "$baseline"
-fi
-if command -v sha256sum >/dev/null; then
-  echo "$expected  $baseline" | sha256sum -c -
-else
-  echo "$expected  $baseline" | shasum -a 256 -c -
-fi
+verify_baseline() {
+  local version="$1" expected="$2" baseline="$3"
+  if [[ ! -f "$baseline" ]]; then
+    curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+      "https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.$version/$file" -o "$baseline"
+  fi
+  if command -v sha256sum >/dev/null; then
+    echo "$expected  $baseline" | sha256sum -c -
+  else
+    echo "$expected  $baseline" | shasum -a 256 -c -
+  fi
+}
+verify_baseline 1 "$expected" "$out/previous.$ext"
+verify_baseline 3 "$rc3" "$out/previous-rc3.$ext"
 cp "build/installers/$file" "$out/candidate.$ext"
 stage_check() {
   local suite="$1" target="$2" harness

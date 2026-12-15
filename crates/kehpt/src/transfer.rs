@@ -1,8 +1,10 @@
+mod sidecars;
 use crate::{photo::*, storage::*};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Local};
 use rusqlite::Connection;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -82,17 +84,6 @@ fn owned(s: &str) -> Option<bool> {
         ),
     )
 }
-fn sidecar(p: &Path) -> PathBuf {
-    let lower = p.with_extension("xmp");
-    if lower.exists() || lower.is_symlink() {
-        return lower;
-    }
-    let upper = p.with_extension("XMP");
-    if upper.exists() || upper.is_symlink() {
-        return upper;
-    }
-    lower
-}
 pub fn export(
     dir: &Path,
     conn: &Connection,
@@ -118,7 +109,9 @@ pub fn export(
         "confidence",
         "reason",
     ])?;
-    // Check the entire set before writing the first sidecar.
+    // Resolve unsafe or ambiguous destinations before writing any files.
+    let out = out.map(destination).transpose()?;
+    let mut plans = Vec::new();
     let selected = selections(conn)?;
     for v in &selected {
         let p = within(dir, Path::new(text(&v["path"])))?;
@@ -154,33 +147,16 @@ pub fn export(
             text(&v["reason"]),
         ])?;
         let p = within(dir, Path::new(text(&v["path"])))?;
-        let dest = within(dir, &sidecar(&p))?;
-        if !p.is_file() || !seen.insert(utf(&dest)?.to_lowercase()) {
+        if !p.is_file() || !seen.insert(utf(&p.with_extension("xmp"))?.to_lowercase()) {
             skipped += 1;
             continue;
         }
-        let existing = dest.try_exists()?;
-        if existing {
-            let meta = dest.metadata()?;
-            ensure!(meta.is_file(), "Not a sidecar");
-            let ours = meta.len() <= 65536
-                && fs::read_to_string(&dest)
-                    .ok()
-                    .and_then(|s| owned(&s.replace("\r\n", "\n")))
-                    == Some(true);
-            if !ours {
-                if !overwrite {
-                    protected += 1;
-                    continue;
-                }
-                if !dry {
-                    let hash = digest(&dest)?;
-                    let backup = dest.with_file_name(format!("{}.kehpt-bak", file_name(&dest)?));
-                    let backup = unique(&backup, &hash)?;
-                    copy_verified(&dest, &backup, &hash)?;
-                }
-                backed += 1;
-            }
+        let Some(plan) = sidecars::Sidecar::plan(&p, overwrite)? else {
+            protected += 1;
+            continue;
+        };
+        if plan.backup.is_some() {
+            backed += 1;
         }
         let label = match text(&v["colour_label"]) {
             "green" => "Green",
@@ -204,16 +180,24 @@ pub fn export(
             &env!("CARGO_PKG_VERSION").replace("-rc.", "rc"),
         );
         roxmltree::Document::parse(&packet)?;
-        if !dry {
-            atomic(&dest, packet.as_bytes(), existing)?;
-            if let Some(to) = out {
-                let to = destination(to)?;
-                let hash = digest(&dest)?;
-                let target = unique(&to.join(file_name(&dest)?), &hash)?;
-                copy_verified(&dest, &target, &hash)?;
+        plans.push((p, plan, packet));
+        written += 1;
+    }
+    if !dry {
+        for (p, plan, packet) in plans {
+            let photo = within(dir, &p)?;
+            ensure!(
+                photo.is_file(),
+                "Missing original during export: {}",
+                photo.display()
+            );
+            plan.publish(dir, &photo, packet.as_bytes())?;
+            if let Some(to) = &out {
+                let hash = format!("{:x}", Sha256::digest(packet.as_bytes()));
+                let target = unique(&to.join(file_name(&plan.dest)?), &hash)?;
+                copy_verified(&plan.dest, &target, &hash)?;
             }
         }
-        written += 1;
     }
     if !dry && write_csv {
         atomic(&dir.join("kehpt_selections.csv"), &csv.into_inner()?, true)?;
