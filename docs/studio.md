@@ -1,6 +1,6 @@
 # Studio and Library
 
-This guide follows the source on `main`. For the downloadable installers, see the [Desktop RC 6 guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
+This guide covers [Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
 ## Import and monitor jobs
 

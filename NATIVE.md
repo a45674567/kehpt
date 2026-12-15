@@ -2,13 +2,13 @@
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
+See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
 
 ## Desktop workflow
 
-This guide covers [Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
+This guide covers [Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
 
-- **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. [Card suggestions](#card-suggestions) can fill in the destinations for you.
+- **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. Choose **Stop** to finish the current photo and any backup, then repeat the import to continue. [Card suggestions](#card-suggestions) can fill in the destinations for you.
 - **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
 - **Review** outlines the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
 - **Develop** opens in the same tab. Save your edits and use the back arrow to return to the selected photo in Review. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page.
@@ -33,7 +33,7 @@ The desktop packages include the Rust engine and a dynamically loaded LibRaw bui
 
 ## Upgrade or restore the desktop app
 
-This preview is **0.5.0-rc.6**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+This preview is **0.5.0-rc.7**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |

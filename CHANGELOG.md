@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Desktop 0.5.0-rc.7
 
 - Stop an import after the current photo, its sidecars and any backup finish verification. Run the same import again to reuse verified copies.
 - Save Library searches with a reference image and positive or negative descriptions. Kehpt warns if the reference has changed.
