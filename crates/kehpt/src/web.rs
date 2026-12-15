@@ -1,4 +1,9 @@
-use crate::{cull, edit, photo, retouch::backdrop, storage::*, transfer};
+use crate::{
+    cull, edit, photo,
+    retouch::{backdrop, gradient},
+    storage::*,
+    transfer,
+};
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, TransactionBehavior::Immediate};
 use serde_json::{json, Value};
@@ -542,7 +547,12 @@ pub fn review(
                         crate::retouch::read(&old)?
                     };
                     let background = if changed { None } else { backdrop::read(&old)? };
-                    let state = json!({"backdrop":background,"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
+                    let gradients = if changed {
+                        vec![]
+                    } else {
+                        gradient::read(&old)?
+                    };
+                    let state = json!({"gradients":gradients,"backdrop":background,"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
                     return html(edit::html(
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
@@ -556,6 +566,7 @@ pub fn review(
                 let settings = edit::validate(&data["settings"])?;
                 let spots = crate::retouch::read(&data)?;
                 let background = backdrop::read(&data)?;
+                let gradients = gradient::read(&data)?;
                 if path[2] == "copy" {
                     copied = Some(settings);
                     return json(json!({"copied":id}));
@@ -594,7 +605,7 @@ pub fn review(
                     set_meta(
                         &tx,
                         &key,
-                        &json!({"sha256":hash,"revision":revision,"settings":edit::stored(settings),"spots":spots,"backdrop":background}),
+                        &json!({"sha256":hash,"revision":revision,"settings":edit::stored(settings),"spots":spots,"backdrop":background,"gradients":gradients}),
                     )?;
                     tx.commit()?;
                     return json(json!({"revision":revision}));
@@ -619,7 +630,17 @@ pub fn review(
                 let mask_only =
                     path[2] == "preview" && data["show_mask"] == true && background.is_some();
                 backdrop::apply(&mut im, background, mask_only)?;
-                let curve = if mask_only {
+                let inspect = if path[2] == "preview" && !data["inspect_gradient"].is_null() {
+                    Some(serde_json::from_value::<usize>(
+                        data["inspect_gradient"].clone(),
+                    )?)
+                } else {
+                    None
+                };
+                if !mask_only {
+                    gradient::apply(&mut im, &gradients, inspect)?;
+                }
+                let curve = if mask_only || inspect.is_some() {
                     std::array::from_fn(|i| i as u8)
                 } else {
                     edit::render(&mut im, &settings, None)?.1

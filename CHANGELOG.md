@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Adjust exposure and saturation locally in Develop. Add up to eight linear or radial gradients per frame, inspect each mask and include the edits in proofs and delivery.
 - Keep likely exposure brackets together during culling and compare the frames from dark to light in Survey. Fix Enter closing a photo as soon as it opens from the grid.
 - Adjust vibrance and eight colour ranges in Develop with the LightCraft mixer adapted to sRGB. Import the corresponding Camera Raw XMP controls.
 - Measure ranked search results, speech word errors and confirmed face suggestions against private local references with `kehpt library evaluate`.

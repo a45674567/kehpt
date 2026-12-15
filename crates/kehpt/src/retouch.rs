@@ -1,6 +1,7 @@
 //! Per-frame repairs in oriented image coordinates. Each operation samples
 //! the result of earlier ones, before colour and grain are applied.
 pub mod backdrop;
+pub mod gradient;
 pub mod tracking;
 use anyhow::{ensure, Result};
 use image::{imageops, RgbImage};

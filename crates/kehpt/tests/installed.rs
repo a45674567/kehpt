@@ -1407,3 +1407,55 @@ fn brackets_survive_shortlist_limits_reselection_and_manual_decisions() {
         shutter_sample(&jpeg, 250)
     );
 }
+
+#[test]
+fn local_gradients_survive_reload_and_proofing_without_leaking_masks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let original = fs::read(t.join("shoot/portrait.jpg")).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut frame = server.state();
+    let before = server.post("/edit/1/download", &frame);
+    let linear = json!({"shape":"linear","start":[0.25,0.5],"end":[0.75,0.5],"exposure":1.0,"saturation":0,"feather":100,"invert":false});
+    let radial = json!({"shape":"radial","start":[0.5,0.5],"end":[0.75,0.5],"exposure":0.0,"saturation":-100,"feather":65,"invert":false});
+    frame["gradients"] = json!([linear, radial]);
+    frame["gradients"][0]["feather"] = json!(0);
+    server.request("/edit/1/save", Some(&frame), "", 400);
+    frame["gradients"][0]["feather"] = json!(100);
+    frame["inspect_gradient"] = json!(2);
+    server.request("/edit/1/preview", Some(&frame), "", 400);
+    frame["inspect_gradient"] = json!(1);
+    let mask = image::load_from_memory(&server.post("/edit/1/preview", &frame))
+        .unwrap()
+        .to_rgb8();
+    assert!(mask[(80, 60)].0.iter().all(|c| *c > 240));
+    assert!(mask[(20, 60)].0.iter().all(|c| *c < 15));
+    let after = server.post("/edit/1/download", &frame);
+    let rendered = image::load_from_memory(&after).unwrap().to_rgb8();
+    assert!(rendered[(20, 60)][1] > 72);
+    let centre = rendered[(80, 60)].0;
+    assert!(centre[0].abs_diff(centre[1]) < 6 && centre[1].abs_diff(centre[2]) < 6);
+    server.post("/edit/1/save", &frame);
+    let saved = server.state();
+    assert_eq!(saved["gradients"], frame["gradients"]);
+    assert!(saved.get("inspect_gradient").is_none());
+    assert!(after == server.post("/edit/1/download", &saved));
+    server.post("/edit/1/copy", &saved);
+    let pasted: Value = serde_json::from_slice(&server.post("/edit/1/paste-all", &saved)).unwrap();
+    assert!(pasted["settings"].get("gradients").is_none());
+    for (mode, folder, opts, expected) in [
+        ("develop", "saved", vec!["--saved-edits"], &after),
+        ("gallery", "proof", vec!["--saved-edits"], &after),
+        ("develop", "match", vec!["--match-edit", "1"], &before),
+    ] {
+        let mut args = vec![mode, "shoot", folder];
+        args.extend(opts);
+        pkg.run(&args);
+        assert!(&fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == expected);
+        let manifest = fs::read_to_string(t.join(folder).join("manifest.json")).unwrap();
+        assert_eq!(manifest.contains("\"gradients\""), folder == "saved");
+    }
+    assert_eq!(fs::read(t.join("shoot/portrait.jpg")).unwrap(), original);
+}

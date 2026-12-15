@@ -75,6 +75,11 @@ impl Editor {
                 crate::retouch::backdrop::read(&record)?,
                 false,
             )?;
+            crate::retouch::gradient::apply(
+                &mut image,
+                &crate::retouch::gradient::read(&record)?,
+                None,
+            )?;
             edit::render(&mut image, &settings, None)?;
             let jpeg = photo::delivery_jpeg(&image)?;
             ensure!(

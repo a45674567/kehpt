@@ -1,4 +1,9 @@
-use crate::{faces, photo::*, retouch::backdrop, storage::*};
+use crate::{
+    faces,
+    photo::*,
+    retouch::{backdrop, gradient},
+    storage::*,
+};
 use anyhow::{ensure, Context, Result};
 use image::{imageops, RgbImage};
 use kehpt_render::lightcraft::Finish;
@@ -154,13 +159,22 @@ fn soften_faces(im: &mut RgbImage, strength: f64) -> usize {
     }
     boxes.len()
 }
-fn linear(x: u8) -> f64 {
+pub(crate) fn linear(x: u8) -> f64 {
     let x = f64::from(x) / 255.;
     if x <= 0.04045 {
         x / 12.92
     } else {
         ((x + 0.055) / 1.055).powf(2.4)
     }
+}
+
+pub(crate) fn srgb(l: f64) -> u8 {
+    let s = if l <= 0.0031308 {
+        l * 12.92
+    } else {
+        1.055 * l.powf(1. / 2.4) - 0.055
+    };
+    (s * 255.).round_ties_even() as u8
 }
 
 /// Meter the unedited source, independent of the preview or delivery size.
@@ -230,12 +244,7 @@ pub fn render(
     for (i, table) in lut.iter_mut().enumerate() {
         for (j, entry) in table.iter_mut().enumerate() {
             let l = k * linear(j as u8);
-            let s = if l <= 0.0031308 {
-                l * 12.92
-            } else {
-                1.055 * l.powf(1. / 2.4) - 0.055
-            };
-            let mut b = (s * 255.).round_ties_even() as u8;
+            let mut b = srgb(l);
             if let Some(curves) = style {
                 b = curves[i][b as usize]
             }
@@ -550,6 +559,11 @@ pub fn batch(
             words,
             spots,
             if saved { backdrop::read(&edit)? } else { None },
+            if saved {
+                gradient::read(&edit)?
+            } else {
+                vec![]
+            },
             !saved && reference.as_ref().is_some_and(|a| r["group_id"] == a.group),
         ));
     }
@@ -583,7 +597,8 @@ pub fn batch(
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter, words, spots, background, align) in &files {
+        for (id, path, hash, settings, meter, words, spots, background, gradients, align) in &files
+        {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
@@ -608,6 +623,7 @@ pub fn batch(
             }
             crate::retouch::apply(&mut image, spots);
             backdrop::apply(&mut image, *background, false)?;
+            gradient::apply(&mut image, gradients, None)?;
             let (count, _) = render(&mut image, &settings, curves.as_deref())?;
             if let Some(lut) = &lut {
                 lut.apply(&mut image);
@@ -623,6 +639,9 @@ pub fn batch(
                 if *align {
                     entry["repair_reference"] = json!(args.track_repairs);
                     entry["matched_repairs"] = json!(spots.len());
+                }
+                if !gradients.is_empty() {
+                    entry["gradients"] = json!(gradients);
                 }
                 if let Some(b) = background {
                     entry["backdrop"] = json!(b);

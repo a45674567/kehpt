@@ -322,6 +322,14 @@ kehpt develop SHOOT Delivery --style studio.json
 
 Adaptive styles use 2–64 pairs. Kehpt gives more weight to examples with similar shadow, midtone and highlight levels in each channel. Unfamiliar lighting falls back towards the median curves. Turn adaptation off or omit `--adaptive` to learn one set of curves from one or more pairs. Both modes learn global colour and tone, without copying crops, masks or local retouching. Profiles contain curves and numerical summaries. Source paths and pixels stay out of the file. Keep the profile to repeat a delivery. The manifest records its SHA-256.
 
+### Adjust part of a photo with gradients
+
+Open **Local gradients** in **Develop**. Choose **+ Linear**, click where the effect should be strongest, then click where it should end. For a sky, place the first point above the horizon and the second near it. Choose **+ Radial** and click the centre and outer edge to adjust a circular area. Press **Esc** to cancel placement.
+
+Each new gradient starts at −0.5 EV. Adjust **Exposure** and **Saturation**, or reduce **Feather** to narrow the transition. **Invert** swaps the affected and protected areas. **Show mask** displays the selected gradient in white over black. Use **Show result** to see the photo again. Choose any of up to eight gradients from the list to reposition or remove it.
+
+Save the edits on this frame. Kehpt applies the gradients after repairs and backdrop replacement, before global colour and tone. **Apply saved edits** includes them in delivery and proofs. Editor hand-off of rendered JPEGs includes them too. Copying a look and matching repairs skip gradients. The black-and-white mask stays out of exports. Older builds can discard gradients if you save the photo again.
+
 ### Replace a plain studio background
 
 In **Develop**, open **Studio backdrop**. Choose a replacement colour, select **Pick background**, then click a plain area in the photo. Adjust **Tolerance** to include more or fewer similar colours in the connected area. Reduce **Opacity** to retain some of the original texture and shadows.
