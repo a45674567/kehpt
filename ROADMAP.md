@@ -38,7 +38,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Remaining milestones
 
-1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
+1. Extend the [three-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
 2. Add brush and subject masks and camera profile import. Validate learned styles on held-out, colour-managed reference shoots.
 3. Run the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
 4. Validate remote playback and seeking with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.

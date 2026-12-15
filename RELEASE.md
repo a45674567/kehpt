@@ -44,6 +44,20 @@ Set `KEHPT_TEST_PACKAGE` to the absolute directory containing an installed engin
 
 These 96 × 72 images exercise catalogue work with the Haar backend. Repeat on backed-up camera files for realistic decode costs, memory use, browser latency and culling quality.
 
+#### Local checks ahead of RC 5
+
+On a Linux workspace limited to two CPUs, three alternating runs of the 4,000-frame workload compared the build at `48a0447` with the change in `74d5916`. The decisions matched across the six runs. These medians describe that machine and workload. Use your own camera files to estimate production throughput.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Fresh cull | 5.24 s | 5.04 s |
+| Cached cull | 326 ms | 176 ms |
+| Selection only, two passes per run | 536 ms | 85 ms |
+
+The Linux engine also repeated the same decisions over four passes on 8,000 generated frames. A separate manual check used one Canon EOS 40D sRAW CR2, one Nikon D3S NEF and one Sigma SD9 X3F. Each original produced a 320 × 320 focus crop. With a linear and a radial gradient on each photo, full-size editor JPEGs matched the corresponding saved-edit deliveries byte for byte. The originals retained their SHA-256 hashes. Rescanning a catalogue with missing Sigma metadata restored the camera details and reused all three previews.
+
+This checks file handling on three examples. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
+
 ### Full-resolution rendering
 
 The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft vibrance, shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.

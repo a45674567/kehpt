@@ -295,6 +295,17 @@ fn scan(
             cached += 1;
             let id = int(&old["id"]);
             tx.execute("UPDATE assets SET present=1 WHERE id=?", [id])?;
+            // Older scans could decode Sigma previews but missed the PROP table.
+            if capture && old["camera"].is_null() && ext(&path) == "x3f" {
+                let info = read_exif(&path, places);
+                if info["camera"].is_string() {
+                    tx.execute(
+                        "UPDATE assets SET camera=?,captured=coalesce(?,captured) WHERE id=?",
+                        params![info["camera"], info["capture_ts"], id],
+                    )?;
+                    metadata = Some(info);
+                }
+            }
             id
         } else {
             let mut preview = None;

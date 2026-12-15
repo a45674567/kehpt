@@ -1,3 +1,4 @@
+mod x3f;
 use crate::storage::*;
 use anyhow::{bail, ensure, Context, Result};
 use image::{
@@ -298,6 +299,9 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
     let Ok(file) = fs::File::open(path) else {
         return out;
     };
+    if ext(path) == "x3f" {
+        return x3f::read(BufReader::new(file)).unwrap_or(out);
+    }
     let Ok(meta) = Reader::new().read_from_container(&mut BufReader::new(file)) else {
         return out;
     };
