@@ -117,3 +117,12 @@ The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See t
 ## Offline Places map
 
 Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). The land outlines are public domain. The bundled path uses [1:110m land polygons, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson), projected to a 36000 × 18000 equirectangular grid and rounded to hundredths of a degree. No online tiles or geocoding service are used.
+
+## Studio models
+
+The optional Rust command `kehpt setup --enhance` fetches two ONNX conversions. The application and installers contain no weights. See the pinned files and SHA-256 checks in [models.rs](crates/kehpt/src/models.rs). Review the model and runtime terms for your use.
+
+- [SwinIR colour denoising, noise level 25](https://huggingface.co/Heliosoph/swinir-onnx/tree/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef) from [SwinIR](https://github.com/JingyunLiang/SwinIR), Apache-2.0 upstream.
+- [Real-ESRGAN general x4v3](https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/tree/c6a971706797c7502945a2b4c4274fce4900d4ab) from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause upstream.
+
+Design references for the Rust implementations include [rclip](https://github.com/yurijmikhalevich/rclip), [Photoboggan](https://github.com/alexh3o/photoboggan), [LocalSR](https://github.com/HerRei/local-upscale) and [RustORamaGUI](https://github.com/Jarnold93/RustORamaGUI). Their applications and model bundles are not included.

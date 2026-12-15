@@ -1,6 +1,13 @@
 # Changelog
 
-## Desktop 0.5.0-rc.5 · Unreleased
+## Unreleased
+
+- Import shows a paged contact sheet during discovery and verification. Background operations report their stages and elapsed time.
+- Combine a photo, a description and an optional negative phrase in Library. The new index stores half-precision vectors and reads older catalogues. Review suggested keywords, compare cached copies and accept or reject face matches.
+- [Studio](docs/studio.md) adds a linear RAW workflow, interactive detail previews and TIFF export. Combine exposures or focus planes, join overlapping horizontal frames and optionally use GPU finishing.
+- Download verified SwinIR and Real-ESRGAN models for local denoising, texture enhancement and 2× enlargement.
+
+## Desktop 0.5.0-rc.5
 
 - Read camera and exposure details from Canon CR3, Fujifilm RAF, Olympus ORF and Panasonic RW2 files. Restore missing camera names on rescan and keep cached previews.
 - Review and export individual AVCHD clips. Deinterlace flagged frames, preserve timing when seeking across sections and stop previews at the end of the picture track.

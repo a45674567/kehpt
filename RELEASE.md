@@ -2,6 +2,24 @@
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
 
+## Studio and Library checks on main
+
+The [seven-phase update](docs/studio.md) is newer than RC 5. Before packaging, run the regular workspace tests, Clippy, browser checks and installed suites below. The synthetic Bayer test verifies that more than 256 distinct green levels reach the float TIFF through the packaged decoder. The Studio tests cover existing-file protection, cancellation, embedded processing details, HDR headroom and detail pixels at an odd crop origin.
+
+With a compute adapter available, run the following additional test. Record whether the driver uses hardware or software.
+
+```sh
+cargo test --release --locked --workspace --test studio -- --include-ignored
+```
+
+With a trusted ONNX Runtime in `ORT_DYLIB_PATH` and the verified restoration weights installed by `kehpt setup --enhance`, run the model trial separately.
+
+```sh
+cargo test --release --locked --workspace --bin kehpt enhance::tests -- --include-ignored
+```
+
+Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, including an odd-sized image across a stripe boundary. The AI models reduced error on a synthetic noisy flat field. The compiled CLI compacted a copy of the [public search trial](#offline-library-trials) catalogue. All 135 reference ranks matched the earlier run on 27 photos, with 102 first results and 135 in the top five. This measures compatibility on a small sample. Before a stable release, check physical GPU drivers, large libraries, moving subjects, tiled textures, fine detail and print output on representative photography.
+
 ## Desktop identity
 
 Check the installed icon in Finder, the Start menu and the Linux launcher against the [Horizon Wide Native artwork](tools/desktop/icon.svg). The macOS build packages the supplied PNGs as an ICNS. Windows embeds the multi-size ICO in the installer and desktop executable. Linux installs all nine icon sizes in hicolor. Check the logo, keyboard focus and shortlist controls at the minimum window size and on a high-density display.

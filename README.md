@@ -18,6 +18,10 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 
 **Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.5/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
+## New on main
+
+Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [Studio and Library guide](docs/studio.md) for setup, hardware requirements and limits. These features require a source build and are newer than the RC 5 downloads above.
+
 ## Your first shoot
 
 ![Kehpt showing a shoot, its filmstrip and a shortlist of about three frames](docs/workspace.png)

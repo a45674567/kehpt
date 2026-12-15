@@ -45,6 +45,20 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 [Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion in the first frames to a log that started up to two seconds early. [Synthetic video tests](RELEASE.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
 
+### Seven-phase photography roadmap
+
+The [Studio and Library guide](docs/studio.md) covers the first implementation on main. Field validation remains open.
+
+| Phase | Available on main | Next acceptance check |
+| --- | --- | --- |
+| 1 | Paged import previews and live job progress | Slow cards and interrupted transfers on real drives |
+| 2 | Mixed visual search, model status and FP16 compaction | Relevance and latency on large catalogues |
+| 3 | Offline visual comparison, explicit face decisions and tag suggestions | Measure false positives on consented portrait sets |
+| 4 | Linear RAW to 16-bit sRGB or 32-bit floating TIFF, detail previews | Compare calibrated camera charts and exposure ramps |
+| 5 | Local tiled SwinIR and Real-ESRGAN | Measure print quality, artifacts and full-shoot processing time |
+| 6 | Translation-aligned fusion, HDR and focus stacks | Test motion and focus breathing on real sequences |
+| 7 | Horizontal panorama registration and optional GPU finishing | Test Metal, Vulkan and DirectX hardware and wide-angle lens distortion |
+
 ## Remaining milestones
 
 1. Extend the [ten-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
