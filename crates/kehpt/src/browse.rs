@@ -103,7 +103,7 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         "SELECT name,count(*) total FROM labels WHERE kind='album' GROUP BY name ORDER BY name",
         [],
     )?;
-    let saved=rows(conn,"SELECT s.name,s.query,m.mode FROM searches s LEFT JOIN search_modes m USING(name) ORDER BY s.name",[])?;
+    let saved = bins(conn)?;
     let mut error = String::new();
     let mut list = match find(conn, &f) {
         Ok(v) => v,
@@ -255,19 +255,28 @@ pub fn run(
                 )),
                 ("POST", ["people"]) => json(crate::people::assign(conn, &data)?),
                 ("POST", ["organize"]) => {
-                    if data["kind"] == "search" {
-                        ensure!(
-                            data["person"].is_null()
-                                && data["place"].is_null()
-                                && data["duplicates"] != "1",
-                            "Only text queries can be saved"
-                        );
-                        save(
-                            conn,
-                            text(&data["name"]),
-                            text(&data["q"]),
-                            data["mode"] == "semantic",
-                        )?;
+                    if data["kind"] == "forget-search" {
+                        forget(conn, text(&data["name"]))?;
+                    } else if data["kind"] == "search" {
+                        let param = |k: &str| {
+                            data[k]
+                                .as_str()
+                                .filter(|v| !v.is_empty())
+                                .map(str::to_owned)
+                        };
+                        let search = Find {
+                            query: text(&data["q"]).into(),
+                            semantic: data["mode"] == "semantic",
+                            duplicates: data["duplicates"] == "1",
+                            drive: param("drive"),
+                            folder: param("folder"),
+                            album: param("album"),
+                            person: param("person"),
+                            place: param("place"),
+                            similar: param("similar").map(|s| s.parse()).transpose()?,
+                            ..Default::default()
+                        };
+                        save(conn, text(&data["name"]), &search)?;
                     } else {
                         label(
                             conn,

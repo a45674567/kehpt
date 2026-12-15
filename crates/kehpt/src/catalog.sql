@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS labels (
  PRIMARY KEY(asset,kind,name));
 CREATE INDEX IF NOT EXISTS by_label ON labels(kind,name,asset);
 CREATE TABLE IF NOT EXISTS searches (name TEXT PRIMARY KEY COLLATE NOCASE, query TEXT);
+CREATE TABLE IF NOT EXISTS filtered_searches (
+ name TEXT PRIMARY KEY COLLATE NOCASE, query TEXT NOT NULL, mode TEXT,
+ drive TEXT, folder TEXT, album TEXT, duplicates TEXT);
 CREATE TABLE IF NOT EXISTS search_modes (
  name TEXT PRIMARY KEY COLLATE NOCASE REFERENCES searches(name) ON DELETE CASCADE,
  mode TEXT NOT NULL CHECK (mode='semantic'));

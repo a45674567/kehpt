@@ -55,6 +55,10 @@ enum Action {
         clear: bool,
     },
     Find(Find),
+    /// Remove a saved search without changing albums or media
+    ForgetSearch {
+        name: String,
+    },
     Label {
         kind: String,
         name: String,
@@ -413,23 +417,90 @@ pub fn label(
     tx.commit()?;
     Ok(json!({"files":ids.len()}))
 }
-pub fn save(db: &Connection, name: &str, q: &str, semantic: bool) -> Result<()> {
+// Keep complex filters separate from legacy text-only searches. Opening a
+// catalogue in an older release must never silently broaden a saved search.
+const BINS: &str = "SELECT s.name,s.query,m.mode,NULL drive,NULL folder,NULL album,NULL duplicates
+ FROM searches s LEFT JOIN search_modes m USING(name)
+ WHERE NOT EXISTS(SELECT 1 FROM filtered_searches f WHERE f.name=s.name)
+ UNION ALL SELECT name,query,mode,drive,folder,album,duplicates FROM filtered_searches";
+pub fn bins(db: &Connection) -> Result<Vec<Value>> {
+    rows(db, &format!("{BINS} ORDER BY name COLLATE NOCASE"), [])
+}
+fn load_search(db: &Connection, name: &str, f: &mut Find) -> Result<()> {
     ensure!(
-        (1..=100).contains(&name.trim().chars().count())
-            && (1..=500).contains(&q.trim().chars().count())
-            && q.split_whitespace().count() <= 30,
-        "Supply a name and a short query"
+        f.query.is_empty() && !f.semantic && f.similar.is_none(),
+        "Choose a saved search or a query"
     );
+    let row = rows(
+        db,
+        &format!("SELECT * FROM ({BINS}) WHERE name=? COLLATE NOCASE"),
+        [name],
+    )?
+    .pop()
+    .context("Unknown bin")?;
+    f.query = text(&row["query"]).into();
+    f.semantic = row["mode"] == "semantic";
+    for (key, current) in [
+        ("drive", &mut f.drive),
+        ("folder", &mut f.folder),
+        ("album", &mut f.album),
+    ] {
+        if let Some(stored) = row[key].as_str() {
+            ensure!(
+                current.as_deref().is_none_or(|v| v == stored),
+                "Conflicting saved {key} filter"
+            );
+            *current = Some(stored.to_string());
+        }
+    }
+    f.duplicates |= row["duplicates"] == "1";
+    Ok(())
+}
+pub fn forget(db: &Connection, name: &str) -> Result<()> {
     let tx = db.unchecked_transaction()?;
-    tx.execute(
-        "INSERT OR REPLACE INTO searches VALUES(?,?)",
-        [name.trim(), q.trim()],
-    )?;
-    if semantic {
-        tx.execute(
-            "INSERT INTO search_modes VALUES(?,'semantic')",
-            [name.trim()],
-        )?;
+    let a = tx.execute("DELETE FROM searches WHERE name=?", [name.trim()])?;
+    let b = tx.execute("DELETE FROM filtered_searches WHERE name=?", [name.trim()])?;
+    ensure!(a + b > 0, "Unknown saved search");
+    tx.commit()?;
+    Ok(())
+}
+pub fn save(db: &Connection, name: &str, f: &Find) -> Result<()> {
+    ensure!(
+        f.person.is_none() && f.place.is_none() && f.similar.is_none(),
+        "Remove People, Places and similarity filters before saving"
+    );
+    let q = f.query.trim();
+    let name = name.trim();
+    let name_ok = (1..=100).contains(&name.chars().count()) && !name.chars().any(char::is_control);
+    let folder = f.folder.as_deref().filter(|p| !p.is_empty());
+    let filtered = f.drive.is_some() || folder.is_some() || f.album.is_some() || f.duplicates;
+    ensure!(
+        name_ok
+            && (!q.is_empty() || filtered && !f.semantic)
+            && q.chars().count() <= 500
+            && q.split_whitespace().count() <= 30,
+        "Supply a name and a query or filter"
+    );
+    for field in [folder, f.drive.as_deref(), f.album.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        ensure!(
+            !field.trim().is_empty() && field.len() <= 4096 && !field.chars().any(char::is_control),
+            "Invalid search filter"
+        );
+    }
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM searches WHERE name=?", [name])?;
+    tx.execute("DELETE FROM filtered_searches WHERE name=?", [name])?;
+    if filtered {
+        tx.execute("INSERT INTO filtered_searches(name,query,mode,drive,folder,album,duplicates) VALUES(?,?,?,?,?,?,?)",
+            params![name,q,f.semantic.then_some("semantic"),f.drive,folder,f.album,f.duplicates.then_some("1")])?;
+    } else {
+        tx.execute("INSERT INTO searches VALUES(?,?)", [name, q])?;
+        if f.semantic {
+            tx.execute("INSERT INTO search_modes VALUES(?,'semantic')", [name])?;
+        }
     }
     tx.commit()?;
     Ok(())
@@ -680,28 +751,17 @@ pub fn run(args: Library) -> Result<Value> {
         }
         Action::IndexVideos { drive } => crate::video::index(&dir, &mut conn, &drive),
         Action::IndexPhotos { drive } => models::index(&dir, &conn, drive.as_deref()),
+        Action::ForgetSearch { name } => {
+            forget(&conn, &name)?;
+            Ok(json!({"removed":name}))
+        }
         Action::Find(mut f) => {
-            if let Some(name) = &f.saved {
-                ensure!(
-                    f.query.is_empty() && !f.semantic && f.similar.is_none(),
-                    "Choose a saved search or a query"
-                );
-                let r=rows(&conn,"SELECT query,mode FROM searches LEFT JOIN search_modes USING(name) WHERE searches.name=?",[name])?.pop().context("Unknown bin")?;
-                f.query = text(&r["query"]).into();
-                f.semantic = r["mode"] == "semantic";
+            if let Some(name) = f.saved.take() {
+                load_search(&conn, &name, &mut f)?;
             }
             let result = find(&conn, &f)?;
             if let Some(name) = &f.save {
-                ensure!(
-                    f.person.is_none()
-                        && f.place.is_none()
-                        && !f.duplicates
-                        && f.album.is_none()
-                        && f.drive.is_none()
-                        && f.similar.is_none(),
-                    "Only text queries can be saved"
-                );
-                save(&conn, name, &f.query, f.semantic)?;
+                save(&conn, name, &f)?;
             }
             Ok(json!(result))
         }

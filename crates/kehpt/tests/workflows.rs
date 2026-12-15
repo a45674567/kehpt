@@ -1229,3 +1229,57 @@ fn strict_cull_evaluation_reports_group_conflicts_and_ambiguous_references() {
         json!(["img_0001"])
     );
 }
+
+#[test]
+fn filtered_searches_refresh_preserve_scope_and_leave_albums_when_removed() {
+    let temp = fixture(2);
+    let t = temp.path();
+    let folder = t.join("shoot/Wedding day");
+    fs::create_dir(&folder).unwrap();
+    fs::copy(t.join("shoot/frame-1.jpg"), folder.join("first.jpg")).unwrap();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Drive A", "--depth", "deep",
+    ];
+    run(t, &scan);
+    let filter = [
+        "library",
+        "find",
+        "--drive",
+        "Drive A",
+        "--folder",
+        "Wedding day/",
+        "--duplicates",
+        "--save",
+        "Copies",
+    ];
+    let first = run(t, &filter);
+    assert_eq!(first.as_array().unwrap().len(), 1);
+    let saved = ["library", "find", "--bin", "copies"];
+    assert_eq!(run(t, &saved), first);
+    assert!(!invoke(
+        t,
+        &["library", "find", "--bin", "Copies", "--drive", "Elsewhere"]
+    )
+    .status
+    .success());
+    fs::copy(t.join("shoot/frame-2.jpg"), folder.join("second.jpg")).unwrap();
+    run(t, &scan);
+    let refreshed = run(t, &saved);
+    assert_eq!(refreshed.as_array().unwrap().len(), 2);
+    let id = first[0]["id"].to_string();
+    run(t, &["library", "label", "album", "Keeps", &id]);
+    run(
+        t,
+        &["library", "find", "--album", "Keeps", "--save", "Copies"],
+    );
+    assert_eq!(run(t, &saved)[0]["id"], first[0]["id"]);
+    assert_eq!(run(t, &saved).as_array().unwrap().len(), 1);
+    run(t, &["library", "find", "second", "--save", "Copies"]);
+    assert_eq!(run(t, &saved)[0]["path"], "Wedding day/second.jpg");
+    run(t, &["library", "forget-search", "COPIES"]);
+    assert!(!invoke(t, &saved).status.success());
+    assert_eq!(
+        run(t, &["library", "find", "--album", "Keeps"])[0]["id"],
+        first[0]["id"]
+    );
+}

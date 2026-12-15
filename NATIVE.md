@@ -154,6 +154,19 @@ kehpt library find --duplicates --drive Archive
 
 Only entries present at the last deep scan count. A later light or metadata scan removes that drive from this comparison. Two catalogue entries can point at the same physical file when indexed folders overlap. Reconnect, rescan and verify independent backups before removing anything. This view never deletes files. Use **Find similar** for visually related frames with different bytes.
 
+### Reuse library filters
+
+In **Library**, narrow a search by drive, folder, album or exact duplicates. Choose **Save search** in the organisation menu, give the search a name and select **Save**. Open it in the sidebar to run it against the latest scan. You can also save just the filters, without search text. People, Places and visual similarity filters cannot be saved.
+
+```sh
+kehpt library find "ceremony" --drive Wedding --folder "Day 1/" --save Ceremony
+kehpt library find --duplicates --drive Wedding --save "Wedding copies"
+kehpt library find --bin Ceremony
+kehpt library forget-search Ceremony
+```
+
+A saved search stores the query and filters. Its contents can change when you rescan, add a tag or change an album. Reusing a name replaces the search. Select **×** beside a search to remove it. Files and albums stay in place. Older versions continue to see text-only searches. Filtered searches are hidden in versions that cannot apply the filters.
+
 ### Browse cloud storage
 
 **Online, optional.** Kehpt can read one account through a separately installed [rclone](https://rclone.org/install/) executable on your PATH. Use a trusted remote with the narrowest read permissions your provider offers. Configure it in rclone. Keep credentials out of Kehpt, filenames and commands.

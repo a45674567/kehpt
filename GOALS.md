@@ -66,7 +66,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
 | SRCH-04 | Face detection and grouping into people | RC | On main, opt-in Haar detection on cached previews, visually similar crops, manual group confirmation, name search and drive-level removal. Test real-world recall. |
 | SRCH-05 | Places view on a world map from GPS | RC | On main, opt-in EXIF and QuickTime locations, local Natural Earth outlines, grouped pins, search and offline drill-down. |
-| SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo description searches rerun against current indexes. |
+| SRCH-06 | Saved searches that update themselves (smart bins) | RC | Text and photo descriptions rerun against current indexes. On main, also retain drive, folder, album and exact duplicate filters. |
 | SRCH-07 | Custom tags | RC | Local tags via CLI and browser. |
 | ALB-01 | Albums | RC | Local albums across indexed sources. |
 | ALB-02 | Gather: say which drives to plug in, then collect the files | RC | Missing-drive preflight and verified gathering. |
