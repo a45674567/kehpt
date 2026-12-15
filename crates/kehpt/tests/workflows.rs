@@ -1025,3 +1025,83 @@ fn invalid_delivery_controls_leave_no_partial_folder() {
         assert!(!t.join("out").exists());
     }
 }
+
+#[test]
+fn adaptive_style_generalises_to_nearby_tones_and_rejects_invalid_profiles() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    for (path, base) in [
+        ("dark.jpg", 20),
+        ("lifted.jpg", 50),
+        ("light.jpg", 145),
+        ("lowered.jpg", 115),
+        ("shoot/a.jpg", 24),
+        ("shoot/b.jpg", 141),
+    ] {
+        image::RgbImage::from_fn(128, 96, |x, _| image::Rgb([base + (x * 80 / 127) as u8; 3]))
+            .save(t.join(path))
+            .unwrap();
+    }
+    let pairs = [
+        "--pair",
+        "dark.jpg",
+        "lifted.jpg",
+        "--pair",
+        "light.jpg",
+        "lowered.jpg",
+    ];
+    let bad = [
+        "learn-style",
+        "invalid.json",
+        "--adaptive",
+        "--pair",
+        "dark.jpg",
+        "lifted.jpg",
+    ];
+    assert!(!invoke(t, &bad).status.success());
+    assert!(!t.join("invalid.json").exists());
+    run(t, &["cull", "shoot", "--no-export"]);
+    Connection::open(t.join("shoot/.kehpt.db"))
+        .unwrap()
+        .execute_batch("UPDATE selections SET selected=1, human_override=1")
+        .unwrap();
+    let mut errors = Vec::new();
+    for (style, dest, version) in [("all.json", "all", 1), ("adaptive.json", "adaptive", 2)] {
+        let mut args = vec!["learn-style", style];
+        if version == 2 {
+            args.push("--adaptive");
+        }
+        args.extend(pairs);
+        assert_eq!(run(t, &args)["samples"], 2);
+        let mut profile: Value = serde_json::from_slice(&fs::read(t.join(style)).unwrap()).unwrap();
+        assert_eq!(profile["version"], version);
+        assert!(!profile.to_string().contains("dark.jpg"));
+        assert_eq!(
+            run(t, &["develop", "shoot", dest, "--style", style])["rendered"],
+            2
+        );
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(t.join(dest).join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["style_sha256"].as_str().unwrap().len(), 64);
+        let mut error = 0;
+        for entry in manifest["entries"].as_array().unwrap() {
+            let image = image::open(t.join(dest).join(entry["file"].as_str().unwrap()))
+                .unwrap()
+                .to_rgb8();
+            let target = if entry["source"] == "a.jpg" { 94 } else { 151 };
+            error += image.get_pixel(64, 48)[0].abs_diff(target) as u32;
+        }
+        errors.push(error);
+        if version == 2 {
+            profile["examples"][0]["tones"][0] = json!(255);
+            fs::write(t.join("invalid.json"), profile.to_string()).unwrap();
+            assert!(
+                !invoke(t, &["gallery", "shoot", "bad", "--style", "invalid.json"])
+                    .status
+                    .success()
+            );
+            assert!(!t.join("bad").exists());
+        }
+    }
+    assert!(errors[1] < 10 && errors[1] < errors[0], "{errors:?}");
+}

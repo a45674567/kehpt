@@ -71,6 +71,11 @@ select{width:62%}
  input[type=range]{height:36px}
  .scope button,summary{min-height:44px}
 }
+#preset-dialog{width:min(440px,94vw);max-height:84dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:12px;padding:22px}
+#preset-dialog::backdrop{background:rgb(0 0 0/.65)}
+#preset-changes{font:inherit;font-variant-numeric:tabular-nums;white-space:pre-line;text-transform:capitalize}
+#preset-skipped{overflow-wrap:anywhere}
+#preset-apply{background:var(--accent);color:var(--primitive-ink)}
 </style>
 </head>
 <body>
@@ -109,12 +114,23 @@ select{width:62%}
 <label class="row">Look
 <select id="look"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="mono">Monochrome</option></select>
 </label>
+{% if session_tools %}
+<input hidden id="preset-file" type="file" accept=".xmp">
+<button type="button" id="import-preset">Import XMP preset…</button>
+<dialog id="preset-dialog" aria-labelledby="preset-title">
+<h3 id="preset-title">Review XMP adjustments</h3>
+<p>Kehpt approximates global settings. Your other adjustments stay in place. Compare the result before saving.</p>
+<pre id="preset-changes"></pre>
+<p id="preset-skipped"></p>
+<form method="dialog" class="row"><button>Cancel</button><button type="button" id="preset-apply">Apply to preview</button></form>
+</dialog>
+{% endif %}
 <h3>Light &amp; colour</h3>
 {% if session_tools %}<button type="button" data-adjust id="auto-exposure" title="Set exposure from the original. Review before saving.">Auto exposure</button>{% endif %}
 {% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2),('soften','Face softening',0,1)] %}
 <label class="{{ 'smoothing' if key == 'soften' }}">
 <span class="row">{{ title }}<output for="{{ key }}"></output></span>
-<input aria-label="{{ title }}" id="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="0.05">
+<input aria-label="{{ title }}" id="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="{{ 0.01 if session_tools else 0.05 }}">
 {% if key == 'soften' %}<small>Experimental. Check faces at full resolution.</small>{% endif %}
 </label>
 {% endfor %}
@@ -172,6 +188,7 @@ function refresh(){
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
   el('download').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('reset').disabled=busy;
+  if(el('import-preset'))el('import-preset').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   for(const button of document.querySelectorAll('[data-adjust]'))button.disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('undo').disabled=busy||historyIndex<1;
   el('redo').disabled=busy||historyIndex>=revisions.length-1;
@@ -295,6 +312,33 @@ for(const button of document.querySelectorAll('[data-adjust]'))button.onclick=as
   }catch(e){message(e.message,true)}
   finally{busy=false;refresh()}
 };
+if(el('preset-file')){
+  const dialog=el('preset-dialog');
+  let changes;
+  el('import-preset').onclick=()=>el('preset-file').click();
+  el('preset-file').onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+    e.target.value='';
+    busy=true;refresh();message('Reading XMP…');
+    try{
+      if(file.size>512*1024)throw new Error('Choose an XMP file under 512 KiB.');
+      const r=await fetch('/api/preset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xmp:await file.text()})});
+      const result=await r.json();
+      if(!r.ok)throw new Error(result.error||'Unable to read preset');
+      changes=result.changes;
+      el('preset-changes').textContent=Object.entries(changes).map(([key,value])=>key.replaceAll('_',' ')+'   '+value).join('\n');
+      el('preset-skipped').textContent=result.skipped.length?'Skipped fields · '+result.skipped.join(', '):'All recognised adjustment fields mapped.';
+      dialog.showModal();message('Review imported adjustments');
+    }catch(err){message(err.message,true)}
+    finally{busy=false;refresh()}
+  };
+  el('preset-apply').onclick=()=>{
+    dialog.close();
+    apply({...values(),...changes});remember();
+  };
+  dialog.onclose=()=>{if(ready)message(dirty()?'Unsaved edits':'Ready')};
+}
 el('reset').onclick=()=>{apply(state.defaults);remember()};
 el('undo').onclick=()=>travel(-1);
 el('redo').onclick=()=>travel(1);
@@ -359,7 +403,7 @@ async function loadFilm(){
   }catch{el('strip').hidden=el('film').hidden=true}
 }
 document.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches('select,input'))return;
+  if(el("preset-dialog")?.open||e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches('select,input'))return;
   const action={b:'compare',p:'panel',f:'strip'}[e.key.toLowerCase()];
   if(action)el(action).click();
 });

@@ -1,0 +1,155 @@
+//! Map global Camera Raw XMP controls to editable Kehpt settings. Do not
+//! interpret local masks, crop coordinates, profiles or nested descriptions.
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::Read,
+    path::Path,
+};
+
+const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
+const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const LIMIT: usize = 512 * 1024;
+
+pub fn load(path: &Path) -> Result<Value> {
+    ensure!(path.is_file(), "Select an XMP file");
+    let mut data = String::new();
+    File::open(path)?
+        .take((LIMIT + 1) as u64)
+        .read_to_string(&mut data)?;
+    parse(&data)
+}
+
+pub fn parse(xml: &str) -> Result<Value> {
+    ensure!(xml.len() <= LIMIT, "XMP exceeds 512 KiB");
+    let doc = roxmltree::Document::parse_with_options(
+        xml,
+        roxmltree::ParsingOptions {
+            nodes_limit: 24000,
+            ..Default::default()
+        },
+    )
+    .context("Invalid XMP document")?;
+    let mut fields = BTreeMap::new();
+    let mut skipped = BTreeSet::new();
+    for node in doc.descendants().filter(|n| {
+        n.has_tag_name((RDF, "Description"))
+            && n.parent().is_some_and(|p| p.has_tag_name((RDF, "RDF")))
+            && !n
+                .ancestors()
+                .skip(1)
+                .any(|p| p.has_tag_name((RDF, "Description")))
+    }) {
+        let attrs = node
+            .attributes()
+            .filter(|a| a.namespace() == Some(CRS))
+            .map(|a| (a.name(), a.value()));
+        let children = node
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().namespace() == Some(CRS))
+            .map(|c| (c.tag_name().name(), c.text().unwrap_or_default()));
+        for (key, value) in attrs.chain(children) {
+            ensure!(key.len() <= 128, "Invalid XMP setting name");
+            if let Some(prior) = fields.insert(key, value.trim()) {
+                ensure!(prior == value.trim(), "Conflicting XMP values for {key}");
+            }
+        }
+    }
+    let mut changes = json!({});
+    // Camera Raw sometimes includes both the older and current field.
+    for (old, new) in [
+        ("Exposure", "Exposure2012"),
+        ("Contrast", "Contrast2012"),
+        ("ParametricShadows", "Shadows2012"),
+        ("ParametricHighlights", "Highlights2012"),
+    ] {
+        if let (Some(&v), Some(&current)) = (fields.get(old), fields.get(new)) {
+            let drop = if current.parse::<f64>() == Ok(0.) && v.parse::<f64>() != Ok(0.) {
+                new
+            } else {
+                old
+            };
+            skipped.insert(drop);
+            fields.remove(drop);
+        }
+    }
+    for (key, value) in fields {
+        let setting = match key {
+            "Exposure" | "Exposure2012" => "exposure",
+            "Contrast" | "Contrast2012" => "contrast",
+            "Saturation" => "saturation",
+            "Shadows2012" | "ParametricShadows" => "shadows",
+            "Highlights2012" | "ParametricHighlights" => "highlights",
+            "ParametricDarks" => "darks",
+            "ParametricLights" => "lights",
+            "PostCropVignetteAmount" => "vignette",
+            "PostCropVignetteMidpoint" => "midpoint",
+            "PostCropVignetteFeather" => "feather",
+            "PostCropVignetteRoundness" => "roundness",
+            "PostCropVignetteHighlightContrast" => "protect",
+            "GrainAmount" => "grain",
+            "GrainSize" => "grain_size",
+            "GrainFrequency" => "roughness",
+            "ConvertToGrayscale" => {
+                changes["look"] = match value {
+                    "True" | "true" | "1" => json!("mono"),
+                    "False" | "false" | "0" => json!("neutral"),
+                    _ => bail!("Invalid grayscale switch"),
+                };
+                continue;
+            }
+            "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "HasSettings"
+            | "HasCrop" => continue,
+            _ => {
+                skipped.insert(key);
+                continue;
+            }
+        };
+        let number = value
+            .parse::<f64>()
+            .with_context(|| format!("Invalid {key}"))?;
+        ensure!(number.is_finite(), "Invalid {key}");
+        changes[setting] = match setting {
+            "exposure" => json!((number * 100.).round() / 100.),
+            "contrast" | "saturation" => json!((100. + number.round()) / 100.),
+            _ => json!(number.round() as i64),
+        };
+    }
+    ensure!(
+        changes != json!({}),
+        "No supported global Camera Raw adjustments"
+    );
+    let mut settings = crate::edit::defaults();
+    for (k, v) in changes.as_object().unwrap() {
+        settings[k] = v.clone();
+    }
+    crate::edit::validate(&settings)?;
+    Ok(
+        json!({"changes":changes,"skipped":skipped,"sha256":format!("{:x}",Sha256::digest(xml.as_bytes()))}),
+    )
+}
+
+#[test]
+fn translate_namespaced_fields_without_importing_masks() {
+    let header = format!(r#"<r:RDF xmlns:r="{RDF}" xmlns:setting="{CRS}">"#);
+    let sample = format!(
+        r#"{header}<r:Description setting:Exposure2012="+0.31" setting:Contrast2012="-30" setting:PostCropVignetteAmount="-15">
+        <setting:Saturation>+20</setting:Saturation>
+        <setting:Mask><r:Description setting:Exposure2012="-3"/></setting:Mask>
+        </r:Description></r:RDF>"#
+    );
+    let out = parse(&sample).unwrap();
+    assert_eq!(
+        out["changes"],
+        json!({"exposure":0.31,"contrast":0.7,"saturation":1.2,"vignette":-15})
+    );
+    assert_eq!(out["skipped"], json!(["Mask"]));
+    for bad in ["NaN", "infinity", "+9", ""] {
+        assert!(parse(&sample.replace("+0.31", bad)).is_err());
+    }
+    assert!(parse(&sample.replace(CRS, "other")).is_err());
+    assert!(parse(&format!("<!DOCTYPE root>{sample}")).is_err());
+}

@@ -43,6 +43,8 @@ Use the arrow keys to move between frames. Press **S** to compare a burst, **E**
 
 In Develop, press **B** to see the original beside your edit. Press **P** to hide the inspector or **F** to hide the filmstrip. Save your edits before moving to another frame. [See the workspace guide](NATIVE.md#native-edition).
 
+On `main`, [review an XMP preset](NATIVE.md#import-a-camera-raw-preset) or [learn a colour style](NATIVE.md#learn-a-colour-style-from-examples) from your own before and after photos. These tools are coming after RC 4.
+
 ### Share a proof gallery
 
 ![Client proofs with a heart on a favourite photograph and the Save list control](docs/proofs.jpg)

@@ -765,3 +765,37 @@ fn proof_face_filters_share_only_confirmed_regions_by_digest() {
         .success());
     assert!(!t.join("stale").exists());
 }
+
+#[test]
+fn xmp_editor_and_batch_agree_and_preserve_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
+    let source = pkg.path().join("shoot/portrait.jpg");
+    let original = fs::read(&source).unwrap();
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/">
+    <rdf:Description crs:Exposure2012="+0.31" crs:Saturation="+20" crs:CameraProfile="Camera Standard" crs:GrainAmount="18"/></rdf:RDF>"#;
+    fs::write(pkg.path().join("look.xmp"), xmp).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let parsed: Value =
+        serde_json::from_slice(&server.post("/api/preset", &json!({"xmp":xmp}))).unwrap();
+    assert_eq!(parsed["skipped"], json!(["CameraProfile"]));
+    assert_eq!(
+        parsed["changes"],
+        json!({"exposure":0.31,"saturation":1.2,"grain":18})
+    );
+    let mut state = server.state();
+    for (name, value) in parsed["changes"].as_object().unwrap() {
+        state["settings"][name] = value.clone();
+    }
+    let jpeg = server.post("/edit/1/download", &state);
+    pkg.run(&["develop", "shoot", "renders", "--preset", "look.xmp"]);
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(pkg.path().join("renders/manifest.json")).unwrap())
+            .unwrap();
+    assert!(parsed["sha256"].is_string());
+    assert_eq!(manifest["preset_sha256"], parsed["sha256"]);
+    assert!(fs::read(pkg.path().join("renders/photo-000001.jpg")).unwrap() == jpeg);
+    assert_eq!(server.state()["settings"]["exposure"], 0.);
+    assert!(fs::read(source).unwrap() == original);
+}

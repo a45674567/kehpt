@@ -13,9 +13,11 @@ mod models;
 mod people;
 mod photo;
 mod places;
+mod preset;
 mod recovery;
 mod reports;
 mod storage;
+mod style;
 mod transfer;
 mod video;
 mod web;
@@ -151,11 +153,18 @@ enum Command {
         #[command(flatten)]
         server: web::ServerArgs,
     },
+    /// Inspect supported Camera Raw XMP adjustments and skipped fields
+    InspectPreset {
+        path: PathBuf,
+    },
     /// Learn an RGB style from paired samples.
     LearnStyle {
         output: PathBuf,
         #[arg(long, num_args = 2, required = true)]
         pair: Vec<PathBuf>,
+        /// Weight 2–64 examples by the input photo’s brightness and colour distribution
+        #[arg(long)]
+        adaptive: bool,
     },
     /// Show bundled notices.
     Licenses,
@@ -318,7 +327,12 @@ fn run(command: Command) -> Result<Value> {
             share_keywords,
             face_search,
         } => edit::batch(&batch, Some(&title), share_keywords, face_search),
-        Command::LearnStyle { output, pair } => edit::learn(&output, &pair),
+        Command::InspectPreset { path } => preset::load(&path),
+        Command::LearnStyle {
+            output,
+            pair,
+            adaptive,
+        } => style::learn(&output, &pair, adaptive),
         Command::Licenses => {
             println!(
                 "{}\n{}\n{}",

@@ -167,6 +167,31 @@ Choose **Share face filters from People** for a gallery or run `kehpt gallery SH
 
 A client selects a portrait to filter the proofs and chooses **All** to remove that filter. This works with text search and favourites. Anyone with the gallery can see which photos are linked, the face positions and gallery-specific group numbers. Treat these as sensitive. Private People names and similarity hashes stay out of the export. Check the gallery before sharing, especially when two people have the same name. The separate keyword option will share any names you type as proof keywords.
 
+### Import a Camera Raw preset
+
+In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
+
+Kehpt approximates global exposure, contrast, saturation, grayscale, highlights, shadows, parametric tone zones, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, point curves, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+
+```sh
+kehpt inspect-preset autumn.xmp
+kehpt develop SHOOT Autumn --preset autumn.xmp
+```
+
+For batch delivery, `--preset` starts with neutral defaults. Use it on its own without manual settings, automatic exposure, saved edits, a matched frame or a learned style. To refine a preset first, save it on one frame and use `--match-edit` with that frame’s ID instead.
+
+### Learn a colour style from examples
+
+In **Deliver**, add each original and the finished version of the same photo as a pair. Use matching crops with detail in each colour channel. Save to a new JSON file and select it with **Choose learned style**. Keep a few examples aside to check how well the style transfers before delivering the rest.
+
+```sh
+kehpt learn-style studio.json --adaptive --pair window.jpg window-edit.jpg --pair flash.jpg flash-edit.jpg
+kehpt gallery SHOOT Proofs --style studio.json
+kehpt develop SHOOT Delivery --style studio.json
+```
+
+Adaptive styles use 2–64 pairs. Kehpt gives more weight to examples with similar shadow, midtone and highlight levels in each channel. Unfamiliar lighting falls back towards the median curves. Turn adaptation off or omit `--adaptive` to learn one set of curves from one or more pairs. Both modes learn global colour and tone, without copying crops, masks or local retouching. Profiles contain curves and numerical summaries. Source paths and pixels stay out of the file. Keep the profile to repeat a delivery. The manifest records its SHA-256.
+
 ### Adjust a sequence
 
 In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.

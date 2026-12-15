@@ -36,8 +36,8 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CULL-08 | Learns the user's culling preferences over time | SHIPPED | `kehpt insights` (`--apply`/`--reset`) + Phase 2 learned taste model (`kehpt taste`, `kehpt cull --taste`, `corrections.embedding_json`, optional `onnxruntime` embedder) in `v0.4.0` |
 | EXP-01 | XMP sidecars for Lightroom Classic and Capture One | SHIPPED | Foreign sidecars protected by default. ExifTool read the expected values. Check the [empty-label discrepancy](RELEASE.md#xmp-reader-checks) in Lightroom Classic and Capture One. |
 | EXP-02 | One-click hand-off to Photoshop, Bridge, Photo Mechanic, Lightroom | PARTIAL | Open in a configured editor. Application-specific catalogue imports remain unverified. |
-| EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
-| EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Learned JSON curves and sRGB 3D .cube import on main. Lightroom preset import remains open. |
+| EDIT-01 | Learn an editing style from the user's edited photos | RC | On main, learn global or per-photo adaptive RGB curves from paired examples in Deliver. Test transfer across varied lighting and cameras. |
+| EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | On main, preview supported global Camera Raw XMP fields and skipped settings, apply presets in batches, learn from paired renders and import sRGB 3D LUTs. Profiles, masks and point curves do not transfer. |
 | EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
 | EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. Optional Rust controls use LightCraft rendering code. |
 | EDIT-05 | Per-frame exposure and adjustment transfer | RC | On main, meter highlights and midtones, reuse adjustments with or without exposure and preserve saved edits during batch metering. Scene-aware learning remains open. |

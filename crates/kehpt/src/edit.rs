@@ -224,61 +224,6 @@ pub fn render(
     Ok((count, finish.lut))
 }
 
-pub fn learn(out: &Path, pairs: &[PathBuf]) -> Result<Value> {
-    ensure!(
-        !pairs.is_empty() && pairs.len().is_multiple_of(2),
-        "Supply before/after pairs"
-    );
-    let mut curves = vec![vec![vec![]; 256]; 3];
-    for pair in pairs.as_chunks::<2>().0 {
-        let a = [decode(&pair[0])?, decode(&pair[1])?]
-            .map(|im| imageops::resize(&im, 256, 256, imageops::FilterType::CatmullRom));
-        for (channel, table) in curves.iter_mut().enumerate() {
-            let values = a.each_ref().map(|im| {
-                let mut x: Vec<_> = im.pixels().map(|p| p[channel]).collect();
-                x.sort_unstable();
-                x
-            });
-            let x = &values[0];
-            let y = &values[1];
-            ensure!(
-                x[65535] - x[0] >= 16,
-                "Use examples with a wider range of tones"
-            );
-            let mut knots = vec![(-1., 0.)];
-            for i in 0..=50 {
-                let j = i * 65535 / 50;
-                if knots.last().unwrap().0 < x[j] as f64 {
-                    knots.push((x[j] as f64, y[j] as f64));
-                }
-            }
-            knots.push((256., 255.));
-            for (j, samples) in table.iter_mut().enumerate() {
-                let pos = knots.partition_point(|p| p.0 < j as f64);
-                let (a, b) = knots[pos - 1];
-                let (c, d) = knots[pos];
-                samples.push(b + (j as f64 - a) * (d - b) / (c - a));
-            }
-        }
-    }
-    let tables: Vec<Vec<u8>> = curves
-        .into_iter()
-        .map(|table| {
-            table
-                .into_iter()
-                .map(|mut samples| {
-                    samples.sort_by(f64::total_cmp);
-                    let n = samples.len();
-                    ((samples[(n - 1) / 2] + samples[n / 2]) / 2.).round_ties_even() as u8
-                })
-                .collect()
-        })
-        .collect();
-    let profile = json!({"version":1,"samples":pairs.len()/2,"curves":tables});
-    write_json(out, &profile, false)?;
-    Ok(json!({"profile":out,"samples":pairs.len()/2}))
-}
-
 #[derive(clap::Args)]
 pub struct Batch {
     pub project: PathBuf,
@@ -287,6 +232,9 @@ pub struct Batch {
     pub min_stars: u8,
     #[arg(long)]
     pub style: Option<PathBuf>,
+    /// Apply supported global XMP adjustments (see inspect-preset)
+    #[arg(long,conflicts_with_all=["match_edit","auto_exposure","saved_edits","style"])]
+    pub preset: Option<PathBuf>,
     #[arg(long)]
     pub saved_edits: bool,
     #[arg(long)]
@@ -407,6 +355,20 @@ pub fn batch(
     let db = db(&dir, false, false)?;
     let lut = args.grade.load()?;
     let mut base = validate(&json!(args.settings))?;
+    let preset = args
+        .preset
+        .as_deref()
+        .map(crate::preset::load)
+        .transpose()?;
+    if let Some(p) = &preset {
+        ensure!(
+            base == defaults(),
+            "Use --preset without manual adjustments"
+        );
+        for (k, v) in p["changes"].as_object().unwrap() {
+            base[k] = v.clone();
+        }
+    }
     let edge = args.max_edge.or(title.map(|_| 1600));
     if let Some(n) = edge {
         ensure!(
@@ -426,21 +388,15 @@ pub fn batch(
         );
         base = validate(&m["settings"])?;
     }
-    let style: Option<Vec<Vec<u8>>> = if let Some(p) = &args.style {
-        ensure!(!args.saved_edits, "Choose a style or saved settings");
-        let data = read_json(p, 65536)?;
-        let v: Vec<Vec<u8>> = serde_json::from_value(data["curves"].clone())?;
-        ensure!(
-            data["version"] == 1
-                && v.len() == 3
-                && v.iter()
-                    .all(|c| c.len() == 256 && c.windows(2).all(|p| p[0] <= p[1])),
-            "Invalid style profile"
-        );
-        Some(v)
-    } else {
-        None
-    };
+    ensure!(
+        args.style.is_none() || !args.saved_edits,
+        "Choose a style or saved settings"
+    );
+    let style = args
+        .style
+        .as_deref()
+        .map(crate::style::Profile::load)
+        .transpose()?;
     let chosen = args
         .favourites
         .as_deref()
@@ -506,11 +462,14 @@ pub fn batch(
     }
     fs::create_dir(&to)?;
     let mut manifest = base;
+    if let Some(p) = &preset {
+        manifest["preset_sha256"] = p["sha256"].clone();
+    }
     manifest["completed"] = json!(false);
     manifest["entries"] = json!([]);
     manifest["max_edge"] = json!(edge);
     manifest["saved_edits"] = json!(args.saved_edits);
-    manifest["style_sha256"] = json!(args.style.as_deref().map(digest).transpose()?);
+    manifest["style_sha256"] = json!(style.as_ref().map(|s| &s.sha256));
     if args.auto_exposure {
         manifest["auto_exposure"] = json!(true);
     }
@@ -532,10 +491,11 @@ pub fn batch(
             if *meter {
                 settings["exposure"] = json!(auto_exposure(&image));
             }
+            let curves = style.as_ref().map(|s| s.resolve(&image));
             if let Some(size) = edge {
                 image = resize(image, size)
             }
-            let (count, _) = render(&mut image, &settings, style.as_deref())?;
+            let (count, _) = render(&mut image, &settings, curves.as_deref())?;
             if let Some(lut) = &lut {
                 lut.apply(&mut image);
             }
@@ -571,5 +531,9 @@ pub fn batch(
     })();
     write_json(&file, &manifest, true)?;
     process?;
-    Ok(json!({"rendered":files.len(),"manifest":file}))
+    let mut report = json!({"rendered":files.len(),"manifest":file});
+    if let Some(p) = preset {
+        report["skipped_preset_fields"] = p["skipped"].clone();
+    }
+    Ok(report)
 }

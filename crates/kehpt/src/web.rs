@@ -89,13 +89,20 @@ pub fn serve(
             );
             let url = url::Url::parse(&base)?.join(req.url())?;
             status = 413;
+            let limit = if url.path() == "/api/preset" {
+                1024 * 1024
+            } else {
+                65536
+            };
             ensure!(
-                req.body_length().unwrap_or_default() <= 65536,
+                req.body_length().unwrap_or_default() <= limit,
                 "Body too large"
             );
             let mut body = Vec::new();
-            req.as_reader().take(65537).read_to_end(&mut body)?;
-            ensure!(body.len() <= 65536, "Body too large");
+            req.as_reader()
+                .take(limit as u64 + 1)
+                .read_to_end(&mut body)?;
+            ensure!(body.len() <= limit, "Body too large");
             status = 400;
             let data = if url.path() == "/organize"
                 && header(&req, "Content-Type") == Some("application/x-www-form-urlencoded")
@@ -332,6 +339,11 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                     page
                 })
             }
+            ("POST", ["api", "preset"]) => json(crate::preset::parse(
+                data["xmp"]
+                    .as_str()
+                    .context("Choose a Camera Raw XMP file")?,
+            )?),
             ("GET", ["api", "project"]) => json(cull::status(&conn, &dir)?),
             ("GET", ["api", "selections"]) => {
                 let q = url

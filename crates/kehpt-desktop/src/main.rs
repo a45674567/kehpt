@@ -56,6 +56,7 @@ fn run(args: &[String]) -> Result<String, String> {
         ("files", "Files"),
         ("located", "With GPS"),
         ("faces", "Faces found"),
+        ("samples", "Example pairs"),
         ("new", "New photos"),
         ("duplicates", "In library"),
         ("duplicates_in_source", "Repeated on card"),
@@ -68,6 +69,9 @@ fn run(args: &[String]) -> Result<String, String> {
         }
     }
     let mut text = summary.join("     ·     ");
+    if let Some(path) = v["profile"].as_str() {
+        text.push_str(&format!("\nStyle saved to {path}"));
+    }
     if let Some(path) = v["manifest"].as_str() {
         text.push_str(&format!("\nManifest   {path}"));
     }
@@ -251,6 +255,9 @@ struct Workspace {
     edits: bool,
     auto_exposure: bool,
     delivery_grade: Grade,
+    style: String,
+    examples: Vec<(String, String)>,
+    adaptive: bool,
     library_grade: Grade,
     video_grade: Grade,
     video_file: String,
@@ -269,6 +276,101 @@ struct Workspace {
 }
 
 impl Workspace {
+    fn style_controls(&mut self, ui: &mut Ui) {
+        ui.collapsing("Learn a style from examples", |ui| {
+            ui.label(
+                "Choose the original and the finished version of the same photo for each pair.",
+            );
+            for (i, (before, after)) in self.examples.iter().enumerate() {
+                let name = |s: &str| {
+                    Path::new(s)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                ui.label(format!("{}   {} → {}", i + 1, name(before), name(after)))
+                    .on_hover_text(format!("{before}\n{after}"));
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(self.examples.len() < 64, egui::Button::new("Add pair…"))
+                    .clicked()
+                {
+                    if let Some(before) = rfd::FileDialog::new()
+                        .set_title("Choose original")
+                        .pick_file()
+                    {
+                        if let Some(after) = rfd::FileDialog::new()
+                            .set_title("Choose finished version")
+                            .pick_file()
+                        {
+                            self.examples
+                                .push((before.display().to_string(), after.display().to_string()));
+                        }
+                    }
+                }
+                if !self.examples.is_empty() && ui.button("Remove last pair").clicked() {
+                    self.examples.pop();
+                }
+            });
+            ui.checkbox(
+                &mut self.adaptive,
+                "Adapt to each photo’s tones (at least two pairs)",
+            );
+            let enabled = self.examples.len() >= if self.adaptive { 2 } else { 1 };
+            if ui
+                .add_enabled(enabled, egui::Button::new("Save style…"))
+                .clicked()
+            {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Kehpt style", &["json"])
+                    .set_file_name("style.json")
+                    .save_file()
+                {
+                    let path = path.display().to_string();
+                    let mut args = vec!["learn-style", path.as_str()];
+                    if self.adaptive {
+                        args.push("--adaptive");
+                    }
+                    let examples = self.examples.clone();
+                    for (before, after) in &examples {
+                        args.extend(["--pair", before, after]);
+                    }
+                    self.launch(&args, false);
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Choose learned style…").clicked() {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Kehpt style", &["json"])
+                    .pick_file()
+                {
+                    self.style = path.display().to_string();
+                    self.edits = false;
+                }
+            }
+            if !self.style.is_empty() {
+                ui.label(
+                    Path::new(&self.style)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
+                )
+                .on_hover_text(&self.style);
+                if ui.button("Clear style").clicked() {
+                    self.style.clear();
+                }
+            }
+        });
+        if !self.style.is_empty() {
+            ui.weak(
+                "The learned style applies to every eligible frame. Clear it to use saved edits.",
+            );
+        }
+    }
+
     fn new(ctx: &egui::Context, smoke: bool) -> Self {
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
@@ -315,6 +417,9 @@ impl Workspace {
             edits: true,
             auto_exposure: false,
             delivery_grade: Grade::default(),
+            style: String::new(),
+            examples: Vec::new(),
+            adaptive: true,
             library_grade: Grade::default(),
             video_grade: Grade::default(),
             video_file: String::new(),
@@ -645,7 +750,11 @@ impl Workspace {
                 }
                 ui.add(egui::Slider::new(&mut self.stars, 0..=5).text("Minimum stars"));
                 if self.format != 2 {
-                    ui.checkbox(&mut self.edits, "Apply saved edits where available");
+                    self.style_controls(ui);
+                    ui.add_enabled(
+                        self.style.is_empty(),
+                        egui::Checkbox::new(&mut self.edits, "Apply saved edits where available"),
+                    );
                     ui.checkbox(
                         &mut self.auto_exposure,
                         if self.edits {
@@ -702,6 +811,10 @@ impl Workspace {
                     ];
                     if self.format != 2 && self.edits {
                         args.push("--saved-edits");
+                    }
+                    let style = self.style.clone();
+                    if self.format != 2 && !style.is_empty() {
+                        args.extend(["--style", &style]);
                     }
                     let grade = self.delivery_grade.args();
                     if self.format != 2 {
