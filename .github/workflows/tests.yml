@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check Rust formatting and compile the application
@@ -32,7 +32,7 @@ jobs:
       - name: Stage application, checksum and licenses
         shell: bash
         run: bash tools/package_native.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push'
         with:
           name: kehpt-native-${{ runner.os }}-${{ runner.arch }}
@@ -57,6 +57,12 @@ jobs:
           cargo test --release --locked --offline --workspace --test video -- --ignored
           cargo test --release --locked --offline -p kehpt --test cloud -- --ignored
           bash tools/desktop/linux.sh
+      - name: Exercise Develop and video playback in Chrome
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
+          CHROME_BIN="$(command -v google-chrome)" npm test --prefix tools/browser
       - name: Install, check and uninstall the Windows desktop package
         if: runner.os == 'Windows'
         shell: pwsh
@@ -102,7 +108,7 @@ jobs:
           KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
           KEHPT_UPGRADE_BASELINE: rc4
         run: ./tools/desktop/upgrade-windows.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push'
         with:
           name: kehpt-desktop-${{ runner.os }}-${{ runner.arch }}

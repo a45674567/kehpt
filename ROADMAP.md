@@ -27,12 +27,21 @@ Tracks releases against the feature parity map in `GOALS.md` section 3.
 
 The candidate adds TIFF, brush ratings, editor hand-off, optional visual grouping, a separate offline library and verified album gathering. Interactive and batch development, style learning and static proofs with checked favourites start the editing and delivery workflow. See [release gates](RELEASE.md) before shipping.
 
+## Desktop progress since RC 1
+
+[Desktop RC 4](https://github.com/a45674567/kehpt/releases) is the public preview. The following work on main is for evaluation ahead of RC 5. See [NATIVE.md](NATIVE.md) for usage and limitations.
+
+- **Review and delivery** support optional creative variation detection, explicit editor hand-off, searchable proofs and local print and digital quote requests.
+- **Develop** supports adaptive colour learning, Camera Raw point curves, spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
+- **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg.
+- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. Linux browser checks exercise saved edits and video playback with generated media.
+
 ## Remaining milestones
 
 1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
 2. Add richer masks, profile import and calibrated style evaluation.
 3. Measure photo search relevance and transcription accuracy on consented fixtures. Evaluate opt-in people grouping.
-4. Extend metadata and location browsing, authenticated remote storage, streaming and professional video support after codec and SDK review.
+4. Validate remote playback and seeking with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
 See [the coverage table](GOALS.md) for feature-level scope.

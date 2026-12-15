@@ -20,6 +20,18 @@ The **Tests** workflow builds and checks desktop installers independently of the
 cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
 ```
 
+### Browser integration on Linux
+
+Build the Rust release engine, install FFmpeg with libx264 and AAC, and use Node.js 20 or newer with Chrome or Chromium that supports H.264. From the repository root, run the following commands. Set `CHROME_BIN` to your browser executable.
+
+```sh
+cargo build --release --locked -p kehpt
+npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
+CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
+```
+
+This checks the Develop controls and video player against the running Rust engine. The test generates a temporary studio image and an MKV clip, checks local playback across a section boundary and removes the catalogue after the run.
+
 ### Full-resolution rendering
 
 The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.

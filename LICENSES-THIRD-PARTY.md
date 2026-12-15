@@ -18,6 +18,10 @@ The supplied fonts remain under the SIL Open Font License 1.1. The desktop insta
 | Inter | 2016 The Inter Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-Inter.txt) |
 | Instrument Serif Italic | 2022 The Instrument Serif Project Authors | [OFL 1.1](kehpt/ui/brand/OFL-InstrumentSerif.txt) |
 
+## Browser tests
+
+The Linux checks use [Playwright Core](https://github.com/microsoft/playwright) under [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) with a separately installed Chrome or Chromium. Only the test runner needs Node.js and Playwright. Desktop packages exclude both.
+
 ## Python reference
 
 | Component | Use | Project license |

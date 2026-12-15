@@ -42,3 +42,6 @@ catalog.sqlite3*
 # Recovery snapshots include private project and catalogue records.
 .kehpt-project-*.bak
 .kehpt-catalog-*.bak
+
+# Browser integration test runner
+/tools/browser/node_modules/
