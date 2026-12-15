@@ -2,9 +2,9 @@
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-## Native edition on main
+## Native edition
 
-The screenshots in the [README](README.md) show the current source build. The public RC 3 preview predates this interface.
+The screenshots in the [README](README.md) show [Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4).
 
 - **Workspace** shows up to six cached frames in wide windows after you choose an existing shoot. Click a thumbnail to change the cover. This leaves your ratings and delivery choices alone. A folder without a cache still works for culling.
 - **Review** shows a Butter outline around the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
@@ -28,7 +28,7 @@ The desktop packages include the Rust engine and a dynamically loaded LibRaw bui
 
 ## Upgrade or restore the desktop app
 
-The published preview is **0.5.0-rc.3**. Source builds on main identify themselves as **0.5.0-rc.4**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+The published preview is **0.5.0-rc.4**. Check the version by hovering over **Local workspace** in a wide window or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ The published preview is **0.5.0-rc.3**. Source builds on main identify themselv
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
 
-## Run the CLI included in Desktop RC 3
+## Run the CLI included in Desktop RC 4
 
 The desktop app and its command line use the same packaged RAW decoder. No extra LibRaw installation is needed for these commands. Use the full path when another version is on PATH.
 
@@ -96,7 +96,7 @@ Culling uses two decode workers and four scoring workers by default. Reduce `--w
 
 Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.
 
-**Protect sidecars** on main by checking the plan with `kehpt export SHOOT --dry-run`. Resolve ambiguous pairs such as two distinct files named `frame.xmp` and `frame.XMP` before you export. The application checks destinations before writing and rechecks each existing packet against its original SHA-256 after staging. If an editor saved a change in the meantime, review it before retrying. Stop other metadata writers while exporting. The filesystem cannot lock out a separate editor between the final check and rename. Earlier writes in a batch can remain if a later file changes.
+**Protect sidecars** in RC 4 by checking the plan with `kehpt export SHOOT --dry-run`. Resolve ambiguous pairs such as two distinct files named `frame.xmp` and `frame.XMP` before you export. The application checks destinations before writing and rechecks each existing packet against its original SHA-256 after staging. If an editor saved a change in the meantime, review it before retrying. Stop other metadata writers while exporting. The filesystem cannot lock out a separate editor between the final check and rename. Earlier writes in a batch can remain if a later file changes.
 
 **Preview proofs** with Desktop RC 2 or later. In **Deliver**, choose the gallery format, set the title and create the gallery. Select **Preview proof gallery** or run `kehpt proof PROOFS`. The browser displays a local page rebuilt from the completed manifest. Each JPEG must match its recorded checksum and be at most 64 MiB. Older galleries without a title in their manifest display “Proofs”. Choose **Save list** before stopping the session. The desktop app uses a new local port each time, so earlier browser selections may be unavailable. Pass the downloaded JSON to **Deliver** for JPEGs or to `develop --favourites`. This local preview does not publish the gallery.
 

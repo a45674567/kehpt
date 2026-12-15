@@ -1,6 +1,6 @@
 # Changelog
 
-## Desktop 0.5.0-rc.4 · Unreleased
+## [Desktop 0.5.0-rc.4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) · Native edition
 
 - Apply the Native edition across the desktop, contact sheet, review, editor, catalogue and client proofs. Show cached project frames in wide windows and retain the active frame when returning to the grid.
 - Add side-by-side comparison, undo and redo, adjustable workspace sizing and RGB, luma and waveform scopes in Develop.
