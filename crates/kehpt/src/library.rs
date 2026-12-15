@@ -70,12 +70,17 @@ enum Action {
         port: u16,
         #[arg(long)]
         no_browser: bool,
+        #[command(flatten)]
+        grade: crate::lut::LutArgs,
     },
 }
 #[derive(clap::Args, Default)]
 pub struct Find {
     #[arg(default_value = "")]
     pub query: String,
+    /// Only show files with matching SHA-256 hashes in the last deep scans
+    #[arg(long)]
+    pub duplicates: bool,
     #[arg(long)]
     pub drive: Option<String>,
     #[arg(long)]
@@ -408,7 +413,20 @@ pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
         filters.push("a.id<>?");
         args.push(json!(id));
     }
-    let sql=format!("SELECT a.*,d.name source,d.root,m.info,t.asset transcribed,{rank} relevance,(SELECT group_concat(name,', ') FROM labels WHERE kind='tag' AND asset=a.id) tags FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id {joined} WHERE {} ORDER BY {sort} d.name,a.path LIMIT ? OFFSET ?",filters.join(" AND "));
+    // Count across all drives before narrowing the results by folder, tag or search.
+    let (duplicate_join, copies, grouping) = if f.duplicates {
+        filters.push("a.present=1 AND a.depth='deep'");
+        (
+            "JOIN (SELECT digest, count(*) AS copies FROM assets
+            WHERE present=1 AND depth='deep' AND length(digest)=64
+            GROUP BY digest HAVING count(*)>1) dup ON dup.digest=a.digest",
+            "dup.copies,",
+            "a.digest,",
+        )
+    } else {
+        ("", "", "")
+    };
+    let sql=format!("SELECT a.*,{copies}d.name source,d.root,m.info,t.asset transcribed,{rank} relevance,(SELECT group_concat(name,', ') FROM labels WHERE kind='tag' AND asset=a.id) tags FROM assets a JOIN drives d ON a.drive=d.id LEFT JOIN media m ON m.asset=a.id LEFT JOIN speech t ON t.asset=a.id {joined} {duplicate_join} WHERE {} ORDER BY {sort} {grouping} d.name,a.path LIMIT ? OFFSET ?",filters.join(" AND "));
     args.extend([json!(f.limit), json!(f.offset)]);
     let args = args.iter().map(|s| {
         if let Some(x) = s.as_str() {
@@ -544,7 +562,7 @@ pub fn run(args: Library) -> Result<Value> {
             let result = find(&conn, &f)?;
             if let Some(name) = &f.save {
                 ensure!(
-                    f.album.is_none() && f.drive.is_none() && f.similar.is_none(),
+                    !f.duplicates && f.album.is_none() && f.drive.is_none() && f.similar.is_none(),
                     "Only text queries can be saved"
                 );
                 save(&conn, name, &f.query, f.semantic)?;
@@ -597,8 +615,10 @@ pub fn run(args: Library) -> Result<Value> {
             }
             Ok(json!({"transcribed":done,"cached":eligible.len()-done}))
         }
-        Action::Browse { port, no_browser } => {
-            crate::browse::run(&dir, &mut conn, port, no_browser)
-        }
+        Action::Browse {
+            port,
+            no_browser,
+            grade,
+        } => crate::browse::run(&dir, &mut conn, port, no_browser, grade.load()?),
     }
 }

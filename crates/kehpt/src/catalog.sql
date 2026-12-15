@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS assets (
  rgb TEXT, digest TEXT, camera TEXT, captured REAL, present INTEGER,
  UNIQUE(drive,path));
 CREATE INDEX IF NOT EXISTS by_drive ON assets(drive,present);
+CREATE INDEX IF NOT EXISTS by_digest ON assets(digest) WHERE present=1 AND depth='deep';
 CREATE TABLE IF NOT EXISTS speech (
  asset INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
  version TEXT NOT NULL, requested TEXT, language TEXT, body TEXT NOT NULL, segments TEXT NOT NULL);

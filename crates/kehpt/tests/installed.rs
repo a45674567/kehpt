@@ -364,3 +364,158 @@ fn full_resolution_delivery_in_both_orientations() {
         }
     }
 }
+
+#[test]
+fn offline_duplicates_and_non_destructive_lut_preview() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    fs::create_dir(t.join("backup")).unwrap();
+    fs::copy(t.join("shoot/portrait.jpg"), t.join("backup/renamed.jpg")).unwrap();
+    fs::write(t.join("backup/portrait.jpg"), b"different bytes").unwrap();
+    pkg.run(&[
+        "library", "scan", "shoot", "--name", "Card", "--depth", "deep",
+    ]);
+    let scan = |depth: &str| {
+        pkg.run(&[
+            "library", "scan", "backup", "--name", "Archive", "--depth", depth,
+        ])
+    };
+    let duplicates = || pkg.run(&["library", "find", "--duplicates"]);
+    scan("light");
+    assert_eq!(duplicates(), json!([]));
+    scan("deep");
+    let found = duplicates();
+    assert_eq!(found.as_array().unwrap().len(), 2);
+    assert_eq!(found[0]["copies"], 2);
+    assert_eq!(found[0]["digest"], found[1]["digest"]);
+    assert_eq!(found[0]["path"], "renamed.jpg");
+    let filtered = pkg.run(&["library", "find", "--duplicates", "--drive", "Card"]);
+    assert_eq!(filtered.as_array().unwrap().len(), 1);
+    assert_eq!(filtered[0]["copies"], 2);
+    fs::rename(t.join("shoot"), t.join("unplugged")).unwrap();
+    fs::rename(t.join("backup"), t.join("ejected")).unwrap();
+    let lut = t.join("red.cube");
+    fs::write(&lut, format!("LUT_3D_SIZE 2\n{}", "1 0 0\n".repeat(8))).unwrap();
+    {
+        let server = pkg.start(&["library", "browse", "--lut", "red.cube"]);
+        let page = String::from_utf8(server.get("/?duplicates=1")).unwrap();
+        assert!(page.contains("Preview LUT · 100%") && page.contains("Offline"));
+        assert!(
+            page.contains("renamed.jpg")
+                && page.contains("2 entries")
+                && page.contains("portrait.jpg")
+        );
+        fs::write(lut, "replaced after launch").unwrap();
+        let original = server.get("/preview/1");
+        let red = server.get("/preview/1?lut=1");
+        let pixel = image::load_from_memory(&red).unwrap().to_rgb8()[(0, 0)];
+        assert!(pixel[0] > 250 && pixel[1] < 5 && pixel[2] < 5);
+        assert_ne!(original, red);
+        assert_eq!(original, server.get("/preview/1"));
+    }
+    fs::rename(t.join("ejected"), t.join("backup")).unwrap();
+    fs::remove_file(t.join("backup/renamed.jpg")).unwrap();
+    scan("deep");
+    assert_eq!(duplicates(), json!([]));
+}
+
+#[test]
+fn metering_agrees_in_editor_and_delivery_and_respects_saved_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let src = t.join("shoot/portrait.jpg");
+    image::RgbImage::from_pixel(300, 200, image::Rgb([75; 3]))
+        .save(&src)
+        .unwrap();
+    let original = fs::read(&src).unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let mut state = server.state();
+    let response: Value =
+        serde_json::from_slice(&server.post("/edit/1/auto-exposure", &state)).unwrap();
+    assert!(response["exposure"].as_f64().unwrap() > 1.);
+    assert_eq!(server.state()["settings"]["exposure"], 0.);
+    let read = |dir: &str| -> Value {
+        serde_json::from_slice(&fs::read(t.join(dir).join("manifest.json")).unwrap()).unwrap()
+    };
+    pkg.run(&[
+        "develop",
+        "shoot",
+        "auto",
+        "--auto-exposure",
+        "--max-edge",
+        "100",
+    ]);
+    assert_eq!(
+        read("auto")["entries"][0]["adjustments"]["exposure"],
+        response["exposure"]
+    );
+    state["settings"]["exposure"] = json!(-0.5);
+    server.post("/edit/1/save", &state);
+    let cube = "LUT_3D_SIZE 2\n".to_string() + &"0 1 0\n".repeat(8);
+    fs::write(t.join("green.cube"), &cube).unwrap();
+    for (action, dir) in [("develop", "jpeg"), ("gallery", "proof")] {
+        pkg.run(&[
+            action,
+            "shoot",
+            dir,
+            "--saved-edits",
+            "--auto-exposure",
+            "--lut",
+            "green.cube",
+            "--lut-strength",
+            "75",
+        ]);
+        let m = read(dir);
+        assert_eq!(m["lut_strength"], 75);
+        assert_eq!(m["lut_sha256"].as_str().unwrap().len(), 64);
+        if action == "develop" {
+            assert_eq!(m["entries"][0]["adjustments"]["exposure"], -0.5);
+        } else {
+            assert!(!m.to_string().contains("green.cube"));
+        }
+        let p = image::open(t.join(dir).join("photo-000001.jpg"))
+            .unwrap()
+            .to_rgb8()[(0, 0)];
+        assert!((10..20).contains(&p[0]) && (200..215).contains(&p[1]));
+    }
+    assert_eq!(
+        fs::read(t.join("jpeg/photo-000001.jpg")).unwrap(),
+        fs::read(t.join("proof/photo-000001.jpg")).unwrap()
+    );
+    assert_eq!(fs::read(&src).unwrap(), original);
+    fs::write(src, b"replaced").unwrap();
+    server.request("/edit/1/auto-exposure", Some(&state), "", 409);
+}
+
+#[test]
+fn transfer_adjustments_only_within_review_and_wait_for_explicit_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
+    fs::copy(
+        tmp.path().join("shoot/portrait.jpg"),
+        tmp.path().join("shoot/second.jpg"),
+    )
+    .unwrap();
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    {
+        let server = pkg.start(&["review", "shoot"]);
+        let mut source = server.frame_state(2);
+        source["settings"]["grain"] = json!(30);
+        source["settings"]["exposure"] = json!(-1.);
+        server.post("/edit/2/copy", &source);
+        let mut target = server.state();
+        target["settings"]["exposure"] = json!(1.);
+        let paste =
+            |path| -> Value { serde_json::from_slice(&server.post(path, &target)).unwrap() };
+        let look = paste("/edit/1/paste");
+        assert_eq!(look["settings"]["exposure"], 1.);
+        assert_eq!(look["settings"]["grain"], 30);
+        assert_eq!(paste("/edit/1/paste-all")["settings"], source["settings"]);
+        assert_eq!(server.state()["settings"]["grain"], 0);
+    }
+    let fresh = pkg.start(&["review", "shoot"]);
+    fresh.request("/edit/1/paste", Some(&fresh.state()), "", 409);
+}

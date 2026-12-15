@@ -6,7 +6,8 @@ if ($env:KEHPT_TRIAL_ENVIRONMENT -ne "github-hosted") {
 $previous = switch ($env:KEHPT_UPGRADE_BASELINE) {
     "rc1" { "previous" }
     "rc3" { "previous-rc3" }
-    default { throw "Expected rc1 or rc3 as the upgrade baseline" }
+    "rc4" { "previous-rc4" }
+    default { throw "Expected rc1, rc3 or rc4 as the upgrade baseline" }
 }
 $trial = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
 $dest = Join-Path $trial "Kehpt Desktop"

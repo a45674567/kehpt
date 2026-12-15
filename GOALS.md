@@ -37,12 +37,13 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | EXP-01 | XMP sidecars for Lightroom Classic and Capture One | SHIPPED | Foreign sidecars protected by default. ExifTool read the expected values. Check the [empty-label discrepancy](RELEASE.md#xmp-reader-checks) in Lightroom Classic and Capture One. |
 | EXP-02 | One-click hand-off to Photoshop, Bridge, Photo Mechanic, Lightroom | PARTIAL | Open in a configured editor. Application-specific catalogue imports remain unverified. |
 | EDIT-01 | Learn an editing style from the user's edited photos | PARTIAL | Global RGB curves learned from paired examples. |
-| EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Kehpt JSON profiles only. No third-party preset parser. |
+| EDIT-02 | Import a preset and learn its look from a few samples | PARTIAL | Learned JSON curves and sRGB 3D .cube import on main. Lightroom preset import remains open. |
 | EDIT-03 | Bundled starter styles | RC | Neutral, warm and monochrome. |
 | EDIT-04 | Built-in RAW editor (preview, adjust, export) | RC | RAW development in review, preview histogram, adjustments, saved edits and JPEG downloads. Batch rendering via CLI. Optional Rust controls use LightCraft rendering code. |
+| EDIT-05 | Per-frame exposure and adjustment transfer | RC | On main, meter highlights and midtones, reuse adjustments with or without exposure and preserve saved edits during batch metering. Scene-aware learning remains open. |
 | RET-01 | Skin, stray hair, glasses glare | PARTIAL | Experimental face-region smoothing only. |
 | RET-02 | Background replacement, distraction removal, clothing creases | PLANNED | |
-| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Match saved adjustments across a batch and re-detect face regions per image. No local mask transfer. |
+| RET-03 | Retouch one image, sync intelligently across the batch | PARTIAL | Apply saved adjustments across a batch, copy them between frames on main and re-detect face regions per image. No local mask transfer. |
 | GAL-01 | Client galleries with proofing, favourites, downloads | PARTIAL | Static proofs, browser favourites and checked JSON return to full-resolution export. No hosted accounts or live sync. |
 | GAL-02 | Face search and keyword search for clients | PLANNED | Reuses SRCH-04 |
 | GAL-03 | Print and digital sales | RISK | Needs payment and print-lab providers; plug-in design |
@@ -59,6 +60,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | PLANNED | Opt-in; provider plug-ins |
 | CAT-04 | Browse and play cloud files without downloading | PLANNED | |
+| CAT-05 | Find exact duplicates | RC | On main, compare SHA-256 hashes across deep scans, including offline entries. Read-only comparison. |
 | SRCH-01 | Natural-language search by content, objects and mood | RC | Optional local CLIP ranking over cached photo previews. Accuracy needs field validation. |
 | SRCH-02 | Visual similarity search | PARTIAL | Offline photo similarity by pHash, colour or indexed CLIP content. No video matching. |
 | SRCH-03 | Search by what is said (transcription) | RC | SRT and WebVTT search, opt-in on-device Whisper, transcript browsing and timestamp playback. |
@@ -73,7 +75,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | VIEW-02 | RAW photo preview | RC | Embedded RAW previews or half-size fallback, cached offline. |
 | VIEW-03 | RAW video (R3D, BRAW) | RISK | Vendor SDK terms |
 | VIEW-04 | In-app stabilisation (Gyroflow-class) | RISK | Check Gyroflow's licence before linking or bundling |
-| VIEW-05 | LUT preview overlay | PLANNED | |
+| VIEW-05 | LUT preview overlay | PARTIAL | On main, preview 3D .cube files on cached stills and apply them to proofs and delivery. Video grading remains open. |
 | VIEW-06 | Full metadata panel (codec, bitrate, frame rate, timecode, GPS, camera) | PARTIAL | Camera statistics plus FFprobe stream details in deep scans. GPS browsing pending. |
 
 ## 4. Full Rust migration
@@ -87,6 +89,6 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | Catalogue and media | Reproduce offline scans, previews, metadata, albums, search, transcription and verified gathering. Validate upgrades on copies of existing databases. |
 | Culling and learning | Port scoring, grouping, model setup, inference, human overrides and preference training. Check the expected automatic pick on a fresh chart across installer versions. Compare rankings, overrides and keeper recall against representative shoots. |
 | Application and interfaces | Port CLI, guided mode, browser server and review, editing and proofing workflows. Exercise keyboard navigation, offline use, access controls and editor hand-off. |
-| Distribution | Test upgrades from published RC 1 and RC 3, rollback and removal on all three platforms. The Linux test also checks a Python-free Ubuntu image. Clean workstation tests and publisher signatures remain open. |
+| Distribution | Test upgrades from published RC 1, RC 3 and RC 4, rollback and removal on all three platforms. The Linux test also checks a Python-free Ubuntu image. Clean workstation tests and publisher signatures remain open. |
 
 Keep the current application available as a reference during the transition. Each replacement needs compatibility tests with saved projects and the existing workflow. The migration is complete when supported workflows run on all three platforms without Python, the compatibility and release checks pass, and installers and recovery paths have been verified.

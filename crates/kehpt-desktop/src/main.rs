@@ -167,6 +167,67 @@ fn delivery_path(parent: &str, name: &str) -> Option<String> {
     Some(Path::new(parent).join(name).display().to_string())
 }
 
+struct Grade {
+    path: String,
+    strength: u8,
+}
+
+impl Default for Grade {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            strength: 100,
+        }
+    }
+}
+impl Grade {
+    fn controls(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Choose 3D LUT…").clicked() {
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("3D colour LUT", &["cube"])
+                    .pick_file()
+                {
+                    self.path = p.display().to_string();
+                }
+            }
+            if self.path.is_empty() {
+                ui.weak("Optional · sRGB .cube");
+            } else {
+                ui.label(
+                    Path::new(&self.path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
+                )
+                .on_hover_text(&self.path);
+                if ui.button("Clear").clicked() {
+                    *self = Self::default();
+                }
+            }
+        });
+        if !self.path.is_empty() {
+            ui.add(
+                egui::Slider::new(&mut self.strength, 0..=100)
+                    .text("LUT strength")
+                    .suffix("%"),
+            );
+        }
+    }
+    fn args(&self) -> Vec<String> {
+        if self.path.is_empty() {
+            Vec::new()
+        } else {
+            vec![
+                "--lut".into(),
+                self.path.clone(),
+                "--lut-strength".into(),
+                self.strength.to_string(),
+            ]
+        }
+    }
+}
+
 struct Workspace {
     art: horizon::Artwork,
     strip: strip::Strip,
@@ -184,6 +245,9 @@ struct Workspace {
     stars: u8,
     format: usize,
     edits: bool,
+    auto_exposure: bool,
+    delivery_grade: Grade,
+    library_grade: Grade,
     volume: String,
     drive: String,
     deep: bool,
@@ -239,6 +303,9 @@ impl Workspace {
             stars: 0,
             format: 0,
             edits: true,
+            auto_exposure: false,
+            delivery_grade: Grade::default(),
+            library_grade: Grade::default(),
             volume: String::new(),
             drive: String::new(),
             deep: false,
@@ -523,6 +590,15 @@ impl Workspace {
                 ui.add(egui::Slider::new(&mut self.stars, 0..=5).text("Minimum stars"));
                 if self.format != 2 {
                     ui.checkbox(&mut self.edits, "Apply saved edits where available");
+                    ui.checkbox(
+                        &mut self.auto_exposure,
+                        if self.edits {
+                            "Auto exposure for photos without saved edits"
+                        } else {
+                            "Auto exposure for every photo"
+                        },
+                    );
+                    self.delivery_grade.controls(ui);
                 }
                 if self.format == 0 {
                     ui.horizontal(|ui| {
@@ -562,6 +638,13 @@ impl Workspace {
                     ];
                     if self.format != 2 && self.edits {
                         args.push("--saved-edits");
+                    }
+                    let grade = self.delivery_grade.args();
+                    if self.format != 2 {
+                        if self.auto_exposure {
+                            args.push("--auto-exposure");
+                        }
+                        args.extend(grade.iter().map(String::as_str));
                     }
                     if self.format == 0 && !fav.is_empty() {
                         args.extend(["--favourites", &fav]);
@@ -664,8 +747,12 @@ impl Workspace {
                 });
             }
             _ => {
+                self.library_grade.controls(ui);
                 if primary(ui, "Browse library", true) {
-                    self.launch(&["library", "browse"], true);
+                    let grade = self.library_grade.args();
+                    let mut args = vec!["library", "browse"];
+                    args.extend(grade.iter().map(String::as_str));
+                    self.launch(&args, true);
                 }
                 ui.separator();
                 folder(ui, "Drive or folder to index", &mut self.volume);

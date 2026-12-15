@@ -59,7 +59,10 @@ impl Installation {
             if matches!(
                 std::env::var("KEHPT_UPGRADE_PHASE").as_deref(),
                 Ok("initial" | "rollback")
-            ) && std::env::var("KEHPT_UPGRADE_BASELINE").as_deref() != Ok("rc3")
+            ) && std::env::var("KEHPT_UPGRADE_BASELINE")
+                .as_deref()
+                .unwrap_or("rc1")
+                == "rc1"
             {
                 cmd.env("KEHPT_LIBRAW", raw);
             } else {
@@ -146,7 +149,10 @@ impl Server {
         self.request(path, Some(v), "", 200)
     }
     pub fn state(&self) -> Value {
-        let html = String::from_utf8(self.get("/edit/1")).unwrap();
+        self.frame_state(1)
+    }
+    pub fn frame_state(&self, id: u64) -> Value {
+        let html = String::from_utf8(self.get(&format!("/edit/{id}"))).unwrap();
         let data = html
             .split_once("const state=")
             .unwrap()

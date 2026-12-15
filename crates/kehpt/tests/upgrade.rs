@@ -53,6 +53,7 @@ fn project_survives_installer_change() {
     let expected_version = match phase.as_str() {
         "initial" | "rollback" => match env::var("KEHPT_UPGRADE_BASELINE").as_deref() {
             Ok("rc3") => "0.5.0-rc.3",
+            Ok("rc4") => "0.5.0-rc.4",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),
         },

@@ -52,25 +52,26 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri libraw-dev
+          cargo test --release --locked --offline -p kehpt --test system_raw -- --ignored
           bash tools/desktop/linux.sh
       - name: Install, check and uninstall the Windows desktop package
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tools/desktop/windows.ps1
-      - name: Verify published RC 1 and RC 3 installers and stage the Rust upgrade test
+      - name: Verify published RC 1, RC 3 and RC 4 installers and stage the Rust upgrade test
         shell: bash
         run: bash tools/desktop/prepare-upgrade.sh
       - name: Exercise app replacement and rollback after ejecting the Mac disk image
         if: runner.os == 'macOS'
         run: |
-          for baseline in rc1 rc3; do
+          for baseline in rc1 rc3 rc4; do
             KEHPT_UPGRADE_BASELINE="$baseline" bash tools/desktop/upgrade-macos.sh
           done
       - name: Install, upgrade, downgrade and remove on Python-free Ubuntu
         if: runner.os == 'Linux'
         run: |
-          for baseline in rc1 rc3; do
+          for baseline in rc1 rc3 rc4; do
             docker run --rm -i -e KEHPT_UPGRADE_BASELINE="$baseline" \
               -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
               bash -se < tools/desktop/upgrade-linux.sh
@@ -90,6 +91,14 @@ jobs:
         env:
           KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
           KEHPT_UPGRADE_BASELINE: rc3
+        run: ./tools/desktop/upgrade-windows.ps1
+      - name: Upgrade, roll back and remove the Windows app from RC 4
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
+          KEHPT_UPGRADE_BASELINE: rc4
         run: ./tools/desktop/upgrade-windows.ps1
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'

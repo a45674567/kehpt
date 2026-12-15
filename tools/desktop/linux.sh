@@ -20,7 +20,7 @@ for size in 16 24 32 48 64 128 256 512 1024; do
 done
 cat > "$root/DEBIAN/control" <<'CONTROL'
 Package: kehpt
-Version: 0.5.0~rc4-1
+Version: 0.5.0~rc5-1
 Architecture: amd64
 Maintainer: Kehpt contributors <a45674567@users.noreply.github.com>
 Section: graphics

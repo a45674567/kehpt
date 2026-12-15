@@ -102,6 +102,66 @@ fn soften_faces(im: &mut RgbImage, strength: f64) -> usize {
     }
     boxes.len()
 }
+fn linear(x: u8) -> f64 {
+    let x = f64::from(x) / 255.;
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Meter the unedited source, independent of the preview or delivery size.
+/// Move median brightness toward middle grey, limiting lifts at the 99th
+/// percentile of the brightest RGB channel. Ignore isolated specular peaks.
+pub fn auto_exposure(im: &RgbImage) -> f64 {
+    let mut midtones = [0u32; 256];
+    let mut peaks = [0u32; 256];
+    let mut count = 0;
+    let dx = im.width().div_ceil(256).max(1);
+    let dy = im.height().div_ceil(256).max(1);
+    for y in (dy / 2..im.height()).step_by(dy as usize) {
+        for x in (dx / 2..im.width()).step_by(dx as usize) {
+            let rgb = im[(x, y)].0;
+            midtones[gray(rgb) as usize] += 1;
+            peaks[*rgb.iter().max().unwrap() as usize] += 1;
+            count += 1u32;
+        }
+    }
+    let percentile = |bins: [u32; 256], percent: u32| {
+        let mut total = 0;
+        bins.iter()
+            .position(|n| {
+                total += n;
+                total * 100 >= count * percent
+            })
+            .unwrap_or_default() as u8
+    };
+    let mid = percentile(midtones, 50);
+    if mid == 0 {
+        return 0.;
+    }
+    let ev = (0.18 / linear(mid)).log2();
+    let headroom = (0.98 / linear(percentile(peaks, 99))).log2().max(0.);
+    (ev.min(headroom).clamp(-2., 2.) * 20.).round() / 20.
+}
+
+#[test]
+fn exposure_meter_bounds_and_highlights() {
+    let measure = |v| auto_exposure(&RgbImage::from_pixel(12, 12, image::Rgb([v; 3])));
+    assert_eq!(measure(0), 0.);
+    assert_eq!(measure(4), 2.);
+    assert_eq!(measure(118), 0.);
+    assert_eq!(measure(255), -2.);
+    let mut im = RgbImage::from_pixel(100, 2, image::Rgb([75; 3]));
+    im[(0, 0)] = image::Rgb([255; 3]);
+    assert!(auto_exposure(&im) > 1.);
+    for x in 1..4 {
+        im[(x, 0)] = image::Rgb([255, 0, 0]);
+    }
+    assert_eq!(auto_exposure(&im), 0.);
+}
+
 pub fn render(
     im: &mut RgbImage,
     v: &Value,
@@ -113,12 +173,7 @@ pub fn render(
     let mut lut = [[0u8; 256]; 3];
     for (i, table) in lut.iter_mut().enumerate() {
         for (j, entry) in table.iter_mut().enumerate() {
-            let x = j as f64 / 255.;
-            let l = k * if x <= 0.04045 {
-                x / 12.92
-            } else {
-                ((x + 0.055) / 1.055).powf(2.4)
-            };
+            let l = k * linear(j as u8);
             let s = if l <= 0.0031308 {
                 l * 12.92
             } else {
@@ -242,6 +297,11 @@ pub struct Batch {
     pub favourites: Option<PathBuf>,
     #[command(flatten)]
     pub settings: Controls,
+    #[command(flatten)]
+    pub grade: crate::lut::LutArgs,
+    /// Meter each photo independently, keeping any applied saved edits
+    #[arg(long, conflicts_with_all=["exposure","match_edit"])]
+    pub auto_exposure: bool,
 }
 #[derive(clap::Args, serde::Serialize)]
 pub struct Controls {
@@ -336,6 +396,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
         "Use a new destination outside the shoot"
     );
     let db = db(&dir, false, false)?;
+    let lut = args.grade.load()?;
     let mut base = validate(&json!(args.settings))?;
     let edge = args.max_edge.or(title.map(|_| 1600));
     if let Some(n) = edge {
@@ -393,7 +454,8 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
             ensure!(h == &hash, "Original changed since proofing");
         }
         let edit = meta(&db, &key(id))?;
-        let settings = if args.saved_edits && !edit.is_null() {
+        let saved = args.saved_edits && !edit.is_null();
+        let settings = if saved {
             ensure!(
                 hash == text(&edit["sha256"]),
                 "Original changed since editing"
@@ -402,7 +464,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
         } else {
             base.clone()
         };
-        files.push((id, p, hash, settings));
+        files.push((id, p, hash, settings, args.auto_exposure && !saved));
     }
     ensure!(
         !files.is_empty() && (chosen.is_empty() || chosen.len() == files.len()),
@@ -418,20 +480,34 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
     manifest["max_edge"] = json!(edge);
     manifest["saved_edits"] = json!(args.saved_edits);
     manifest["style_sha256"] = json!(args.style.as_deref().map(digest).transpose()?);
+    if args.auto_exposure {
+        manifest["auto_exposure"] = json!(true);
+    }
+    if let Some(lut) = &lut {
+        manifest["lut_sha256"] = json!(lut.sha256);
+        manifest["lut_strength"] = json!(lut.strength);
+    }
     let file = to.join("manifest.json");
     write_json(&file, &manifest, false)?;
     let mut issued = json!({});
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings) in &files {
+        for (id, path, hash, settings, meter) in &files {
             let mut image = decode(path)?;
             ensure!(
                 digest(path)? == *hash,
                 "Original changed during development"
             );
+            let mut settings = settings.clone();
+            if *meter {
+                settings["exposure"] = json!(auto_exposure(&image));
+            }
             if let Some(size) = edge {
                 image = resize(image, size)
             }
-            let (count, _) = render(&mut image, settings, style.as_deref())?;
+            let (count, _) = render(&mut image, &settings, style.as_deref())?;
+            if let Some(lut) = &lut {
+                lut.apply(&mut image);
+            }
             let name = format!("photo-{id:06}.jpg");
             let dest = to.join(&name);
             atomic(&dest, &delivery_jpeg(&image)?, false)?;
@@ -439,7 +515,7 @@ pub fn batch(args: &Batch, title: Option<&str>) -> Result<Value> {
                 json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
             if title.is_none() {
                 entry["source"] = json!(path.strip_prefix(&dir)?);
-                entry["adjustments"] = settings.clone();
+                entry["adjustments"] = settings;
             } else {
                 issued[&name] = json!({"id":id,"digest":hash});
             }

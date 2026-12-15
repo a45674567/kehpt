@@ -8,6 +8,7 @@ mod install;
 mod landmarks;
 mod learning;
 mod library;
+mod lut;
 mod models;
 mod photo;
 mod recovery;

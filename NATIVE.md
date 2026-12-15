@@ -104,6 +104,43 @@ The editor checks for changes to originals and refuses stale saves from another 
 
 Keep the SQLite project alongside its originals. Back up the whole directory with both applications closed, including hidden files. Use one version at a time. Before moving a folder, follow the recovery steps below. A re-cull replaces automated calls and preserves human decisions. Try `kehpt taste train SHOOT --project` after reviewing at least six frames. The local model activates on subsequent culls. Use `--no-taste` to bypass it. Keep a separate copy of trained models before retraining.
 
+## Editing and library tools on main
+
+These features are in source builds after Desktop RC 4.
+
+### Check copies before reorganising drives
+
+Choose **Library → Deep scan with content hashes** for each drive. Open **Browse library → Exact duplicates** to see catalogue entries with matching SHA-256 hashes, even after you disconnect a drive. Search to narrow the list. The count still includes matching entries on other drives.
+
+```sh
+kehpt library scan /Volumes/Archive --name Archive --depth deep
+kehpt library scan /Volumes/Backup --name Backup --depth deep
+kehpt library find --duplicates
+kehpt library find --duplicates --drive Archive
+```
+
+Only entries present at the last deep scan count. A later light or metadata scan removes that drive from this comparison. Two catalogue entries can point at the same physical file when indexed folders overlap. Reconnect, rescan and verify independent backups before removing anything. This view never deletes files. Use **Find similar** for visually related frames with different bytes.
+
+### Adjust a sequence
+
+In **Develop**, choose **Auto exposure** to set the exposure slider from the unedited original. Kehpt meters a sample of the photo, aims for middle grey and limits brightening when a colour channel approaches clipping. Corrections stay within two stops. Review silhouettes, snow and other intentionally dark or bright scenes by eye.
+
+Choose **Copy edits**, move to another frame in the filmstrip and choose **Paste look** to preserve its exposure or **Paste all** to replace it. The copied settings stay in memory for the current review session. Undo or redo the change and choose **Save edits** to keep it. Save any changes you want to keep before leaving a frame.
+
+In **Deliver**, enable **Apply saved edits** and **Auto exposure** to meter only photos without saved edits. With saved edits off, auto exposure meters every eligible photo. The command line accepts `--auto-exposure` with either `develop` or `gallery`. It cannot be combined with `--exposure` or `--match-edit`. Each delivered JPEG's adjustments appear in the delivery manifest.
+
+### Preview and deliver a colour grade
+
+Choose a 3D LUT in **Library** before starting the browser. Toggle **Preview LUT** on cached stills, including offline photos. The cache stays unchanged. Cached RAW previews may differ from a full decode. To apply the same look to a proof or final JPEG, choose the file and strength separately in **Deliver**. Verified original copies bypass all edits.
+
+```sh
+kehpt library browse --lut dusk.cube --lut-strength 70
+kehpt gallery SHOOT Proofs --saved-edits --auto-exposure --lut dusk.cube --lut-strength 70
+kehpt develop SHOOT Delivery --saved-edits --auto-exposure --lut dusk.cube --lut-strength 70
+```
+
+Use a UTF-8 RGB `.cube` file designed for sRGB, up to 16 MiB, with 2–65 samples per axis. Kehpt supports `DOMAIN_MIN` and `DOMAIN_MAX`, trilinear interpolation and 0–100% blending after other adjustments. The default is 100%. Video, log conversion and 1D shaper tables are unsupported. Each run reads the file once. Delivery and proof manifests record its SHA-256 and strength. Keep the LUT and repeat the delivery options when rendering favourites.
+
 ## Move a shoot or reconnect a drive
 
 Recovery is available in builds from main after Desktop RC 1. Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. It does not find individually renamed files.

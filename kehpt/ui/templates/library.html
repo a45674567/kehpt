@@ -27,7 +27,7 @@ h1{font:700 1.0625rem var(--rounded);margin:0;overflow-wrap:anywhere}
 h2{color:var(--muted);border-top:1px solid var(--line);padding-top:20px;margin:20px 10px 8px;letter-spacing:1.5px;text-transform:uppercase;font-size:10px}
 a{color:inherit;text-decoration:none}
 aside a{min-height:44px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;overflow-wrap:anywhere}
-aside a:hover,.active{background:var(--surface2);color:var(--accent)}
+aside a:hover,.active,#grade[aria-pressed=true]{background:var(--surface2);color:var(--accent)}
 small,.offline,footer{color:var(--muted)}
 aside small{margin-left:auto}
 section{padding:24px clamp(16px,2vw,32px);min-width:0}
@@ -70,7 +70,8 @@ footer{justify-content:center;margin-top:22px}
 <main>
 <aside id="sources">
 <span class="library-title">Library</span>
-<a href="/" class="{{ 'active' if not filters.drive and not filters.album }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
+<a href="/" class="{{ 'active' if not filters.drive and not filters.album and not filters.duplicates }}">All files <small>{{ drives|sum(attribute='total') }}</small></a>
+{% if filters.duplicates is defined %}<a href="/?duplicates=1" class="{{ 'active' if filters.duplicates }}">Exact duplicates</a>{% endif %}
 <h2>Drives</h2>
 {% for d in drives %}
 <a href="{{ url_for('index',drive=d.name) }}" class="{{ 'active' if filters.drive==d.name }}" title="{{ d.root }}">
@@ -84,7 +85,7 @@ footer{justify-content:center;margin-top:22px}
 </aside>
 <section>
 <header>
-<h1>{{ 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
+<h1>{{ 'Exact duplicates' if filters.duplicates else 'Similar photos' if filters.similar else filters.album or filters.drive or 'All files' }}</h1>
 <form method="get">
 {% for k,v in filters.items() if v and k not in ('q','mode','similar') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <select id="mode" name="mode" aria-label="Search mode">
@@ -95,13 +96,14 @@ footer{justify-content:center;margin-top:22px}
 <button type="submit">Search</button>
 </form>
 </header>
+{% if filters.duplicates %}<p class="hint">Matching SHA-256 hashes across deep scans. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
 {% if filters.mode %}
 <p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
 {% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached photos indexed{{ ' on this drive' if filters.drive else '' }}.
 {% if coverage.indexed < coverage.photos %}Run <code>kehpt library index-photos</code> to include new photos.{% endif %}
 {% endif %}</p>
 {% endif %}
-{% if filters.drive and (folders or filters.folder) %}
+{% if filters.drive and not filters.duplicates and (folders or filters.folder) %}
 <nav class="folders" aria-label="Folders">
 {% if filters.folder %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=parent) }}">↑ {{ filters.folder }}</a>{% endif %}
 {% for item in folders %}<a class="action" href="{{ url_for('index',drive=filters.drive,folder=filters.folder+item.name+'/') }}">{{ item.name }}/ <small>{{ item.total }}</small></a>{% endfor %}
@@ -111,8 +113,9 @@ footer{justify-content:center;margin-top:22px}
 {% for k,v in filters.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="hidden" name="offset" value="{{ offset }}">
 <div class="tools">
+{% if lut_strength is defined and lut_strength is not none %}<button type="button" id="grade" aria-pressed="false">Preview LUT · {{ lut_strength }}%</button>{% endif %}
 <span id="count" aria-live="polite">0 selected</span>
-<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar) %}<option value="search">Save search</option>{% endif %}</select>
+<select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if filters.q and not error and not (filters.drive or filters.album or filters.similar or filters.duplicates) %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
 <button class="primary">Add</button><button name="remove">Remove</button>
@@ -131,6 +134,7 @@ footer{justify-content:center;margin-top:22px}
 <label for="file-{{ row.id }}"><strong title="{{ row.path }}">{{ row.path.rsplit('/',1)[-1] }}</strong>
 <small>#{{ row.id }} · {{ row.source }} · {{ row.size|filesizeformat }}{% if not row.present %} · Missing{% elif not online[row.drive] %} · Offline{% endif %}</small>
 <small title="{{ row.path }}">{{ row.path }}</small>
+{% if filters.duplicates %}<small title="{{ row.digest }}">{{ row.copies }} entries · SHA-256 {{ row.digest[:12] }}…</small>{% endif %}
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
 {% if row.tags %}<small>{{ row.tags }}</small>{% endif %}</label>
 {% if row.preview %}<a href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% if row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>{% endif %}{% endif %}
@@ -151,6 +155,23 @@ footer{justify-content:center;margin-top:22px}
 </section>
 </main>
 <script>
+const grade=document.getElementById('grade');
+function previewGrade(enabled){
+  grade.setAttribute('aria-pressed',String(enabled));
+  for(const link of document.querySelectorAll('.media a')){
+    const url=link.pathname+(enabled?'?lut=1':'');
+    link.href=url;
+    link.querySelector('img').src=url;
+  }
+}
+if(grade){
+  try{if(sessionStorage.getItem('grade')==='on')previewGrade(true)}catch{/* Storage blocked */}
+  grade.onclick=()=>{
+    const enabled=grade.getAttribute('aria-pressed')!=='true';
+    previewGrade(enabled);
+    try{sessionStorage.setItem('grade',enabled?'on':'off')}catch{/* This page only */}
+  };
+}
 const sidebar=document.getElementById('sidebar-toggle');
 sidebar.onclick=()=>{
   const hidden=sidebar.getAttribute('aria-expanded')==='true';

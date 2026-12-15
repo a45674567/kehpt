@@ -1,4 +1,4 @@
-# Kehpt Desktop RC 4 and Python reference 0.5.0rc1
+# Kehpt Desktop RC 5 candidate and Python reference 0.5.0rc1
 
 [Desktop RC 4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) shipped from 0c7556b with the Native edition interface. [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49447512473) passed on macOS, Windows and Ubuntu.
 
@@ -6,7 +6,7 @@
 
 ## Native candidate
 
-The Rust engine and desktop app now use 0.5.0-rc.4 on main. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1 and RC 3 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
+The Rust engine and desktop app now use 0.5.0-rc.5 on main. RC 4 remains the published preview. The [new editing and library tools](NATIVE.md#editing-and-library-tools-on-main) need field checks on mixed lighting, real camera files and large disconnected catalogues. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1, RC 3 and RC 4 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
 

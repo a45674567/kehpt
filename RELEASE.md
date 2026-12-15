@@ -1,4 +1,4 @@
-# Kehpt desktop RC 4 and Python reference release checks
+# Kehpt desktop RC 5 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
 
@@ -34,7 +34,7 @@ The printed times include decoding, adjustments, encoding and delivery to disk. 
 
 ### Desktop upgrade and rollback
 
-After building each installer, `tools/desktop/prepare-upgrade.sh` downloads the published Desktop RC 1 and RC 3 installers and verifies their pinned SHA-256 digests. It stages both previous installers, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
+After building each installer, `tools/desktop/prepare-upgrade.sh` downloads the published Desktop RC 1, RC 3 and RC 4 installers and verifies their pinned SHA-256 digests. It stages all three previous installers, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
 
 The native workflow exercises upgrade, rollback and reinstallation separately for each baseline. A disposable project persists across all four phases of each cycle. The Rust check requires the expected engine version at every step. It creates a DNG, a human rating, a saved edit, a gallery and a tagged catalogue album in the starting version. Each version must preserve the original bytes, read the other version’s XMP, find the tagged album and render the returned proof selection exactly like the editor. Repeating the same version must produce the same JPEG. After removing the app, check that the photo and both databases remain.
 
@@ -42,10 +42,10 @@ Each phase also creates a fresh chart project with a sharp frame, a blurred vers
 
 - On macOS the check copies the signed bundle to a private Applications directory, ejects the DMG and opens a window after each change. The signature is ad hoc. Gatekeeper and Apple notarization still require separate validation.
 - On Windows a disposable GitHub-hosted runner runs the per-user installers and uninstaller. The desktop startup check verifies the engine. Interactive window behavior, file dialogs, SmartScreen and signing still need a Windows workstation.
-- On Linux a fresh Ubuntu 24.04 container uses APT to install both packages and remove Kehpt. The test runs the app as an ordinary user on a virtual display, checks that Python is absent and runs both installed workflow suites after upgrading. RC 3 and the candidate must find their bundled RAW decoders without an environment override. To reproduce after staging, run the following from the repository root.
+- On Linux a fresh Ubuntu 24.04 container uses APT to install both packages and remove Kehpt. The test runs the app as an ordinary user on a virtual display, checks that Python is absent and runs both installed workflow suites after upgrading. RC 3, RC 4 and the candidate must find their bundled RAW decoders without an environment override. To reproduce after staging, run the following from the repository root.
 
 ```sh
-for baseline in rc1 rc3; do
+for baseline in rc1 rc3 rc4; do
   docker run --rm -i -e KEHPT_UPGRADE_BASELINE="$baseline" \
     -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
     bash -se < tools/desktop/upgrade-linux.sh

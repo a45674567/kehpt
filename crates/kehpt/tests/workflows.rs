@@ -1006,3 +1006,22 @@ fn desktop_strip_only_reads_cached_project_frames() {
         .unwrap();
     assert_eq!(run(t, &["previews", "shoot"]), json!([]));
 }
+
+#[test]
+fn invalid_delivery_controls_leave_no_partial_folder() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    fs::write(t.join("bad.cube"), "LUT_3D_SIZE 65\n0 0 0\n").unwrap();
+    for flags in [
+        &["--lut", "bad.cube"][..],
+        &["--auto-exposure", "--exposure", "1"],
+        &["--auto-exposure", "--match-edit", "1"],
+        &["--lut-strength", "70"],
+        &["--lut", "bad.cube", "--lut-strength", "101"],
+    ] {
+        let args = [&["develop", "shoot", "out"][..], flags].concat();
+        assert!(!invoke(t, &args).status.success(), "{args:?}");
+        assert!(!t.join("out").exists());
+    }
+}

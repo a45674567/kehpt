@@ -127,7 +127,12 @@ fn decode_raw(path: &Path) -> Result<RgbImage> {
         size: u32,
         data: [u8; 0],
     }
-    let lib = raw_library()?;
+    // System builds can start OpenMP workers that outlive a decode. Unloading
+    // LibRaw between frames can unmap code those workers are still executing.
+    // Share the library for this process only. Each image gets a fresh handle.
+    static LIBRARY: std::sync::LazyLock<Result<libloading::Library>> =
+        std::sync::LazyLock::new(raw_library);
+    let lib = LIBRARY.as_ref().map_err(|err| anyhow::anyhow!("{err:#}"))?;
     ensure!(
         path.metadata()?.len() <= 1024 * 1024 * 1024,
         "RAW file too large"

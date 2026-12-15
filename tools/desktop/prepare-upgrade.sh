@@ -6,16 +6,19 @@ mkdir -p "$out"
 case "$(uname -s)" in
   Darwin)
     file=Kehpt-macOS-arm64.dmg
+    rc4=7adbac391c459c85851c3806d12caf143a963f5172015b94af86198c29cc95be
     rc3=1e77cf92146d42b6a13d9ebe2dce69782743f5d7d5d190e50eaf5d84ac350284
     expected=64ca0d896530d151a04f72d51037e1ac453f9378c748180a0a7a8c5b2b4ecf19
     ;;
   Linux)
     file=Kehpt-Linux-amd64.deb
+    rc4=24d0cd80431fa048c5bf96bbd5d25c5cfca4204c58c789d6a11bd154ac58916e
     rc3=1b022da4f5cbb92853dc97bac5d7345a16e7fb6aeb750a8d78aafe58786a487e
     expected=b93c5e0a71aab4085097a8f314f3cb0da8062b626c164a8b9783f49156f3c2ae
     ;;
   MINGW*|MSYS*)
     file=Kehpt-Windows-x64.exe
+    rc4=63fa6059181b2d97f5b94da8c2888ffc433b857a87276d999d3dec0d496288f8
     rc3=b961266d705fa0317ce13749c9ef7c438237a0eea1c43d94aa2a1def4c1891d4
     expected=fd226144960964392db63b2c41aa4a61f99123f1a09925250b5b2f2731addc6f
     ;;
@@ -36,6 +39,7 @@ verify_baseline() {
 }
 verify_baseline 1 "$expected" "$out/previous.$ext"
 verify_baseline 3 "$rc3" "$out/previous-rc3.$ext"
+verify_baseline 4 "$rc4" "$out/previous-rc4.$ext"
 cp "build/installers/$file" "$out/candidate.$ext"
 stage_check() {
   local suite="$1" target="$2" harness

@@ -312,6 +312,9 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
             "Select an executable or macOS application"
         );
     }
+    // A review process serves one project. Never put edits on the OS clipboard
+    // or persist them across review sessions.
+    let mut copied: Option<Value> = None;
     let mut cache: Option<(PathBuf, String, image::RgbImage)> = None;
     serve(server, |req, url, data| {
         let path = url
@@ -406,7 +409,11 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                 });
                 json(json!({"success":true}))
             }
-            ("GET", ["edit", i]) | ("POST", ["edit", i, "preview" | "download" | "save"]) => {
+            ("GET", ["edit", i])
+            | (
+                "POST",
+                ["edit", i, "preview" | "download" | "save" | "auto-exposure" | "copy" | "paste" | "paste-all"],
+            ) => {
                 let id = i.parse()?;
                 let p = edit::original(&dir, &conn, id)?;
                 let key = edit::key(id);
@@ -441,13 +448,36 @@ pub fn review(dir: &Path, server: &ServerArgs, editor: Option<PathBuf>) -> Resul
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
                             .replace("groups.items()", "groups"),
-                        json!({"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
+                        json!({"session_tools":true,"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
                     )?);
                 }
                 if data["stamp"] != token || data["digest"] != hash {
                     return problem(409, "Original changed. Reload the editor.");
                 }
                 let settings = edit::validate(&data["settings"])?;
+                if path[2] == "copy" {
+                    copied = Some(settings);
+                    return json(json!({"copied":id}));
+                }
+                if matches!(path[2], "paste" | "paste-all") {
+                    let Some(mut next) = copied.clone() else {
+                        return problem(
+                            409,
+                            "Copy edits from a frame in this review session first.",
+                        );
+                    };
+                    if path[2] == "paste" {
+                        next["exposure"] = settings["exposure"].clone();
+                    }
+                    return json(json!({"settings":next}));
+                }
+                if path[2] == "auto-exposure" {
+                    let exposure = edit::auto_exposure(&photo::decode(&p)?);
+                    if stamp(&p)? != (n, t) || digest(&p)? != hash {
+                        return problem(409, "Original changed. Reload the editor.");
+                    }
+                    return json(json!({"exposure":exposure}));
+                }
                 if path[2] == "save" {
                     let tx = conn.transaction_with_behavior(Immediate)?;
                     if meta(&tx, &key)?["revision"] != data["revision"] {

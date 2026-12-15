@@ -94,6 +94,13 @@ select{width:62%}
 </section>
 <aside id="inspector">
 <div class="row"><h3>Adjustments</h3><button id="reset">Reset</button></div>
+{% if session_tools %}
+<div class="row" style="flex-wrap:wrap;margin-bottom:8px" role="group" aria-label="Transfer edits">
+<button id="copy" data-adjust title="Copy adjustments within this review session">Copy edits</button>
+<button id="paste" data-adjust title="Apply copied edits and keep this frame’s exposure">Paste look</button>
+<button id="paste-all" data-adjust title="Apply copied edits including exposure">Paste all</button>
+</div>
+{% endif %}
 <div class="scope" role="group" aria-label="Histogram">
 <button aria-pressed="true">RGB</button><button aria-pressed="false">Luma</button><button aria-pressed="false">Waveform</button>
 </div>
@@ -103,6 +110,7 @@ select{width:62%}
 <select id="look"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="mono">Monochrome</option></select>
 </label>
 <h3>Light &amp; colour</h3>
+{% if session_tools %}<button type="button" data-adjust id="auto-exposure" title="Set exposure from the original. Review before saving.">Auto exposure</button>{% endif %}
 {% for key, title, low, high in [('exposure','Exposure',-4,4),('contrast','Contrast',0,2),('saturation','Saturation',0,2),('soften','Face softening',0,1)] %}
 <label class="{{ 'smoothing' if key == 'soften' }}">
 <span class="row">{{ title }}<output for="{{ key }}"></output></span>
@@ -164,6 +172,7 @@ function refresh(){
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
   el('download').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('reset').disabled=busy;
+  for(const button of document.querySelectorAll('[data-adjust]'))button.disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('undo').disabled=busy||historyIndex<1;
   el('redo').disabled=busy||historyIndex>=revisions.length-1;
   el('compare').disabled=busy||loadingOriginal;
@@ -271,6 +280,21 @@ function apply(settings){
 for(const k of controls)el(k).addEventListener('input',()=>{comparing=false;schedule()});
 el('before').onclick=()=>{comparing=!comparing;schedule(0)};
 for(const key of controls)el(key).addEventListener('change',remember);
+for(const button of document.querySelectorAll('[data-adjust]'))button.onclick=async()=>{
+  busy=true;refresh();
+  message(button.id==='auto-exposure'?'Measuring exposure…':'Checking original…');
+  try{
+    const response=await request(button.id,values());
+    const result=await response.json();
+    if(button.id==='copy'){
+      message('Edits copied · Paste look keeps exposure');
+      return;
+    }
+    apply(result.settings||{...values(),exposure:result.exposure});
+    remember();
+  }catch(e){message(e.message,true)}
+  finally{busy=false;refresh()}
+};
 el('reset').onclick=()=>{apply(state.defaults);remember()};
 el('undo').onclick=()=>travel(-1);
 el('redo').onclick=()=>travel(1);

@@ -63,12 +63,13 @@ fn render(src: &str, data: Value) -> Result<Reply> {
 const PLAYABLE: [&str; 8] = [
     ".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a", ".flac",
 ];
-fn page(conn: &Connection, q: &Value) -> Result<Reply> {
+fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply> {
     let param = |k: &str| q[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
     let d = param("drive");
     let folder = param("folder").unwrap_or_default();
     let f = Find {
         query: text(&q["q"]).into(),
+        duplicates: q["duplicates"] == "1",
         drive: d.clone(),
         album: param("album"),
         folder: Some(folder.clone()),
@@ -127,10 +128,10 @@ fn page(conn: &Connection, q: &Value) -> Result<Reply> {
         .rsplit_once('/')
         .map(|(s, _)| format!("{s}/"))
         .unwrap_or_default();
-    let filters = json!({"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder});
+    let filters = json!({"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
-        json!({"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
+        json!({"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
     )
 }
 fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
@@ -182,7 +183,13 @@ fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
     }
     Ok(r)
 }
-pub fn run(dir: &Path, conn: &mut Connection, port: u16, no_browser: bool) -> Result<Value> {
+pub fn run(
+    dir: &Path,
+    conn: &mut Connection,
+    port: u16,
+    no_browser: bool,
+    grade: Option<crate::lut::Cube>,
+) -> Result<Value> {
     serve(
         &ServerArgs {
             port,
@@ -200,9 +207,10 @@ pub fn run(dir: &Path, conn: &mut Connection, port: u16, no_browser: bool) -> Re
                 .split('/')
                 .collect::<Vec<_>>();
             match (req.method().as_str(), path.as_slice()) {
-                ("GET", [""]) => page(conn, &q),
+                ("GET", [""]) => page(conn, &q, grade.as_ref().map(|g| g.strength)),
                 ("POST", ["organize"]) => {
                     if data["kind"] == "search" {
+                        ensure!(data["duplicates"] != "1", "Only text queries can be saved");
                         save(
                             conn,
                             text(&data["name"]),
@@ -219,7 +227,16 @@ pub fn run(dir: &Path, conn: &mut Connection, port: u16, no_browser: bool) -> Re
                         )?;
                     }
                     let mut loc = url::form_urlencoded::Serializer::new(String::new());
-                    for key in ["drive", "folder", "album", "mode", "q", "similar", "offset"] {
+                    for key in [
+                        "drive",
+                        "folder",
+                        "album",
+                        "mode",
+                        "q",
+                        "similar",
+                        "offset",
+                        "duplicates",
+                    ] {
                         if let Some(v) = data[key].as_str() {
                             loc.append_pair(key, v);
                         }
@@ -237,7 +254,24 @@ pub fn run(dir: &Path, conn: &mut Connection, port: u16, no_browser: bool) -> Re
                     )?;
                     let p = models::preview(dir, &name)?;
                     ensure!(p.metadata()?.len() < 16_000_000, "Invalid thumbnail");
-                    Ok(reply("image/jpeg", std::fs::read(p)?))
+                    let mut bytes = Vec::new();
+                    File::open(p)?.take(16_000_000).read_to_end(&mut bytes)?;
+                    ensure!(bytes.len() < 16_000_000, "Invalid thumbnail");
+                    if q["lut"] == "1" {
+                        let lut = grade.as_ref().context("No LUT selected")?;
+                        let mut reader = image::ImageReader::with_format(
+                            std::io::Cursor::new(bytes),
+                            image::ImageFormat::Jpeg,
+                        );
+                        let mut limits = image::Limits::default();
+                        limits.max_image_width = Some(2048);
+                        limits.max_image_height = Some(2048);
+                        reader.limits(limits);
+                        let mut im = reader.decode()?.into_rgb8();
+                        lut.apply(&mut im);
+                        bytes = crate::photo::jpeg(&im, 90)?;
+                    }
+                    Ok(reply("image/jpeg", bytes))
                 }
                 ("GET", ["play", id]) => {
                     let r=rows(conn,"SELECT a.*,d.root FROM assets a JOIN drives d ON a.drive=d.id WHERE a.id=?",[id.parse::<i64>()?])?.pop().context("Missing asset")?;
@@ -274,7 +308,7 @@ mod tests {
             "INSERT INTO assets(id,drive,path,size,present) VALUES(1,1,'speech.flac',100,1);
             INSERT INTO speech VALUES(1,'legacy',NULL,'en','country','[[0.0,\"country\"]]');",
         )?;
-        let response = page(&conn, &json!({"q":"country"}))?;
+        let response = page(&conn, &json!({"q":"country"}), None)?;
         let body = String::from_utf8(response.bytes)?;
         assert!(
             body.contains("Offline")

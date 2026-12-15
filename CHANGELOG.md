@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 0.5.0-rc.5 · Unreleased
+
+- Keep LibRaw loaded while the engine runs to prevent crashes when the standalone Linux CLI uses an OpenMP-enabled decoder.
+- Find exact duplicates across deep-scanned drives, including offline drives. Counts reflect the last scan.
+- Preview sRGB 3D LUTs on cached stills and apply them to JPEG exports and client proofs. Record the LUT digest and strength in the manifest.
+- Meter exposure per frame in Develop or during delivery. Preserve saved settings with the saved-edits option.
+- Copy adjustments within a review session. Paste with or without exposure, undo and save per frame.
+- Exercise installer upgrades and rollback from RC 4 as well as RC 1 and RC 3.
+
 ## [Desktop 0.5.0-rc.4](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.4) · Native edition
 
 - Apply the Native edition across the desktop, contact sheet, review, editor, catalogue and client proofs. Show cached project frames in wide windows and retain the active frame when returning to the grid.
