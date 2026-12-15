@@ -1,164 +1,33 @@
 //! Exercise the installed executable with no interpreter or helper on PATH.
 mod common;
+#[path = "common/dng.rs"]
+mod dng;
+#[path = "common/session.rs"]
+mod session;
+use dng::test_negative;
 use serde_json::{json, Value};
+use session::{Installation, Server};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    time::Duration,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::Stdio,
 };
 
-struct Installation {
-    tmp: tempfile::TempDir,
-    app: PathBuf,
-}
-impl Installation {
-    fn new() -> Self {
-        let tmp = tempfile::tempdir().unwrap();
-        let t = tmp.path();
-        let app = common::package().unwrap_or_else(|| {
-            let result = common::engine()
-                .current_dir(t)
-                .args(["install", "bin"])
-                .output()
-                .unwrap();
-            assert!(
-                result.status.success(),
-                "{}",
-                String::from_utf8_lossy(&result.stderr)
-            );
-            let app: Value = serde_json::from_slice(&result.stdout).unwrap();
-            PathBuf::from(app["path"].as_str().unwrap())
-        });
-        fs::create_dir(t.join("shoot")).unwrap();
-        image::RgbImage::from_fn(160, 120, |x, y| {
-            image::Rgb([(x * 2) as u8, y as u8, (x ^ y) as u8])
-        })
-        .save(t.join("shoot/portrait.jpg"))
-        .unwrap();
-        Self { tmp, app }
-    }
-    fn path(&self) -> &Path {
-        self.tmp.path()
-    }
-    fn command(&self) -> Command {
-        let mut cmd = Command::new(&self.app);
-        let t = self.path();
-        if let Some(engine) = common::package() {
-            let dir = engine.parent().unwrap();
-            let raw = dir.join(if cfg!(windows) {
-                "libraw.dll"
-            } else if cfg!(target_os = "macos") {
-                "../Frameworks/libraw_r.dylib"
-            } else {
-                "libraw_r.so"
-            });
-            assert!(
-                raw.is_file(),
-                "Missing packaged LibRaw at {}",
-                raw.display()
-            );
-            // Match the desktop launcher's library location without accepting
-            // a system installation or an override from the build machine.
-            cmd.env("KEHPT_LIBRAW", raw);
-        }
-        cmd.current_dir(t)
-            .env("HOME", t)
-            .env("USERPROFILE", t)
-            .env("PATH", "")
-            .env("KEHPT_FACE_BACKEND", "haar")
-            .env("KEHPT_CATALOG", t.join("library"))
-            .env("KEHPT_CONFIG", t.join("config.json"));
-        cmd
-    }
-    fn run(&self, args: &[&str]) -> Value {
-        let o = self.command().args(args).output().unwrap();
-        assert!(
-            o.status.success(),
-            "{args:?}: {}",
-            String::from_utf8_lossy(&o.stderr)
-        );
-        serde_json::from_slice(&o.stdout).unwrap()
-    }
-    fn start(&self, args: &[&str]) -> Server {
-        let mut child = self
-            .command()
-            .args(args)
-            .args(["--no-browser", "--port", "0"])
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        BufReader::new(child.stderr.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let mut server = Server {
-            child,
-            host: String::new(),
-        };
-        let url = line.split_whitespace().nth(1).unwrap();
-        server.host = url
-            .strip_prefix("http://")
-            .unwrap_or_else(|| panic!("{line}"))
-            .trim_end_matches('/')
-            .into();
-        server
-    }
-}
-struct Server {
-    child: Child,
-    host: String,
-}
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-impl Server {
-    fn request(&self, path: &str, data: Option<&Value>, extra: &str, expected: u16) -> Vec<u8> {
-        let mut stream = TcpStream::connect(&self.host).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        let method = if data.is_some() { "POST" } else { "GET" };
-        let body = data.map(Value::to_string).unwrap_or_default();
-        write!(stream,"{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",self.host,body.len()).unwrap();
-        let mut response = vec![];
-        stream.read_to_end(&mut response).unwrap();
-        let idx = response.windows(4).position(|v| v == b"\r\n\r\n").unwrap();
-        let head = String::from_utf8_lossy(&response[..idx]);
-        assert!(
-            head.starts_with(&format!("HTTP/1.1 {expected} ")),
-            "{path} {head}"
-        );
-        assert!(head.to_lowercase().contains("x-frame-options: deny"));
-        response[idx + 4..].to_vec()
-    }
-    fn get(&self, path: &str) -> Vec<u8> {
-        self.request(path, None, "", 200)
-    }
-    fn post(&self, path: &str, v: &Value) -> Vec<u8> {
-        self.request(path, Some(v), "", 200)
-    }
-    fn state(&self) -> Value {
-        let html = String::from_utf8(self.get("/edit/1")).unwrap();
-        let data = html
-            .split_once("const state=")
-            .unwrap()
-            .1
-            .split_once(';')
-            .unwrap()
-            .0;
-        serde_json::from_str(data).unwrap()
-    }
+fn fixture(t: &Path) -> Installation {
+    fs::create_dir(t.join("shoot")).unwrap();
+    image::RgbImage::from_fn(160, 120, |x, y| {
+        image::Rgb([(x * 2) as u8, y as u8, (x ^ y) as u8])
+    })
+    .save(t.join("shoot/portrait.jpg"))
+    .unwrap();
+    Installation::new(t)
 }
 
 #[test]
 fn installed_review_saved_edit_batch_and_proof_return() {
-    let pkg = Installation::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
     let source = pkg.path().join("shoot/portrait.jpg");
     let original = fs::read(&source).unwrap();
     pkg.run(&["cull", "shoot", "--no-export"]);
@@ -225,7 +94,8 @@ fn installed_review_saved_edit_batch_and_proof_return() {
 
 #[test]
 fn installed_guided_cull_and_disconnected_library() {
-    let pkg = Installation::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
     let mut app = pkg
         .command()
         .stdin(Stdio::piped())
@@ -254,7 +124,8 @@ fn installed_guided_cull_and_disconnected_library() {
 
 #[test]
 fn guided_reconnect_requires_confirmation_and_restores_review() {
-    let pkg = Installation::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
     pkg.run(&["cull", "shoot", "--no-export"]);
     fs::rename(pkg.path().join("shoot"), pkg.path().join("relocated")).unwrap();
     for answer in ["n", "y"] {
@@ -288,78 +159,12 @@ fn guided_reconnect_requires_confirmation_and_restores_review() {
     assert!(server.state()["digest"].is_string());
 }
 
-// A small uncompressed, single-strip Bayer negative. The test creates it in
-// memory so release checks need neither a camera sample download nor Python.
-fn test_negative() -> Vec<u8> {
-    const WIDTH: u32 = 160;
-    const HEIGHT: u32 = 120;
-    const PIXELS: u32 = 1024;
-    const MATRIX: u32 = 640;
-    const MODEL: u32 = 512;
-    // TIFF tag, field type, count, inline value or offset.
-    let tags: &[(u16, u16, u32, u32)] = &[
-        (254, 4, 1, 0),
-        (256, 4, 1, WIDTH),
-        (257, 4, 1, HEIGHT),
-        (258, 3, 1, 16),
-        (259, 3, 1, 1),
-        (262, 3, 1, 32803),
-        (271, 2, 6, MODEL),
-        (272, 2, 10, MODEL + 6),
-        (273, 4, 1, PIXELS),
-        (274, 3, 1, 1),
-        (277, 3, 1, 1),
-        (278, 4, 1, HEIGHT),
-        (279, 4, 1, WIDTH * HEIGHT * 2),
-        (284, 3, 1, 1),
-        (33421, 3, 2, 0x0002_0002),
-        (33422, 1, 4, 0x0201_0100),
-        (50706, 1, 4, 0x0000_0401),
-        (50707, 1, 4, 0x0000_0101),
-        (50708, 2, 10, MODEL + 6),
-        (50714, 3, 1, 0),
-        (50717, 4, 1, 4095),
-        (50721, 10, 9, MATRIX),
-        (50778, 3, 1, 21),
-    ];
-    let mut bytes = b"II*\0\x08\0\0\0".to_vec();
-    bytes.extend((tags.len() as u16).to_le_bytes());
-    for &(tag, ty, count, value) in tags {
-        bytes.extend(tag.to_le_bytes());
-        bytes.extend(ty.to_le_bytes());
-        bytes.extend(count.to_le_bytes());
-        bytes.extend(value.to_le_bytes());
-    }
-    bytes.extend(0u32.to_le_bytes());
-    bytes.resize(MODEL as usize, 0);
-    bytes.extend(b"Kehpt\0Test body\0");
-    bytes.resize(MATRIX as usize, 0);
-    for i in 0..9 {
-        bytes.extend(i32::from(i % 4 == 0).to_le_bytes());
-        bytes.extend(1i32.to_le_bytes());
-    }
-    bytes.resize(PIXELS as usize, 0);
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            // Red sites have half the sensitivity. With no AsShotNeutral,
-            // camera WB should recover a neutral ramp via LibRaw's fallback.
-            let signal = (64 + x * 18 + y * 5) as u16;
-            let level = if x % 2 == 0 && y % 2 == 0 {
-                signal / 2
-            } else {
-                signal
-            };
-            bytes.extend(level.to_le_bytes());
-        }
-    }
-    bytes
-}
-
 #[test]
 #[ignore = "requires the LibRaw shared library from the desktop package"]
 fn packaged_raw_import_review_export_and_reconnect() {
     assert!(common::package().is_some(), "Provide KEHPT_TEST_PACKAGE");
-    let pkg = Installation::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
     let t = pkg.path();
     let card = t.join("card/DCIM");
     fs::create_dir_all(&card).unwrap();
@@ -415,7 +220,8 @@ fn packaged_raw_import_review_export_and_reconnect() {
 
 #[test]
 fn proof_preview_serves_only_intact_issued_jpegs() {
-    let pkg = Installation::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = fixture(tmp.path());
     pkg.run(&["cull", "shoot", "--no-export"]);
     pkg.run(&[
         "gallery",

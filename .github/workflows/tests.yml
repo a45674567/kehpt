@@ -58,6 +58,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tools/desktop/windows.ps1
+      - name: Verify published RC 1 installer and stage the Rust upgrade test
+        shell: bash
+        run: bash tools/desktop/prepare-upgrade.sh
+      - name: Exercise app replacement and rollback after ejecting the Mac disk image
+        if: runner.os == 'macOS'
+        run: bash tools/desktop/upgrade-macos.sh
+      - name: Install, upgrade, downgrade and remove on Python-free Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -i -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
+            bash -se < tools/desktop/upgrade-linux.sh
+      - name: Upgrade, downgrade and remove the per-user Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tools/desktop/upgrade-windows.ps1
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'
         with:

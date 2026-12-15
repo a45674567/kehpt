@@ -12,11 +12,11 @@ Get the desktop preview from [GitHub Releases](https://github.com/a45674567/kehp
 
 Build the native candidate with `cargo build --release --locked -p kehpt` and run `./target/release/kehpt --help` (Windows uses `kehpt.exe`). The Rust application includes import, culling, review, LightCraft editing, proofing, delivery, learning and the offline library. It runs without a Python interpreter. See [native setup and current limits](NATIVE.md) for RAW and optional inference dependencies, safe migration and rollback. Unsigned native builds are available from successful [Tests workflow runs](https://github.com/a45674567/kehpt/actions/workflows/tests.yml) on main.
 
-Builds on main after Desktop RC 1 include [verified recovery for moved shoots and drives](NATIVE.md#move-a-shoot-or-reconnect-a-drive). Verify older projects at the original location before moving them.
+The **Desktop RC 2 candidate** on main adds [verified recovery for moved shoots and drives](NATIVE.md#move-a-shoot-or-reconnect-a-drive), card import logs, local proof previews and improved camera white balance. [Back up your projects before upgrading](NATIVE.md#upgrade-or-restore-the-desktop-app). Verify older projects at the original location before moving them.
 
 ## Python reference installation
 
-This branch contains the **0.5.0rc1 release candidate**. Use a backed-up test shoot before working with client originals. See [release checks](RELEASE.md) and [feature coverage](GOALS.md).
+The Python reference remains at **0.5.0rc1**. Use a backed-up test shoot before working with client originals. See [release checks](RELEASE.md) and [feature coverage](GOALS.md).
 
 Use Python 3.10–3.12 and ExifTool for RAW capture dates. The example uses macOS and Homebrew. On Linux or Windows install from a checkout with `python -m pip install .` in a fresh virtual environment. On Debian, install `libgl1`, `libglib2.0-0` and `libgles2` for native image and face processing. Avoid mixing OpenCV distributions in one environment.
 

@@ -1,4 +1,4 @@
-# Kehpt 0.5.0rc1 release checks
+# Kehpt desktop RC 2 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A push to main runs tests. It does not publish a release.
 
@@ -10,6 +10,20 @@ The **Tests** workflow builds and checks desktop installers independently of the
 
 ```sh
 cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
+```
+
+### Desktop upgrade and rollback
+
+After building each installer, `tools/desktop/prepare-upgrade.sh` downloads the published Desktop RC 1 installer and verifies its pinned SHA-256. It stages the previous installer, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
+
+The native workflow exercises RC 1, upgrade, rollback and reinstallation on a single disposable project. The Rust check requires the expected engine version at every step. It creates a DNG, a human rating, a saved edit, a gallery and a tagged catalogue album in RC 1. Each version must preserve the original bytes, read the other version’s XMP, find the tagged album and render the returned proof selection exactly like the editor. Repeating the same version must produce the same JPEG. After removing the app, check that the photo and both databases remain.
+
+- On macOS the check copies the signed bundle to a private Applications directory, ejects the DMG and opens a window after each change. The signature is ad hoc. Gatekeeper and Apple notarization still require separate validation.
+- On Windows a disposable GitHub-hosted runner runs the per-user installers and uninstaller. The desktop startup check verifies the engine. Interactive window behavior, file dialogs, SmartScreen and signing still need a Windows workstation.
+- On Linux a fresh Ubuntu 24.04 container uses APT to install both packages and remove Kehpt. The test runs the app as an ordinary user on a virtual display and checks that Python is absent. To reproduce after staging, run the following from the repository root.
+
+```sh
+docker run --rm -i -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 bash -se < tools/desktop/upgrade-linux.sh
 ```
 
 ## Desktop distribution

@@ -16,7 +16,7 @@ cp -R build/notices "$bin/"
 install -m 644 tools/desktop/icon.png "$root/usr/share/icons/hicolor/1024x1024/apps/kehpt.png"
 cat > "$root/DEBIAN/control" <<'CONTROL'
 Package: kehpt
-Version: 0.5.0~rc1-1
+Version: 0.5.0~rc2-1
 Architecture: amd64
 Maintainer: Kehpt contributors <a45674567@users.noreply.github.com>
 Section: graphics

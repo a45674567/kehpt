@@ -201,7 +201,7 @@ pub fn export(
             pick,
             text(&v["reason"]),
             v["ai_confidence"].as_f64(),
-            "0.5.0rc1",
+            &env!("CARGO_PKG_VERSION").replace("-rc.", "rc"),
         );
         roxmltree::Document::parse(&packet)?;
         if !dry {

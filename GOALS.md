@@ -87,6 +87,6 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 | Catalogue and media | Reproduce offline scans, previews, metadata, albums, search, transcription and verified gathering. Validate upgrades on copies of existing databases. |
 | Culling and learning | Port scoring, grouping, model setup, inference, human overrides and preference training. Compare rankings, overrides and keeper recall against reference shoots. |
 | Application and interfaces | Port CLI, guided mode, browser server and review, editing and proofing workflows. Exercise keyboard navigation, offline use, access controls and editor hand-off. |
-| Distribution | Build native packages on macOS, Windows and Linux. Validate fresh install, upgrade and rollback without a Python runtime. Preserve third-party notices. |
+| Distribution | Test the published RC 1 installer and the candidate through upgrade, rollback and removal on all three platforms. The Linux test also checks a Python-free Ubuntu image. Clean workstation tests and publisher signatures remain open. |
 
 Keep the current application available as a reference during the transition. Each replacement needs compatibility tests with saved projects and the existing workflow. The migration is complete when supported workflows run on all three platforms without Python, the compatibility and release checks pass, and installers and recovery paths have been verified.

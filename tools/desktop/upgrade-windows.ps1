@@ -1,0 +1,36 @@
+# The same per-user AppId is exercised only on a disposable GitHub runner.
+$ErrorActionPreference = "Stop"
+if ($env:KEHPT_TRIAL_ENVIRONMENT -ne "github-hosted") {
+    throw "Use a fresh GitHub-hosted Windows runner for installer transitions"
+}
+$trial = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+$dest = Join-Path $trial "Kehpt Desktop"
+$env:KEHPT_TEST_PACKAGE = $dest
+$env:KEHPT_UPGRADE_PROJECT = Join-Path $trial "Client shoot"
+New-Item -ItemType Directory -Path $env:KEHPT_UPGRADE_PROJECT -Force | Out-Null
+function Invoke-KehptTrialProcess($file, $options) {
+    $process = Start-Process -FilePath $file -ArgumentList $options -Wait -PassThru
+    if ($process.ExitCode -ne 0) { throw "$file failed with exit code $($process.ExitCode)" }
+}
+$flags = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+try {
+    foreach ($phase in "initial", "upgrade", "rollback", "reinstall") {
+        $package = if ($phase -in "initial", "rollback") { "previous" } else { "candidate" }
+        Invoke-KehptTrialProcess "build\upgrade\$package.exe" "$flags /DIR=`"$dest`""
+        Invoke-KehptTrialProcess "$dest\kehpt-desktop.exe" "--check-install"
+        $env:KEHPT_UPGRADE_PHASE = $phase
+        & .\build\upgrade\check.exe --ignored --nocapture
+        if ($LASTEXITCODE) { throw "Project check failed after $phase" }
+    }
+} finally {
+    if (Test-Path "$dest\unins000.exe") {
+        Invoke-KehptTrialProcess "$dest\unins000.exe" $flags
+    }
+}
+foreach ($file in "kehpt-desktop.exe", "kehpt.exe", "libraw.dll") {
+    if (Test-Path "$dest\$file") { throw "Uninstaller left $file behind" }
+}
+foreach ($path in "shoot\photo.dng", "shoot\.kehpt.db", "library\catalog.sqlite3") {
+    $file = Get-Item -LiteralPath (Join-Path $env:KEHPT_UPGRADE_PROJECT $path) -Force
+    if ($file.Length -eq 0) { throw "Lost $path during removal" }
+}

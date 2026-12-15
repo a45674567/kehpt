@@ -16,6 +16,18 @@ Open **Cull**, choose a copy of your shoot, set the genre and target, then click
 
 The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows. Advanced command-line options and optional model setup still use the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
 
+## Upgrade or restore the desktop app
+
+Main builds identify themselves as **0.5.0-rc.2**. Check the version in the desktop sidebar or use `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+
+| System | Upgrade | Restore a previous version |
+| --- | --- | --- |
+| Apple silicon Mac | Quit Kehpt. Move the old app to a backup folder. Drag the new app from the DMG to Applications and eject the DMG. | Quit, move the new app out of Applications and move the previous app back. |
+| Windows x64 | Quit and run the verified installer under the same Windows account. Keep the current installation folder. | Quit and run the earlier installer in the same folder. |
+| Ubuntu 24.04 amd64 | Quit and run `sudo apt install ./Kehpt-Linux-amd64.deb` with the new file. | From the folder containing the verified earlier file, run `sudo apt install --allow-downgrades ./Kehpt-Linux-amd64.deb` and review the proposed changes. |
+
+Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
+
 ## Install the CLI
 
 Use the matching native artifact from the Tests workflow on main or build from this checkout with current stable Rust and the platform C toolchain. The first build fetches the locked dependencies. On Windows use the MSVC toolchain.
