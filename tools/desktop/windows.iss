@@ -1,7 +1,7 @@
 [Setup]
 AppId=app.kehpt.desktop
 AppName=Kehpt
-AppVersion=0.5.0-rc.5
+AppVersion=0.5.0-rc.6
 DefaultDirName={localappdata}\Programs\Kehpt
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

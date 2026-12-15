@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## Desktop 0.5.0-rc.6
 
+- Select a subject with optional BiRefNet Lite and refine edges with ViTMatte. Both models run locally.
+- Preview short SDR clips before export and correct roll with synchronised Gyroflow logs.
 - Preserve HDR values when reopening a Studio TIFF created at a different time. Read embedded colour profiles on very small TIFFs.
-
 - The desktop uses a sidebar with labelled icons and follows the system light or dark setting. Review, Develop, Library and proof galleries use local system fonts.
 - Import shows a paged contact sheet during discovery and verification. Background operations report their stages and elapsed time.
 - Combine a photo, a description and an optional negative phrase in Library. The new index stores half-precision vectors and reads older catalogues. Review suggested keywords, compare cached copies and accept or reject face matches.

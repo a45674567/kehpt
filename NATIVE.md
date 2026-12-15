@@ -2,17 +2,17 @@
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-For the newer source build, see [Studio and Library on main](https://github.com/a45674567/kehpt/blob/main/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
+See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
 
 ## Desktop workflow
 
-This guide covers [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5). In the newer source build, use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
+This guide covers [Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
 
 - **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. [Card suggestions](#card-suggestions) can fill in the destinations for you.
 - **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
 - **Review** outlines the selected photograph. Open it to see the filename, available camera details, quality scores and neighbouring frames. Press **K** to keep, **R** to reject, **0–5** to rate, **S** to compare a burst or **E** to develop. **Esc** returns to the grid. The rating brush applies the chosen rating to every frame you drag across.
 - **Develop** opens in the same tab. Save your edits and use the back arrow to return to the selected photo in Review. The workspace size button cycles through Standard, Large and Compact. Press **B** for side-by-side comparison, **P** for the inspector or **F** for the filmstrip when focus is outside the adjustment fields. The RGB, luma and waveform scopes sample the displayed preview. They give a visual guide to the preview, which can differ from the full-resolution render. Undo and redo apply within the current editing page.
-- **Library** lists scanned folders and drives with their file counts. Select a source to reuse its scan settings. **Browse library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
+- **Library** lists scanned folders and drives with their file counts. Select a source to reuse its scan settings. **Browse Library** groups drives, albums and saved searches in a sidebar. Hide it for more space. The checkboxes and selection outline indicate the files affected by a tag or album change.
 - **Proofs** open offline in a browser. Select the heart to mark a favourite, then choose **Save list**. The JSON file can be returned to the photographer for delivery.
 
 ## Desktop preview
@@ -25,15 +25,15 @@ Download the installer for your system and SHA256SUMS from [Releases](https://gi
 | Windows x64 | Run the EXE as your user, then open Kehpt from Start. Requires the Microsoft Visual C++ x64 runtime and OpenGL graphics drivers. | Use Installed apps. |
 | Ubuntu 24.04 amd64 | Run `sudo apt install ./Kehpt-Linux-amd64.deb` in Downloads, then select Kehpt in the launcher. Use an X11 or XWayland desktop with a file chooser portal. | Run `sudo apt remove kehpt`. |
 
-1. In **Cull**, open a backed-up shoot, set the genre and target, then choose **Cull shoot**.
-2. In **Review**, choose **Open contact sheet**. Review, editing and library browsing use the default browser on a local connection. Save edits before choosing **End session**. Select **Write XMP & CSV** to export decisions.
-3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create delivery**.
+1. In **Cull**, open a backed-up shoot, set the genre and target, then choose **Cull Shoot**.
+2. In **Review**, choose **Open Contact Sheet**. Review, editing and library browsing use the default browser on a local connection. Save edits before choosing **End session**. Select **Write XMP & CSV** to export decisions.
+3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create Delivery**.
 
 The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
 
 ## Upgrade or restore the desktop app
 
-The published preview is **0.5.0-rc.5**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
+This preview is **0.5.0-rc.6**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. The camera white balance change can alter how an earlier RAW edit looks.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -103,9 +103,9 @@ With the assistant enabled, Kehpt keeps up to 12 successful import choices in `~
 
 In **Import**, choose a source, set **Save photos to** and select a folder layout. For a separate backup, enable **Make a second copy** and choose a folder on another drive.
 
-Choose **Check import** or use `--dry-run`. Kehpt hashes the source, checks sidecars and plans names in capture order. It reports library duplicates, repeated photos on the card and the estimated size of new library files. Allow extra space for the backup and logs. A dry run creates no folders.
+Choose **Check Import** or use `--dry-run`. Kehpt hashes the source, checks sidecars and plans names in capture order. It reports library duplicates, repeated photos on the card and the estimated size of new library files. Allow extra space for the backup and logs. A dry run creates no folders.
 
-Choose **Copy & verify** to start. Each confirmed import creates a run under `kehpt_import_logs` in the library. The scan plan is saved to `scan_manifest.csv` before copying. The running `copy_log.csv` records each completed item or error, including verified backup paths. Check `summary.json` for `completed: true` and compare your disks before clearing a card. The Rust `copied` count includes backup files and sidecars. Use `images_copied` for new primary images, `backed_up` for verified backup files and `bytes` for new primary data. If a transfer stops, keep the card and inspect the logs. Correct the problem and repeat the import. Each run gets a separate log and checks existing files before reusing them.
+Choose **Copy and Verify** to start. Each confirmed import creates a run under `kehpt_import_logs` in the library. The scan plan is saved to `scan_manifest.csv` before copying. The running `copy_log.csv` records each completed item or error, including verified backup paths. Check `summary.json` for `completed: true` and compare your disks before clearing a card. The Rust `copied` count includes backup files and sidecars. Use `images_copied` for new primary images, `backed_up` for verified backup files and `bytes` for new primary data. If a transfer stops, keep the card and inspect the logs. Correct the problem and repeat the import. Each run gets a separate log and checks existing files before reusing them.
 
 Keep a trusted copy of `summary.json` separate from the disks. In **Import**, select the current destination or second copy. Expand **Recheck a previous import**, choose **Verify destination…** or **Verify backup…** and open that summary. You can disconnect the card. To check both destinations together, use the CLI.
 
@@ -203,7 +203,7 @@ The normal report includes unmatched names, reference coverage and manual overri
 
 ### Check copies before reorganising drives
 
-Choose **Library → Deep scan with content hashes** for each drive. Open **Browse library → Exact duplicates** to see catalogue entries with matching SHA-256 hashes, even after you disconnect a drive. Search to narrow the list. The count still includes matching entries on other drives.
+Choose **Library → Deep scan with content hashes** for each drive. Open **Browse Library → Exact duplicates** to see catalogue entries with matching SHA-256 hashes, even after you disconnect a drive. Search to narrow the list. The count still includes matching entries on other drives.
 
 ```sh
 kehpt library scan /Volumes/Archive --name Archive --depth deep
@@ -236,7 +236,7 @@ Open **Library → Search, video & faces → Photo and speech search**. The mode
 3. Scan a folder with a drive name or enter the name of a previously scanned drive. A light or deep scan supplies photo previews. Use a deep scan and **Index video frames** to include a representative frame per supported video.
 4. Choose **Index photo previews** or **Transcribe recordings**. Leave the language blank for automatic detection or enter a Whisper language code such as `en`. A language change replaces each completed transcript. Keep the drive connected for transcription. Allow about 115 MB of temporary disk space per hour of audio in the longest clip.
 5. The first batch defaults to 250 previews or 10 clips. Repeat until **Remaining** reaches zero or select **Process all remaining files on this drive**. Batches skip completed work with the same settings. A failure stops that batch and preserves completed files. Check any reported source or tool problem before retrying.
-6. Open **Browse library**. Choose **Photo content** to describe an image or **Text & speech** to find words. The catalogue retains the index and transcript text offline. Reconnect the source for playback.
+6. Open **Browse Library**. Choose **Photo content** to describe an image or **Text & speech** to find words. The catalogue retains the index and transcript text offline. Reconnect the source for playback.
 
 CLI equivalents for a drive already scanned as Archive follow.
 
@@ -294,7 +294,7 @@ The browser handles up to 20,000 entries and 8 MiB of listing data per folder. D
 
 ### Browse a drive by place
 
-In **Library**, choose a folder and enable **Include locations on the offline map** before scanning. Choose **Browse library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.
+In **Library**, choose a folder and enable **Include locations on the offline map** before scanning. Choose **Browse Library → Places** and select a numbered group to narrow the results. **Choose an area** lists the group centres when pins overlap. Use **Zoom out** to go back one level. A text search narrows both the pins and the grid. Open **Media details** under a file for coordinates and available camera or stream information.
 
 ```sh
 kehpt library scan /Volumes/Trip --name Trip --depth deep --places
@@ -339,7 +339,7 @@ Use 1–12 products with unique codes, a name, `kind` of `print` or `digital` an
 
 ### Group photos by person
 
-In **Library**, scan a named drive at light or deep depth. Choose **Search, video & faces → Find faces in previews** with that drive name, then **Browse library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.
+In **Library**, scan a named drive at light or deep depth. Choose **Search, video & faces → Find faces in previews** with that drive name, then **Browse Library → People**. You can do this with the drive unplugged. A deep scan gives the detector a larger image and enables the optional proof filter.
 
 1. Select a face and choose **Find similar** to sort crops by visual resemblance. Use **Full frame** to check context.
 2. Tick matching faces, enter a distinct name and choose **Save name**. Reuse a name to add photos to that group. Use **Remove name** to correct a mistake.
@@ -449,7 +449,7 @@ Save the edits on this frame. Kehpt applies the masks after repairs and backdrop
 
 ### Automatic subject masks on main
 
-**Source builds after RC 5 only.** This experimental local tool makes a mask for exposure and saturation. It can select multiple foreground objects. Check hair, clothing and background details before delivery. Back up a project before opening it in an earlier version, which may reject or discard the new mask format.
+This experimental local tool makes a mask for exposure and saturation. It can select multiple foreground objects. Check hair, clothing and background details before delivery. Back up a project before opening it in an earlier version, which may reject or discard the new mask format.
 
 1. Before starting a review session, open **Review → Automatic masks** in Desktop. Choose a trusted ONNX Runtime shared library for your platform supporting API 20. The selection lasts for this desktop session. The library picker is shared with local search.
 2. Download **BiRefNet Lite** for automatic selection (192 MB), **ViTMatte** for edge refinement (104 MB), or both. Only the chosen downloads contact Hugging Face. Check the [BiRefNet conversion](https://huggingface.co/studioludens/birefnet-lite-512/tree/962e67969ec6acec9c19fab76acee4f5e22e990c) and [ViTMatte conversion](https://huggingface.co/Xenova/vitmatte-small-composition-1k/tree/6bc1297f6140f055a227b6d2cfe8c093281f35d2) and their upstream terms before commercial use. Weights and ONNX Runtime are separate from the app.
@@ -531,7 +531,7 @@ Deep scans show field order and display aspect ratio when available. A 720 × 57
 
 **Check a look.** Choose a 3D LUT before opening the library, enable **Preview LUT** and play a browser-compatible SDR clip. A graded view appears under the player. Play, pause and seek in the original. The comparison uses the browser’s video decoder, scales the longer edge to at most 512 pixels and may drop preview frames on slower machines. The original stays unchanged.
 
-**Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. On main you can drop a clip into the window to see its dimensions, codec, duration and a source frame before stabilisation or colour adjustments. Optionally select a LUT and choose **Image motion** (**Stabilise motion** in RC 5). The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges.
+**Export a review copy.** In Deliver, choose **Video**, select a clip and choose a new output folder. You can drop a clip into the window to see its dimensions, codec, duration and a source frame before stabilisation or colour adjustments. Optionally select a LUT and choose **Image motion** (**Stabilise motion** in RC 5). The stabiliser analyses frame movement, then smooths it and crops the image. Inspect fast pans, rolling shutter and frame edges.
 
 ```sh
 kehpt library index-videos Trip

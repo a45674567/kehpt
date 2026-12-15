@@ -1,12 +1,12 @@
-# Studio and Library on main
+# Studio and Library in Desktop RC 6
 
-These tools are in the Rust build on main after Desktop RC 5. Build the matching engine and desktop together using the [native guide](../NATIVE.md#desktop-preview). The existing RC 5 installers predate these changes.
+Desktop RC 6 includes these tools. See the [native guide](../NATIVE.md#desktop-preview) for installation. Search and AI enhancement require separate local models and a compatible ONNX Runtime library.
 
 ## Import and monitor jobs
 
 Choose a card or drop a folder on Import. The first contact sheet starts filling while Kehpt counts the files. Use the arrows or Page Up and Page Down for the next 12 photos. Select a thumbnail to enlarge it and press Escape to return. An unreadable preview keeps its place in the sheet. Paging through an unindexed card can take time.
 
-The sheet is read-only. **Copy & verify** still checks the whole import, including files outside the current page. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
+The sheet is read-only. **Copy and Verify** still checks the whole import, including files outside the current page. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
 
 ## Search by example and description
 
