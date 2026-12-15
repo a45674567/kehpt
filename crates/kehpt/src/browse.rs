@@ -72,28 +72,51 @@ fn render(src: &str, data: Value) -> Result<Reply> {
 const PLAYABLE: [&str; 8] = [
     ".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a", ".flac",
 ];
-fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply> {
-    let param = |k: &str| q[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-    let d = param("drive");
-    let folder = param("folder").unwrap_or_default();
-    let f = Find {
-        query: text(&q["q"]).into(),
-        duplicates: q["duplicates"] == "1",
+fn search_request(data: &Value) -> Result<Find> {
+    let param = |k: &str| {
+        data[k]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    Ok(Find {
+        query: text(&data["q"]).into(),
+        duplicates: data["duplicates"] == "1",
         place: param("place"),
         person: param("person"),
-        drive: d.clone(),
+        drive: param("drive"),
         album: param("album"),
-        folder: Some(folder.clone()),
+        folder: param("folder"),
         similar: param("similar").map(|s| s.parse()).transpose()?,
-        semantic: q["mode"] == "semantic",
+        reference_key: param("reference_key"),
+        semantic: data["mode"] == "semantic",
         negative: param("negative"),
         limit: 61,
-        offset: text(&q["offset"])
+        offset: text(&data["offset"])
             .parse::<i64>()
             .unwrap_or_default()
             .clamp(0, 1_000_000_000),
         ..Default::default()
+    })
+}
+
+fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply> {
+    // Keep the reference revision, ranked rows and rendered page in one snapshot.
+    let snapshot = conn.unchecked_transaction()?;
+    let response = render_library(&snapshot, q, lut_strength)?;
+    snapshot.commit()?;
+    Ok(response)
+}
+
+fn render_library(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply> {
+    let mut f = search_request(q)?;
+    let active = q["bin"].as_str();
+    let loaded = match active {
+        Some(name) => load_search(conn, name, &mut f),
+        None => bind_reference(conn, &mut f),
     };
+    let d = f.drive.clone();
+    let folder = f.folder.clone().unwrap_or_default();
     let mut drives=rows(conn,"SELECT d.*,count(a.id) total FROM drives d LEFT JOIN assets a ON a.drive=d.id AND a.present=1 GROUP BY d.id ORDER BY d.name",[])?;
     let mut total = 0;
     for drive in &mut drives {
@@ -107,9 +130,9 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
     )?;
     let saved = bins(conn)?;
     let mut error = String::new();
-    let mut list = match find(conn, &f) {
+    let mut list = match loaded.and_then(|()| find(conn, &f)) {
         Ok(v) => v,
-        Err(e) if f.semantic => {
+        Err(e) if f.semantic || f.similar.is_some() || active.is_some() => {
             error = e.to_string();
             vec![]
         }
@@ -125,6 +148,9 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
             json!(crate::video::supported(text(&r["ext"])) && r["present"] == 1 && online);
         r["filename"] = json!(file_name(&p)?);
         r["online"] = json!(online);
+        if r["preview"].is_string() && r["present"] == 1 {
+            r["reference_key"] = json!(reference_key(r));
+        }
         r["details"] = serde_json::from_str(text(&r["info"])).unwrap_or_default();
         if let (Some(lat), Some(lon)) = (r["latitude"].as_f64(), r["longitude"].as_f64()) {
             r["details"]["GPS"] = json!(format!("{lat:.6}°, {lon:.6}°"));
@@ -157,10 +183,10 @@ fn page(conn: &Connection, q: &Value, lut_strength: Option<u8>) -> Result<Reply>
         Some(area) if error.is_empty() => crate::places::view(area, map_points(conn, &f)?)?,
         _ => Value::Null,
     };
-    let filters = json!({"negative":f.negative,"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
+    let filters = json!({"reference_key":f.reference_key,"negative":f.negative,"person":f.person,"place":f.place,"q":f.query,"drive":f.drive,"album":f.album,"similar":f.similar,"mode":f.semantic.then_some("semantic"),"folder":folder,"duplicates":f.duplicates.then_some("1")});
     render(
         include_str!("../../../kehpt/ui/templates/library.html"),
-        json!({"review_window":list.iter().any(|r| r["review"]==true).then_some(crate::video::WINDOW),"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
+        json!({"active_search":active,"review_window":list.iter().any(|r| r["review"]==true).then_some(crate::video::WINDOW),"places_map":map,"lut_strength":lut_strength,"total":total,"error":error,"rows":list,"filters":filters,"offset":f.offset,"more":more,"page":60,"albums":albums,"drives":drives,"folders":folders,"parent":parent,"saved":saved,"coverage":coverage,"playable":PLAYABLE}),
     )
 }
 fn play(p: &Path, range: Option<&str>) -> Result<Reply> {
@@ -264,6 +290,9 @@ pub fn run(
                     crate::people::duplicates::page(dir, conn, &q)?,
                 ),
                 ("POST", ["duplicates"]) => json(crate::people::duplicates::index(dir, conn)?),
+                ("POST", ["duplicates", "review"]) => {
+                    json(crate::people::duplicates::review(conn, &data)?)
+                }
                 ("POST", ["suggest", id]) => {
                     if Arc::strong_count(&keywords) > 1 {
                         return problem(409, "Still suggesting keywords. Try again in a moment.");
@@ -293,26 +322,7 @@ pub fn run(
                     if data["kind"] == "forget-search" {
                         forget(conn, text(&data["name"]))?;
                     } else if data["kind"] == "search" {
-                        let param = |k: &str| {
-                            data[k]
-                                .as_str()
-                                .filter(|v| !v.is_empty())
-                                .map(str::to_owned)
-                        };
-                        let search = Find {
-                            query: text(&data["q"]).into(),
-                            semantic: data["mode"] == "semantic",
-                            negative: param("negative"),
-                            duplicates: data["duplicates"] == "1",
-                            drive: param("drive"),
-                            folder: param("folder"),
-                            album: param("album"),
-                            person: param("person"),
-                            place: param("place"),
-                            similar: param("similar").map(|s| s.parse()).transpose()?,
-                            ..Default::default()
-                        };
-                        save(conn, text(&data["name"]), &search)?;
+                        save(conn, text(&data["name"]), &search_request(&data)?)?;
                     } else {
                         label(
                             conn,
@@ -330,6 +340,7 @@ pub fn run(
                         "mode",
                         "q",
                         "similar",
+                        "reference_key",
                         "negative",
                         "offset",
                         "duplicates",
@@ -427,6 +438,38 @@ mod tests {
         );
         assert!(!body.contains("src=\"/play/1\""));
         assert_eq!(transcript(&conn, 1)?["segments"][0][1], "country");
+        Ok(())
+    }
+    #[test]
+    fn saved_visual_reference_reopens_offline_and_reports_changed_preview() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let conn = db(tmp.path(), true, true)?;
+        conn.execute_batch(
+            "INSERT INTO drives(id,name,root) VALUES(1,'Camera','/unmounted-test-camera');
+             INSERT INTO assets(id,drive,path,size,preview,phash,rgb,present) VALUES
+               (1,1,'portrait.jpg',20,'original.jpg','1','[1,2,3]',1),
+               (2,1,'other.jpg',40,'other.jpg','2','[1,2,3]',1);",
+        )?;
+        let html = |query: Value| -> Result<String> {
+            Ok(String::from_utf8(page(&conn, &query, None)?.bytes)?)
+        };
+        let mut f = search_request(&json!({"similar":"1"}))?;
+        bind_reference(&conn, &mut f)?;
+        let key = f.reference_key.context("Missing key")?;
+        let initial = html(json!({"similar":"1"}))?;
+        assert!(initial.contains("id=\"save-search\"") && initial.contains(&key));
+        let form = json!({"similar":"1","reference_key":key,"mode":"text"});
+        save(&conn, "Red & Blue", &search_request(&form)?)?;
+        let replay = html(json!({"bin":"Red & Blue"}))?;
+        assert!(replay.contains("Red+%26+Blue") && replay.contains("other.jpg"));
+        assert!(replay.contains(&key));
+        conn.execute("UPDATE assets SET preview='replacement.jpg' WHERE id=1", [])?;
+        let stale = html(json!({"bin":"Red & Blue"}))?;
+        assert!(stale.contains("reference photo has changed"));
+        assert!(!stale.contains("other.jpg") && !stale.contains("id=\"save-search\""));
+        assert!(save(&conn, "Red & Blue", &search_request(&form)?).is_err());
+        let missing = html(json!({"bin":"Unknown"}))?;
+        assert!(missing.contains("no longer exists") && !missing.contains("other.jpg"));
         Ok(())
     }
 }

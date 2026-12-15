@@ -1,8 +1,10 @@
 //! Offline catalog. Asset IDs remain stable across scans, even after disconnects.
 mod evaluation;
+mod saved;
 use crate::{models, photo::*, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, params_from_iter, Connection, TransactionBehavior::Immediate};
+pub(crate) use saved::{bind_reference, bins, forget, load_search, reference_key, save};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -144,6 +146,8 @@ pub struct Find {
     pub folder: Option<String>,
     #[arg(long)]
     pub similar: Option<i64>,
+    #[arg(skip)]
+    pub reference_key: Option<String>,
     #[arg(long)]
     pub semantic: bool,
     /// Lower the rank of photos matching this description
@@ -467,94 +471,6 @@ pub fn label(
     tx.commit()?;
     Ok(json!({"files":ids.len()}))
 }
-// Keep complex filters separate from legacy text-only searches. Opening a
-// catalogue in an older release must never silently broaden a saved search.
-const BINS: &str = "SELECT s.name,s.query,m.mode,NULL drive,NULL folder,NULL album,NULL duplicates
- FROM searches s LEFT JOIN search_modes m USING(name)
- WHERE NOT EXISTS(SELECT 1 FROM filtered_searches f WHERE f.name=s.name)
- UNION ALL SELECT name,query,mode,drive,folder,album,duplicates FROM filtered_searches";
-pub fn bins(db: &Connection) -> Result<Vec<Value>> {
-    rows(db, &format!("{BINS} ORDER BY name COLLATE NOCASE"), [])
-}
-fn load_search(db: &Connection, name: &str, f: &mut Find) -> Result<()> {
-    ensure!(
-        f.query.is_empty() && !f.semantic && f.similar.is_none() && f.negative.is_none(),
-        "Choose a saved search or a query"
-    );
-    let row = rows(
-        db,
-        &format!("SELECT * FROM ({BINS}) WHERE name=? COLLATE NOCASE"),
-        [name],
-    )?
-    .pop()
-    .context("Unknown bin")?;
-    f.query = text(&row["query"]).into();
-    f.semantic = row["mode"] == "semantic";
-    for (key, current) in [
-        ("drive", &mut f.drive),
-        ("folder", &mut f.folder),
-        ("album", &mut f.album),
-    ] {
-        if let Some(stored) = row[key].as_str() {
-            ensure!(
-                current.as_deref().is_none_or(|v| v == stored),
-                "Conflicting saved {key} filter"
-            );
-            *current = Some(stored.to_string());
-        }
-    }
-    f.duplicates |= row["duplicates"] == "1";
-    Ok(())
-}
-pub fn forget(db: &Connection, name: &str) -> Result<()> {
-    let tx = db.unchecked_transaction()?;
-    let a = tx.execute("DELETE FROM searches WHERE name=?", [name.trim()])?;
-    let b = tx.execute("DELETE FROM filtered_searches WHERE name=?", [name.trim()])?;
-    ensure!(a + b > 0, "Unknown saved search");
-    tx.commit()?;
-    Ok(())
-}
-pub fn save(db: &Connection, name: &str, f: &Find) -> Result<()> {
-    ensure!(
-        f.person.is_none() && f.place.is_none() && f.similar.is_none() && f.negative.is_none(),
-        "Remove People, Places, reference photos and negative descriptions before saving"
-    );
-    let q = f.query.trim();
-    let name = name.trim();
-    let name_ok = (1..=100).contains(&name.chars().count()) && !name.chars().any(char::is_control);
-    let folder = f.folder.as_deref().filter(|p| !p.is_empty());
-    let filtered = f.drive.is_some() || folder.is_some() || f.album.is_some() || f.duplicates;
-    ensure!(
-        name_ok
-            && (!q.is_empty() || filtered && !f.semantic)
-            && q.chars().count() <= 500
-            && q.split_whitespace().count() <= 30,
-        "Supply a name and a query or filter"
-    );
-    for field in [folder, f.drive.as_deref(), f.album.as_deref()]
-        .into_iter()
-        .flatten()
-    {
-        ensure!(
-            !field.trim().is_empty() && field.len() <= 4096 && !field.chars().any(char::is_control),
-            "Invalid search filter"
-        );
-    }
-    let tx = db.unchecked_transaction()?;
-    tx.execute("DELETE FROM searches WHERE name=?", [name])?;
-    tx.execute("DELETE FROM filtered_searches WHERE name=?", [name])?;
-    if filtered {
-        tx.execute("INSERT INTO filtered_searches(name,query,mode,drive,folder,album,duplicates) VALUES(?,?,?,?,?,?,?)",
-            params![name,q,f.semantic.then_some("semantic"),f.drive,folder,f.album,f.duplicates.then_some("1")])?;
-    } else {
-        tx.execute("INSERT INTO searches VALUES(?,?)", [name, q])?;
-        if f.semantic {
-            tx.execute("INSERT INTO search_modes VALUES(?,'semantic')", [name])?;
-        }
-    }
-    tx.commit()?;
-    Ok(())
-}
 pub fn find(db: &Connection, f: &Find) -> Result<Vec<Value>> {
     query(db, f, false)
 }
@@ -618,9 +534,11 @@ fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
         }
         if let Some(id) = f.similar {
             let (h, c): (String, String) = db
-                .query_row("SELECT phash,rgb FROM assets WHERE id=?", [id], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })
+                .query_row(
+                    "SELECT phash,rgb FROM assets WHERE id=? AND present=1",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
                 .context("Reference requires a preview")?;
             let base = u64::from_str_radix(&h, 16)?;
             let color: [f64; 3] = serde_json::from_str(&c)?;
@@ -877,10 +795,14 @@ pub fn run(args: Library) -> Result<Value> {
             Ok(json!({"removed":name}))
         }
         Action::Find(mut f) => {
+            let snapshot = conn.transaction()?;
             if let Some(name) = f.saved.take() {
-                load_search(&conn, &name, &mut f)?;
+                load_search(&snapshot, &name, &mut f)?;
+            } else if f.save.is_some() {
+                bind_reference(&snapshot, &mut f)?;
             }
-            let result = find(&conn, &f)?;
+            let result = find(&snapshot, &f)?;
+            snapshot.commit()?;
             if let Some(name) = &f.save {
                 save(&conn, name, &f)?;
             }

@@ -62,6 +62,7 @@ section{min-width:0;padding:var(--pad)}
 #compact-layout{display:none}
 @media(max-height:32rem),(max-width:30rem){.viewbar{position:static}}
 .viewbar #save-search{margin-inline-start:auto}
+.tools #save-error{color:var(--red)}
 .tools span{flex-basis:100%;font-size:.875rem;color:var(--muted)}
 #remove-label{color:var(--red)}
 .hint{font-size:.875rem;margin:0 0 16px;overflow-wrap:anywhere}
@@ -159,8 +160,8 @@ dialog h2{margin:0;font-size:1.25rem}
 <symbol id="similar" viewBox="0 0 24 24"><rect x="3" y="6" width="8" height="12" rx="1"/><rect x="14" y="6" width="8" height="12" rx="1"/></symbol>
 </defs></svg>
 {% macro icon(name) %}<svg aria-hidden="true" class="icon"><use href="#{{ name }}"/></svg>{% endmacro %}
-{% set can_save = not error and not (filters.similar or filters.negative or filters.place or filters.person) and ((filters.duplicates is defined and (filters.q or filters.drive or filters.folder or filters.album or filters.duplicates)) or (filters.q and not (filters.drive or filters.album))) %}
-{% set heading = filters.person or ('Places' if filters.place else 'Exact Duplicates' if filters.duplicates else 'Similar Photos' if filters.similar else filters.album or filters.drive or 'All Files') %}
+{% set can_save = not error and not (filters.place or filters.person) and ((filters.duplicates is defined and (filters.q or filters.similar or filters.drive or filters.folder or filters.album or filters.duplicates)) or (filters.duplicates is not defined and filters.q and not (filters.similar or filters.drive or filters.album))) %}
+{% set heading = active_search or filters.person or ('Places' if filters.place else 'Exact Duplicates' if filters.duplicates else 'Similar Photos' if filters.similar else filters.album or filters.drive or 'All Files') %}
 <header class="header-bar">
 <div class="toolbar">
 <button class="flat" id="sidebar-toggle" aria-label="Show sidebar" title="Show sidebar (F9)" aria-keyshortcuts="F9" aria-controls="sources" aria-expanded="false">{{ icon('panel') }}</button>
@@ -207,7 +208,7 @@ dialog h2{margin:0;font-size:1.25rem}
 {% for s in saved %}
 {% if filters.duplicates is defined %}
 <form action="/organize" method="post" class="saved-row">
-<a href="{{ url_for('index',q=s.query,mode=s.mode,drive=s.drive,folder=s.folder,album=s.album,duplicates=s.duplicates) }}">{{ icon('glass') }}{{ s.name }}</a>
+<a href="{{ url_for('index',bin=s.name) }}" class="{{ 'active' if active_search==s.name }}">{{ icon('glass') }}{{ s.name }}</a>
 <input type="hidden" name="kind" value="forget-search"><input type="hidden" name="name" value="{{ s.name }}">
 <button class="flat" aria-label="Remove saved search {{ s.name }}" title="Remove saved search">{{ icon('close') }}</button></form>
 {% else %}<a href="{{ url_for('index',q=s.query,mode=s.mode) }}">{{ icon('glass') }}{{ s.name }}</a>{% endif %}
@@ -217,7 +218,7 @@ dialog h2{margin:0;font-size:1.25rem}
 <section aria-label="Library contents">
 <div class="search-bar" id="search-bar">
 <form id="library-search" method="get" class="search" role="search">
-{% for k,v in filters.items() if v and k not in ('q','mode','similar','negative') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+{% for k,v in filters.items() if v and k not in ('q','mode','similar','negative','reference_key') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 
 <input id="query" type="search" name="q" value="{{ filters.q }}" placeholder="Search files, tags, cameras or speech" aria-label="Search library" maxlength="500">
 <select id="mode" name="mode" aria-label="Search mode">
@@ -227,17 +228,18 @@ dialog h2{margin:0;font-size:1.25rem}
 <button type="submit" aria-label="Search" title="Search">Search</button>
 </form>
 {% if filters.duplicates is defined %}
-<div class="refine" id="refine" {{ 'hidden' if not filters.mode }}>
+<div class="refine" id="refine" {{ 'hidden' if not (filters.mode or filters.similar) }}>
 {% if filters.similar %}
 <label class="reference">
-<img src="/preview/{{ filters.similar }}" alt="Reference">
+{% if not error %}<img src="/preview/{{ filters.similar }}" alt="Reference">{% endif %}
+<input type="hidden" name="reference_key" id="reference-key" value="{{ filters.reference_key or '' }}" form="library-search">
 <input type="checkbox" name="similar" value="{{ filters.similar }}" id="reference" form="library-search" checked>
 Use reference
 </label>
 {% endif %}
 <input type="search" form="library-search" name="negative" id="negative" maxlength="500" value="{{ filters.negative or '' }}" placeholder="Less like… e.g. crowds" aria-label="Lower the rank of photos matching this description">
-<button form="library-search" type="submit">Refine results</button>
-<small>Describe what to avoid to lower its rank. Nothing is hidden. Use “Similar subjects” in a photo’s details to start from that image.</small>
+<button form="library-search" type="submit" id="refine-results">Refine results</button>
+<small id="negative-help">Describe what to avoid to lower its rank. Nothing is hidden. Use “Similar subjects” in a photo’s details to start from that image.</small>
 </div>
 {% endif %}
 </div>
@@ -257,7 +259,7 @@ Use reference
 {% if places_map %}
 <div class="map-controls">
 <strong>{{ places_map.total }} located</strong>
-{% if not places_map.world %}<a class="action" href="{{ url_for('index',place=places_map.parent,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}">Zoom out</a><a class="action" href="/?place=world">World</a>{% endif %}
+{% if not places_map.world %}<a class="action" href="{{ url_for('index',place=places_map.parent,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,reference_key=filters.reference_key,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}">Zoom out</a><a class="action" href="/?place=world">World</a>{% endif %}
 {% if places_map.points and not places_map.last %}
 <select id="regions" aria-label="Zoom to coordinates">
 <option value="">Choose an area</option>
@@ -269,17 +271,17 @@ Use reference
 <svg viewBox="{{ places_map.box }}" role="img" aria-label="Offline map of photo locations" xmlns="http://www.w3.org/2000/svg"><path d="{{ places_map.land }}" fill-rule="evenodd"/></svg>
 {% for item in places_map.points %}
 <a class="pin" id="pin-{{ item.region }}" style="left:{{ item.x }}%;top:{{ item.y }}%" title="{{ item.label }}" aria-label="{{ item.count }} files near {{ item.label }}"
-href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.region,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}{% endif %}">{{ item.count }}</a>
+href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.region,q=filters.q,mode=filters.mode,negative=filters.negative,similar=filters.similar,reference_key=filters.reference_key,drive=filters.drive,folder=filters.folder,album=filters.album,duplicates=filters.duplicates) }}{% endif %}">{{ item.count }}</a>
 {% endfor %}
 </div>
 <p class="hint">{% if not places_map.total %}No matching locations. Scan a drive with GPS enabled and check that your files have location data.{% elif places_map.last %}Showing the closest map detail.{% else %}Select a group to narrow the files below. Pins show group centres.{% endif %} · Offline map by Natural Earth</p>
 {% endif %}
 {% if filters.duplicates %}<p class="hint">These files had matching checksums at their last deep scan. Counts include offline drives. Rescan before removing any files.</p>{% endif %}
-{% if filters.mode %}
-<p class="hint" role="status">{% if error %}{{ error }} <a href="/">Back to library</a>
-{% else %}Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached previews indexed{{ ' on this drive' if filters.drive else '' }}.
-{% if coverage.indexed < coverage.photos %}In Desktop, end this session and choose Library → Photo and speech search → Index photo previews. You can also run <code>kehpt library index-photos</code>.{% endif %}
-{% endif %}</p>
+{% if error %}
+<p class="hint" role="alert">{{ error }} <a href="/">Back to library</a></p>
+{% elif filters.mode %}
+<p class="hint" role="status">Ranked by visual similarity · {{ coverage.indexed }} of {{ coverage.photos }} cached previews indexed{{ ' on this drive' if filters.drive else '' }}.
+{% if coverage.indexed < coverage.photos %}In Desktop, end this session and choose Library → Photo and speech search → Index photo previews. You can also run <code>kehpt library index-photos</code>.{% endif %}</p>
 {% endif %}
 {% if filters.drive and not filters.place and not filters.duplicates and (folders or filters.folder) %}
 <nav class="folders" aria-label="Folders">
@@ -292,6 +294,7 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 <input type="hidden" name="offset" value="{{ offset }}">
 <div class="tools" id="tools">
 <span id="selection-note" aria-live="polite">Select files to organise them</span>
+<span id="save-error" role="alert" hidden></span>
 <select name="kind" aria-label="Organize by"><option value="album">Album</option><option value="tag">Tag</option>{% if can_save %}<option value="search">Save search</option>{% endif %}</select>
 <input name="name" maxlength="100" placeholder="Album name" required aria-label="Name" list="names">
 <datalist id="names">{% for a in albums %}<option value="{{ a.name }}">{% endfor %}</datalist>
@@ -319,13 +322,13 @@ href="{% if places_map.last %}#organize{% else %}{{ url_for('index',place=item.r
 {% if row.transcribed %}<a href="{{ url_for('transcript',asset=row.id,q=filters.q or None) }}">View transcript</a>{% endif %}
 <details><summary title="Media details" aria-label="Media details for {{ row.path }}">{{ icon('more') }}</summary>
 <div class="metadata">
-{% if row.preview %}<a class="similar" href="{{ url_for('index',similar=row.id) }}">Find similar</a>{% endif %}
+{% if row.preview and row.present %}<a class="similar" href="{{ url_for('index',similar=row.id,reference_key=row.reference_key or None) }}">Find similar</a>{% endif %}
 <small>#{{ row.id }} · {{ row.source }} · {{ row.size|filesizeformat }}</small>
 <small>{{ row.path }}</small>
 {% if row.camera %}<small>{{ row.camera }}</small>{% endif %}
 <small id="tags-{{ row.id }}" {{ 'hidden' if not row.tags }}>{{ row.tags or '' }}</small>
 {% if info.get(row.id) %}{% for key,value in info[row.id].items() %}<small>{{ key }} · {{ value }}</small>{% endfor %}{% endif %}
-{% if row.preview and row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic') }}">Similar subjects</a>
+{% if row.preview and row.present and row.id in indexed %}<a href="{{ url_for('index',similar=row.id,mode='semantic',reference_key=row.reference_key or None) }}">Similar subjects</a>
 {% if filters.duplicates is defined %}<button type="button" data-suggest="{{ row.id }}">Suggest keywords</button>{% endif %}{% endif %}
 </div>
 </details>
@@ -618,16 +621,22 @@ function searchMode(){
   const panel=document.getElementById('refine');
   const ref=document.getElementById('reference');
   if(panel){
-    panel.hidden=!byContent;
-    for(const field of panel.querySelectorAll('input,button'))field.disabled=!byContent;
-    if(ref)ref.onchange=searchMode;
+    panel.hidden=!byContent && !ref;
+    const avoid=document.getElementById('negative');
+    avoid.disabled=avoid.hidden=!byContent;
+    document.getElementById('negative-help').hidden=!byContent;
+    document.getElementById('refine-results').hidden=!byContent;
+    if(ref){
+      ref.onchange=searchMode;
+      document.getElementById('reference-key').disabled=!ref.checked;
+    }
   }
   query.required = byContent && !ref?.checked;
   if(byContent && ref?.checked)query.placeholder='Describe an optional change to the reference';
 }
 mode.addEventListener('change',searchMode);
 searchMode();
-revealSearch(Boolean(query.value || mode.value==='semantic'),false);
+revealSearch(Boolean(query.value || mode.value==='semantic' || document.getElementById('reference')),false);
 const forget=document.getElementById('forget');
 for(const bin of document.querySelectorAll('.saved-row'))bin.onsubmit=event=>{
   event.preventDefault();
@@ -668,6 +677,39 @@ const removeButton = form.elements.namedItem('remove');
 const actions = document.querySelectorAll('[data-kind]');
 const count = document.getElementById('count');
 const total = count.textContent;
+const searchForm=document.getElementById('library-search');
+const criteria=()=>new URLSearchParams(new FormData(searchForm)).toString();
+const applied=criteria();
+const saveButton=document.getElementById('save-search');
+searchBar.addEventListener('input',update);
+searchBar.addEventListener('change',update);
+const searchError=document.getElementById('save-error');
+let savingSearch=false;
+nameField.addEventListener('input',()=>{searchError.hidden=true;update()});
+form.addEventListener('submit',async event=>{
+  if(kind.value!=='search'||!document.getElementById('refine'))return;
+  event.preventDefault();
+  if(savingSearch||criteria()!==applied)return;
+  const payload=new URLSearchParams(new FormData(form));
+  payload.delete('ids');
+  const name=nameField.value.trim();
+  savingSearch=true;
+  searchError.hidden=true;
+  update();
+  try{
+    // Navigate once on success so visual ranking only runs once.
+    const response=await fetch(form.action,{method:'POST',redirect:'manual',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},body:payload});
+    if(response.type!=='opaqueredirect'&&!response.ok){
+      const failure=await response.json().catch(()=>({}));
+      throw Error(failure.error||'Could not save this search.');
+    }
+    location.assign('/?'+new URLSearchParams({bin:name}));
+  }catch(error){
+    searchError.textContent=error.message;
+    searchError.hidden=false;
+  }finally{savingSearch=false;update()}
+});
 function update() {
   const n = form.querySelectorAll('input:checked').length;
   const search = kind.value === 'search';
@@ -676,9 +718,15 @@ function update() {
   if(selectAll)selectAll.textContent=n===checks.length?'Deselect All':'Select All';
   count.textContent = n ? selected : total;
   count.classList.toggle('selected',n>0);
-  document.getElementById('selection-note').textContent = search ? 'Save these filters' : n ? selected : 'Select files using the checkbox or filename';
-  form.querySelector('#add-label').disabled = !search && !n;
-  form.querySelector('#add-label').textContent = search ? 'Save' : 'Add';
+  const changed=criteria()!==applied;
+  const existing=search && [...document.querySelectorAll('.saved-row')].some(bin=>
+    bin.elements.namedItem('name').value.toLowerCase()===nameField.value.trim().toLowerCase());
+  const note=changed?'Run the updated search before saving.':existing?'This name already exists. Saving replaces its filters.':'Save these filters';
+  if(saveButton)saveButton.title=note;
+  document.getElementById('selection-note').textContent = search ? note : n ? selected : 'Select files using the checkbox or filename';
+  form.querySelector('#add-label').disabled = savingSearch || (search ? changed : !n);
+  if(!search || tools.hidden)searchError.hidden=true;
+  form.querySelector('#add-label').textContent = search ? (existing?'Replace Search':'Save') : 'Add';
   removeButton.hidden = search;
   removeButton.disabled = search || !n;
   removeButton.textContent = kind.value==='album' ? 'Remove from album' : 'Remove tag';

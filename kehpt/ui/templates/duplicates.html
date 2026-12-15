@@ -14,8 +14,8 @@ header{min-height:3.5rem;display:grid;grid-template-columns:1fr auto 1fr;padding
   position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
-nav a,#close{display:grid;place-items:center;width:36px;height:36px;color:var(--text);padding:0;border:0;background:transparent;border-radius:8px}
-nav a:hover,#close:hover{background:color-mix(in srgb,var(--text) 10%,transparent);text-decoration:none}
+header nav a,#close{display:grid;place-items:center;width:36px;height:36px;color:var(--text);padding:0;border:0;background:transparent;border-radius:8px}
+header nav a:hover,#close:hover{background:color-mix(in srgb,var(--text) 10%,transparent);text-decoration:none}
 .icon{width:1.125rem;height:1.125rem;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
 button{max-width:100%;overflow-wrap:anywhere}
 footer a{padding:6px 12px;border-radius:8px;color:var(--text);background:var(--surface2);font-weight:600}
@@ -34,7 +34,14 @@ figure a{display:grid;place-items:center;aspect-ratio:1;background:var(--photo-w
 img{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
 figcaption{padding:8px 2px 0;gap:2px}
 figcaption span,figcaption small{display:block;width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-.stats{font-size:.875rem;margin:16px 0;font-variant-numeric:tabular-nums}
+.stats{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:.875rem;margin:16px 0;font-variant-numeric:tabular-nums}
+.stats nav{display:flex;flex-wrap:wrap;gap:4px;border-radius:12px;padding:4px;background:var(--surface2)}
+.stats a{padding:7px 12px;color:var(--text);border-radius:8px;font-weight:600}
+.stats a[aria-current]{background:var(--surface);box-shadow:0 1px 3px var(--line)}
+#notice{display:flex;position:fixed;bottom:16px;inset-inline:12px;z-index:3;align-items:center;gap:16px;width:fit-content;max-width:calc(100% - 24px);margin:auto;padding:8px 12px 8px 16px;border-radius:16px;background:var(--text);color:var(--bg);box-shadow:0 4px 20px var(--line)}
+#notice output{color:inherit}
+#notice button{background:var(--bg);color:var(--text)}
+@media(prefers-contrast:more){.stats a[aria-current],#notice{outline:2px solid currentColor}}
 .empty{text-align:center;margin:clamp(48px,16vh,160px) auto;max-width:38ch}
 .empty .icon{display:block;stroke-width:1.25;margin:0 auto 16px;width:4rem;height:4rem}
 footer{justify-content:center;margin-top:24px}
@@ -74,7 +81,13 @@ button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(-
 </div>
 {% endif %}
 {% if skipped %}<p>{{ skipped }} unreadable previews skipped. Rescan the source drive to rebuild missing previews.</p>{% endif %}
-<div class="stats">{{ checked }} compared &nbsp; · &nbsp; {{ matches }} suggested pairs</div>
+<div class="stats">
+<nav aria-label="Review status">
+<a href="/duplicates" {% if not hidden %}aria-current="page"{% endif %}>Suggestions · {{ suggested }}</a>
+<a href="/duplicates?dismissed=1" {% if hidden %}aria-current="page"{% endif %}>Dismissed · {{ dismissed }}</a>
+</nav>
+<span>{{ checked }} previews compared</span>
+</div>
 <div class="grid">
 {% for pair in pairs %}
 <article>
@@ -82,6 +95,10 @@ button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(-
 <div class="compare-tools">
 {% if pair.rotation %}<button aria-pressed="false" data-angle="{{ pair.rotation }}">Align {{ pair.rotation }}°</button>{% endif %}
 <button data-overlay="{{ pair.rotation }}">Compare</button>
+{% if not pair.exact %}
+<button data-review="{{ 'restore' if hidden else 'dismiss' }}" data-left="{{ pair.photos[0].id }}" data-right="{{ pair.photos[1].id }}" data-token="{{ pair.token }}"
+title="{{ 'Allow this pair in suggestions again' if hidden else 'Hide this suggestion. Both photos stay in Library.' }}">{{ 'Restore Pair' if hidden else 'Dismiss Pair' }}</button>
+{% endif %}
 </div>
 </div>
 <div class="pair">
@@ -96,14 +113,15 @@ button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(-
 </article>
 {% endfor %}
 </div>
-{% if not pairs and not pending %}
-<p class="empty"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="8" height="12" rx="1"/><rect x="14" y="6" width="8" height="12" rx="1"/></svg>{% if checked %}No further matches in these previews.{% else %}Scan a drive with previews in Library to start comparing photos.{% endif %}</p>
+{% if not pairs and (hidden or not pending) %}
+<p class="empty"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="8" height="12" rx="1"/><rect x="14" y="6" width="8" height="12" rx="1"/></svg>{% if hidden %}No dismissed pairs here.{% elif checked %}No further matches in these previews.{% else %}Scan a drive with previews in Library to start comparing photos.{% endif %}</p>
 {% endif %}
 <footer>
-{% if offset %}<a href="/duplicates?offset={{ previous }}">Previous</a>{% endif %}
-{% if next < matches %}<a href="/duplicates?offset={{ next }}">Next</a>{% endif %}
+{% if offset %}<a href="/duplicates?{% if hidden %}dismissed=1&amp;{% endif %}offset={{ previous }}">Previous</a>{% endif %}
+{% if next < matches %}<a href="/duplicates?{% if hidden %}dismissed=1&amp;{% endif %}offset={{ next }}">Next</a>{% endif %}
 </footer>
 </main>
+<div id="notice" hidden><output role="status" aria-live="polite"></output><button id="undo" hidden>Undo</button></div>
 <dialog id="overlay" aria-label="Compare aligned previews">
 <div class="summary"><strong></strong><strong></strong><button id="close" aria-label="Close comparison" title="Close comparison (Escape)"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
 <div id="stage">
@@ -122,6 +140,53 @@ document.addEventListener('keydown',event=>{
 const slider=stage.querySelector('input');
 slider.oninput=()=>stage.style.setProperty('--split',slider.value+'%');
 document.querySelector('#close').onclick=()=>overlay.close();
+const notice=document.querySelector('#notice'),undo=document.querySelector('#undo');
+let reviewing=false,indexing=false,timer;
+function notify(message,reverse){
+ clearTimeout(timer);
+ notice.hidden=false;
+ notice.querySelector('output').textContent=message;
+ undo.hidden=!reverse;
+ undo.onclick=reverse;
+ timer=setTimeout(()=>{if(!notice.matches(':focus-within,:hover'))notice.hidden=true},7000);
+}
+function lockReview(){
+ for(const button of document.querySelectorAll('[data-review],#undo,#compare')){
+  button.disabled=reviewing||(indexing&&button.id!=='compare');
+ }
+}
+async function review(action,index){
+ if(reviewing||indexing)return;
+ reviewing=true;lockReview();
+ let saved=false;
+ try{
+  const response=await fetch('/duplicates/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Unable to save this decision.');
+  saved=true;
+  // A dismissed pair may expose a different match. Ask the catalogue for
+  // the current list rather than just subtracting one card from the count.
+  const refreshed=await fetch(location.href,{cache:'no-store'});
+  if(!refreshed.ok)throw new Error();
+  const main=new DOMParser().parseFromString(await refreshed.text(),'text/html').querySelector('main');
+  if(!main)throw new Error();
+  document.querySelector('main').replaceWith(main);
+  setup();
+  const controls=main.querySelectorAll('[data-review]');
+  (controls[Math.min(index,controls.length-1)]||main.querySelector('[aria-current=page]')).focus({preventScroll:true});
+  const dismissed=action.action==='dismiss';
+  notify(dismissed?'Pair dismissed':'Pair restored',()=>review({...action,action:dismissed?'restore':'dismiss'},index));
+ }catch(error){
+  notify(saved?'Decision saved. Reload to refresh the results.':error.message);
+ }finally{
+  reviewing=false;lockReview();
+ }
+}
+function setup(){
+ document.querySelectorAll('[data-review]').forEach((button,index)=>{
+  const data=button.dataset;
+  button.onclick=()=>review({action:data.review,left:Number(data.left),right:Number(data.right),token:data.token},index);
+ });
 for(const button of document.querySelectorAll('[data-overlay]')){
  button.onclick=()=>{
   const angle=Number(button.dataset.overlay);
@@ -151,10 +216,10 @@ for(const button of document.querySelectorAll('[data-angle]')){
 const compare=document.querySelector('#compare');
 if(compare){
  const progress=document.querySelector('#progress'),status=document.querySelector('#status');
- let running=false,paused=false;
+ let paused=false;
  compare.onclick=async()=>{
-  if(running){paused=true;compare.disabled=true;status.textContent='Finishing the current batch…';return}
-  running=true;paused=false;compare.textContent='Pause';progress.hidden=false;status.textContent='Comparing previews…';
+  if(indexing){paused=true;compare.disabled=true;status.textContent='Finishing the current batch…';return}
+  indexing=true;lockReview();paused=false;compare.textContent='Pause';progress.hidden=false;status.textContent='Comparing previews…';
   try{
    while(!paused){
     const response=await fetch('/duplicates',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
@@ -165,9 +230,11 @@ if(compare){
     status.textContent=progress.value+' of '+progress.max+' compared';
    }
    location.replace('/duplicates');
-  }catch(e){status.textContent=e.message;compare.textContent='Retry';compare.disabled=false;running=false}
+  }catch(e){status.textContent=e.message;compare.textContent='Retry';indexing=false;lockReview()}
  };
 }
+}
+setup();
 </script>
 </body>
 </html>

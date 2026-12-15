@@ -424,11 +424,19 @@ async function compareCopies(page) {
   assert.equal(await page.locator('#stage input').inputValue(), '51');
   await page.keyboard.press('Escape');
   assert.ok(!await page.locator('#overlay').isVisible());
+  const dismiss = page.locator('[data-review="dismiss"]');
+  await dismiss.press('Space');
+  await page.click('#undo');
+  await dismiss.click();
+  await page.getByRole('link', { name: /Dismissed.*1/ }).click();
+  await page.reload();
+  await page.click('[data-review="restore"]');
+  await page.waitForSelector('[data-review="restore"]', { state: 'detached' });
   await page.click('nav a[href="/"]');
   await page.click('a[href="/people"]');
   await page.waitForSelector('h1');
   assert.deepEqual(fs.readFileSync(path.join(dir + '-offline', 'b.jpg')), annotated);
-  console.log('Passed offline duplicate comparison, keyboard wipe and People navigation');
+  console.log('Passed offline duplicate comparison, keyboard wipe, dismiss, undo, restore and People navigation');
 }
 
 async function playback(page) {

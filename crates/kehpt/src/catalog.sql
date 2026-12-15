@@ -76,3 +76,24 @@ CREATE INDEX IF NOT EXISTS by_candidate ON face_exclusions(candidate,anchor);
 CREATE TRIGGER IF NOT EXISTS invalidate_visual AFTER UPDATE OF preview,present ON assets
  WHEN NEW.present=1
  BEGIN DELETE FROM visual_fingerprints WHERE asset=OLD.id AND (preview IS NOT NEW.preview OR pixels IS NULL); END;
+
+CREATE TABLE IF NOT EXISTS dismissed_copies (
+ left_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+ right_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+ left_preview TEXT NOT NULL, right_preview TEXT NOT NULL,
+ PRIMARY KEY(left_id,right_id), CHECK(left_id<right_id));
+CREATE INDEX IF NOT EXISTS by_right_copy ON dismissed_copies(right_id,left_id);
+CREATE TRIGGER IF NOT EXISTS expire_dismissals AFTER UPDATE OF preview,digest,size,mtime ON assets
+ WHEN NEW.preview IS NOT OLD.preview OR NEW.digest IS NOT OLD.digest
+   OR NEW.size IS NOT OLD.size OR NEW.mtime IS NOT OLD.mtime
+ BEGIN DELETE FROM dismissed_copies WHERE left_id=OLD.id OR right_id=OLD.id; END;
+
+-- Never expose a search without its reference or negative prompt to older clients.
+-- Keep the search if an asset disappears, so its owner can review or remove it.
+CREATE TABLE IF NOT EXISTS visual_searches (
+ name TEXT PRIMARY KEY COLLATE NOCASE, query TEXT NOT NULL,
+ mode TEXT CHECK(mode='semantic'), drive TEXT, folder TEXT, album TEXT, duplicates TEXT,
+ similar INTEGER, reference_key TEXT, negative TEXT,
+ CHECK((similar IS NULL)=(reference_key IS NULL)),
+ CHECK(similar IS NOT NULL OR negative IS NOT NULL),
+ CHECK(negative IS NULL OR mode IS 'semantic'));
