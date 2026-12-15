@@ -18,28 +18,50 @@ struct Update {
     done: u64,
     total: u64,
     bytes: u64,
+    #[serde(default)]
+    stopped: bool,
 }
 
-// Only Studio supports cooperative cancellation. Keep the sentinel private
-// and alive until both the command and its progress display have finished.
-#[derive(Default)]
+// Keep the sentinel private and alive until both the command and its
+// progress display have finished. Never terminate the child during a copy.
 struct Cancel {
+    variable: &'static str,
+    help: &'static str,
     directory: Option<tempfile::TempDir>,
     requested: bool,
     failed: bool,
 }
 
 impl Cancel {
+    fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
+        let (variable, help) = match command {
+            "studio" => ("KEHPT_STUDIO_CANCEL", "Stop at the next safe point"),
+            "import" if !check => (
+                "KEHPT_IMPORT_CANCEL",
+                "Finish the current photo and any backup, then stop. Verified copies are kept.",
+            ),
+            "import" | "verify-import" => ("KEHPT_IMPORT_CANCEL", "Stop after the current file"),
+            _ => return None,
+        };
+        Some(Arc::new(Mutex::new(Self {
+            variable,
+            help,
+            directory: None,
+            requested: false,
+            failed: false,
+        })))
+    }
+
     fn prepare(&mut self, cmd: &mut Command) -> std::io::Result<()> {
         let mut builder = tempfile::Builder::new();
-        builder.prefix("kehpt-studio-");
+        builder.prefix("kehpt-job-");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             builder.permissions(std::fs::Permissions::from_mode(0o700));
         }
         let directory = builder.tempdir()?;
-        cmd.env("KEHPT_STUDIO_CANCEL", directory.path().join("stop"));
+        cmd.env(self.variable, directory.path().join("stop"));
         self.directory = Some(directory);
         Ok(())
     }
@@ -103,9 +125,13 @@ impl Progress {
             started: Instant::now(),
             title,
             mounted: matches!(command, "import" | "verify-import" | "library"),
-            cancel: (command == "studio").then(Default::default),
+            cancel: Cancel::for_command(command, check),
         }
     }
+    pub fn stopped(&self) -> bool {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).stopped
+    }
+
     fn record(&self, line: &str) -> bool {
         let Some(msg) = line.strip_prefix("KEHPT_PROGRESS ") else {
             return false;
@@ -160,11 +186,7 @@ impl Progress {
         if token.requested {
             ui.colored_label(sub(ui), "Stopping…");
         } else if token.directory.is_some() {
-            if ui
-                .button("Stop")
-                .on_hover_text("Stop at the next safe point")
-                .clicked()
-            {
+            if ui.button("Stop").on_hover_text(token.help).clicked() {
                 token.requested = true;
                 let worker = Arc::clone(cancel);
                 std::thread::spawn(move || {
@@ -204,7 +226,9 @@ impl Progress {
                     if !update.stage.is_empty() && self.title != update.stage {
                         ui.colored_label(sub(ui), &update.stage);
                     }
-                    self.stop_button(ui);
+                    if !update.stopped && update.stage != "Saving verification report" {
+                        self.stop_button(ui);
+                    }
                 });
                 if determinate {
                     let fraction = update.done as f32 / update.total as f32;
@@ -289,25 +313,44 @@ mod tests {
     }
 
     #[test]
-    fn studio_stop_is_private_and_scoped_to_one_job() {
-        assert!(Progress::new(&["import".into()]).cancel.is_none());
-        let p = Progress::new(&["studio".into(), "focus".into()]);
-        let mut cmd = Command::new("kehpt");
-        let path = {
-            let mut token = p.cancel.as_ref().unwrap().lock().unwrap();
-            token.prepare(&mut cmd).unwrap();
-            let (_, value) = cmd
-                .get_envs()
-                .find(|(k, _)| *k == "KEHPT_STUDIO_CANCEL")
-                .unwrap();
-            let path = std::path::PathBuf::from(value.unwrap());
+    fn stop_is_private_and_scoped_to_one_supported_job() {
+        assert!(Progress::new(&["cull".into()]).cancel.is_none());
+        for (command, variable) in [
+            ("studio", "KEHPT_STUDIO_CANCEL"),
+            ("import", "KEHPT_IMPORT_CANCEL"),
+            ("verify-import", "KEHPT_IMPORT_CANCEL"),
+        ] {
+            let p = Progress::new(&[command.into()]);
+            let mut cmd = Command::new("kehpt");
+            let path = {
+                let mut token = p.cancel.as_ref().unwrap().lock().unwrap();
+                token.prepare(&mut cmd).unwrap();
+                let (_, value) = cmd.get_envs().find(|(k, _)| *k == variable).unwrap();
+                let path = std::path::PathBuf::from(value.unwrap());
+                assert!(!path.exists());
+                token.request();
+                assert!(token.requested && path.is_file());
+                path
+            };
+            // A request alone is not evidence of cancellation. If a drive failed
+            // or the final file finished first, report the actual outcome.
+            assert!(!p.stopped());
+            drop(p);
             assert!(!path.exists());
-            token.request();
-            assert!(token.requested && path.is_file());
-            path
-        };
-        drop(p);
-        assert!(!path.exists());
+        }
+    }
+
+    #[test]
+    fn only_acknowledged_stops_are_classified_as_cancelled() {
+        let p = Progress::new(&["import".into()]);
+        assert!(p.record(
+            r#"KEHPT_PROGRESS {"stage":"Saving verification report","done":0,"total":0,"bytes":0}"#
+        ));
+        assert!(!p.stopped());
+        assert!(p.record(
+            r#"KEHPT_PROGRESS {"stage":"Stopped","done":0,"total":0,"bytes":0,"stopped":true}"#
+        ));
+        assert!(p.stopped());
     }
 
     #[test]

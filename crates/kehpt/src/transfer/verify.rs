@@ -60,6 +60,7 @@ fn check(dir: &Path, name: &Path, entry: &Entry) -> Result<()> {
 
 pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     const LIMIT: u64 = 64 * 1024 * 1024;
+    let stop = ingest::stop_token();
     let path = &args.summary;
     ensure!(
         path.is_file() && !path.is_symlink() && path.metadata()?.len() <= LIMIT,
@@ -112,6 +113,11 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     let mut plan = BTreeMap::new();
     let mut counts = [[0usize; 2]; 2];
     for entry in &summary.entries {
+        if stop() {
+            return Err(ingest::stopped(
+                "Verification stopped. No files were changed.",
+            ));
+        }
         let i = usize::from(!entry.dest.starts_with(&summary.destination));
         let relative = entry
             .dest
@@ -161,6 +167,17 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     ingest::progress("Rechecking import", 0, total, 0);
     for ((i, name), entry) in plan {
         let Some(dir) = &dirs[i] else { continue };
+        if stop() {
+            if failed > 0 {
+                anyhow::bail!(
+                    "Verification stopped after {failed} file(s) failed verification.{examples}"
+                );
+            }
+            return Err(ingest::stopped(format!(
+                "Verified {} of {total} files. Run verification again for a full check.",
+                verified.iter().sum::<usize>()
+            )));
+        }
         match check(dir, name, entry) {
             Ok(()) => verified[i] += 1,
             Err(e) => {

@@ -655,11 +655,15 @@ impl Workspace {
                         ui.colored_label(
                             if self.error {
                                 ui.visuals().error_fg_color
+                            } else if self.stopped {
+                                theme::paper(ui)
                             } else {
                                 theme::success(ui)
                             },
                             if self.error {
                                 "Couldn’t finish"
+                            } else if self.stopped {
+                                "Stopped"
                             } else {
                                 "Complete"
                             },

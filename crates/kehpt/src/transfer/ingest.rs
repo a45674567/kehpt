@@ -12,10 +12,63 @@ pub(crate) fn progress(stage: &str, done: usize, total: usize, bytes: u64) {
     }
 }
 
+// The desktop supplies a fresh, private path per job. There is no global
+// flag and no signal handler interrupting an in-flight publish or checksum.
+pub(super) fn stop_token() -> impl Fn() -> bool {
+    let token = std::env::var_os("KEHPT_IMPORT_CANCEL").map(PathBuf::from);
+    move || {
+        token
+            .as_ref()
+            .is_some_and(|path| path.is_file() && !path.is_symlink())
+    }
+}
+
+// Emit only after any partial report has been saved. A failed copy or log
+// write must still surface as a failure, even if Stop was clicked at the time.
+pub(super) fn stopped(message: impl Into<String>) -> anyhow::Error {
+    if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
+        eprintln!(
+            "KEHPT_PROGRESS {}",
+            json!({
+                "stage":"Stopped", "done":0, "total":0, "bytes":0, "stopped":true
+            })
+        );
+    }
+    let detail: String = message.into();
+    anyhow::Error::msg(detail)
+}
+
+fn preflight(stop: &impl Fn() -> bool) -> Result<()> {
+    if stop() {
+        return Err(stopped(
+            "No files were copied. Run the import again when ready.",
+        ));
+    }
+    Ok(())
+}
+
+fn photos(folder: &Path, stop: &impl Fn() -> bool) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in walk_files(walkdir::WalkDir::new(folder)) {
+        let path = entry?;
+        preflight(stop)?;
+        if photo(&path) {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 pub fn ingest(cmd: &Import) -> Result<Value> {
+    ingest_with_stop(cmd, &stop_token())
+}
+
+fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     if cmd.list_cards {
         return Ok(json!({"cards":cards()}));
     }
+    preflight(stop)?;
     let src = root(cmd.card.as_deref().context("Supply a source")?)?;
     let dest = destination(cmd.library.as_deref().context("Supply a destination")?)?;
     separate(&src, &dest)?;
@@ -32,15 +85,16 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
         "Invalid folder format"
     );
     progress("Finding photos", 0, 0, 0);
-    let files: Vec<_> = walk(&src)?.into_iter().filter(|p| photo(p)).collect();
+    let files = photos(&src, stop)?;
     let mut indexed = HashMap::new();
     let mut counts = HashMap::new();
     if dest.is_dir() {
         progress("Finding library photos", 0, 0, 0);
-        let library: Vec<_> = walk(&dest)?.into_iter().filter(|p| photo(p)).collect();
+        let library = photos(&dest, stop)?;
         let n = library.len();
         progress("Checking library for duplicates", 0, n, 0);
         for (index, path) in library.into_iter().enumerate() {
+            preflight(stop)?;
             *counts
                 .entry(path.parent().unwrap().to_path_buf())
                 .or_insert(0usize) += 1;
@@ -51,6 +105,7 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     let mut scanned = Vec::new();
     progress("Reading photos and checksums", 0, files.len(), 0);
     for path in &files {
+        preflight(stop)?;
         let data = exif(path);
         let when = date(path, &data)?;
         scanned.push((when, data, PhotoCopy::read(path, !cmd.no_xmp)?));
@@ -68,6 +123,7 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     let mut plan = Vec::new();
     progress("Planning folders", 0, files.len(), 0);
     for (index, (when, data, photo)) in scanned.into_iter().enumerate() {
+        preflight(stop)?;
         let path = photo.source;
         let (target, companions, status) = if let Some(old) = indexed.get(&photo.hash) {
             let status = if reserved.contains_key(&utf(old)?.to_lowercase()) {
@@ -162,6 +218,7 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
         "duplicates_in_source":count("duplicate-in-source"),"bytes":bytes,
         "sidecars":plan.iter().filter(|i|i.kind=="sidecar" && i.status=="new").count(),
         "folders":folders,"dry_run":cmd.options.dry_run});
+    preflight(stop)?;
     if cmd.options.dry_run {
         return Ok(outcome);
     }
@@ -186,6 +243,7 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     if let Some(b) = &backup {
         ensure!(destination(b)? == *b, "Backup location changed");
     }
+    preflight(stop)?;
     let logs = within(&dest, &dest.join("kehpt_import_logs"))?;
     fs::create_dir_all(&logs)?;
     let log = logs.join(uuid::Uuid::new_v4().simple().to_string());
@@ -199,15 +257,23 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
         "started":now(), "completed":false, "manifest":manifest, "entries":[]});
     write_json(&manifest, &summary, false)?;
     let mut entries = Vec::new();
-    let result = execute(&plan, &log, &src, &dest, backup.as_deref(), &mut entries);
-    if result.is_ok() {
-        progress("Saving verification report", 0, 0, 0);
-    }
+    let result = execute(
+        &plan,
+        &log,
+        &src,
+        &dest,
+        backup.as_deref(),
+        &mut entries,
+        stop,
+    );
+    let cancelled = matches!(result, Ok(Completion::Stopped));
+    let complete = matches!(result, Ok(Completion::Complete));
+    progress("Saving verification report", 0, 0, 0);
     let copied = entries.iter().filter(|e| e["copied"] == true).count();
     outcome["manifest"] = json!(manifest);
     outcome["copied"] = json!(copied);
     outcome["already_present"] = json!(entries.len() - copied);
-    outcome["completed"] = json!(result.is_ok());
+    outcome["completed"] = json!(complete);
     summary
         .as_object_mut()
         .unwrap()
@@ -242,10 +308,26 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     summary["skipped_duplicates"] = json!(skipped);
     summary["planned_bytes"] = json!(bytes);
     summary["bytes"] = json!(transferred);
-    summary["aborted"] = json!(result.is_err());
+    summary["aborted"] = json!(!complete);
     summary["error"] = json!(result.as_ref().err().map(|e| format!("{e:#}")));
+    if cancelled {
+        summary["cancelled"] = json!(true);
+    }
     summary["entries"] = Value::Array(entries);
-    write_json(&manifest, &summary, true)?;
+    write_json(&manifest, &summary, true).with_context(|| {
+        format!(
+            "Couldn’t finish the verification report. Check the copy log in {}.",
+            log.display()
+        )
+    })?;
+    if cancelled {
+        return Err(stopped(format!(
+            "Verified copies were kept. Run the same import again to continue.\n\
+             Photos copied   {images}     Backup files verified   {backed_up}\n\
+             Partial report   {}",
+            manifest.display()
+        )));
+    }
     result.with_context(|| format!("Import failed. See {}", manifest.display()))?;
     if cmd.cull {
         let mut results = vec![];
@@ -269,6 +351,11 @@ struct Item {
     exif: bool,
 }
 
+enum Completion {
+    Complete,
+    Stopped,
+}
+
 fn execute(
     plan: &[Item],
     log: &Path,
@@ -276,7 +363,8 @@ fn execute(
     dest: &Path,
     backup: Option<&Path>,
     entries: &mut Vec<Value>,
-) -> Result<()> {
+    stop: &impl Fn() -> bool,
+) -> Result<Completion> {
     let mut scan = csv::Writer::from_writer(Vec::new());
     scan.write_record([
         "kind",
@@ -331,7 +419,16 @@ fn execute(
         .sum();
     let mut verified = 0;
     progress("Copying and verifying", 0, total, 0);
+    // The planner places the sidecars before each original. Once the first
+    // file starts, finish that entire group on both drives and flush the log.
+    // A stop during the last group therefore yields a valid completed import.
+    let mut start_of_group = true;
     for i in plan {
+        if start_of_group && stop() {
+            writer.get_ref().sync_all()?;
+            return Ok(Completion::Stopped);
+        }
+        start_of_group = i.kind == "image";
         let (mut primary, mut second) = ("", "");
         let result = (|| -> Result<&str> {
             ensure!(
@@ -386,12 +483,100 @@ fn execute(
         result?;
     }
     writer.get_ref().sync_all()?;
-    Ok(())
+    Ok(Completion::Complete)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stop_finishes_one_photo_group_and_retry_reuses_its_verified_copies() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let base = root(temp.path())?;
+        let src = base.join("card");
+        let dest = base.join("pictures");
+        let backup = base.join("backup");
+        fs::create_dir(&src)?;
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        for (name, red) in [("one", 30), ("two", 180)] {
+            let file = src.join(format!("{name}.jpg"));
+            image::RgbImage::from_pixel(16, 16, image::Rgb([red, 60, 90])).save(&file)?;
+            fs::OpenOptions::new()
+                .write(true)
+                .open(file)?
+                .set_modified(time)?;
+            fs::write(
+                src.join(format!("{name}.xmp")),
+                format!("<edit>{name}</edit>"),
+            )?;
+        }
+        let args = Import {
+            card: Some(src.clone()),
+            library: Some(dest.clone()),
+            backup: Some(backup.clone()),
+            folder_format: "%Y-%m-%d".into(),
+            no_xmp: false,
+            list_cards: false,
+            yes: true,
+            cull: false,
+            rename: None,
+            options: Default::default(),
+        };
+
+        // The request is observable as soon as a sidecar has been published.
+        // Never leave it behind without its photo or the verified second copy.
+        let error = ingest_with_stop(&args, &|| backup.join("one.xmp").is_file()).unwrap_err();
+        let log = fs::read_dir(dest.join("kehpt_import_logs"))?
+            .next()
+            .unwrap()?
+            .path();
+        let report = log.join("summary.json");
+        assert!(error.to_string().contains(utf(&report)?));
+        let saved = fs::read(&report)?;
+        let stopped: Value = serde_json::from_slice(&saved)?;
+        assert_eq!(stopped["completed"], false);
+        assert_eq!(stopped["aborted"], true);
+        assert_eq!(stopped["cancelled"], true);
+        assert_eq!(stopped["planned_images"], 2);
+        assert_eq!(stopped["images_copied"], 1);
+        assert_eq!(stopped["sidecars_copied"], 1);
+        assert_eq!(stopped["backed_up"], 2);
+        let entries = stopped["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 4);
+        for entry in entries {
+            assert_eq!(
+                digest(Path::new(text(&entry["dest"])))?,
+                text(&entry["sha256"])
+            );
+        }
+        for (filename, expected) in [("scan_manifest.csv", 4), ("copy_log.csv", 2)] {
+            let rows = csv::Reader::from_path(log.join(filename))?
+                .records()
+                .collect::<csv::Result<Vec<_>>>()?;
+            assert_eq!(rows.len(), expected);
+        }
+        let primary = Path::new(text(&stopped["folders"][0]));
+        for dir in [primary, &backup] {
+            assert_eq!(fs::read_dir(dir)?.count(), 2);
+            for name in ["one.jpg", "one.xmp"] {
+                assert_eq!(fs::read(dir.join(name))?, fs::read(src.join(name))?);
+            }
+        }
+        let resumed = ingest_with_stop(&args, &|| false)?;
+        assert_eq!(resumed["completed"], true);
+        assert_eq!(resumed["duplicates"], 1);
+        assert_eq!(resumed["new"], 1);
+        assert_eq!(resumed["copied"], 4);
+        assert_eq!(fs::read(report)?, saved);
+        for dir in [primary, &backup] {
+            assert_eq!(fs::read_dir(dir)?.count(), 4);
+            for name in ["one.jpg", "one.xmp", "two.jpg", "two.xmp"] {
+                assert_eq!(fs::read(dir.join(name))?, fs::read(src.join(name))?);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn failure_records_verified_primary_and_stops_before_next_image() -> Result<()> {
@@ -420,9 +605,19 @@ mod tests {
             });
         }
         // Another process writes to a reserved backup path after planning.
+        // A stop request during the second photo cannot mask the failure.
         fs::write(backup.join("two.jpg"), "other shoot")?;
         let mut entries = vec![];
-        assert!(execute(&plan, temp.path(), &src, &dest, Some(&backup), &mut entries).is_err());
+        assert!(execute(
+            &plan,
+            temp.path(),
+            &src,
+            &dest,
+            Some(&backup),
+            &mut entries,
+            &|| dest.join("two.jpg").is_file()
+        )
+        .is_err());
         assert_eq!(entries.len(), 3);
         let scan = csv::Reader::from_path(temp.path().join("scan_manifest.csv"))?
             .records()

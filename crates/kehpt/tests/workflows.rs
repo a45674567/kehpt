@@ -43,6 +43,46 @@ fn run(t: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn import_stop_signal_is_job_scoped_and_never_reports_a_false_completion() {
+    let tmp = fixture(2);
+    let dir = tmp.path();
+    let marker = dir.join("stop");
+    fs::write(&marker, b"").unwrap();
+    let check_stopped = |args: &[&str]| {
+        let result = common::engine()
+            .current_dir(dir)
+            .env("HOME", dir)
+            .env("USERPROFILE", dir)
+            .env("KEHPT_CONFIG", dir.join("config.json"))
+            .env("KEHPT_IMPORT_PROGRESS", "1")
+            .env("KEHPT_IMPORT_CANCEL", &marker)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr)
+            .lines()
+            .filter_map(|s| s.strip_prefix("KEHPT_PROGRESS "))
+            .any(|s| serde_json::from_str::<Value>(s).unwrap()["stopped"] == true));
+    };
+    for flag in ["--dry-run", "--yes"] {
+        check_stopped(&["import", "shoot", "primary", "--backup", "backup", flag]);
+        assert!(!dir.join("primary").exists() && !dir.join("backup").exists());
+    }
+    let result = run(dir, &["import", "shoot", "primary", "--yes"]);
+    assert_eq!(result["completed"], true);
+    let verify = [
+        "verify-import",
+        result["manifest"].as_str().unwrap(),
+        "--library",
+        "primary",
+    ];
+    check_stopped(&verify);
+    assert_eq!(run(dir, &verify)["library_verified"], 2);
+}
+
+#[test]
 fn card_backup_idempotence_and_containment() {
     let tmp = fixture(2);
     let t = tmp.path();

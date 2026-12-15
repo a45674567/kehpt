@@ -446,6 +446,7 @@ struct Workspace {
     session: Option<Session>,
     message: String,
     error: bool,
+    stopped: bool,
     smoke: bool,
     frames: u32,
 }
@@ -695,6 +696,7 @@ impl Workspace {
             session: None,
             message: String::new(),
             error: false,
+            stopped: false,
             smoke,
             frames: 0,
         }
@@ -703,6 +705,7 @@ impl Workspace {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         self.message.clear();
         self.error = false;
+        self.stopped = false;
         if server {
             match Session::start(&args, &self.search.tools) {
                 Ok(s) => self.session = Some(s),
@@ -736,7 +739,13 @@ impl Workspace {
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(_) => Err("The background task stopped unexpectedly.".into()),
             };
-            self.error = result.is_err();
+            self.stopped = result.is_err()
+                && matches!(self.task.as_str(), "import" | "verify-import")
+                && self
+                    .progress
+                    .as_ref()
+                    .is_some_and(progress::Progress::stopped);
+            self.error = result.is_err() && !self.stopped;
             match result {
                 Ok(result) => {
                     self.message = result.text;
@@ -762,6 +771,9 @@ impl Workspace {
                     } else if self.task == "relink" && result.data["backup"].is_string() {
                         self.select_shoot(self.new_location.clone());
                     }
+                }
+                Err(msg) if self.stopped => {
+                    self.message = msg.trim_start_matches("Error: ").to_owned();
                 }
                 Err(msg) => self.message = msg,
             }
