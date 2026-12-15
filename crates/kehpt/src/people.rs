@@ -77,6 +77,68 @@ pub fn crop(dir: &Path, db: &Connection, id: i64) -> Result<Vec<u8>> {
     )
 }
 
+/// Compare each confirmed crop with labelled crops from other photographs.
+/// Use the browser's hash distance and face ID tie-break. Group numbers are
+/// local to this query and are never written to the evaluation report.
+pub fn evaluate(db: &Connection, drive: &str, k: usize) -> Result<Value> {
+    let mut stmt = db.prepare(&format!(
+        "SELECT f.id,f.asset,f.signature,dense_rank() OVER (ORDER BY f.person)
+         {FROM} WHERE d.name=? AND f.person IS NOT NULL ORDER BY f.id LIMIT 5001"
+    ))?;
+    let faces = stmt
+        .query_map([drive], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ensure!(
+        faces.len() <= 5000,
+        "Use a smaller People evaluation set (up to 5,000 labelled faces)"
+    );
+    let groups = faces.iter().map(|f| f.3).max().unwrap_or_default();
+    ensure!(
+        groups >= 2,
+        "Confirm at least two different people on the reference drive"
+    );
+    let (mut eligible, mut first, mut found) = (0, 0, 0);
+    for &(_, asset, signature, person) in &faces {
+        let mut nearest = None;
+        for &(id, photo, hash, label) in &faces {
+            if photo != asset && label == person {
+                let key = (crop_distance(signature, hash), id);
+                nearest = Some(nearest.map_or(key, |previous| key.min(previous)));
+            }
+        }
+        let Some(target) = nearest else { continue };
+        let before = faces
+            .iter()
+            .filter(|&&(id, photo, hash, _)| {
+                photo != asset && (crop_distance(signature, hash), id) < target
+            })
+            .take(k)
+            .count();
+        eligible += 1;
+        first += i32::from(before == 0);
+        found += i32::from(before < k);
+    }
+    ensure!(
+        eligible > 0,
+        "Confirm the same person on at least two different photos"
+    );
+    Ok(
+        json!({"labelled_faces":faces.len(),"groups":groups,"eligible":eligible,"k":k,
+        "top_one":f64::from(first)/f64::from(eligible),"hit_rate":f64::from(found)/f64::from(eligible)}),
+    )
+}
+
+fn crop_distance(a: i64, b: i64) -> i64 {
+    (a ^ b).count_ones() as i64
+}
+
 pub fn page(db: &Connection, q: &Value) -> Result<Value> {
     let person = q["person"].as_str().filter(|v| !v.is_empty());
     let unnamed = q["unnamed"] == "1";
@@ -101,7 +163,7 @@ pub fn page(db: &Connection, q: &Value) -> Result<Value> {
             "crop_distance",
             1,
             rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
-            move |ctx| Ok((ctx.get::<i64>(0)? ^ hash).count_ones() as i64),
+            move |ctx| Ok(crop_distance(ctx.get::<i64>(0)?, hash)),
         )?;
         "crop_distance(f.signature),"
     } else {

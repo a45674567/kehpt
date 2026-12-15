@@ -167,6 +167,37 @@ kehpt library forget-search Ceremony
 
 A saved search stores the query and filters. Its contents can change when you rescan, add a tag or change an album. Reusing a name replaces the search. Select **×** beside a search to remove it. Files and albums stay in place. Older versions continue to see text-only searches. Filtered searches are hidden in versions that cannot apply the filters.
 
+### Measure library search and speech
+
+Use a dedicated deep-scanned drive with permission to evaluate the material. Keep the labels private and outside the indexed folder. Use `kehpt library find --drive Trial` to look up IDs and label all relevant results before checking the ranking. Prepare semantic indexes or speech transcripts first if you want to test those features. The evaluator reads the existing catalogue in a single snapshot, even if the drive is disconnected.
+
+Save a UTF-8 JSON file such as `trial.json`. Replace the example drive and IDs with your own. Omit sections you do not need.
+
+```json
+{
+  "drive": "Trial",
+  "queries": [
+    {"query": "ceremony", "relevant": [12, 16]},
+    {"query": "couple under a red umbrella", "semantic": true, "relevant": [16]},
+    {"similar": 12, "relevant": [16, 18]}
+  ],
+  "transcripts": [
+    {"asset": 37, "text": "We will meet at the station"}
+  ],
+  "people": true
+}
+```
+
+```sh
+kehpt library evaluate trial.json --k 5
+```
+
+- **Search** runs the regular library search restricted to the selected drive. Set `semantic` for CLIP or use `similar` for an example photo. Exclude the example itself from the relevant IDs. At a cutoff of five, precision counts hits divided by five, even when fewer items return. Recall counts hits divided by all labelled positives. Reciprocal rank is one divided by the first hit position, or zero if none was found. Each query has equal weight in the averages.
+- **Speech** compares the current stored Whisper output with the reference. Word error rate is total word insertions, deletions and substitutions divided by total reference words. It can exceed 100%. The comparison lowercases words and splits at non-alphanumeric characters. This is unsuitable for languages without clear word boundaries. Use short clips.
+- **People** is opt-in. Confirm at least two people, including someone present in different photos. For each labelled face with a match in another photo, Kehpt ranks confirmed faces on other photos using the People view’s crop distance. The report shows the fraction with a matching label first and within the top K. Unlabelled faces are excluded. This measures ranking on confirmed crops and cannot measure missed detections or identity verification.
+
+The report omits queries, paths, names and transcript text. Keep it private. The optional `corpus_sha256` field accepts the checksum from a previous report. This rejects changes in the last deep scan’s asset IDs or file hashes. Keep labels, indexes, model versions and the reference file fixed for comparisons. Changes on disk require a fresh scan. Use at most 500 cases and a 2 MiB reference file. The People check counts as one case and supports up to 5,000 labelled faces.
+
 ### Browse cloud storage
 
 **Online, optional.** Kehpt can read one account through a separately installed [rclone](https://rclone.org/install/) executable on your PATH. Use a trusted remote with the narrowest read permissions your provider offers. Configure it in rclone. Keep credentials out of Kehpt, filenames and commands.

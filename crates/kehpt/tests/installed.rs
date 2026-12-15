@@ -1195,3 +1195,42 @@ fn studio_backdrop_is_frame_local_and_the_mask_never_reaches_delivery() {
     }
     assert_eq!(fs::read(path).unwrap(), original);
 }
+
+#[test]
+fn evaluate_library_search_on_disconnected_drive_and_reject_invalid_references() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    fs::copy(
+        t.join("shoot/portrait.jpg"),
+        t.join("shoot/portrait-two.jpg"),
+    )
+    .unwrap();
+    pkg.run(&[
+        "library", "scan", "shoot", "--name", "Trial", "--depth", "deep",
+    ]);
+    let rows = pkg.run(&["library", "find", "portrait"]);
+    let first = &rows[0]["id"];
+    let second = &rows[1]["id"];
+    fs::rename(t.join("shoot"), t.join("offline")).unwrap();
+    let args = ["library", "evaluate", "cases.json", "--k", "1"];
+    let cases = t.join("cases.json");
+    let truth = json!({"drive":"Trial","queries":[{"query":"portrait","relevant":[second]},{"similar":first,"relevant":[second]}]});
+    fs::write(&cases, truth.to_string()).unwrap();
+    let report = pkg.run(&args);
+    assert_eq!(report["assets"], 2);
+    assert_eq!(report["search"]["mean_recall"], 0.5);
+    assert_eq!(report["search"]["mean_precision"], 0.5);
+    assert_eq!(report["search"]["mean_reciprocal_rank"], 0.5);
+    assert_eq!(report["speech"], Value::Null);
+    for invalid in [
+        json!({"drive":"Trial","queries":[{"query":"portrait","relevant":[first,first]}]}),
+        json!({"drive":"Trial","queries":[{"query":"portrait","relevant":[99999]}]}),
+        json!({"drive":"Trial","queries":[{"similar":first,"relevant":[first]}]}),
+        json!({"drive":"Trial","transcripts":[{"asset":first,"text":"Missing"}]}),
+        json!({"drive":"Trial","queries":[]}),
+    ] {
+        fs::write(&cases, invalid.to_string()).unwrap();
+        assert!(!pkg.command().args(args).output().unwrap().status.success());
+    }
+}

@@ -1,4 +1,5 @@
 //! Offline catalog. Asset IDs remain stable across scans, even after disconnects.
+mod evaluation;
 use crate::{models, photo::*, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, params_from_iter, Connection, TransactionBehavior::Immediate};
@@ -55,6 +56,12 @@ enum Action {
         clear: bool,
     },
     Find(Find),
+    /// Measure search ranking and speech errors against labelled examples
+    Evaluate {
+        reference: PathBuf,
+        #[arg(long,default_value_t=10,value_parser=clap::value_parser!(i64).range(1..=100))]
+        k: i64,
+    },
     /// Remove a saved search without changing albums or media
     ForgetSearch {
         name: String,
@@ -717,6 +724,11 @@ pub fn run(args: Library) -> Result<Value> {
     if let Action::Scan { folder, .. } = &args.action {
         transfer::separate(&root(folder)?, &dir)?;
     }
+    if let Action::Evaluate { reference, k } = &args.action {
+        let mut conn = crate::recovery::existing(&dir, true, true)?;
+        let snapshot = conn.transaction()?;
+        return evaluation::run(&snapshot, reference, *k);
+    }
     let mut conn = if let Action::Relink { dry_run, .. } = &args.action {
         crate::recovery::existing(&dir, true, *dry_run)?
     } else {
@@ -724,6 +736,7 @@ pub fn run(args: Library) -> Result<Value> {
         db(&dir, true, true)?
     };
     match args.action {
+        Action::Evaluate { .. } => unreachable!(),
         Action::Relink {
             name,
             folder,

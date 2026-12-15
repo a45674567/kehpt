@@ -40,7 +40,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 1. Validate packaged builds, repeatable large-shoot performance and camera compatibility on real media.
 2. Add richer masks, profile import and calibrated style evaluation.
-3. Measure photo search relevance and transcription accuracy on consented fixtures. Evaluate opt-in people grouping.
+3. Run the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
 4. Validate remote playback and seeking with real providers. Extend codec coverage, gyroscope stabilisation and professional RAW video support after SDK review.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
