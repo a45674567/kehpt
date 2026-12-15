@@ -1614,3 +1614,109 @@ fn packaged_camera_profile_for_raw_proofs_and_delivery() {
     review.post("/api/rate", &json!({"ids":ids,"star":5}));
     reject("shoot", &["linear.icc"], "each camera model");
 }
+
+#[test]
+fn recheck_moved_import_without_card_and_report_all_damaged_copies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let original = fs::read(t.join("shoot/portrait.jpg")).unwrap();
+    fs::copy(t.join("shoot/portrait.jpg"), t.join("shoot/second.jpg")).unwrap();
+    fs::write(t.join("shoot/portrait.xmp"), b"settings").unwrap();
+    let import = pkg.run(&["import", "shoot", "library", "--backup", "mirror", "--yes"]);
+    let summary = fs::read(import["manifest"].as_str().unwrap()).unwrap();
+    fs::write(t.join("summary.json"), &summary).unwrap();
+    fs::rename(t.join("shoot"), t.join("unmounted")).unwrap();
+    fs::rename(t.join("library"), t.join("new library")).unwrap();
+    fs::rename(t.join("mirror"), t.join("new backup")).unwrap();
+    let both = [
+        "verify-import",
+        "summary.json",
+        "--library",
+        "new library",
+        "--backup",
+        "new backup",
+    ];
+    let checked = pkg.run(&both);
+    assert_eq!(checked["library_verified"], 2);
+    assert_eq!(checked["backup_verified"], 3);
+    assert_eq!(checked["verified"], 5);
+
+    let fail = |args: &[&str]| {
+        let o = pkg.command().args(args).output().unwrap();
+        assert!(!o.status.success(), "{args:?}");
+        String::from_utf8(o.stderr).unwrap()
+    };
+    let backup = t.join("new backup");
+    let mut damaged = original.clone();
+    damaged[42] ^= 1;
+    fs::write(backup.join("portrait.jpg"), &damaged).unwrap();
+    fs::write(backup.join("second.jpg"), b"truncated").unwrap();
+    fs::rename(backup.join("portrait.xmp"), backup.join("missing.xmp")).unwrap();
+    let errors = fail(&both);
+    for msg in [
+        "3 file(s) failed",
+        "portrait.jpg",
+        "SHA-256 changed",
+        "Size changed",
+        "portrait.xmp",
+        "Missing or unreadable",
+    ] {
+        assert!(errors.contains(msg), "{errors}");
+    }
+    assert_eq!(pkg.run(&both[..4])["verified"], 2);
+    assert_eq!(fs::read(backup.join("portrait.jpg")).unwrap(), damaged);
+    assert_eq!(fs::read(t.join("summary.json")).unwrap(), summary);
+    assert!(!backup.join("portrait.xmp").exists());
+
+    let recorded: Value = serde_json::from_slice(&summary).unwrap();
+    let library = Path::new(recorded["destination"].as_str().unwrap());
+    let edit = |key: &str, replacement: Value| {
+        let mut data: Value = serde_json::from_slice(&summary).unwrap();
+        *data.pointer_mut(key).unwrap() = replacement;
+        fs::write(t.join("summary.json"), data.to_string()).unwrap();
+        fail(&both)
+    };
+    assert!(edit("/completed", json!(false)).contains("completed"));
+    assert!(edit("/copied", json!(0)).contains("Incomplete transfer"));
+    assert!(edit(
+        "/entries/0/dest",
+        json!(library.join("../unmounted/portrait.jpg"))
+    )
+    .contains("Unsafe path"));
+    assert!(
+        edit("/entries/0/dest", json!(t.join("unmounted/portrait.jpg")))
+            .contains("Unknown destination")
+    );
+    assert!(edit("/entries/0/sha256", json!("unknown")).contains("Invalid SHA-256"));
+}
+
+#[test]
+fn library_only_import_recheck_refuses_unrecorded_backup_and_linked_media() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let import = pkg.run(&["import", "shoot", "library", "--yes"]);
+    let summary = import["manifest"].as_str().unwrap();
+    let args = ["verify-import", summary, "--library", "library"];
+    assert_eq!(pkg.run(&args)["library_verified"], 1);
+    let result = pkg
+        .command()
+        .args(["verify-import", summary, "--backup", "shoot"])
+        .output()
+        .unwrap();
+    assert!(
+        !result.status.success() && String::from_utf8_lossy(&result.stderr).contains("no backup")
+    );
+    #[cfg(unix)]
+    {
+        let data: Value = serde_json::from_slice(&fs::read(summary).unwrap()).unwrap();
+        let file = Path::new(data["entries"][0]["dest"].as_str().unwrap());
+        fs::rename(file, t.join("elsewhere.jpg")).unwrap();
+        std::os::unix::fs::symlink(t.join("elsewhere.jpg"), file).unwrap();
+        let result = pkg.command().args(args).output().unwrap();
+        assert!(
+            !result.status.success() && String::from_utf8_lossy(&result.stderr).contains("symlink")
+        );
+    }
+}

@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.5 · Unreleased
 
+- Verify photos and XMP sidecars again after a drive move or card disconnect. Choose Verify library or Verify backup in Import, or run `kehpt verify-import`.
 - Recover fine details and gaps on contrasting subject boundaries with the optional Refine edges control.
 - Apply an RGB camera ICC profile to a RAW delivery or proof gallery. Check camera models before rendering and record the profile digest in the manifest.
 - Select a subject with two points in Develop. Inspect the guided mask, correct edges with the brush or invert it to adjust the background.

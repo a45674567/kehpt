@@ -76,6 +76,8 @@ fn run(args: &[String]) -> Result<String, String> {
         ("maybe", "Maybes"),
         ("rejected", "Rejected"),
         ("copied", "Files copied"),
+        ("library_verified", "Library files verified"),
+        ("backup_verified", "Backup files verified"),
         ("already_present", "Already present"),
         ("rendered", "Rendered"),
         ("tracked_repairs", "Repairs matched"),
@@ -1094,6 +1096,28 @@ impl Workspace {
                                 args.extend(["--backup", &backup]);
                             }
                             self.launch(&args, false);
+                        }
+                    }
+                });
+                ui.separator();
+                ui.label(RichText::new("Recheck a previous import").strong());
+                ui.weak("Choose the current library or backup folder above, then open the import’s summary.json. No card needed. This reads every recorded copy in the chosen folder.");
+                ui.horizontal_wrapped(|ui| {
+                    for (label, flag, dir) in [
+                        ("Verify library…", "--library", &library),
+                        ("Verify backup…", "--backup", &backup),
+                    ] {
+                        if action(ui, label, !dir.is_empty(), false) {
+                            if let Some(file) = rfd::FileDialog::new()
+                                .set_title("Select an import summary")
+                                .add_filter("Kehpt import summary", &["json"])
+                                .pick_file()
+                            {
+                                self.launch(
+                                    &["verify-import", &file.display().to_string(), flag, dir],
+                                    false,
+                                );
+                            }
                         }
                     }
                 });

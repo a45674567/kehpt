@@ -92,6 +92,15 @@ Run without arguments to choose a shoot, genre and target interactively. Use `ke
 
 Each confirmed import creates a run under `kehpt_import_logs` in the library. The scan plan is saved to `scan_manifest.csv` before copying. The running `copy_log.csv` records each completed item or error, including verified backup paths. Check `summary.json` for `completed: true` and compare your disks before clearing a card. The Rust `copied` count includes backup files and sidecars. Use `images_copied` for new primary images, `backed_up` for verified backup files and `bytes` for new primary data. If a transfer stops, keep the card and inspect the logs. Correct the problem and repeat the import. Each run gets a separate log and checks existing files before reusing them.
 
+**Recheck a previous import** on main. Keep a trusted copy of `summary.json` separate from the disks. In **Import**, select the current **Photo library** or **Backup destination**, then choose **Verify library…** or **Verify backup…** and open that summary. You can disconnect the card. To check both destinations together, use the CLI.
+
+```sh
+kehpt verify-import summary.json --library /media/Library --backup /media/Backup
+kehpt verify-import summary.json --backup /media/Replacement
+```
+
+The check reads each distinct recorded photo and XMP at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
+
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.
 
 Replace the example date with an imported folder. Use separate destinations for the library, backup and deliveries. Inspect the import manifest and verify both disks before reusing a card. Import never erases a card. Culling normally writes XMP. Existing foreign sidecars are protected by default. The explicit overwrite option makes a verified backup. Review listens on loopback. Use `--no-browser` to open the printed address manually. Press Ctrl+C to stop it.

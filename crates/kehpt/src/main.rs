@@ -103,6 +103,8 @@ enum Command {
     },
     /// Hash-verify a card into a dated library and optional backup.
     Import(transfer::Import),
+    /// Re-read a library or backup against a completed import summary.
+    VerifyImport(transfer::VerifyImport),
     /// Score photos, group bursts and select keepers.
     Cull {
         directory: PathBuf,
@@ -324,6 +326,7 @@ fn run(command: Command) -> Result<Value> {
             editor_copies,
         } => web::review(&directory, &server, editor, editor_copies),
         Command::Import(args) => transfer::ingest(&args),
+        Command::VerifyImport(args) => transfer::verify_import(&args),
         Command::CopyPicks(args) => transfer::picks(&args),
         Command::Cull { directory, options } => cull::run(&directory, &options),
         Command::Verify { directory, dry_run } => recovery::project(&directory, false, dry_run),

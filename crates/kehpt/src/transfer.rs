@@ -478,6 +478,8 @@ impl<'a> PhotoCopy<'a> {
     }
 }
 
+mod verify;
+pub use verify::{verify_import, VerifyImport};
 mod ingest;
 pub use ingest::ingest;
 

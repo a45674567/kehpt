@@ -31,6 +31,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 [Desktop RC 4](https://github.com/a45674567/kehpt/releases) is the public preview. The following work on main is for evaluation ahead of RC 5. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
+- **Import** can recheck a library or backup against a completed SHA-256 summary after disconnecting the card or moving the destination.
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg.

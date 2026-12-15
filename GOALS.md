@@ -55,7 +55,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 | ID | Capability | Status | Notes |
 | :-- | :-- | :-- | :-- |
-| ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`). Rust builds on main also record a scan plan, running copy log and completion status for recovery. |
+| ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`). Rust builds on main also record a scan plan, running copy log and completion status for recovery. Recheck recorded library and backup files after disconnecting the card. |
 | CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. Post-RC1 Rust builds reconnect moved deep-indexed drives after checksum verification. |
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | RC | On main, opt in to a read-only session for one configured rclone remote. Account setup stays in rclone. Provider trials pending. |

@@ -58,6 +58,8 @@ The Linux engine also repeated the same decisions over four passes on 8,000 gene
 
 A separate check applied a synthetic linear RGB input ICC to those three RAW files with the packaged Linux engine. At a 1,600-pixel long edge, each proof matched its delivery byte for byte. Changing the profile curve changed each JPEG. The manifests recorded the selected profile digest and the original file hashes stayed unchanged. The package test also checks the neutral ramp in a generated DNG, rejects display profiles and stops mixed-model or non-RAW batches before creating a destination.
 
+After importing the same three files and one test XMP to a library and backup, the Linux package verified all eight files against a separate copy of the summary with both destination folders moved and the card path unavailable. The backup-only check verified four files. Automated checks also cover a lost XMP, truncation, a same-length byte change and duplicate source photos.
+
 This checks file handling on three examples. The matching files establish that the render paths agree. Mask accuracy around hair and other difficult boundaries still needs visual review. Orientation across camera settings, colour accuracy, focus ranking, bracket recognition and keeper recall still need representative shoots. No camera files are included in the repository as part of these checks.
 
 ### Full-resolution rendering
