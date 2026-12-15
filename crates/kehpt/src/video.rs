@@ -50,7 +50,7 @@ fn run(command: &mut Command, step: &str) -> Result<Vec<u8>> {
     );
     Ok(result.stdout)
 }
-const FORMATS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mxf";
+const FORMATS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mxf,dv";
 fn inspect(path: &std::path::Path) -> Result<Value> {
     let raw=crate::bounded::output(ffprobe()?.args(["-v","error","-protocol_whitelist","file","-format_whitelist",FORMATS,
         "-show_entries","stream=codec_type,codec_name,width,height,color_transfer,field_order,duration:stream_disposition=attached_pic:format=duration","-of","json"]).arg(path),512*1024,"ffprobe","Cannot inspect this clip. Check the container and codec.")?;
@@ -71,7 +71,13 @@ fn inspect(path: &std::path::Path) -> Result<Value> {
         "Unsupported video dimensions"
     );
     let audio = streams.iter().any(|v| v["codec_type"] == "audio");
-    let interlaced = matches!(text(&video["field_order"]), "tt" | "bb" | "tb" | "bt");
+    // DV can signal field order only on decoded frames. Let bwdif inspect
+    // each frame in that case. It passes progressive frames through.
+    let interlaced = match text(&video["field_order"]) {
+        "tt" | "bb" | "tb" | "bt" => true,
+        "progressive" => false,
+        _ => video["codec_name"] == "dvvideo",
+    };
     Ok(
         json!({"interlaced":interlaced,"width":width,"height":height,"audio":audio,
                "codec":video["codec_name"],"duration":text(&data["format"]["duration"]).parse::<f64>().ok(),
@@ -82,14 +88,26 @@ fn inspect(path: &std::path::Path) -> Result<Value> {
 pub fn supported(ext: &str) -> bool {
     matches!(
         ext,
-        "mp4" | "webm" | "mov" | "avi" | "mkv" | "mxf" | "m4v" | "mpg" | "mpeg" | "mts" | "m2ts"
+        "mp4"
+            | "webm"
+            | "mov"
+            | "avi"
+            | "mkv"
+            | "mxf"
+            | "m4v"
+            | "mpg"
+            | "mpeg"
+            | "mts"
+            | "m2ts"
+            | "m2t"
+            | "dv"
     )
 }
 
 pub const WINDOW: u64 = 20;
 
 // Keep the source frame cadence. Only enable field processing when the
-// decoder reports an interlaced stream, before scaling or motion analysis.
+// decoder flags an interlaced frame, before scaling or motion analysis.
 const DEINTERLACE: &str = "bwdif=mode=send_frame:parity=auto:deint=interlaced";
 fn video_filter(info: &Value, filter: &str) -> String {
     if info["interlaced"] == true {
@@ -129,7 +147,7 @@ pub fn review(asset: &Value, start: u64) -> Result<crate::web::Reply> {
         "-threads",
         "2",
     ]);
-    if matches!(ext(&path).as_str(), "mts" | "m2ts") {
+    if matches!(ext(&path).as_str(), "mts" | "m2ts" | "m2t") {
         // Transport streams can start with a nonzero clock. Seek a few
         // seconds early to recover the reference frames, then trim on the
         // original timeline to avoid repeating footage at section joins.
@@ -362,7 +380,7 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
         let file = library::source(&row)?;
         let hash = digest(&file)?;
         ensure!(row["digest"] == hash, "Clip changed. Rescan the drive.");
-        let name = format!("clip-v1-{hash}.jpg");
+        let name = format!("clip-v2-{hash}.jpg");
         let target = models::preview(dir, &name)?;
         if !target.is_file() {
             let info = inspect(&file)?;
@@ -391,7 +409,9 @@ pub fn index(dir: &std::path::Path, conn: &mut rusqlite::Connection, drive: &str
                         "-vf",
                         &video_filter(
                             &info,
-                            "scale=640:640:force_original_aspect_ratio=decrease,thumbnail=30",
+                            // JPEG viewers assume square pixels. Derive the actual
+                            // displayed shape before discarding the pixel aspect ratio.
+                            "scale=w='max(2,min(640,round(640*dar)))':h='max(2,min(640,round(640/dar)))',setsar=1,thumbnail=30",
                         ),
                         "-map_metadata",
                         "-1",

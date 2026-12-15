@@ -252,7 +252,7 @@ fn browser_review_produces_only_the_requested_interval_and_rechecks_the_source()
             source,
         ],
     );
-    check_review_interval(t, source);
+    check_review_interval(t, source, 20);
 }
 
 #[test]
@@ -321,10 +321,159 @@ fn interlaced_avchd_keeps_time_and_audio_across_review_and_export() {
     assert_eq!(report["video"]["audio"], true);
     assert!((report["video"]["duration"].as_f64().unwrap() - 22.).abs() < 0.4);
     assert!(fs::read(t.join("second.m2ts")).unwrap() == original);
-    check_review_interval(t, source);
+    check_review_interval(t, source, 20);
 }
 
-fn check_review_interval(t: &Path, source: &str) {
+#[test]
+#[ignore = "requires FFmpeg with DV, MPEG-2, bwdif, libx264 and FFprobe"]
+fn widescreen_tape_review_preserves_aspect_audio_and_field_handling() {
+    for (source, codec, params) in [
+        (
+            "drive/tape.DV",
+            "dvvideo",
+            &[
+                "-c:v",
+                "dvvideo",
+                "-threads",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+                "-f",
+                "dv",
+            ][..],
+        ),
+        (
+            "drive/tape.m2t",
+            "mpeg2video",
+            &[
+                "-c:v",
+                "mpeg2video",
+                "-top",
+                "1",
+                "-c:a",
+                "mp2",
+                "-f",
+                "mpegts",
+            ][..],
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let t = temp.path();
+        fs::create_dir(t.join("drive")).unwrap();
+        let field = if codec == "dvvideo" {
+            "tinterlace=mode=interleave_bottom,setsar=64/45"
+        } else {
+            "tinterlace=mode=interleave_top,setsar=64/45"
+        };
+        ffmpeg(
+            t,
+            &[
+                &[
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=red:size=720x576:rate=50:duration=2,drawbox=x=100:y=100:w=500:h=400:color=black:t=fill:enable='mod(n,2)'",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=sample_rate=48000:duration=2",
+                    "-ac",
+                    "2",
+                    "-vf",
+                    field,
+                    "-flags",
+                    "+ildct+ilme",
+                    "-pix_fmt",
+                    "yuv420p",
+                ][..],
+                params,
+                &[source],
+            ]
+            .concat(),
+        );
+        let original = fs::read(t.join(source)).unwrap();
+        let output = common::engine()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .current_dir(t)
+            .args(["video", source, "export"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: serde_json::Value =
+            serde_json::from_slice(&fs::read(t.join("export/manifest.json")).unwrap()).unwrap();
+        assert_eq!(report["source_codec"], codec);
+        assert_eq!(report["deinterlaced"], true);
+        assert_eq!(report["video"]["audio"], true);
+        assert_eq!(report["video"]["interlaced"], false);
+        assert_eq!(fs::read(t.join(source)).unwrap(), original);
+        // Alternate a black rectangle between fields. In the middle of
+        // the frame the interleaved source has alternating dark/red rows.
+        let row_contrast = |path: &str| {
+            let pixels = ffmpeg(
+                t,
+                &[
+                    "-i",
+                    path,
+                    "-an",
+                    "-vf",
+                    "crop=32:32",
+                    "-frames:v",
+                    "1",
+                    "-pix_fmt",
+                    "gray",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ],
+            );
+            assert_eq!(pixels.len(), 32 * 32);
+            let means = pixels
+                .as_chunks::<32>()
+                .0
+                .iter()
+                .map(|row| row.iter().map(|p| u32::from(*p)).sum::<u32>() / 32)
+                .collect::<Vec<_>>();
+            means
+                .windows(2)
+                .map(|rows| rows[0].abs_diff(rows[1]))
+                .sum::<u32>()
+                / 31
+        };
+        assert!(row_contrast(source) > 50);
+        check_review_interval(t, source, 0);
+        for path in ["export/video.mp4", "preview.mp4"] {
+            assert!(row_contrast(path) < 5);
+            let probe = Command::new("ffprobe")
+                .current_dir(t)
+                .args([
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=display_aspect_ratio",
+                    "-of",
+                    "csv=p=0",
+                    path,
+                ])
+                .output()
+                .unwrap();
+            assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "16:9");
+        }
+        let jpeg = fs::read_dir(t.join("library/previews"))
+            .unwrap()
+            .flatten()
+            .find(|entry| entry.file_name().to_string_lossy().starts_with("clip-"))
+            .unwrap();
+        assert_eq!(image::image_dimensions(jpeg.path()).unwrap(), (640, 360));
+    }
+}
+
+fn check_review_interval(t: &Path, source: &str, start_second: u64) {
     use serde_json::json;
     use std::{
         io::{BufRead, BufReader},
@@ -381,7 +530,7 @@ fn check_review_interval(t: &Path, source: &str) {
             .to_owned();
         session::Server { child, host }
     };
-    let request = json!({"start":20});
+    let request = json!({"start":start_second});
     let path = "/review/1";
     {
         let no_tools = start("".into());

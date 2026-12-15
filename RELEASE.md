@@ -88,6 +88,8 @@ A separate test grouped each JPEG with two blurred variants at one-second interv
 
 For style transfer, use each of the ten auto-exposure renders as input and its Warm render as the reference. Train on nine pairs and hold the remaining camera out, rotating through all ten cameras. Mean CIEDE2000 across the ten trials fell from 3.13 to 1.29 with global curves and 1.28 with adaptive curves. This checks recovery of a built-in look. It gives little evidence of an adaptive advantage or calibrated colour accuracy.
 
+An independent synthetic reference used the 27 COCO photos in the [search trial](#offline-library-trials). Generate a lossless TIFF from each JPEG using ImageMagick with `-colorspace sRGB -sigmoidal-contrast 4x45% -modulate 100,90,100 -channel B -evaluate multiply 0.94 +channel -strip -depth 8 -compress lzw`. Sort by source row, number from zero and split by the remainder after division by three. Train on 18 pairs and evaluate on the other nine, rotating the held-out group. Mean CIEDE2000 was 5.01 before learning, 1.14 with global curves and 1.11 with adaptive curves. All 27 adaptive results improved over the original. Only 14 improved over the global curves. This measures a single fixed colour transform. A photographer's edits could vary substantially across scenes.
+
 #### Subject edge checks
 
 Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterned -- --nocapture`. The test measures mean absolute opacity error near a synthetic wavy boundary with diagonal strands. It compares **Refine edges** with and without **Patterned background** at widths of 512, 1,024, 2,048 and 4,096 pixels. Opacity ranges from 0 to 1.
@@ -112,7 +114,11 @@ For a first validation case, use the K-r DNG (8172) and a matching profile. Veri
 
 ### Camera video checks
 
-Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, AAC, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.
+Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, DV, MPEG-2, AAC, MP2, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.
+
+The widescreen test generates a DV file and an MPEG-2 transport stream with 720 × 576 frames, a 16:9 display ratio and opposite field orders. A black rectangle alternates between fields. Average brightness differences between adjacent rows in its centre must exceed 50 levels before processing and fall below 5 in both preview and export. Check the 640 × 360 thumbnail, audio, progressive output, display ratio and unchanged source. The small MPEG-2 file tests the M2T container. Repeat on actual HDV captures before claiming full HDV compatibility.
+
+A separate Linux check used 720 × 480 NTSC DV with 8:9 pixel aspect ratio and 4:1:1 chroma sampling. The JPEG measured 640 × 480. FFprobe reported 4:3 display, progressive H.264 at 30000/1001 frames per second and AAC audio in the MP4. The source SHA-256 matched after export.
 
 ### Full-resolution rendering
 
@@ -193,13 +199,19 @@ From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` an
 
 A local Linux trial used three sample photos (cat, coffee and rocket) and six labelled CLIP descriptions. All six ranked the expected photo first. The report was identical after disconnecting the source. With only three candidates, this tests the workflow and gives little evidence about search quality on a real drive.
 
+A larger local check used the first 100 rows of the [COCO-Caption validation split](https://huggingface.co/datasets/lmms-lab-encoder/COCO-Caption), retaining all 27 photos with licence ID 4 or 5. Use numeric row filenames and the first five reference captions per image. Score each prompt against its originating photo using semantic search with `--k 5`. The intended image ranked first for 102 of 135 captions and in the first five for all 135. Results were identical offline. This small collection has few similar scenes and only one labelled match per prompt.
+
 A separate run used Whisper Tiny with English selected and five English sentences synthesised with FFmpeg’s Flite voices. Each voice read the same 47 words. The transcription contained 59 word errors out of 235 reference words (25.1%). Errors varied by voice, with 3 for slt, 21 for kal, 2 for rms, 2 for awb and 31 for kal16. Treat transcripts as search aids and check the recording before quoting it. Natural speech, noise and People rankings need separate evaluation.
 
 A separate English speech test used the 73 FLAC files and transcripts in the [LibriSpeech clean validation subset](https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy/tree/5be91486e11a2d616f4ec5db8d3fd248585ac07a/clean) from [LibriSpeech ASR, Panayotov et al.](https://huggingface.co/datasets/openslr/librispeech_asr) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Linux package with Whisper Tiny and `--language en` returned 141 word edits over 1,169 reference words (12.1%). Twenty clips matched exactly after tokenisation. All 73 had output, all were cached on repeat and the evaluation was unchanged with the source disconnected. This is one reader in three chapters. It does not estimate performance on conversations, music, room noise or other languages.
 
+Concatenating the same clips in filename order within each chapter produced three recordings of 145, 135 and 201 seconds. There were 108 word edits (9.2%). Adding pink noise at a 10 dB signal-to-noise ratio raised this to 195 edits (16.7%). Generate mono 16 kHz pink noise with FFmpeg's `anoisesrc`, seeds 500 through 502 in chapter order. Scale each recording to 80% amplitude, set noise RMS to the scaled recording RMS divided by √10 and check the mix for clipping. Both reports repeated offline. This controlled comparison leaves room echoes, cross-talk and music untested.
+
 For a desktop batch check, use a fresh catalogue with three photos and five short recordings. Choose the tool files directly, use a batch size of two and repeat both actions. The remaining preview counts should be 1, 0, 0. Remaining speech counts should be 3, 1, 0, 0 with 0, 2, 4 and 5 cached. Verify the search results, then disconnect the source and repeat the searches. Use a deep scan with FFprobe to test the video-only skip separately.
 
 On an isolated loopback WebDAV server, rclone read a JPEG and a 7.7 MB H.264 clip. Three byte ranges matched the source exactly, including a range crossing 4 MiB. Chromium displayed the photo and resumed playback after seeks to 21, 1 and 17 seconds. No catalogue was created. Repeat against live accounts to assess provider limits, latency and reconnect behaviour.
+
+A separate authenticated loopback WebDAV trial confirmed that a stopped server and revoked credentials blocked access. After rotating the password in the local rclone configuration, refreshing the same session returned the original preview and invalidated the old media handles. No catalogue was created. This only exercises password authentication. Provider-managed OAuth renewal still needs a live trial.
 
 For an offline People check, render five tonal variants each of two public-domain paintings (*Mona Lisa* and *Girl with a Pearl Earring*). Haar detected the ten expected faces plus two background regions. After manually excluding those regions and labelling the crops by painting, the top result matched the painting in all ten cases. Rankings repeated with the source disconnected. This small near-duplicate test cannot measure identity recognition on photographs.
 

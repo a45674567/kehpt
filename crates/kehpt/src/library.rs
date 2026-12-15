@@ -147,7 +147,7 @@ pub fn media(s: &str) -> bool {
     crate::video::supported(s) || matches!(s, "mp3" | "wav" | "ogg" | "m4a" | "flac")
 }
 fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
-    let data=crate::video::ffprobe()?.args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
+    let data=crate::video::ffprobe()?.args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,display_aspect_ratio,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
     let v: Value = serde_json::from_slice(&data.stdout)?;
     let mut info = json!({});
     for item in v["streams"].as_array().context("No streams")? {
@@ -155,6 +155,12 @@ fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
             info["Video"] = item["codec_name"].clone();
             info["Dimensions"] = json!(format!("{} × {}", item["width"], item["height"]));
             info["Pixel format"] = item["pix_fmt"].clone();
+            if let Some(aspect) = item["display_aspect_ratio"]
+                .as_str()
+                .filter(|v| *v != "0:1" && *v != "N/A")
+            {
+                info["Display aspect ratio"] = json!(aspect);
+            }
             if let Some(order) = item["field_order"].as_str() {
                 info["Field order"] = json!(match order {
                     "tt" | "bt" => "Interlaced · top field first",

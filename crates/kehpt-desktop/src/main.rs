@@ -899,7 +899,7 @@ impl Workspace {
                                 "Video",
                                 &[
                                     "mp4", "webm", "mov", "avi", "mkv", "mxf", "m4v", "mpg",
-                                    "mpeg", "mts", "m2ts",
+                                    "mpeg", "mts", "m2ts", "m2t", "dv",
                                 ],
                             )
                             .pick_file()
