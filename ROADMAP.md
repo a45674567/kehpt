@@ -29,7 +29,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Desktop progress since RC 1
 
-[Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
+[Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
 
 - **Desktop** previews your photos before culling, estimates the shortlist, keeps the active shoot across Review and Deliver, and offers a star filter for delivery. Reconnect guides you through a whole-folder move.
 - **Import** shows transfer progress and can recheck a destination or backup after the card is disconnected. The [card assistant](NATIVE.md#card-suggestions) suggests destinations and a date layout from successful imports. The macOS menu bar offers to review newly mounted cards while Kehpt is running.
@@ -39,7 +39,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS, M2TS, DV and M2T clips. New video thumbnails account for non-square pixels.
 - **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
-### On main after RC 5
+### Optional tools in RC 6
 
 [Automatic masks](NATIVE.md#automatic-subject-masks-on-main) use optional BiRefNet Lite for selection and ViTMatte for edge refinement. Both run locally in the Rust editor. The [ten-composite check](RELEASE.md#automatic-mask-checks-on-main) shows lower average edge error after refinement, with substantial residual error in a busy scene. Real-hair validation and performance on target hardware remain open.
 
@@ -47,9 +47,9 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ### Seven-phase photography roadmap
 
-The [Studio and Library guide](docs/studio.md) covers the first implementation on main. Field validation remains open.
+The [Studio and Library guide](docs/studio.md) covers the first implementation in RC 6. Field validation remains open.
 
-| Phase | Available on main | Next acceptance check |
+| Phase | Available in RC 6 | Next acceptance check |
 | --- | --- | --- |
 | 1 | Paged import previews and live job progress | Slow cards and interrupted transfers on real drives |
 | 2 | Mixed visual search, model status and FP16 compaction | Relevance and latency on large catalogues |

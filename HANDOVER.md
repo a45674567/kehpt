@@ -1,4 +1,6 @@
-# Kehpt Desktop RC 5 and Python reference 0.5.0rc1
+# Kehpt Desktop RC 6 and Python reference 0.5.0rc1
+
+[Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6) ships from [f996de6](https://github.com/a45674567/kehpt/commit/f996de6ea5bab3513b33fbbbdab8bd08b599e87c). The [installer checks](https://github.com/a45674567/kehpt/actions/runs/49534844234) cover macOS, Windows and Ubuntu. The [Studio and Library guide](docs/studio.md) lists optional dependencies and current limitations.
 
 [Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) shipped from [9558e85](https://github.com/a45674567/kehpt/commit/9558e85895936eda37889babccd19b2f1438fe42). [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49500349930) passed on macOS, Windows and Ubuntu.
 
@@ -8,7 +10,7 @@
 
 ## Desktop preview
 
-The Rust engine and desktop app use 0.5.0-rc.5. The [new editing and library tools](NATIVE.md#editing-and-library-tools) need field checks on mixed lighting, real camera files and large disconnected catalogues. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1, RC 3 and RC 4 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
+The Rust engine and desktop app use 0.5.0-rc.6. The [new editing and library tools](NATIVE.md#editing-and-library-tools) need field checks on mixed lighting, real camera files and large disconnected catalogues. The Python reference retains its original version. The [upgrade checks](RELEASE.md#desktop-upgrade-and-rollback) use pinned RC 1, RC 3 and RC 4 installers, a generated camera file and a four-frame chart. Treat this as compatibility evidence for the tested workflow. A signed Mac and Windows release and testing with representative client shoots are still outstanding.
 
 See [native setup](NATIVE.md). Rust embeds the browser templates and calls the LightCraft library directly. Linux validation covered reading prior projects, saving edits in Rust and opening them in the reference version, three RAW formats, offline CLIP search on four images, local speech recognition and timestamp playback on FLAC and MP4. Linux checks also exercised the MediaPipe Tasks C ABI with no interpreter on PATH, custom ONNX burst grouping and extended taste model interoperability. The installer upgraded and rolled back between two real builds, restoring the original SHA-256. An installed Rust executable with an empty PATH loaded prior CR2, NEF and X3F edits. Full editor downloads matched saved batch JPEGs byte for byte and SHA-256 checks confirmed all six originals and sidecars were unchanged. Repeat on representative client work and clean machines before release.
 

@@ -1,10 +1,12 @@
-# Kehpt desktop RC 5 and Python reference release checks
+# Kehpt desktop RC 6 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
 
-## Studio and Library checks on main
+The [RC 6 installer checks](https://github.com/a45674567/kehpt/actions/runs/49534844234) passed on all three platforms. A separate Linux check used the engines extracted from RC 5 and RC 6 packages in sequence. The same generated project retained its rating, saved edits, album and tag through upgrade, rollback and reinstall. The four-frame chart rendered with a mean absolute RGB difference of zero at each transition. This checks the sample project and does not establish compatibility for every catalogue or camera.
 
-The [seven-phase update](docs/studio.md) is newer than RC 5. Before packaging, run the regular workspace tests, Clippy, browser checks and installed suites below. The synthetic Bayer test verifies that more than 256 distinct green levels reach the float TIFF through the packaged decoder. The Studio tests cover existing-file protection, cancellation, embedded processing details, HDR headroom and detail pixels at an odd crop origin.
+## Studio and Library checks in RC 6
+
+Desktop RC 6 includes the [seven-phase update](docs/studio.md). Before packaging, run the regular workspace tests, Clippy, browser checks and installed suites below. The synthetic Bayer test verifies that more than 256 distinct green levels reach the float TIFF through the packaged decoder. The Studio tests cover existing-file protection, cancellation, embedded processing details, HDR headroom and detail pixels at an odd crop origin.
 
 With a compute adapter available, run the following additional test. Record whether the driver uses hardware or software.
 

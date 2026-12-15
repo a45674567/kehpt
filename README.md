@@ -4,27 +4,27 @@
 
 Compare similar frames, make your edits and send your client a gallery, all from your computer. Kehpt keeps the originals in place and saves your choices alongside the shoot. No account or subscription is required.
 
-[Download Desktop RC 5](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.5) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
+[Download Desktop RC 6](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.6) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
 ## Install Kehpt
 
 The desktop preview includes the Rust app, command-line tools and LibRaw. You can start without Python or a model download.
 
-| System | Desktop RC 5 | Installation |
+| System | Desktop RC 6 | Installation |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.5/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
-| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.5/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
-| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.5/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
+| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
 
-**Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.5/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.6/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
-## New on main
+## New in RC 6
 
 Switch tasks in the sidebar without reopening your shoot. The workspace follows your system’s light or dark appearance.
 
-Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [Studio and Library guide](docs/studio.md) for setup, hardware requirements and limits. These features require a source build and are newer than the RC 5 downloads above.
+Browse a card while it imports, refine a reference photo with words and compare possible duplicates offline. Open **Review → Studio** to develop a RAW file, inspect an AI enhancement or merge a sequence into a new TIFF. See the [Studio and Library guide](docs/studio.md) for setup, hardware requirements and limits.
 
-![Cull in the current source build, with the photo grid, target count and genre settings](docs/workspace.png)
+![Cull in Desktop RC 6, with the photo grid, target count and genre settings](docs/workspace.png)
 
 *Photographs from [NASA’s Apollo 11 archive](https://images.nasa.gov/search?q=Apollo%2011). Your own photos appear when you open a folder.*
 
@@ -65,11 +65,11 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 [Video tools](NATIVE.md#work-with-video) support offline clip previews, live SDR colour comparison and stabilised MP4 review copies. Indexing and conversion require FFmpeg and FFprobe.
 
-[More in RC 5](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
+[More in RC 6](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
 
-### Try new tools on main
+### Optional tools
 
-Build the latest source for [optional local subject selection and edge refinement](NATIVE.md#automatic-subject-masks-on-main). BiRefNet Lite selects the foreground. ViTMatte can refine an automatic, guided or painted mask. Saved masks render offline. This experiment is newer than the RC 5 installers.
+Set up [local subject selection and edge refinement](NATIVE.md#automatic-subject-masks-on-main). BiRefNet Lite selects the foreground. ViTMatte can refine an automatic, guided or painted mask. Saved masks render offline. These experimental features require separate model downloads and ONNX Runtime.
 
 For short video clips with a Gyroflow log, [Gyro roll](NATIVE.md#gyro-roll-on-main) smooths brief roll movements in **Deliver → Video**. Match timing from the footage or set the offset yourself. Choose **Image motion** for footage without a log.
 

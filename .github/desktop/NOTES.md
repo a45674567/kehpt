@@ -1,24 +1,30 @@
-**Kehpt Desktop RC 5** keeps your shoot in view from the first card to the final delivery. The redesigned workspace uses photos from your folder. Review, Develop and the proof gallery have new layouts, too.
+**Kehpt Desktop 0.5.0 RC 6** adds Studio, a redesigned workspace and new ways to search your photo library. Open a shoot once and switch between Cull, Review and Deliver in the sidebar. Choose **Views** in a narrow window.
 
-### What changed since RC 4
+![The RC 6 workspace with a contact sheet and shortlist settings](https://raw.githubusercontent.com/a45674567/kehpt/f996de6ea5bab3513b33fbbbdab8bd08b599e87c/docs/workspace.png)
 
-- **Import** shows thumbnails before copying, checks for duplicates and reports each stage with file counts, elapsed time and verified data. Choose a date layout and an optional second destination.
-- **On Mac**, a menu bar tool offers to import connected camera cards while Kehpt is running. It learns destinations and folder layouts from completed imports. You confirm every copy. Pause offers or forget history in **Import → Card assistant**. The Dock icon now uses standard macOS spacing.
-- **Storage** handles unsupported exclusive file moves, including macOS error 45, by creating a new file and checking its contents. Existing files remain protected.
-- **Cull and Review** share the active shoot. Estimate the number of keepers, pair RAW and JPEG files, compare a burst and adjust your ratings. Training project preferences now asks for confirmation.
-- **Develop** puts the histogram above the adjustments and adds spot repairs, guided subject masks and colour styles learned from example edits. Review and Develop share one local browser tab.
-- **Deliver** uses clickable stars and supports offline favourites lists and optional print requests. **Library** shows scanned sources and counts. **Reconnect** guides you through moving a folder or drive.
+*Apollo 11 photographs courtesy of NASA.*
 
-### Install
+### What changed since RC 5
 
-Each download includes the Rust desktop app, command-line engine and LibRaw. **Verify your download against SHA256SUMS.** Back up your catalogue and projects, including hidden files, before upgrading.
+- **Import** shows photos as it finds them. Browse the contact sheet while copying and follow the file counts and verification progress.
+- **Review → Studio** develops RAW files, previews fine detail and exports 16-bit or floating-point TIFFs. Combine bracketed exposures, merge HDR, stack focus or stitch a horizontal panorama. Reopening a linear Studio TIFF preserves highlights above white.
+- **Develop** supports automatic subject selection and edge refinement with optional BiRefNet Lite and ViTMatte models. Studio can denoise, enhance or enlarge a photo 2× with separate model downloads.
+- **Library** combines an example photo with text. Review possible duplicates, confirm faces and approve suggested keywords. Compact an existing search index to reduce storage.
+- **Deliver → Video** previews short SDR clips and can correct roll using a synchronised Gyroflow log.
+- **Appearance** follows your system light or dark preference. The desktop menu adds high contrast. A new camera icon appears across platforms.
 
-| System | Install |
+### Install or upgrade
+
+Back up the complete shoot and catalogue before upgrading. Quit Kehpt and verify your download against **SHA256SUMS**.
+
+| Platform | Download and install |
 | --- | --- |
-| Apple silicon Mac | Open **Kehpt-macOS-arm64.dmg**, drag Kehpt to Applications, eject the disk image and open the app. |
-| Windows x64 | Run **Kehpt-Windows-x64.exe** as your user. The Microsoft Visual C++ x64 runtime and OpenGL graphics drivers are required. |
-| Ubuntu 24.04 amd64 | From Downloads run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| macOS on Apple silicon | Open **Kehpt-macOS-arm64.dmg** and drag Kehpt to Applications. |
+| Windows x64 | Run **Kehpt-Windows-x64.exe** under your usual account. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Ubuntu 24.04 amd64 | In the download folder, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
 
-**This is a prerelease.** The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these builds. Test on a backed-up copy of a shoot first. Physical card detection, external-drive compatibility and accuracy on representative client shoots still need field testing. Optional search, speech and landmark models require separate setup.
+**This is a prerelease.** The Mac app is ad hoc signed and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block installation.
 
-[Getting started](https://github.com/a45674567/kehpt#your-first-shoot) · [Upgrade and rollback](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Feature coverage](https://github.com/a45674567/kehpt/blob/main/GOALS.md) · [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49500349930)
+The core workflow runs locally without Python. AI tools require compatible models and ONNX Runtime. Test them on copies before using them for client work. Frame alignment handles translation only. Panoramas require overlapping horizontal frames. GPU finishing is optional.
+
+[Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) · [Installation and rollback](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Installer checks](https://github.com/a45674567/kehpt/actions/runs/49534844234) · [Compare with RC 5](https://github.com/a45674567/kehpt/compare/desktop-v0.5.0-rc.5...desktop-v0.5.0-rc.6)
