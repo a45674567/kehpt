@@ -1,6 +1,8 @@
-# Kehpt desktop RC 7 and Python reference release checks
+# Kehpt desktop RC 8 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docs/docker.md). Run `bash tools/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
 
 The [RC 7 installer checks](https://github.com/a45674567/kehpt/actions/runs/49545756398) passed on all three platforms. On Linux the extracted RC 6 and RC 7 packages also passed a separate upgrade, rollback and reinstall test on a generated project. The check covers ratings, edits, catalogue labels, proof returns and rendered output. Use `KEHPT_UPGRADE_BASELINE=rc6` for this baseline.
 
@@ -50,7 +52,7 @@ cargo test --locked --offline --release --workspace --test installed --test work
 
 After `bash tools/desktop/linux.sh`, run `bash tools/desktop/appimage.sh` with squashfs-tools installed. It repackages the tested amd64 DEB. Run `bash tools/desktop/test-appimage.sh` with Docker to check the CLI, engine and desktop window in Fedora 44 as an unprivileged user without FUSE. On a desktop, also launch the file normally and test the file chooser, external drives and browser handoff.
 
-For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
+For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage Kehpt-Docker-amd64.tar.gz`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
 
 ### Browser integration on Linux
 

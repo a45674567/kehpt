@@ -1,6 +1,6 @@
 {
-  "tag": "desktop-v0.5.0-rc.7",
-  "title": "Kehpt Desktop 0.5.0 RC 7 · Import, Library and Studio",
-  "commit": "d87f6d3bcc353f8d25b21d1c01db7d4d76fb4bc7",
-  "run": 49545756398
+  "tag": "desktop-v0.5.0-rc.8",
+  "title": "Kehpt Desktop 0.5.0 RC 8 \u00b7 Selective import, AppImage and Docker",
+  "commit": "5dc88dc30623eaf29c8518e5c05f2c16fd79ed34",
+  "run": 49700452805
 }
