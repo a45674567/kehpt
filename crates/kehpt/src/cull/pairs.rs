@@ -1,45 +1,12 @@
 //! Pair only one RAW and one JPEG with an exact stem in the same folder.
 //! A case-folded collision would make XMP export ambiguous on other platforms.
-use crate::{
-    edit,
-    photo::{ext, raw_photo},
-    storage::*,
-};
-use anyhow::{ensure, Context, Result};
+use crate::{edit, storage::*};
+use anyhow::{ensure, Result};
 use rusqlite::Connection;
-use std::{
-    collections::{BTreeMap, HashSet},
-    path::PathBuf,
-};
+use std::{collections::HashSet, path::PathBuf};
 
 pub(super) fn plan(files: &[PathBuf]) -> Result<Vec<(usize, usize)>> {
-    let mut stems = BTreeMap::new();
-    for (idx, file) in files.iter().enumerate() {
-        let key = (
-            file.parent(),
-            file.file_stem()
-                .context("Missing filename stem")?
-                .to_string_lossy()
-                .to_lowercase(),
-        );
-        stems.entry(key).or_insert_with(Vec::new).push(idx);
-    }
-    let mut pairs = Vec::new();
-    for indices in stems.values() {
-        let raw = indices.iter().find(|&&i| raw_photo(&files[i]));
-        let jpeg = indices
-            .iter()
-            .find(|&&i| matches!(ext(&files[i]).as_str(), "jpg" | "jpeg"));
-        if let (Some(&r), Some(&j)) = (raw, jpeg) {
-            ensure!(
-                indices.len() == 2 && files[r].file_stem() == files[j].file_stem(),
-                "Ambiguous RAW+JPEG filenames near {}. Use one RAW and one JPEG with matching case per stem, or disable pairing.",
-                files[r].display()
-            );
-            pairs.push((r, j));
-        }
-    }
-    Ok(pairs)
+    crate::photo::raw_jpeg_pairs(files, true)
 }
 
 pub(super) fn replace(db: &Connection, pairs: &[(usize, usize)], ids: &[i64]) -> Result<()> {
@@ -73,6 +40,32 @@ pub(super) fn companions(db: &Connection) -> Result<HashSet<i64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn import_keeps_ambiguous_groups_and_unrelated_jpegs() {
+        let files = [
+            "a/image.NEF",
+            "a/image.Jpeg",
+            "b/image.JPG",
+            "c/x.raw",
+            "c/x.jpg",
+            "d/sample.cr3",
+            "d/Sample.jpg",
+            "e/image.tif",
+            "e/image.jpg",
+            "f/shot.NEF",
+            "f/shot.dng",
+            "f/shot.jpg",
+            "g/p.dng",
+            "g/p.jpg",
+            "g/p.jpeg",
+        ]
+        .map(PathBuf::from);
+        assert_eq!(
+            crate::photo::raw_jpeg_pairs(&files, false).unwrap(),
+            [(0, 1)]
+        );
+    }
+
     #[test]
     fn pair_only_unambiguous_siblings() {
         let find = |files: &[&str]| plan(&files.iter().map(PathBuf::from).collect::<Vec<_>>());

@@ -85,7 +85,21 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         "Invalid folder format"
     );
     progress("Finding photos", 0, 0, 0);
-    let files = photos(&src, stop)?;
+    let mut files = photos(&src, stop)?;
+    let mut skipped_jpegs = Vec::new();
+    if cmd.skip_paired_jpegs {
+        let pairs = raw_jpeg_pairs(&files, false)?;
+        let mut skip = vec![false; files.len()];
+        for (_, jpeg) in pairs {
+            skip[jpeg] = true;
+            skipped_jpegs.push(files[jpeg].strip_prefix(&src)?.to_owned());
+        }
+        files = files
+            .into_iter()
+            .zip(skip)
+            .filter_map(|(path, omit)| (!omit).then_some(path))
+            .collect();
+    }
     let mut indexed = HashMap::new();
     let mut counts = HashMap::new();
     if dest.is_dir() {
@@ -237,6 +251,9 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         .filter(|i| i.status == "matching-sidecar")
         .count();
     let omitted = plan.iter().filter(|i| i.status == "image-skipped").count();
+    if cmd.skip_paired_jpegs {
+        outcome["paired_jpegs_skipped"] = json!(skipped_jpegs.len());
+    }
     if matching > 0 {
         outcome["matching_sidecars"] = json!(matching);
     }
@@ -248,6 +265,12 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         return Ok(outcome);
     }
     if !cmd.yes {
+        if !skipped_jpegs.is_empty() {
+            eprintln!(
+                "Leaving {} paired JPEGs on the card, excluded from both copies.",
+                skipped_jpegs.len()
+            );
+        }
         eprint!(
             "Import {} new photos to {}? [y/N] ",
             count("new"),
@@ -280,6 +303,9 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         "kehpt_version":env!("CARGO_PKG_VERSION"), "run":file_name(&log)?,"log_dir":log,
         "folder_format":cmd.folder_format,"rename":cmd.rename,"planned_images":files.len(),
         "started":now(), "completed":false, "manifest":manifest, "entries":[]});
+    if cmd.skip_paired_jpegs {
+        summary["skipped_jpeg_paths"] = json!(skipped_jpegs);
+    }
     write_json(&manifest, &summary, false)?;
     let mut entries = Vec::new();
     let result = execute(
@@ -564,6 +590,7 @@ mod tests {
             backup: Some(backup.clone()),
             folder_format: "%Y-%m-%d".into(),
             no_xmp: false,
+            skip_paired_jpegs: false,
             list_cards: false,
             yes: true,
             cull: false,

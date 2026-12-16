@@ -63,6 +63,10 @@ jobs:
         run: |
           bash tools/desktop/appimage.sh
           bash tools/desktop/test-appimage.sh
+      - name: Run Docker import, backup, RAW, gallery and local browser checks
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: bash tools/docker/package.sh
       - name: Exercise Develop and video playback in Chrome
         if: runner.os == 'Linux'
         timeout-minutes: 3

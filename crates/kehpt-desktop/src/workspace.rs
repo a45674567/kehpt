@@ -220,6 +220,16 @@ impl Workspace {
     }
 
     fn import(&mut self, ui: &mut Ui) {
+        const NAMES: [(&str, &str, &str); 4] = [
+            ("Original", "", "DSC_0421.NEF"),
+            ("Date + original", "{date}_{name}", "20260418_DSC_0421.NEF"),
+            ("Date + sequence", "{date}_{seq}", "20260418_0001.NEF"),
+            (
+                "Date + time + sequence",
+                "{date}_{time}_{seq}",
+                "20260418_143012_0001.NEF",
+            ),
+        ];
         folder(ui, "Source folder", &mut self.card);
         folder(ui, "Save photos to", &mut self.library);
         card(ui).show(ui, |ui| {
@@ -237,6 +247,29 @@ impl Workspace {
                         });
                 });
             });
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                label(ui, "File Names");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("import-names")
+                        .width(160.)
+                        .selected_text(NAMES[self.import_names].0)
+                        .show_ui(ui, |ui| {
+                            for (i, (name, _, _)) in NAMES.iter().enumerate() {
+                                ui.selectable_value(&mut self.import_names, i, *name);
+                            }
+                        });
+                });
+            });
+            if self.import_names != 0 {
+                note(ui, format!("Example   {}", NAMES[self.import_names].2));
+            }
+            ui.separator();
+            theme::check(ui, &mut self.import_xmp, "Include XMP edits and ratings");
+            theme::check(ui, &mut self.skip_paired_jpegs, "Skip JPEGs paired with RAW files");
+            if self.skip_paired_jpegs {
+                note(ui, "Matching JPEGs stay on the card. Neither copy includes them. Standalone JPEGs are kept.");
+            }
             ui.separator();
             theme::check(ui, &mut self.use_backup, "Make a second copy");
         });
@@ -276,6 +309,15 @@ impl Workspace {
                         "--folder-format",
                         assistant::FORMATS[self.import_format].1,
                     ];
+                    if self.import_names != 0 {
+                        args.extend(["--rename", NAMES[self.import_names].1]);
+                    }
+                    if self.skip_paired_jpegs {
+                        args.push("--skip-paired-jpegs");
+                    }
+                    if !self.import_xmp {
+                        args.push("--no-xmp");
+                    }
                     if !backup.is_empty() {
                         args.extend(["--backup", &backup]);
                     }

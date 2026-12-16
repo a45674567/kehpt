@@ -2,11 +2,11 @@
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
+See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.8/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
 
 ## Desktop workflow
 
-This guide covers [Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
+This guide covers [Desktop RC 8](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.8). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
 
 - **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. Choose **Stop** to finish the current photo and any backup, then repeat the import to continue. [Card suggestions](#card-suggestions) can fill in the destinations for you.
 - **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
@@ -34,21 +34,21 @@ The desktop packages include the Rust engine and a dynamically loaded LibRaw bui
 
 ## Run the Linux AppImage
 
-Download the [RC 7 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage) and its [SHA-256 file](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage.sha256) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
+Download the [RC 8 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
 
 ```sh
-sha256sum -c Kehpt-Linux-x86_64.AppImage.sha256 &&
+grep '  Kehpt-Linux-x86_64[.]AppImage$' SHA256SUMS | sha256sum -c - &&
 chmod +x Kehpt-Linux-x86_64.AppImage &&
 ./Kehpt-Linux-x86_64.AppImage
 ```
 
 Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
 
-The RC 7 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Review and Develop open in your default browser.
+The RC 8 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Review and Develop open in your default browser.
 
 ## Upgrade or restore the desktop app
 
-This preview is **0.5.0-rc.7**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
+This preview is **0.5.0-rc.8**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -58,6 +58,10 @@ This preview is **0.5.0-rc.7**. Check the installed version with `kehpt --versio
 | Ubuntu 24.04 amd64 | Quit and run `sudo apt install ./Kehpt-Linux-amd64.deb` with the new file. | From the folder containing the verified earlier file, run `sudo apt install --allow-downgrades ./Kehpt-Linux-amd64.deb` and review the proposed changes. |
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
+
+## Docker on Linux
+
+Use the [Docker guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.8/docs/docker.md) to load the image, import from a read-only card, cull and review in a local browser.
 
 ## Run the CLI included in Desktop
 
@@ -107,6 +111,10 @@ kehpt proof PROOFS
 kehpt develop LIBRARY/2026-12-14 JPEG --saved-edits --favourites favourites.json
 kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 ```
+
+In **Import**, choose **File Names** to keep the original name or add the date, time or a sequence. For example, **Date + original** saves `DSC_0421.NEF` as `20260418_DSC_0421.NEF` for a capture on 18 April 2026. **Include XMP edits and ratings** is on by default.
+
+**Skip JPEGs paired with RAW files** is off by default. Enable it or pass `--skip-paired-jpegs` to leave a JPEG and its JPEG-specific XMP on the card when exactly one supported RAW and one JPEG have the same stem and case in the same folder. Kehpt keeps standalone JPEGs, ambiguous matches and JPEGs in other folders. **Neither destination receives skipped JPEGs.** Check the skipped count in **Check Import** and the list in `summary.json` under `skipped_jpeg_paths` before clearing the card. To review the pair together and keep both files, leave this option off and use `--pair-raw-jpeg` when culling.
 
 Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 

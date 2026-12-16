@@ -98,6 +98,12 @@ The native program optionally loads separately installed LibRaw, MediaPipe Tasks
 
 The optional cloud browser invokes a separately installed [rclone](https://rclone.org/) executable under the [MIT licence](https://github.com/rclone/rclone/blob/master/COPYING). Kehpt does not bundle rclone or its provider plug-ins.
 
+## Import workflow and Docker image
+
+[Importal’s feature list](https://github.com/f3torrents/Importal/blob/0575f06c5e7463d130fed1a15d1c6bdf76067888/README.md) (GPL-3.0-or-later) inspired the optional JPEG filter and import naming controls. Kehpt uses its own Rust pairing, file naming and sidecar routines. No Importal code or artwork is included.
+
+The Docker archive includes an Ubuntu 24.04 base. System packages retain their own terms under `/usr/share/doc/*/copyright`. The [Dockerfile](tools/docker/Dockerfile) pins the base image digest. The Kehpt engine, LibRaw source, build scripts and notices come from the same Linux package as the desktop release. See `/opt/kehpt/notices` in the container.
+
 ## Desktop packages
 
 The Linux AppImage includes the [AppImage type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef) (MIT, copyright 2004–23 probonopd) and its statically linked dependencies under their respective licences. Use `./Kehpt-Linux-x86_64.AppImage --appimage-extract` to read `AppImage-LICENSE` and `AppImage-source.txt` under `squashfs-root/usr/lib/kehpt/notices/`. You can also replace LibRaw in the extracted tree and launch `./squashfs-root/AppRun`.

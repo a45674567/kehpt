@@ -59,7 +59,7 @@ jobs:
           SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          files=(Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage)
+          files=(Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage Kehpt-Docker-amd64.tar.gz)
           sha256sum "${files[@]}" > SHA256SUMS
           cmp SHA256SUMS ../.github/desktop/SHA256SUMS
           title=$(jq -er .title ../.github/desktop/preview.json)

@@ -55,6 +55,7 @@ fn project_survives_installer_change() {
             Ok("rc3") => "0.5.0-rc.3",
             Ok("rc4") => "0.5.0-rc.4",
             Ok("rc5") => "0.5.0-rc.5",
+            Ok("rc7") => "0.5.0-rc.7",
             Ok("rc6") => "0.5.0-rc.6",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),

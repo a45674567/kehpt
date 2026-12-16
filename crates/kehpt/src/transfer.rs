@@ -245,6 +245,9 @@ pub struct Import {
     pub list_cards: bool,
     #[arg(long)]
     pub no_xmp: bool,
+    /// Leave a JPEG on the card when exactly one RAW shares its folder and stem. Applies to both destinations.
+    #[arg(long, conflicts_with = "pair_raw_jpeg")]
+    pub skip_paired_jpegs: bool,
     #[arg(long)]
     pub backup: Option<PathBuf>,
     #[arg(long, default_value = "%Y-%m-%d")]

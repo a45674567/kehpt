@@ -1,5 +1,12 @@
 # Changelog
 
+## Desktop 0.5.0-rc.8
+
+- Import can leave paired JPEGs on the card. The check shows how many would be skipped. The report records their relative paths. Both destinations keep standalone JPEGs.
+- Choose a filename pattern and whether to copy XMP edits from the desktop. Source names stay unchanged.
+- Run the Rust CLI, local browser review and proof generation in the [Linux Docker image](docs/docker.md).
+- The Linux AppImage now ships alongside the DEB in the regular release workflow.
+
 ## Desktop 0.5.0-rc.7
 
 - Run Kehpt on Fedora and compatible x86-64 Linux desktops with the [portable AppImage](NATIVE.md#run-the-linux-appimage).

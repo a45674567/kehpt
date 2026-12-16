@@ -268,6 +268,42 @@ fn decoder_with_profile(path: &Path) -> Result<ProfiledDecoder> {
 pub fn decode(path: &Path) -> Result<RgbImage> {
     decode_with_profile(path, None)
 }
+/// Culling must reject ambiguous groups to protect manual decisions.
+/// Import keeps the entire group whenever the match is uncertain.
+pub fn raw_jpeg_pairs(files: &[PathBuf], reject_ambiguous: bool) -> Result<Vec<(usize, usize)>> {
+    let mut stems = std::collections::BTreeMap::new();
+    for (idx, file) in files.iter().enumerate() {
+        let key = (
+            file.parent(),
+            file.file_stem()
+                .context("Missing filename stem")?
+                .to_string_lossy()
+                .to_lowercase(),
+        );
+        stems.entry(key).or_insert_with(Vec::new).push(idx);
+    }
+    let mut pairs = Vec::new();
+    for indices in stems.values() {
+        let raw = indices.iter().find(|&&i| raw_photo(&files[i]));
+        let jpeg = indices
+            .iter()
+            .find(|&&i| matches!(ext(&files[i]).as_str(), "jpg" | "jpeg"));
+        if let (Some(&r), Some(&j)) = (raw, jpeg) {
+            let exact = indices.len() == 2 && files[r].file_stem() == files[j].file_stem();
+            if !exact && !reject_ambiguous {
+                continue;
+            }
+            ensure!(
+                exact,
+                "Ambiguous RAW+JPEG filenames near {}. Use one RAW and one JPEG with matching case per stem, or disable pairing.",
+                files[r].display()
+            );
+            pairs.push((r, j));
+        }
+    }
+    Ok(pairs)
+}
+
 pub fn raw_photo(path: &Path) -> bool {
     photo(path) && !matches!(ext(path).as_str(), "jpg" | "jpeg" | "tif" | "tiff")
 }
