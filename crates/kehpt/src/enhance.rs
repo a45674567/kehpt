@@ -130,6 +130,18 @@ impl Tiles {
             .div_ceil(self.stride)
     }
 
+    // Only tiles contributing to this crop. Keep the full-frame lattice,
+    // including the preceding tile when a crop begins in the overlap.
+    fn indices(&self, start: u32, len: u32, full: u32) -> std::ops::Range<usize> {
+        let first = (start as usize + 1)
+            .saturating_sub(self.span())
+            .div_ceil(self.stride);
+        first
+            ..self
+                .count(full)
+                .min(((start + len) as usize).div_ceil(self.stride))
+    }
+
     fn pack(&self, image: &Rgb32FImage, x: usize, y: usize, data: &mut [f32]) {
         let plane = self.side * self.side;
         for j in 0..self.side {
@@ -164,7 +176,7 @@ impl Tiles {
         &self,
         result: &mut Rgb32FImage,
         origin: (usize, usize),
-        scale: usize,
+        window: Window,
         native: usize,
         data: &[f32],
     ) -> Result<()> {
@@ -174,18 +186,26 @@ impl Tiles {
             data.len() == 3 * plane && data.iter().all(|v| (-2.0..=3.0).contains(v)),
             "Invalid restoration output. Choose an RGB model with finite samples near 0–1."
         );
-        let (width, height) = (result.width() as usize, result.height() as usize);
+        let Window {
+            width,
+            height,
+            left,
+            top,
+            scale,
+        } = window;
+        let right = left + result.width() as usize;
+        let bottom = top + result.height() as usize;
         let (x, y) = (origin.0 * scale, origin.1 * scale);
         let span = self.span() * scale;
         // Reduce 4× output directly in the tile, in linear light. Never allocate
         // a 4× intermediate frame or a full-frame blend-weight buffer.
         let step = native / scale;
         let border = self.halo * native;
-        for j in 0..span.min(height - y) {
+        for j in top.saturating_sub(y)..span.min(bottom - y) {
             let wy = self.weight(j, y, height, scale);
-            for i in 0..span.min(width - x) {
+            for i in left.saturating_sub(x)..span.min(right - x) {
                 let weight = self.weight(i, x, width, scale) * wy / (step * step) as f32;
-                let target = &mut result[((x + i) as u32, (y + j) as u32)];
+                let target = &mut result[((x + i - left) as u32, (y + j - top) as u32)];
                 let offset = (border + j * step) * side + border + i * step;
                 for c in 0..3 {
                     let mut sum = 0.;
@@ -200,6 +220,26 @@ impl Tiles {
             }
         }
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Window {
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    scale: usize,
+}
+impl Window {
+    fn new(full: (u32, u32), left: u32, top: u32, scale: usize) -> Self {
+        Self {
+            width: full.0 as usize * scale,
+            height: full.1 as usize * scale,
+            left: left as usize * scale,
+            top: top as usize * scale,
+            scale,
+        }
     }
 }
 
@@ -240,6 +280,16 @@ pub fn run_with_strength(
     model: Option<&Path>,
     strength: f32,
 ) -> Result<Rgb32FImage> {
+    restore(image, mode, model, strength, None)
+}
+
+pub fn restore(
+    image: &Rgb32FImage,
+    mode: &str,
+    model: Option<&Path>,
+    strength: f32,
+    region: Option<[u32; 4]>,
+) -> Result<Rgb32FImage> {
     ensure!(
         (0.0..=1.0).contains(&strength),
         "Choose an AI strength between 0 and 1"
@@ -250,7 +300,17 @@ pub fn run_with_strength(
         "enhance" => Task::Enhance,
         _ => bail!("Choose denoise, upscale or enhance"),
     };
-    let (width, height) = task.dimensions(image.width(), image.height())?;
+    task.dimensions(image.width(), image.height())?;
+    let rect = region.unwrap_or([0, 0, image.width(), image.height()]);
+    let [x, y, w, h] = rect;
+    ensure!(
+        w <= image.width()
+            && h <= image.height()
+            && x <= image.width() - w
+            && y <= image.height() - h,
+        "Invalid restoration crop"
+    );
+    let (width, height) = task.dimensions(w, h)?;
     ensure!(
         image
             .as_raw()
@@ -262,10 +322,11 @@ pub fn run_with_strength(
     let mut result = if strength == 0.0 {
         output(width, height)?
     } else {
-        infer(image, task, model, width, height)?
+        infer(image, task, model, rect)?
     };
     if strength < 1.0 {
-        mix_original(image, &mut result, strength)?;
+        let crop = region.map(|_| imageops::crop_imm(image, x, y, w, h).to_image());
+        mix_original(crop.as_ref().unwrap_or(image), &mut result, strength)?;
     }
     Ok(result)
 }
@@ -331,8 +392,7 @@ fn infer(
     image: &Rgb32FImage,
     task: Task,
     model: Option<&Path>,
-    width: u32,
-    height: u32,
+    rect: [u32; 4],
 ) -> Result<Rgb32FImage> {
     task.progress(0, 0);
     let mut net = match model {
@@ -361,27 +421,41 @@ fn infer(
         }
         _ => bail!("Expected one RGB output in NCHW layout"),
     }
-    let cols = grid.count(image.width());
-    let rows = grid.count(image.height());
-    let total = cols * rows;
+    render_tiles(image, task, &grid, rect, |input, result, origin, window| {
+        let tensor = TensorRef::from_array_view(([1, 3, grid.side, grid.side], input))?;
+        let out = net
+            .run(ort::inputs![tensor])
+            .context("ONNX restoration tile failed")?;
+        let (shape, data) = out[0].try_extract_tensor::<f32>()?;
+        let native = task.model_scale(grid.side, shape)?;
+        grid.blend(result, origin, window, native, data)
+    })
+}
+
+fn render_tiles(
+    image: &Rgb32FImage,
+    task: Task,
+    grid: &Tiles,
+    [left, top, w, h]: [u32; 4],
+    mut run: impl FnMut(&[f32], &mut Rgb32FImage, (usize, usize), Window) -> Result<()>,
+) -> Result<Rgb32FImage> {
+    let cols = grid.indices(left, w, image.width());
+    let rows = grid.indices(top, h, image.height());
+    let window = Window::new(image.dimensions(), left, top, task.output_scale());
+    let total = cols.len() * rows.len();
     task.progress(0, total);
     let mut input = vec![0.; 3 * grid.side * grid.side];
+    let (width, height) = task.dimensions(w, h)?;
     let mut result = output(width, height)?;
     let mut last = 0;
-    for row in 0..rows {
-        for col in 0..cols {
+    let mut done = 0;
+    for row in rows {
+        for col in cols.clone() {
             crate::studio::check_cancel()?;
             let origin = (col * grid.stride, row * grid.stride);
             grid.pack(image, origin.0, origin.1, &mut input);
-            let tensor =
-                TensorRef::from_array_view(([1, 3, grid.side, grid.side], input.as_slice()))?;
-            let out = net
-                .run(ort::inputs![tensor])
-                .context("ONNX restoration tile failed")?;
-            let (shape, data) = out[0].try_extract_tensor::<f32>()?;
-            let native = task.model_scale(grid.side, shape)?;
-            grid.blend(&mut result, origin, task.output_scale(), native, data)?;
-            let done = row * cols + col + 1;
+            run(&input, &mut result, origin, window)?;
+            done += 1;
             if done == total || done * 50 / total > last {
                 last = done * 50 / total;
                 task.progress(done, total);

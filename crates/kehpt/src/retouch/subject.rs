@@ -36,6 +36,38 @@ impl Solid {
     }
 }
 
+pub(super) struct MatteEdges<'a> {
+    guide: &'a Guide,
+    edges: Vec<Edge>,
+}
+impl MatteEdges<'_> {
+    // Stored alpha represents coverage. Project in linear light, so a
+    // half-transparent dark strand over white is not treated as mostly clear.
+    pub(super) fn sample(&self, x: f32, y: f32, pixel: &[u8; 3], base: f32) -> f32 {
+        let edge = self.edges[self.guide.index([x, y])];
+        if edge.foreground == edge.background {
+            return base;
+        }
+        static LINEAR: std::sync::LazyLock<[f32; 256]> = std::sync::LazyLock::new(|| {
+            std::array::from_fn(|i| crate::edit::linear(i as u8) as f32)
+        });
+        let delta = |color: [u8; 3]| -> [f32; 3] {
+            std::array::from_fn(|i| LINEAR[color[i] as usize] - LINEAR[edge.background[i] as usize])
+        };
+        let axis = delta(edge.foreground);
+        let value = delta(*pixel);
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let power = dot(axis, axis);
+        if power < 0.01 {
+            return base;
+        }
+        let alpha = (dot(value, axis) / power).clamp(0., 1.);
+        let residual = std::array::from_fn(|i| value[i] - alpha * axis[i]);
+        let confidence = (1. - dot(residual, residual) / (0.02 * power)).max(0.);
+        base + confidence * confidence * (alpha - base)
+    }
+}
+
 pub struct Selection {
     alpha: Vec<u8>,
     edges: Vec<Edge>,
@@ -270,6 +302,21 @@ impl Guide {
             alpha,
             edges,
             tones,
+        }
+    }
+
+    pub(super) fn matte_edges(&self, plane: &image::GrayImage) -> MatteEdges<'_> {
+        let mask = imageops::resize(
+            plane,
+            self.grid.width(),
+            self.grid.height(),
+            imageops::Triangle,
+        );
+        // edges() leaves a cell inactive unless both sides of the edge
+        // have at least three confident samples within four grid cells.
+        MatteEdges {
+            guide: self,
+            edges: self.edges(mask.as_raw()),
         }
     }
 

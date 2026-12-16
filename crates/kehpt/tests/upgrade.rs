@@ -56,6 +56,7 @@ fn project_survives_installer_change() {
             Ok("rc4") => "0.5.0-rc.4",
             Ok("rc5") => "0.5.0-rc.5",
             Ok("rc7") => "0.5.0-rc.7",
+            Ok("rc8") => "0.5.0-rc.8",
             Ok("rc6") => "0.5.0-rc.6",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),
@@ -104,14 +105,25 @@ fn project_survives_installer_change() {
     assert!(xmp.contains(&format!("Kehpt {}", expected_version.replace("-rc.", "rc"))));
     let album = app.run(&["library", "find", "portrait", "--album", "Client"]);
     assert_eq!(album[0]["id"], 1);
-    let result = app.run(&[
+    let mut delivery = vec![
         "develop",
         "shoot",
         &phase,
         "--saved-edits",
         "--favourites",
         "return.json",
-    ]);
+    ];
+    // Older installers issued the proof without an edit fingerprint.
+    let notice;
+    if matches!(phase.as_str(), "upgrade" | "reinstall") {
+        let attempt = app.command().args(&delivery).output().unwrap();
+        assert!(!attempt.status.success() && !project.join(&phase).exists());
+        notice = String::from_utf8(attempt.stderr).unwrap();
+        assert!(notice.contains("older proof"), "{notice}");
+        let token = notice.split_once("--accept-changes ").unwrap().1.trim();
+        delivery.extend(["--accept-changes", token]);
+    }
+    let result = app.run(&delivery);
     assert_eq!(result["rendered"], 1);
     let delivered = |folder: &str| fs::read(project.join(folder).join("photo-000001.jpg")).unwrap();
     assert!(

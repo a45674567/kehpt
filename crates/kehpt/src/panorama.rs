@@ -50,7 +50,7 @@ struct Frame {
 
 /// Match exposure to the first frame and trim to the common rows (horizontal)
 /// or columns (vertical). Work in linear light and retain HDR highlights.
-pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
+pub fn stitch(images: &[Rgb32FImage], checks: &mut Vec<serde_json::Value>) -> Result<Rgb32FImage> {
     ensure!(
         (2..=32).contains(&images.len()),
         "Choose between 2 and 32 panorama frames in capture order"
@@ -73,7 +73,7 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
         );
     }
     crate::studio::check_cancel()?;
-    let (axis, frames) = register(images)?;
+    let (axis, frames) = register(images, checks)?;
     let (length, span) = axis.order(w, h);
     // Union along the sweep, intersection across it. Frame zero is at (0,0).
     let (mut start, mut end) = (0_i32, length as i32);
@@ -156,7 +156,10 @@ pub fn stitch(images: &[Rgb32FImage]) -> Result<Rgb32FImage> {
     Rgb32FImage::from_raw(width, height, data).context("Invalid panorama dimensions")
 }
 
-fn register(images: &[Rgb32FImage]) -> Result<(Axis, Vec<Frame>)> {
+fn register(
+    images: &[Rgb32FImage],
+    checks: &mut Vec<serde_json::Value>,
+) -> Result<(Axis, Vec<Frame>)> {
     let mut previous = Pyramid::new(&images[0]);
     let mut frames = Vec::with_capacity(images.len());
     let mut frame = Frame {
@@ -177,6 +180,13 @@ fn register(images: &[Rgb32FImage]) -> Result<(Axis, Vec<Frame>)> {
             )
         })?;
         let axis = Axis::detect(dx, dy, image.dimensions())?;
+        checks.push(crate::registration_check::inspect(
+            &images[i - 1],
+            image,
+            (-dx, -dy),
+            i + 1,
+            |x, y| Some((x as i32 - dx, y as i32 - dy)),
+        )?);
         let (step, drift) = axis.order(dx, dy);
         // Search both axes even after locking. A reversed or off-axis frame
         // must not force a weaker match in the expected direction.

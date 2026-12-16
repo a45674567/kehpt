@@ -421,31 +421,68 @@ pub fn reference(conn: &Connection, id: i64) -> Result<(String, Vec<f32>)> {
     Ok((preview, normalized(&vector(&blob)?)?))
 }
 
-pub fn rank(conn: &Connection, q: &str, similar: Option<i64>, negative: &str) -> Result<()> {
+#[derive(Default)]
+pub struct SearchProfile {
+    encoder_us: u64,
+    prepare_us: u64,
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    similarity_ns: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+impl SearchProfile {
+    pub fn metrics(&self, sql: std::time::Duration) -> Value {
+        use std::sync::atomic::Ordering::Relaxed;
+        json!({"event":"semantic_search","encoder_open_us":self.encoder_us,"prepare_us":self.prepare_us,
+        "sql_us":sql.as_micros() as u64,"vectors":self.calls.load(Relaxed),"similarity_us":self.similarity_ns.load(Relaxed)/1000})
+    }
+}
+
+pub fn rank(
+    conn: &Connection,
+    q: &str,
+    similar: Option<i64>,
+    negative: &str,
+    mut profile: Option<&mut SearchProfile>,
+) -> Result<()> {
+    let start = profile.as_ref().map(|_| std::time::Instant::now());
     let reference = similar
         .map(|id| reference(conn, id).map(|r| r.1))
         .transpose()?;
     let mut encoder = None;
     let base = compose(reference, q, negative, |description| {
         if encoder.is_none() {
+            let begin = profile.as_ref().map(|_| std::time::Instant::now());
             encoder = Some(TextEncoder::open()?);
+            if let (Some(p), Some(begin)) = (profile.as_deref_mut(), begin) {
+                p.encoder_us = begin.elapsed().as_micros() as u64;
+            }
         }
         encoder
             .as_mut()
             .context("No text encoder")?
             .encode(description)
     })?;
+    let counters = profile.zip(start).map(|(p, start)| {
+        p.prepare_us = start.elapsed().as_micros() as u64;
+        (p.calls.clone(), p.similarity_ns.clone())
+    });
     conn.create_scalar_function(
         "photo_similarity",
         1,
         rusqlite::functions::FunctionFlags::SQLITE_UTF8
             | rusqlite::functions::FunctionFlags::SQLITE_DIRECTONLY,
         move |ctx| {
+            let clock = counters.as_ref().map(|_| std::time::Instant::now());
             let blob = ctx.get_raw(0).as_blob()?;
             let values = vector(blob)
                 .and_then(|v| normalized(&v))
                 .map_err(|_| rusqlite::Error::InvalidQuery)?;
-            Ok(similarity(&base, &values) as f64)
+            let score = similarity(&base, &values) as f64;
+            if let (Some((calls, ns)), Some(clock)) = (&counters, clock) {
+                use std::sync::atomic::Ordering::Relaxed;
+                calls.fetch_add(1, Relaxed);
+                ns.fetch_add(clock.elapsed().as_nanos() as u64, Relaxed);
+            }
+            Ok(score)
         },
     )?;
     Ok(())
@@ -826,4 +863,79 @@ mod search_tests {
         assert!(approve_keywords(&mut db, 1, &decision).is_err());
         Ok(())
     }
+}
+
+#[test]
+#[ignore = "seeded semantic search benchmark, no downloads"]
+fn seeded_catalogue_latency() -> Result<()> {
+    let count: usize = std::env::var("KEHPT_BENCH_ASSETS")
+        .unwrap_or_else(|_| "100000".into())
+        .parse()?;
+    ensure!(
+        (2000..=1_000_000).contains(&count),
+        "Choose 2000 to 1000000 assets"
+    );
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("catalog.sql"))?;
+    db.execute_batch("INSERT INTO drives(id,name) VALUES(1,'Trial')")?;
+    let tx = db.transaction()?;
+    let mut seed = 1781u32;
+    for id in 1..=count {
+        let values: Vec<_> = (0..512)
+            .map(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                (seed as i32) as f32 / i32::MAX as f32
+            })
+            .collect();
+        let v = normalized(&values)?;
+        tx.prepare_cached(
+            "INSERT INTO assets(id,drive,path,present,preview) VALUES (?,1,?,1,'p')",
+        )?
+        .execute(params![id, id.to_string()])?;
+        if id % 11 == 0 {
+            let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+            tx.prepare_cached("INSERT INTO photo_vectors VALUES (?,'p',?,?)")?
+                .execute(params![id, VERSION, bytes])?;
+        } else {
+            tx.prepare_cached("INSERT INTO compact_vectors VALUES (?,'p',?,?)")?
+                .execute(params![id, VERSION, compact_bytes(&v)])?;
+        }
+        if id % 200 == 0 {
+            tx.prepare_cached("INSERT INTO labels VALUES (?,'album','test')")?
+                .execute([id])?;
+        }
+    }
+    tx.commit()?;
+    for filtered in [true, false] {
+        let f = crate::library::Find {
+            similar: Some(1),
+            semantic: true,
+            limit: 10,
+            album: filtered.then(|| "test".into()),
+            ..Default::default()
+        };
+        let mut samples = Vec::new();
+        let mut first = None;
+        for n in 0..11 {
+            let now = std::time::Instant::now();
+            let mut profile = SearchProfile::default();
+            let hits = crate::library::query_profiled(&db, &f, false, Some(&mut profile))?;
+            let elapsed = now.elapsed().as_micros();
+            assert_eq!(hits.len(), 10);
+            assert_eq!(
+                profile.calls.load(std::sync::atomic::Ordering::Relaxed),
+                if filtered { count / 200 } else { count - 1 }
+            );
+            if n == 0 {
+                eprintln!("assets={count} filtered={filtered} first_us={elapsed}");
+                first = Some(hits);
+            } else {
+                assert_eq!(first.as_ref(), Some(&hits));
+                samples.push(elapsed);
+            }
+        }
+        samples.sort();
+        eprintln!("warm p50_us={} p95_us={}", samples[4], samples[9]);
+    }
+    Ok(())
 }

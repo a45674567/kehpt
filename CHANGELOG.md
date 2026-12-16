@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- [Import selected photos and resume a saved plan](docs/studio.md#changes-on-main-after-rc-8) from the CLI. The desktop resets the contact sheet when it detects a changed card during paging.
+- Compare grouping limits with actual cull recall and profile exact offline search.
+- Check album files against the original selection after a rescan. Review changed or unverifiable proof edits before delivery.
+- Use export-aligned AI previews, opt into colour-guided matte edges, and inspect alignment warnings on stacks and panoramas. Uncertain stacks require an explicit fixed-tripod override.
+- Exercise Linux AppImage permission errors, missing FUSE and paths with spaces and Unicode in the Fedora test.
+
 ## Desktop 0.5.0-rc.8
 
 - Import can leave paired JPEGs on the card. The check shows how many would be skipped. The report records their relative paths. Both destinations keep standalone JPEGs.

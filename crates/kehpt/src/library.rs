@@ -90,6 +90,13 @@ enum Action {
         #[arg(long)]
         remove: bool,
     },
+    /// Confirm the current bytes of one album member after reviewing its digest.
+    Pin {
+        album: String,
+        asset: i64,
+        #[arg(long)]
+        digest: String,
+    },
     Gather {
         album: String,
         dest: PathBuf,
@@ -459,7 +466,7 @@ pub fn label(
                 .exists([id])?,
             "Unknown file ID"
         );
-        tx.execute(
+        let changed = tx.execute(
             if remove {
                 "DELETE FROM labels WHERE asset=? AND kind=? AND name=?"
             } else {
@@ -467,6 +474,20 @@ pub fn label(
             },
             params![id, kind, name.trim()],
         )?;
+        // Deep scans already have an identity. Only hash a light-scan
+        // member when first added. Re-labelling never approves new bytes.
+        if changed > 0 && !remove && kind == "album" {
+            let row = album_asset(&tx, name.trim(), *id)?;
+            if row["digest"].is_null() {
+                if let Ok(path) = source(&row) {
+                    let hash = digest(&path)?;
+                    tx.execute(
+                        "INSERT INTO album_pins VALUES(?,?,?,'selected')",
+                        params![id, name.trim(), hash],
+                    )?;
+                }
+            }
+        }
     }
     tx.commit()?;
     Ok(json!({"files":ids.len()}))
@@ -480,6 +501,16 @@ pub fn map_points(db: &Connection, f: &Find) -> Result<Vec<Value>> {
 }
 
 fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
+    let mut profile = (f.semantic && std::env::var("KEHPT_SEARCH_PROFILE").as_deref() == Ok("1"))
+        .then(models::SearchProfile::default);
+    query_profiled(db, f, map, profile.as_mut())
+}
+pub(crate) fn query_profiled(
+    db: &Connection,
+    f: &Find,
+    map: bool,
+    mut profile: Option<&mut models::SearchProfile>,
+) -> Result<Vec<Value>> {
     let mut args = Vec::<Value>::new();
     let mut filters = vec!["1"];
     if let Some(album) = &f.album {
@@ -518,7 +549,13 @@ fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
         "Select photo content to use negative descriptions"
     );
     if f.semantic {
-        models::rank(db, q, f.similar, f.negative.as_deref().unwrap_or_default())?;
+        models::rank(
+            db,
+            q,
+            f.similar,
+            f.negative.as_deref().unwrap_or_default(),
+            profile.as_deref_mut(),
+        )?;
         joined = format!(
             "JOIN {} v ON v.asset=a.id AND v.preview=a.preview",
             models::index_source(db)?
@@ -604,7 +641,12 @@ fn query(db: &Connection, f: &Find, map: bool) -> Result<Vec<Value>> {
             rusqlite::types::Value::Integer(int(s))
         }
     });
-    rows(db, &sql, params_from_iter(args))
+    let start = profile.as_ref().map(|_| std::time::Instant::now());
+    let result = rows(db, &sql, params_from_iter(args));
+    if let (Some(p), Some(start)) = (profile, start) {
+        eprintln!("{}", p.metrics(start.elapsed()));
+    }
+    result
 }
 pub fn source(row: &Value) -> Result<PathBuf> {
     let dir = Path::new(text(&row["root"]));
@@ -626,6 +668,29 @@ pub fn source(row: &Value) -> Result<PathBuf> {
     );
     Ok(p)
 }
+fn album_asset(db: &Connection, album: &str, id: i64) -> Result<Value> {
+    rows(db,"SELECT a.*,d.root,d.name source FROM assets a JOIN drives d ON a.drive=d.id JOIN labels l ON l.asset=a.id WHERE l.kind='album' AND l.name=? AND a.id=?",params![album,id])?.pop().context("Unknown album member")
+}
+fn pin(db: &mut Connection, album: &str, id: i64, expected: &str) -> Result<Value> {
+    ensure!(
+        (12..=64).contains(&expected.len()) && expected.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Supply at least 12 hex digits of the reviewed SHA-256"
+    );
+    let tx = db.transaction_with_behavior(Immediate)?;
+    let row = album_asset(&tx, album, id)?;
+    let hash = digest(&source(&row)?)?;
+    ensure!(
+        hash.starts_with(&expected.to_ascii_lowercase()),
+        "File differs from the reviewed checksum"
+    );
+    ensure!(
+        row["digest"].is_null() || row["digest"] == hash,
+        "Rescan the drive before confirming this replacement"
+    );
+    tx.execute("INSERT INTO album_pins VALUES(?,?,?,'confirmed') ON CONFLICT(asset,album) DO UPDATE SET digest=excluded.digest,basis=excluded.basis",params![id,album,hash])?;
+    tx.commit()?;
+    Ok(json!({"asset":id,"album":album,"digest":hash}))
+}
 fn gather(db: &Connection, album: String, dest: &Path, dry: bool) -> Result<Value> {
     let dest = destination(dest)?;
     for r in rows(db, "SELECT root FROM drives", [])? {
@@ -634,33 +699,35 @@ fn gather(db: &Connection, album: String, dest: &Path, dry: bool) -> Result<Valu
             "Gather outside indexed drives"
         );
     }
-    let files = find(
-        db,
-        &Find {
-            album: Some(album),
-            limit: -1,
-            ..Default::default()
-        },
-    )?;
+    let files=rows(db,"SELECT a.*,d.name source,d.root,p.digest pinned FROM assets a JOIN drives d ON d.id=a.drive JOIN labels l ON l.asset=a.id LEFT JOIN album_pins p ON p.asset=a.id AND p.album=l.name WHERE l.kind='album' AND l.name=? ORDER BY d.name,a.path",[album])?;
     ensure!(!files.is_empty(), "Empty or unknown album");
     let mut plan = vec![];
+    let mut unresolved = vec![];
     for r in files {
-        let path = source(&r)?;
-        let target = within(
-            &dest,
-            &dest
-                .join(format!("drive-{}", int(&r["drive"])))
-                .join(text(&r["path"])),
-        )?;
-        let hash = digest(&path)?;
-        ensure!(
-            r["digest"].is_null() || r["digest"] == hash,
-            "Source digest changed. Rescan first"
-        );
-        plan.push((path, target, hash));
+        let pinned = text(&r["pinned"]);
+        let path = source(&r);
+        let hash = path.as_ref().ok().and_then(|p| digest(p).ok());
+        let reason = match hash.as_deref() {
+            None if !Path::new(text(&r["root"])).is_dir() => "drive_missing",
+            None => "unavailable_or_changed",
+            Some(_) if pinned.is_empty() => "unverified",
+            Some(current) if current != pinned => "replaced",
+            Some(_) => {
+                let target = within(
+                    &dest,
+                    &dest
+                        .join(format!("drive-{}", int(&r["drive"])))
+                        .join(text(&r["path"])),
+                )?;
+                plan.push((path?, target, pinned.to_owned()));
+                continue;
+            }
+        };
+        unresolved.push(json!({"id":r["id"],"path":r["path"],"drive":r["source"],"reason":reason,"pinned":r["pinned"],"current":hash}));
     }
+    ensure!(unresolved.is_empty(),"Album needs review before gathering. Rescan changed drives and confirm replacements with library pin. {}",json!({"dry_run":dry,"ready":plan.len(),"unresolved":unresolved}));
     if dry {
-        return Ok(json!({"files":plan.len(),"dry_run":true}));
+        return Ok(json!({"files":plan.len(),"ready":plan.len(),"unresolved":[],"dry_run":true}));
     }
     fs::create_dir_all(&dest)?;
     let mut entries = vec![];
@@ -814,6 +881,11 @@ pub fn run(args: Library) -> Result<Value> {
             ids,
             remove,
         } => label(&mut conn, &kind, &name, &ids, remove),
+        Action::Pin {
+            album,
+            asset,
+            digest,
+        } => pin(&mut conn, &album, asset, &digest),
         Action::Gather {
             album,
             dest,

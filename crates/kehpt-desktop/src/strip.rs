@@ -38,6 +38,7 @@ struct Cached {
 
 #[derive(Deserialize)]
 struct Summary {
+    card: Option<String>,
     files: usize,
     bytes: Option<u64>,
     clip: Option<String>,
@@ -221,6 +222,7 @@ pub struct Sheet {
 #[derive(Default)]
 pub struct Strip {
     pub sheet: Sheet,
+    card: Option<String>,
     path: String,
     mode: Option<Mode>,
     scheduled: Option<Instant>,
@@ -239,6 +241,28 @@ pub struct Strip {
 impl Strip {
     pub fn invalidate(&mut self) {
         *self = Self::default();
+    }
+
+    // Each Pending owns a private receiver. Dropping it here also
+    // discards any thumbnails still queued by the replaced card.
+    fn apply_summary(&mut self, summary: Summary) -> bool {
+        let changed = self.card.is_some() && self.card != summary.card;
+        self.card = summary.card;
+        if changed {
+            self.files = None;
+            self.bytes = None;
+            self.turn_page(0);
+            return false;
+        }
+        if self.sheet.offset == 0 || self.files != Some(summary.files) {
+            self.bytes = summary.bytes;
+        }
+        self.files = Some(summary.files);
+        self.clip = summary.clip;
+        self.kept = summary.kept;
+        self.pairs = summary.pairs;
+        self.drives = summary.drives;
+        true
     }
 
     pub fn turn_page(&mut self, offset: usize) {
@@ -314,14 +338,10 @@ impl Strip {
         while let Some(task) = &self.pending {
             match task.rx.try_recv() {
                 Ok(Event::Summary(summary)) => {
-                    if self.sheet.offset == 0 || self.files != Some(summary.files) {
-                        self.bytes = summary.bytes;
+                    if !self.apply_summary(summary) {
+                        ctx.request_repaint();
+                        break;
                     }
-                    self.files = Some(summary.files);
-                    self.clip = summary.clip;
-                    self.kept = summary.kept;
-                    self.pairs = summary.pairs;
-                    self.drives = summary.drives;
                 }
                 Ok(Event::Found(n)) => self.sheet.found = n,
                 Ok(Event::Tile(name, image)) => {
@@ -367,6 +387,22 @@ impl Strip {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn stale_selection_after_card_change() {
+        let mut strip = Strip::default();
+        let summary = |card| {
+            serde_json::from_value(serde_json::json!({"card":card,"files":24,"frames":[]})).unwrap()
+        };
+        assert!(strip.apply_summary(summary("A")));
+        strip.turn_page(PAGE);
+        strip.sheet.tiles.push(("A.NEF".into(), None));
+        strip.sheet.focus = Some(0);
+        assert!(!strip.apply_summary(summary("B")));
+        assert!(strip.sheet.tiles.is_empty() && strip.sheet.focus.is_none());
+        assert_eq!(strip.sheet.offset, 0);
+        assert!(strip.files.is_none() && strip.pending.is_none());
+    }
 
     #[test]
     fn last_page_and_missing_previews_keep_their_positions() {

@@ -198,8 +198,52 @@ fn proof_return_and_stale_original() {
     let fav = json!({"gallery_id":v["gallery_id"],"favourites":[v["entries"][0]["file"]]});
     fs::write(t.join("picks.json"), fav.to_string()).unwrap();
     let mut args = ["develop", "shoot", "final", "--favourites", "picks.json"];
-    assert_eq!(run(t, &args)["rendered"], 1);
+    let blocked = invoke(t, &args);
+    assert!(!blocked.status.success() && !t.join("final").exists());
+    let err = String::from_utf8(blocked.stderr).unwrap();
+    let token = err
+        .split("--accept-changes ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    let mut approve = args.to_vec();
+    approve.extend(["--accept-changes", token]);
+    let mut stale = approve.clone();
+    stale.extend(["--exposure", "0.5"]);
+    assert!(!invoke(t, &stale).status.success() && !t.join("final").exists());
+    assert_eq!(run(t, &approve)["rendered"], 1);
     assert!(image::open(t.join("final/photo-000001.jpg")).is_ok());
+    // Simulate a proof issued by an older installation.
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    let key = format!("proof:v1:{}", v["gallery_id"].as_str().unwrap());
+    let issued: String = db
+        .query_row("SELECT value FROM project_meta WHERE key=?", [&key], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let mut issued: Value = serde_json::from_str(&issued).unwrap();
+    let first = issued["photo-000001.jpg"].as_object_mut().unwrap();
+    assert!(first.remove("recipe").is_some());
+    assert!(v["entries"][0].get("recipe").is_none() && !index.contains("recipe"));
+    db.execute(
+        "UPDATE project_meta SET value=? WHERE key=?",
+        [issued.to_string(), key],
+    )
+    .unwrap();
+    drop(db);
+    args[2] = "older";
+    let legacy = invoke(t, &args);
+    assert!(!legacy.status.success() && !t.join("older").exists());
+    let notice = String::from_utf8(legacy.stderr).unwrap();
+    assert!(notice.contains("older proof"));
+    let mut accept = args.to_vec();
+    accept.extend([
+        "--accept-changes",
+        notice.split_once("--accept-changes ").unwrap().1.trim(),
+    ]);
+    assert_eq!(run(t, &accept)["unverified_edits"], 1);
     args[2] = "changed";
     fs::write(t.join("shoot/frame-1.jpg"), "replaced").unwrap();
     assert!(!invoke(t, &args).status.success());
@@ -1307,9 +1351,19 @@ fn strict_cull_evaluation_reports_group_conflicts_and_ambiguous_references() {
         report["multiple_reference_picks_per_group"],
         json!([["img_0001", "img_0002"]])
     );
+    assert_eq!(
+        report["grouping_ceiling"],
+        json!({"max_hits":1,"ceiling_recall":0.5,"group_limit_misses":1,"other_misses":0})
+    );
+    fs::write(&truth, "IMG_0002.jpg\nIMG_0003.jpg").unwrap();
+    let miss = run(t, &eval);
+    assert_eq!(miss["recall"], 0.);
+    assert_eq!(miss["grouping_ceiling"]["ceiling_recall"], 0.5);
+    assert_eq!(miss["grouping_ceiling"]["other_misses"], 1);
     fs::write(&truth, "img_0001.tif\nIMG_0001.jpg\nunknown.jpg").unwrap();
     assert!(!invoke(t, &eval).status.success());
     let regular = run(t, &eval[..3]);
+    assert!(regular["grouping_ceiling"].is_null());
     assert_eq!(regular["reference_coverage"], 0.5);
     assert_eq!(regular["duplicate_reference_stems"], json!(["img_0001"]));
     fs::write(&truth, "IMG_0001.jpg").unwrap();
@@ -1457,4 +1511,146 @@ fn library_batches_reject_ambiguous_requests_and_skip_known_silent_video() {
         assert!(!invoke(t, args).status.success(), "{args:?}");
     }
     assert!(!t.join(".kehpt/models").exists());
+}
+
+#[test]
+fn album_rescan_never_silently_approves_a_replacement() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let scan = [
+        "library", "scan", "shoot", "--name", "External", "--depth", "deep",
+    ];
+    run(t, &scan);
+    let label = ["library", "label", "album", "Print", "1", "2"];
+    run(t, &label);
+    let first = t.join("shoot/frame-1.jpg");
+    let second = t.join("shoot/frame-2.jpg");
+    let old = fs::read(&first).unwrap();
+    fs::copy(&second, &first).unwrap();
+    fs::write(&second, old).unwrap();
+    run(t, &scan);
+    run(t, &label);
+    let gather = ["library", "gather", "print", "dest"];
+    let blocked = invoke(t, &gather);
+    assert!(!blocked.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&blocked.stderr)
+            .matches("replaced")
+            .count(),
+        2
+    );
+    assert!(!t.join("dest").exists());
+    assert!(!invoke(
+        t,
+        &["library", "pin", "Print", "1", "--digest", "111111111111"]
+    )
+    .status
+    .success());
+    for asset in run(t, &["library", "find", "--album", "print"])
+        .as_array()
+        .unwrap()
+    {
+        run(
+            t,
+            &[
+                "library",
+                "pin",
+                "Print",
+                &asset["id"].to_string(),
+                "--digest",
+                asset["digest"].as_str().unwrap(),
+            ],
+        );
+    }
+    assert_eq!(run(t, &gather)["copied"], 2);
+}
+
+#[test]
+fn selective_import_preserves_pairs_and_resume_destinations() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    let card = t.join("shoot");
+    fs::create_dir(card.join("sub")).unwrap();
+    for name in [
+        "A.NEF",
+        "A.JPG",
+        "A.xmp",
+        "A.NEF.xmp",
+        "A.JPG.xmp",
+        "sub/A.JPG",
+    ] {
+        fs::write(card.join(name), name).unwrap();
+    }
+    let list = t.join("list");
+    let args = [
+        "import",
+        "shoot",
+        "lib",
+        "--select",
+        "list",
+        "--backup",
+        "b",
+        "--skip-paired-jpegs",
+        "--yes",
+    ];
+    for invalid in ["", "../A.JPG", "A.JPG\nA.JPG", "missing.jpg", "A.xmp"] {
+        fs::write(&list, invalid).unwrap();
+        assert!(!invoke(t, &args).status.success());
+    }
+    assert!(!t.join("lib").exists());
+    fs::write(&list, "A.JPG").unwrap();
+    let mut dry = args.to_vec();
+    dry.push("--dry-run");
+    let jpg = run(t, &dry);
+    assert_eq!(jpg["files"], 1);
+    assert_eq!(jpg["paired_jpegs_skipped"], 0);
+    assert_eq!(jpg["sidecars"], 2);
+    assert!(!t.join("lib").exists());
+    fs::write(&list, "A.NEF\nA.JPG").unwrap();
+    let result = run(t, &args);
+    assert_eq!(result["copied"], 6);
+    assert_eq!(result["excluded"]["paired"], json!(["A.JPG"]));
+    assert_eq!(result["excluded"]["companions"], json!(["A.JPG.xmp"]));
+    assert!(!t.join("b/A.JPG").exists());
+    let frozen = result["selection_manifest"].as_str().unwrap();
+    let retry = [
+        "import", "shoot", "lib", "--resume", frozen, "--backup", "b", "--yes",
+    ];
+    let original = fs::read(result["manifest"].as_str().unwrap()).unwrap();
+    let backup = t.join("b/A.NEF");
+    fs::remove_file(&backup).unwrap();
+    fs::write(card.join("A.NEF"), "B.NEF").unwrap();
+    assert!(!invoke(t, &retry).status.success());
+    assert!(!backup.exists());
+    fs::write(card.join("A.NEF"), "A.NEF").unwrap();
+    fs::write(&backup, "block").unwrap();
+    assert!(!invoke(t, &retry).status.success());
+    assert_eq!(fs::read(&backup).unwrap(), b"block");
+    fs::remove_file(&backup).unwrap();
+    let resumed = run(t, &retry);
+    assert_eq!(resumed["copied"], 1);
+    assert_eq!(resumed["completed"], true);
+    let verified = run(
+        t,
+        &[
+            "verify-import",
+            resumed["manifest"].as_str().unwrap(),
+            "--library",
+            "lib",
+            "--backup",
+            "b",
+        ],
+    );
+    assert_eq!(verified["library_verified"], 3);
+    assert_eq!(verified["backup_verified"], 3);
+    let edit = Path::new(result["folders"][0].as_str().unwrap()).join("A.xmp");
+    fs::write(&edit, "new edit").unwrap();
+    let review = run(t, &retry);
+    assert_eq!(review["needs_review"], true);
+    assert_eq!(review["completed"], false);
+    assert_eq!(fs::read(&edit).unwrap(), b"new edit");
+    assert_eq!(
+        fs::read(result["manifest"].as_str().unwrap()).unwrap(),
+        original
+    );
 }

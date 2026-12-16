@@ -243,6 +243,12 @@ pub struct Import {
     pub library: Option<PathBuf>,
     #[arg(long,conflicts_with_all=["card","library"])]
     pub list_cards: bool,
+    /// Read one card-relative photo path per line, then freeze this import plan.
+    #[arg(long, conflicts_with = "list_cards")]
+    pub select: Option<PathBuf>,
+    /// Retry a saved selection using its original library, backup and filenames.
+    #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","skip_paired_jpegs","folder_format","rename","cull"])]
+    pub resume: Option<PathBuf>,
     #[arg(long)]
     pub no_xmp: bool,
     /// Leave a JPEG on the card when exactly one RAW shares its folder and stem. Applies to both destinations.

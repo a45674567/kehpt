@@ -194,3 +194,7 @@ fn rejects_excessive_lateral_drift_over_a_long_vertical_sequence() {
     let error = stitch(&inputs).unwrap_err();
     assert!(error.to_string().contains("drift"), "{error:#}");
 }
+
+fn stitch(images: &[Rgb32FImage]) -> anyhow::Result<Rgb32FImage> {
+    super::stitch(images, &mut vec![])
+}

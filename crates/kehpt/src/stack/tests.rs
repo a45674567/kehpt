@@ -1,6 +1,23 @@
 use super::*;
 use image::{imageops, Rgb};
 
+fn merge(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> anyhow::Result<Rgb32FImage> {
+    super::merge(images, mode, ev, false, &mut vec![])
+}
+fn tripod(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> anyhow::Result<Rgb32FImage> {
+    super::merge(images, mode, ev, true, &mut vec![])
+}
+#[test]
+fn no_texture_is_not_confirmed_zero() {
+    let a = solid([0.5; 3]);
+    let p = align::Pyramid::new(&a);
+    assert_eq!(p.offset(&p), None);
+    assert!(merge(&[a.clone(), a], "fusion", &[]).is_err());
+    let b = focus_chart((0., 0.), 1., None);
+    let p = align::Pyramid::new(&b);
+    assert_eq!(p.offset(&p), Some((0, 0)));
+}
+
 fn solid(rgb: Pixel) -> Rgb32FImage {
     Rgb32FImage::from_pixel(32, 24, Rgb(rgb))
 }
@@ -19,12 +36,12 @@ fn close(a: Pixel, b: Pixel) {
 fn radiance_is_linear_and_channel_clipping_is_independent() {
     let scene = [2.4, 0.7, 0.04];
     let frames = [0.25, 1., 4.].map(|v| solid(expose(scene, v).0));
-    let merged = merge(&frames, "hdr", &[-2., 0., 2.]).unwrap();
+    let merged = tripod(&frames, "hdr", &[-2., 0., 2.]).unwrap();
     close(merged.get_pixel(10, 10).0, scene);
     // No middle exposure. EV 0 still describes the requested radiance scale.
     let extremes = [frames[0].clone(), frames[2].clone()];
     close(
-        merge(&extremes, "hdr", &[-2., 2.])
+        tripod(&extremes, "hdr", &[-2., 2.])
             .unwrap()
             .get_pixel(0, 0)
             .0,
@@ -34,7 +51,7 @@ fn radiance_is_linear_and_channel_clipping_is_independent() {
 
 #[test]
 fn black_and_fully_clipped_samples_have_stable_bounds() {
-    let merged = merge(
+    let merged = tripod(
         &[solid([1., 0., 0.]), solid([1., 0., 0.01])],
         "hdr",
         &[-1., 1.],
@@ -55,7 +72,7 @@ fn registration_recovers_an_odd_translation_and_retains_borders() {
     });
     assert_eq!(
         align::Pyramid::new(&a).offset(&align::Pyramid::new(&b)),
-        (7, -5)
+        Some((7, -5))
     );
     let merged = merge(&[b, a.clone()], "hdr", &[-1., 0.]).unwrap();
     for (x, y, p) in merged.enumerate_pixels() {
@@ -78,11 +95,11 @@ fn moving_subjects_do_not_paint_a_second_copy() {
     }
     let frames = [background, moving];
     for mode in ["focus", "fusion"] {
-        let merged = merge(&frames, mode, &[]).unwrap();
+        let merged = tripod(&frames, mode, &[]).unwrap();
         close(merged.get_pixel(6, 10).0, [0.2; 3]);
     }
     let brighter = Rgb32FImage::from_fn(32, 24, |x, y| expose(frames[1].get_pixel(x, y).0, 2.));
-    let merged = merge(&[frames[0].clone(), brighter], "hdr", &[0., 1.]).unwrap();
+    let merged = tripod(&[frames[0].clone(), brighter], "hdr", &[0., 1.]).unwrap();
     close(merged.get_pixel(6, 10).0, [0.2; 3]);
 }
 
@@ -102,7 +119,7 @@ fn focus_recovers_detail_on_both_sides() {
             Rgb([v; 3])
         })
     };
-    let merged = merge(&[frame(true), frame(false)], "focus", &[]).unwrap();
+    let merged = tripod(&[frame(true), frame(false)], "focus", &[]).unwrap();
     for x in [10, 60] {
         close(merged.get_pixel(x, 10).0, [0.9; 3]);
         close(merged.get_pixel(x, 11).0, [0.1; 3]);
@@ -125,8 +142,8 @@ fn fusion_balances_shadow_and_highlight_without_ev_metadata() {
 #[test]
 fn fusion_excludes_clipped_channels_from_exposure_estimation() {
     let frames = [solid([0.4, 0.1, 0.1]), solid([1., 0.4, 0.4])];
-    let estimated = merge(&frames, "fusion", &[]).unwrap();
-    let explicit = merge(&frames, "fusion", &[0., 2.]).unwrap();
+    let estimated = tripod(&frames, "fusion", &[]).unwrap();
+    let explicit = tripod(&frames, "fusion", &[0., 2.]).unwrap();
     close(estimated.get_pixel(0, 0).0, explicit.get_pixel(0, 0).0);
 }
 
@@ -189,7 +206,7 @@ fn breathing(a: &Rgb32FImage, b: &Rgb32FImage) -> Option<align::Warp> {
     let reference = align::Pyramid::new(a);
     let target = align::Pyramid::new(b);
     reference
-        .breathing(&target, reference.offset(&target))
+        .breathing(&target, reference.offset(&target).unwrap_or_default())
         .unwrap()
 }
 

@@ -32,6 +32,8 @@ For the portable Linux version, follow the [AppImage steps](#run-the-linux-appim
 
 The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
 
+See [changes on main](docs/studio.md#changes-on-main-after-rc-8) for selective imports, proof review and new editing controls.
+
 ## Run the Linux AppImage
 
 Download the [RC 8 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
@@ -42,7 +44,7 @@ chmod +x Kehpt-Linux-x86_64.AppImage &&
 ./Kehpt-Linux-x86_64.AppImage
 ```
 
-Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
+Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If you see “Permission denied”, check the executable bit and that your folder permits launching programs. If you see “Cannot mount AppImage” or FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
 
 The RC 8 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Review and Develop open in your default browser.
 

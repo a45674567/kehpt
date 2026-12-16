@@ -153,7 +153,42 @@ pub fn evaluate(dir: &Path, truth: &Path, min: u8, strict: bool) -> Result<Value
         && duplicate_truth.is_empty()
         && ambiguous.is_empty();
     ensure!(!strict||complete,"Automatic comparison requires unique filename stems, complete results, no unmatched picks and no manual overrides. Run without --strict to inspect the report.");
+    // Separate the one-nomination limit from ranking, quota and star cuts.
+    // A stale group table cannot explain the current selection.
+    let limited: usize = conflicts.iter().map(|g| g.len() - 1).sum();
+    let reachable = matched - limited;
+    let mut candidate =
+        db.prepare("SELECT is_candidate FROM groups WHERE group_id=? AND image_id=?")?;
+    let mut consistent = complete && matched > 0 && tp <= reachable;
+    if consistent {
+        for row in &selected {
+            let Some(group) = row["group_id"].as_i64() else {
+                consistent = false;
+                break;
+            };
+            let id = int(&row["id"]);
+            if row["selected"] == 1
+                && !sets.get(&group).is_some_and(|set| set.contains_key(&id))
+                && !candidate.query_row([group, id], |r| r.get::<_, bool>(0))?
+            {
+                consistent = false;
+                break;
+            }
+        }
+    }
+    let ceiling = consistent.then(|| {
+        json!({"max_hits":reachable,"ceiling_recall":reachable as f64/matched as f64,
+        "group_limit_misses":limited,"other_misses":reachable-tp})
+    });
+    let reason = if !complete || matched == 0 {
+        Some("Incomplete or ambiguous automatic comparison")
+    } else if !consistent {
+        Some("Missing or stale burst assignments")
+    } else {
+        None
+    };
     Ok(json!({
+        "grouping_ceiling":ceiling,"grouping_ceiling_unavailable":reason,
         "true_positives":tp,"predicted":predicted.len(),"matched":matched,
         "precision":tp as f64/predicted.len().max(1)as f64,
         "recall":tp as f64/matched.max(1)as f64,

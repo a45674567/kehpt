@@ -4,6 +4,7 @@ use super::{pairs, preview_rows};
 use crate::{photo::*, recovery, storage::*};
 use anyhow::Result;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::{collections::HashSet, io::Write, path::Path};
 
 const LIMIT: usize = 6;
@@ -21,6 +22,17 @@ fn emit_tile(dir: &Path, path: &Path, out: &mut impl Write) -> Result<()> {
 }
 
 fn contact_page(dir: &Path, offset: usize, out: &mut impl Write) -> Result<()> {
+    // A session hint, never evidence that media is verified. Include the
+    // mounted directory and ordered names, with a bounded metadata sample.
+    let mut card = Sha256::new();
+    let root = dir.metadata()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        card.update(root.dev().to_le_bytes());
+        card.update(root.ino().to_le_bytes());
+    }
+    card.update(format!("{:?}", root.modified().ok()));
     let mut files = 0_usize;
     // A card can contain tens of thousands of files. Later pages reuse the
     // first count's size estimate and avoid per-file metadata calls.
@@ -30,6 +42,12 @@ fn contact_page(dir: &Path, offset: usize, out: &mut impl Write) -> Result<()> {
         let path = entry?;
         if !photo(&path) {
             continue;
+        }
+        let name = path.strip_prefix(dir)?.as_os_str().as_encoded_bytes();
+        card.update((name.len() as u64).to_le_bytes());
+        card.update(name);
+        if files < 4 || files.is_multiple_of(256) {
+            card.update(format!("{:?}", stamp(&path).ok()));
         }
         let index = files;
         files += 1;
@@ -43,7 +61,11 @@ fn contact_page(dir: &Path, offset: usize, out: &mut impl Write) -> Result<()> {
             deferred.push(path);
         }
     }
-    writeln!(out, "{}", json!({"files":files,"bytes":bytes,"frames":[]}))?;
+    writeln!(
+        out,
+        "{}",
+        json!({"files":files,"bytes":bytes,"frames":[],"card":format!("{:x}",card.finalize())})
+    )?;
     out.flush()?;
     for path in deferred {
         emit_tile(dir, &path, out)?;
@@ -190,6 +212,27 @@ mod tests {
             (0..27).map(|i| format!("{i:02}.jpg")).collect::<Vec<_>>()
         );
         assert_eq!(dir.read_dir().unwrap().count(), 28);
+    }
+
+    #[test]
+    fn card_hint_is_page_independent_and_detects_a_changed_sample() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("A.jpg");
+        let hint = |offset| {
+            let mut out = Vec::new();
+            contact_page(tmp.path(), offset, &mut out).unwrap();
+            serde_json::Deserializer::from_slice(&out)
+                .into_iter::<Value>()
+                .map(Result::unwrap)
+                .find(|v| v["card"].is_string())
+                .unwrap()["card"]
+                .clone()
+        };
+        fs::write(&path, b"first").unwrap();
+        let a = hint(0);
+        assert_eq!(a, hint(12));
+        fs::write(&path, b"replacement").unwrap();
+        assert_ne!(a, hint(12));
     }
 
     #[test]

@@ -288,6 +288,48 @@ mod tests {
     }
 
     #[test]
+    fn opt_in_colour_edges_preserve_linear_transparency_and_brush_priority() {
+        let rgb = RgbImage::from_fn(2048, 128, |x, _| {
+            image::Rgb(
+                [match x {
+                    0..=1023 | 1033 => 45,
+                    1025 => 164,
+                    _ => 220,
+                }; 3],
+            )
+        });
+        let mask = |plane: GrayImage, refine: bool, paint: bool| {
+            let matte = Matte::pack(512, 32, plane.as_raw()).unwrap();
+            let mut v = json!({"gradients":[{"shape":"matte","matte":matte,"refine":refine,
+                "invert":false,"feather":60,"exposure":1,"saturation":0}]});
+            if paint {
+                v["gradients"][0]["strokes"] =
+                    json!([{"points":[[5000,5000]],"radius":100,"erase":true}]);
+            }
+            let layers = gradient::read(&v).unwrap();
+            gradient::coverage(rgb.clone(), &layers[0]).unwrap()
+        };
+        let plane = GrayImage::from_fn(512, 32, |x, _| {
+            Luma([match x {
+                0..256 => 255,
+                256 => 32,
+                258 => 64,
+                _ => 0,
+            }])
+        });
+        let old = mask(plane.clone(), false, false);
+        let new = mask(plane.clone(), true, false);
+        assert!(old[(1033, 64)][0] < 100 && new[(1033, 64)][0] > 245);
+        assert!(new[(1025, 64)][0].abs_diff(128) < 10);
+        for x in [0, 990, 1050, 2047] {
+            assert_eq!(old[(x, 64)], new[(x, 64)]);
+        }
+        assert_eq!(mask(plane, true, true)[(1024, 64)][0], 0);
+        let glass = GrayImage::from_pixel(512, 32, Luma([128]));
+        assert_eq!(mask(glass.clone(), true, false), mask(glass, false, false));
+    }
+
+    #[test]
     fn saved_alpha_scales_and_refines_with_brush_before_inversion() {
         let plane = GrayImage::from_fn(512, 256, |x, _| Luma([if x < 256 { 255 } else { 0 }]));
         let matte = Matte::pack(512, 256, plane.as_raw()).unwrap();

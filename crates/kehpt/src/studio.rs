@@ -11,6 +11,9 @@ use std::{io::Write, path::PathBuf};
 pub struct Options {
     #[arg(value_parser=["develop","denoise","enhance","upscale","hdr","fusion","focus","panorama"])]
     mode: String,
+    /// Skip alignment for fixed-tripod stacks only. Scene checks still apply.
+    #[arg(long)]
+    assume_aligned: bool,
     /// New TIFF file, or a new PNG for a preview.
     #[arg(long, short)]
     output: PathBuf,
@@ -140,7 +143,7 @@ fn save_tiff(
 
 /// Retain neighbouring source pixels for the detail kernel and neural context.
 /// Remove the margin after grading, accounting for output scaling.
-fn patch(im: &Rgb32FImage, x: f32, y: f32, size: u32) -> (Rgb32FImage, [u32; 4]) {
+fn patch(im: &Rgb32FImage, x: f32, y: f32, size: u32) -> ([u32; 4], [u32; 4]) {
     let region = |n: u32, c: f32| {
         let span = n.min(size);
         let start = ((n as f32 * c / 100.).round() as u32)
@@ -156,10 +159,7 @@ fn patch(im: &Rgb32FImage, x: f32, y: f32, size: u32) -> (Rgb32FImage, [u32; 4])
     };
     let (left, width, dx, w) = region(im.width(), x);
     let (top, height, dy, h) = region(im.height(), y);
-    (
-        imageops::crop_imm(im, left, top, width, height).to_image(),
-        [dx, dy, w, h],
-    )
+    ([left, top, width, height], [dx, dy, w, h])
 }
 fn proof(im: Rgb32FImage) -> Rgb32FImage {
     if im.width().max(im.height()) <= 1200 {
@@ -183,6 +183,10 @@ pub(crate) fn check_cancel() -> Result<()> {
 pub fn run(args: Options) -> Result<Value> {
     let mode = args.mode.as_str();
     let many = matches!(mode, "hdr" | "fusion" | "focus" | "panorama");
+    ensure!(
+        !args.assume_aligned || matches!(mode, "focus" | "fusion" | "hdr"),
+        "Tripod override applies only to stacks"
+    );
     let ai = matches!(mode, "enhance" | "denoise" | "upscale");
     ensure!(
         if many {
@@ -241,6 +245,7 @@ pub fn run(args: Options) -> Result<Value> {
     ensure!(parent.is_dir(), "Choose an existing output directory");
     let ev = stops(&args)?;
     let mut inner = None;
+    let mut window = None;
     let mut balance = [1.; 3];
     let mut images = vec![];
     let mut remaining = 240_000_000;
@@ -270,7 +275,12 @@ pub fn run(args: Options) -> Result<Value> {
         } else if let [x, y] = args.patch[..] {
             let (padded, region) = patch(&im, x, y, args.patch_size.unwrap_or(192));
             inner = Some(region);
-            im = padded;
+            if ai {
+                window = Some(padded);
+            } else {
+                let [left, top, width, height] = padded;
+                im = imageops::crop_imm(&im, left, top, width, height).to_image();
+            }
         } else {
             im = proof(im);
         }
@@ -278,10 +288,16 @@ pub fn run(args: Options) -> Result<Value> {
     }
     check_cancel()?;
     progress("Processing frames", 0, 1, 0);
+    let mut checks = vec![];
     let mut image = match mode {
-        "panorama" => panorama::stitch(&images)?,
-        "hdr" | "fusion" | "focus" => stack::merge(&images, mode, &ev)?,
+        "panorama" => panorama::stitch(&images, &mut checks)?,
+        "hdr" | "fusion" | "focus" => {
+            stack::merge(&images, mode, &ev, args.assume_aligned, &mut checks)?
+        }
         "develop" => images.pop().context("Choose an image")?,
+        _ if window.is_some() => {
+            enhance::restore(&images[0], mode, args.model.as_deref(), strength, window)?
+        }
         _ => enhance::run_with_strength(&images[0], mode, args.model.as_deref(), strength)?,
     };
     drop(images);
@@ -310,6 +326,10 @@ pub fn run(args: Options) -> Result<Value> {
     let (w, h) = image.dimensions();
     let mut recipe = json!({"engine":"Kehpt Studio","version":env!("CARGO_PKG_VERSION"),"mode":mode,"width":w,"height":h,
         "source_sha256":sources,"exposure":args.exposure,"detail":args.detail,"ev":ev,"float":args.float && !args.preview,"filmic":grade.filmic});
+    if many {
+        recipe["registration"] = json!(checks);
+        recipe["assume_aligned"] = json!(args.assume_aligned);
+    }
     if !args.neutral.is_empty() {
         recipe["neutral"] = json!(args.neutral);
         recipe["white_balance_rgb"] = json!(balance);

@@ -236,7 +236,13 @@ fn check_scene(reference: &Rgb32FImage, frame: &Frame<'_>, focus_mode: bool) -> 
 /// HDR returns linear radiance at EV 0, including values above diffuse white.
 /// Fusion produces a display-range linear image. Focus uses the first frame's
 /// exposure. All inputs must already share orientation and colour space.
-pub fn merge(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> Result<Rgb32FImage> {
+pub fn merge(
+    images: &[Rgb32FImage],
+    mode: &str,
+    ev: &[f32],
+    assume: bool,
+    checks: &mut Vec<serde_json::Value>,
+) -> Result<Rgb32FImage> {
     ensure!(
         matches!(mode, "hdr" | "fusion" | "focus"),
         "Choose hdr, fusion or focus"
@@ -288,11 +294,11 @@ pub fn merge(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> Result<Rgb32FIma
     let mut frames = Vec::with_capacity(images.len());
     for i in std::iter::once(anchor).chain((0..images.len()).filter(|i| *i != anchor)) {
         check_cancel()?;
-        let (offset, breathing) = if i == anchor {
+        let (offset, breathing) = if i == anchor || assume {
             ((0, 0), None)
         } else {
             let other = align::Pyramid::new(&images[i]);
-            let shift = pyramid.offset(&other);
+            let shift = pyramid.offset(&other).with_context(||format!("Frame {} could not be aligned. Check the sequence. Use --assume-aligned only for a fixed tripod.",i+1))?;
             let breathing = if mode == "focus" && (ev.is_empty() || ev[i] == ev[anchor]) {
                 pyramid.breathing(&other, shift)?
             } else {
@@ -309,6 +315,20 @@ pub fn merge(images: &[Rgb32FImage], mode: &str, ev: &[f32]) -> Result<Rgb32FIma
             to_radiance: (-ev.get(i).copied().unwrap_or_default()).exp2(),
         };
         if i != anchor {
+            checks.push(crate::registration_check::inspect(
+                reference,
+                frame.image,
+                offset,
+                i + 1,
+                |x, y| {
+                    if let Some(warp) = frame.breathing {
+                        warp.map(frame.image, x, y)
+                            .map(|(u, v)| (u.round() as i32, v.round() as i32))
+                    } else {
+                        frame.position(x, y).map(|(u, v)| (u as i32, v as i32))
+                    }
+                },
+            )?);
             let ratio = if !ev.is_empty() {
                 (ev[i] - ev[anchor]).exp2()
             } else if mode == "fusion" {

@@ -119,10 +119,24 @@ fn radiance_and_source_hashes_survive_float_export() {
             .save(dir.join(name))
             .unwrap();
     }
+    invoke(
+        dir,
+        &[
+            "hdr",
+            "--ev=-2,0",
+            "-o",
+            "unknown.tif",
+            "dark.tif",
+            "bright.tif",
+        ],
+        false,
+    );
+    assert!(!dir.join("unknown.tif").exists());
     let result = invoke(
         dir,
         &[
             "hdr",
+            "--assume-aligned",
             "--ev=-2,0",
             "--float",
             "-o",
@@ -157,6 +171,7 @@ fn radiance_and_source_hashes_survive_float_export() {
         dir,
         &[
             "fusion",
+            "--assume-aligned",
             "--ev=-2,0",
             "-o",
             "fusion.tif",

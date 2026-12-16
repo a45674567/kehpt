@@ -1,4 +1,5 @@
 //! Plan a whole card before copying. Persist each verified result as it happens.
+mod selection;
 use super::*;
 
 // Separate from the final JSON response. Only the desktop asks for these
@@ -64,47 +65,21 @@ pub fn ingest(cmd: &Import) -> Result<Value> {
     ingest_with_stop(cmd, &stop_token())
 }
 
-fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
-    if cmd.list_cards {
-        return Ok(json!({"cards":cards()}));
-    }
-    preflight(stop)?;
-    let src = root(cmd.card.as_deref().context("Supply a source")?)?;
-    let dest = destination(cmd.library.as_deref().context("Supply a destination")?)?;
-    separate(&src, &dest)?;
-    let backup = cmd.backup.as_deref().map(destination).transpose()?;
-    if let Some(b) = &backup {
-        separate(&src, b)?;
-        separate(&dest, b)?;
-    }
-    ensure!(
-        cmd.folder_format.contains('%')
-            && !cmd.folder_format.contains('\\')
-            && chrono::format::StrftimeItems::new(&cmd.folder_format)
-                .all(|item| item != chrono::format::Item::Error),
-        "Invalid folder format"
-    );
+fn plan_new(
+    cmd: &Import,
+    src: &Path,
+    dest: &Path,
+    backup: Option<&Path>,
+    stop: &impl Fn() -> bool,
+) -> Result<selection::Batch> {
     progress("Finding photos", 0, 0, 0);
-    let mut files = photos(&src, stop)?;
-    let mut skipped_jpegs = Vec::new();
-    if cmd.skip_paired_jpegs {
-        let pairs = raw_jpeg_pairs(&files, false)?;
-        let mut skip = vec![false; files.len()];
-        for (_, jpeg) in pairs {
-            skip[jpeg] = true;
-            skipped_jpegs.push(files[jpeg].strip_prefix(&src)?.to_owned());
-        }
-        files = files
-            .into_iter()
-            .zip(skip)
-            .filter_map(|(path, omit)| (!omit).then_some(path))
-            .collect();
-    }
+    let mut files = photos(src, stop)?;
+    let excluded = selection::filter(cmd, src, &mut files)?;
     let mut indexed = HashMap::new();
     let mut counts = HashMap::new();
     if dest.is_dir() {
         progress("Finding library photos", 0, 0, 0);
-        let library = photos(&dest, stop)?;
+        let library = photos(dest, stop)?;
         let n = library.len();
         progress("Checking library for duplicates", 0, n, 0);
         for (index, path) in library.into_iter().enumerate() {
@@ -154,7 +129,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
                     .all(|s| !s.is_empty() && !s.starts_with('.') && !s.contains(':')),
                 "Unsafe folder format"
             );
-            let folder = within(&dest, &dest.join(folder))?;
+            let folder = within(dest, &dest.join(folder))?;
             let count = counts.entry(folder.clone()).or_default();
             *count += 1;
             let filename = renamed(path, cmd.rename.as_deref(), when, &data, *count, "", 0)?;
@@ -163,8 +138,8 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
             indexed.insert(photo.hash.clone(), target.clone());
             (target, companions, "new")
         };
-        let (second, secondary) = if let Some(b) = &backup {
-            let desired = within(b, &b.join(path.strip_prefix(&src)?))?;
+        let (second, secondary) = if let Some(b) = backup {
+            let desired = within(b, &b.join(path.strip_prefix(src)?))?;
             let (image, sidecars) = photo.targets(&desired, &reserved)?;
             (Some(image), sidecars)
         } else {
@@ -213,7 +188,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
             };
             if status == "duplicate" {
                 if let Some(path) = existing_xmp(&target, c.full)? {
-                    let path = within(&dest, &path)?;
+                    let path = within(dest, &path)?;
                     if digest(&path)? == c.hash {
                         primary = Some(path);
                         disposition = "matching-sidecar";
@@ -232,6 +207,45 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         add(path, &photo.hash, "image", Some(target), second, status)?;
         progress("Planning folders", index + 1, files.len(), 0);
     }
+    Ok(selection::Batch {
+        items: plan,
+        folders,
+        excluded,
+    })
+}
+
+fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
+    if cmd.list_cards {
+        return Ok(json!({"cards":cards()}));
+    }
+    preflight(stop)?;
+    let src = root(cmd.card.as_deref().context("Supply a source")?)?;
+    let dest = destination(cmd.library.as_deref().context("Supply a destination")?)?;
+    separate(&src, &dest)?;
+    let backup = cmd.backup.as_deref().map(destination).transpose()?;
+    if let Some(b) = &backup {
+        separate(&src, b)?;
+        separate(&dest, b)?;
+    }
+    ensure!(
+        cmd.folder_format.contains('%')
+            && !cmd.folder_format.contains('\\')
+            && chrono::format::StrftimeItems::new(&cmd.folder_format)
+                .all(|item| item != chrono::format::Item::Error),
+        "Invalid folder format"
+    );
+    let selection::Batch {
+        items: plan,
+        folders,
+        excluded,
+    } = if let Some(path) = &cmd.resume {
+        selection::load(path, &src, &dest, backup.as_deref(), stop)?
+    } else {
+        plan_new(cmd, &src, &dest, backup.as_deref(), stop)?
+    };
+    let file_count = plan.iter().filter(|i| i.kind == "image").count();
+    let skipped_jpegs = &excluded.paired;
+    let selective = cmd.select.is_some() || cmd.resume.is_some();
     let count = |status: &str| {
         plan.iter()
             .filter(|i| i.kind == "image" && i.status == status)
@@ -242,7 +256,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         .filter(|i| i.status == "new")
         .map(|i| i.size)
         .sum::<u64>();
-    let mut outcome = json!({"files":files.len(),"new":count("new"),"duplicates":count("duplicate"),
+    let mut outcome = json!({"files":file_count,"new":count("new"),"duplicates":count("duplicate"),
         "duplicates_in_source":count("duplicate-in-source"),"bytes":bytes,
         "sidecars":plan.iter().filter(|i|i.kind=="sidecar" && i.status=="new").count(),
         "folders":folders,"dry_run":cmd.options.dry_run});
@@ -251,8 +265,14 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         .filter(|i| i.status == "matching-sidecar")
         .count();
     let omitted = plan.iter().filter(|i| i.status == "image-skipped").count();
-    if cmd.skip_paired_jpegs {
+    if cmd.skip_paired_jpegs || !skipped_jpegs.is_empty() {
         outcome["paired_jpegs_skipped"] = json!(skipped_jpegs.len());
+    }
+    if selective || !excluded.companions.is_empty() {
+        outcome["excluded"] = json!(excluded);
+    }
+    if selective {
+        outcome["needs_review"] = json!(omitted > 0);
     }
     if matching > 0 {
         outcome["matching_sidecars"] = json!(matching);
@@ -301,10 +321,23 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     let now = || Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     let mut summary = json!({"source":src,"destination":dest,"backup":backup,"algorithm":"sha256",
         "kehpt_version":env!("CARGO_PKG_VERSION"), "run":file_name(&log)?,"log_dir":log,
-        "folder_format":cmd.folder_format,"rename":cmd.rename,"planned_images":files.len(),
+        "folder_format":cmd.folder_format,"rename":cmd.rename,"planned_images":file_count,
         "started":now(), "completed":false, "manifest":manifest, "entries":[]});
-    if cmd.skip_paired_jpegs {
+    if cmd.skip_paired_jpegs || !skipped_jpegs.is_empty() {
         summary["skipped_jpeg_paths"] = json!(skipped_jpegs);
+    }
+    if selective {
+        let frozen = if let Some(path) = &cmd.resume {
+            absolute(path)?
+        } else {
+            selection::save(&log, &src, &dest, backup.as_deref(), &plan, excluded)?
+        };
+        outcome["selection_manifest"] = json!(frozen);
+        summary["selection_manifest"] = json!(frozen);
+        if cmd.resume.is_some() {
+            summary["folder_format"] = Value::Null;
+            summary["rename"] = Value::Null;
+        }
     }
     write_json(&manifest, &summary, false)?;
     let mut entries = Vec::new();
@@ -318,7 +351,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         stop,
     );
     let cancelled = matches!(result, Ok(Completion::Stopped));
-    let complete = matches!(result, Ok(Completion::Complete));
+    let complete = matches!(result, Ok(Completion::Complete)) && !(selective && omitted > 0);
     progress("Saving verification report", 0, 0, 0);
     let copied = entries.iter().filter(|e| e["copied"] == true).count();
     outcome["manifest"] = json!(manifest);
@@ -377,16 +410,22 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
             log.display()
         )
     })?;
+    let retry = outcome["selection_manifest"]
+        .as_str()
+        .map(|path| {
+            format!("Resume with the same card and destinations using --resume \"{path}\".")
+        })
+        .unwrap_or_else(|| "Run the same import again to continue.".into());
     if cancelled {
         return Err(stopped(format!(
-            "Verified copies were kept. Run the same import again to continue.\n\
+            "Verified copies were kept. {retry}\n\
              Photos copied   {images}     Backup files verified   {backed_up}\n\
              Partial report   {}",
             manifest.display()
         )));
     }
-    result.with_context(|| format!("Import failed. See {}", manifest.display()))?;
-    if cmd.cull {
+    result.with_context(|| format!("Import failed. See {}. {retry}", manifest.display()))?;
+    if cmd.cull && complete {
         let mut results = vec![];
         for folder in folders {
             results.push(crate::cull::run(&folder, &cmd.options)?);
@@ -584,12 +623,16 @@ mod tests {
                 format!("<edit>{name}</edit>"),
             )?;
         }
-        let args = Import {
+        let list = base.join("selection.txt");
+        fs::write(&list, "one.jpg\ntwo.jpg")?;
+        let mut args = Import {
             card: Some(src.clone()),
             library: Some(dest.clone()),
             backup: Some(backup.clone()),
             folder_format: "%Y-%m-%d".into(),
             no_xmp: false,
+            select: Some(list),
+            resume: None,
             skip_paired_jpegs: false,
             list_cards: false,
             yes: true,
@@ -637,6 +680,8 @@ mod tests {
                 assert_eq!(fs::read(dir.join(name))?, fs::read(src.join(name))?);
             }
         }
+        args.select = None;
+        args.resume = Some(PathBuf::from(text(&stopped["selection_manifest"])));
         let resumed = ingest_with_stop(&args, &|| false)?;
         assert_eq!(resumed["completed"], true);
         assert_eq!(resumed["duplicates"], 1);

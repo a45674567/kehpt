@@ -1,3 +1,4 @@
+mod recipe;
 use crate::{
     faces,
     photo::*,
@@ -326,6 +327,9 @@ pub struct Batch {
     pub max_edge: Option<u32>,
     #[arg(long)]
     pub favourites: Option<PathBuf>,
+    /// Deliver the reviewed current edits for this exact set of favourites.
+    #[arg(long, requires = "favourites")]
+    pub accept_changes: Option<String>,
     #[command(flatten)]
     pub settings: Controls,
     #[command(flatten)]
@@ -390,7 +394,7 @@ pub fn original(dir: &Path, db: &Connection, id: i64) -> Result<PathBuf> {
 pub fn key(id: i64) -> String {
     format!("develop:v1:{id}")
 }
-fn picks(db: &Connection, p: &Path) -> Result<HashMap<i64, String>> {
+fn picks(db: &Connection, p: &Path) -> Result<HashMap<i64, Value>> {
     let v = read_json(p, 4 * 1024 * 1024)?;
     let group = text(&v["gallery_id"]);
     ensure!(
@@ -405,7 +409,12 @@ fn picks(db: &Connection, p: &Path) -> Result<HashMap<i64, String>> {
             .as_i64()
             .context("Photo not issued in this gallery")?;
         ensure!(
-            picks.insert(id, text(&item["digest"]).to_owned()).is_none(),
+            picks
+                .insert(
+                    id,
+                    json!({"gallery":group,"recipe":item["recipe"],"digest":item["digest"]})
+                )
+                .is_none(),
             "Duplicate favourite"
         );
     }
@@ -544,7 +553,7 @@ pub fn batch(
         let hash = digest(&p)?;
         crate::recovery::check(&db, id, &p, &hash)?;
         if let Some(h) = chosen.get(&id) {
-            ensure!(h == &hash, "Original changed since proofing");
+            ensure!(h["digest"] == hash, "Original changed since proofing");
         }
         let edit = meta(&db, &key(id))?;
         let saved = args.saved_edits && !edit.is_null();
@@ -601,10 +610,6 @@ pub fn batch(
     );
     drop(groups);
     ensure!(!face_search||!faces_by_id.is_empty(),"No confirmed face groups for these keepers. Deep scan the shoot and name faces in People first.");
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent)?
-    }
-    fs::create_dir(&to)?;
     let mut manifest = base;
     if let Some(p) = &preset {
         manifest["preset_sha256"] = p["sha256"].clone();
@@ -625,71 +630,115 @@ pub fn batch(
         manifest["lut_strength"] = json!(lut.strength);
     }
     let file = to.join("manifest.json");
-    write_json(&file, &manifest, false)?;
     let mut issued = json!({});
+    let mut review = recipe::Review::default();
+    let lut_id = lut.as_ref().and_then(crate::lut::Cube::fingerprint);
+    // Resolve image-dependent edits twice for returns. Peak memory stays at
+    // one decoded photo, and no output directory exists before approval.
+    let mut started = false;
     let process = (|| -> Result<()> {
-        for (id, path, hash, settings, meter, words, spots, background, gradients, align) in &files
-        {
-            let mut image = decode_with_profile(path, camera_profile.as_ref())?;
-            ensure!(
-                digest(path)? == *hash,
-                "Original changed during development"
-            );
-            let mut settings = settings.clone();
-            if *meter {
-                settings["exposure"] = json!(auto_exposure(&image));
+        for checking in [true, false] {
+            if checking && chosen.is_empty() {
+                continue;
             }
-            let matched;
-            let spots = if let Some(reference) = reference.as_ref().filter(|_| *align) {
-                matched = reference.align(&image);
-                tracked += matched.len();
-                skipped += reference.spots.len() - matched.len();
-                &matched
-            } else {
-                spots
-            };
-            let curves = style.as_ref().map(|s| s.resolve(&image));
-            if let Some(size) = edge {
-                image = resize(image, size)
+            if !checking {
+                if let Some(parent) = to.parent() {
+                    fs::create_dir_all(parent)?
+                }
+                fs::create_dir(&to)?;
+                write_json(&file, &manifest, false)?;
+                started = true;
             }
-            crate::retouch::apply(&mut image, spots);
-            backdrop::apply(&mut image, *background, false)?;
-            gradient::apply(&mut image, gradients, None)?;
-            let (count, _) = render(&mut image, &settings, curves.as_deref())?;
-            if let Some(lut) = &lut {
-                lut.apply(&mut image);
+            for (id, path, hash, settings, meter, words, spots, background, gradients, align) in
+                &files
+            {
+                let mut image = decode_with_profile(path, camera_profile.as_ref())?;
+                ensure!(
+                    digest(path)? == *hash,
+                    "Original changed during development"
+                );
+                let mut settings = settings.clone();
+                if *meter {
+                    settings["exposure"] = json!(auto_exposure(&image));
+                }
+                let matched;
+                let spots = if let Some(reference) = reference.as_ref().filter(|_| *align) {
+                    matched = reference.align(&image);
+                    if !checking {
+                        tracked += matched.len();
+                        skipped += reference.spots.len() - matched.len();
+                    }
+                    &matched
+                } else {
+                    spots
+                };
+                let curves = style.as_ref().map(|s| s.resolve(&image));
+                let recipe = if title.is_some() || !chosen.is_empty() {
+                    recipe::fingerprint(
+                        &settings,
+                        json!([spots, background, gradients]),
+                        json!(curves),
+                        &lut_id,
+                        camera_profile.as_ref().map(|p| p.sha256.as_str()),
+                    )?
+                } else {
+                    Value::Null
+                };
+                if checking {
+                    review.add(*id, &chosen[id], recipe);
+                    continue;
+                }
+                if !chosen.is_empty() {
+                    ensure!(
+                        review.current[id]["after"] == recipe,
+                        "Edit changed during rendering. Review favourites again."
+                    );
+                }
+                if let Some(size) = edge {
+                    image = resize(image, size)
+                }
+                crate::retouch::apply(&mut image, spots);
+                backdrop::apply(&mut image, *background, false)?;
+                gradient::apply(&mut image, gradients, None)?;
+                let (count, _) = render(&mut image, &settings, curves.as_deref())?;
+                if let Some(lut) = &lut {
+                    lut.apply(&mut image);
+                }
+                let name = format!("photo-{id:06}.jpg");
+                let dest = to.join(&name);
+                atomic(&dest, &delivery_jpeg(&image)?, false)?;
+                let mut entry =
+                    json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
+                if title.is_none() {
+                    entry["source"] = json!(path.strip_prefix(&dir)?);
+                    entry["adjustments"] = stored(settings);
+                    if *align {
+                        entry["repair_reference"] = json!(args.track_repairs);
+                        entry["matched_repairs"] = json!(spots.len());
+                    }
+                    if !gradients.is_empty() {
+                        entry["gradients"] = json!(gradients);
+                    }
+                    if let Some(b) = background {
+                        entry["backdrop"] = json!(b);
+                    }
+                    if !spots.is_empty() {
+                        entry["spots"] = json!(spots);
+                    }
+                } else {
+                    if words.as_array().is_some_and(|w| !w.is_empty()) {
+                        entry["keywords"] = words.clone();
+                    }
+                    if let Some(faces) = faces_by_id.remove(id) {
+                        entry["people"] = json!(faces);
+                    }
+                    issued[&name] = json!({"id":id,"digest":hash,"recipe":recipe});
+                }
+                manifest["entries"].as_array_mut().unwrap().push(entry);
             }
-            let name = format!("photo-{id:06}.jpg");
-            let dest = to.join(&name);
-            atomic(&dest, &delivery_jpeg(&image)?, false)?;
-            let mut entry =
-                json!({"id":id,"file":name,"sha256":digest(&dest)?,"faces_softened":count});
-            if title.is_none() {
-                entry["source"] = json!(path.strip_prefix(&dir)?);
-                entry["adjustments"] = stored(settings);
-                if *align {
-                    entry["repair_reference"] = json!(args.track_repairs);
-                    entry["matched_repairs"] = json!(spots.len());
-                }
-                if !gradients.is_empty() {
-                    entry["gradients"] = json!(gradients);
-                }
-                if let Some(b) = background {
-                    entry["backdrop"] = json!(b);
-                }
-                if !spots.is_empty() {
-                    entry["spots"] = json!(spots);
-                }
-            } else {
-                if words.as_array().is_some_and(|w| !w.is_empty()) {
-                    entry["keywords"] = words.clone();
-                }
-                if let Some(faces) = faces_by_id.remove(id) {
-                    entry["people"] = json!(faces);
-                }
-                issued[&name] = json!({"id":id,"digest":hash});
+            if checking {
+                review.confirm(args.accept_changes.as_deref())?;
             }
-            manifest["entries"].as_array_mut().unwrap().push(entry);
         }
         if let Some(title) = title {
             let id = uuid::Uuid::new_v4().simple().to_string();
@@ -708,9 +757,25 @@ pub fn batch(
         manifest["completed"] = json!(true);
         Ok(())
     })();
-    write_json(&file, &manifest, true)?;
+    if started {
+        write_json(&file, &manifest, true)?;
+    }
     process?;
+    if let Some(approval) = &args.accept_changes {
+        set_meta(
+            &db,
+            &format!("proof-review:v1:{}", uuid::Uuid::new_v4().simple()),
+            &json!({"review":approval,"photos":review.current,"time":chrono::Utc::now().to_rfc3339()}),
+        )?;
+    }
     let mut report = json!({"rendered":files.len(),"manifest":file});
+    if review.legacy > 0 {
+        eprintln!(
+            "Older proof. Could not verify edits for {} favourites.",
+            review.legacy
+        );
+        report["unverified_edits"] = json!(review.legacy);
+    }
     if reference.is_some() {
         report["tracked_repairs"] = json!(tracked);
         report["unmatched_repairs"] = json!(skipped);

@@ -96,8 +96,13 @@ fn run(
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
     if v["engine"] == "Kehpt Studio" {
+        let warning = v["registration"]
+            .as_array()
+            .and_then(|rows| rows.iter().find_map(|r| r["warning"].as_str()))
+            .map(|msg| format!("\n{msg}"))
+            .unwrap_or_default();
         return Ok(format!(
-            "Saved {} × {} TIFF · {}\n{}",
+            "Saved {} × {} TIFF · {}\n{}{warning}",
             v["width"],
             v["height"],
             v["processor"].as_str().unwrap_or_default(),
@@ -127,6 +132,10 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         ("backup_verified", "Backup files verified"),
         ("already_present", "Already present"),
         ("rendered", "Rendered"),
+        (
+            "unverified_edits",
+            "Older proof · edits could not be verified",
+        ),
         ("tracked_repairs", "Repairs matched"),
         ("unmatched_repairs", "Repairs skipped"),
         ("written", "Sidecars written"),
@@ -1084,7 +1093,38 @@ impl Workspace {
                 "Choose a culled shoot with at least one keeper to create a delivery.",
             );
         }
-        if primary(ui, "Create Delivery", has && dest.is_some()) {
+        let review =
+            if self.error && self.format == 0 && !self.fav.is_empty() && self.task == "develop" {
+                self.message
+                    .split_once("--accept-changes ")
+                    .and_then(|(reason, token)| {
+                        let token = token.trim();
+                        (token.len() == 64 && token.bytes().all(|c| c.is_ascii_hexdigit()))
+                            .then(|| (reason.to_owned(), token.to_owned()))
+                    })
+            } else {
+                None
+            };
+        if let Some((reason, _)) = &review {
+            ui.strong(
+                reason
+                    .trim_start_matches("Error: ")
+                    .split(". No files")
+                    .next()
+                    .unwrap_or("The edits changed."),
+            );
+            if ui.button("Cancel delivery").clicked() {
+                self.error = false;
+                self.message = "Delivery cancelled. No files written.".into();
+                return;
+            }
+        }
+        let label = if review.is_some() {
+            "Deliver current edits"
+        } else {
+            "Create Delivery"
+        };
+        if primary(ui, label, has && dest.is_some()) {
             let path = dest.clone().unwrap();
             let stars = self.stars.to_string();
             let fav = self.fav.clone();
@@ -1121,6 +1161,9 @@ impl Workspace {
             }
             if self.format == 0 && !fav.is_empty() {
                 args.extend(["--favourites", &fav]);
+                if let Some((_, token)) = &review {
+                    args.extend(["--accept-changes", token.as_str()]);
+                }
             }
             let title = self.proof_title.trim().to_string();
             let prices = self.prices.clone();

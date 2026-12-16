@@ -72,19 +72,19 @@ impl<'a> Pyramid<'a> {
         }
     }
 
-    pub(super) fn offset(&self, other: &Self) -> Offset {
+    pub(super) fn offset(&self, other: &Self) -> Option<Offset> {
         if self.limit < 2 {
-            return (0, 0);
+            return None;
         }
         let mut shift = None;
         for (i, (a, b)) in self.levels.iter().zip(&other.levels).enumerate().rev() {
-            shift = Some(search(
+            shift = search(
                 (a.width, a.height),
                 self.limit >> (i + 1),
                 shift,
                 |x, y| a.at(x, y),
                 |x, y| b.at(x, y),
-            ));
+            );
         }
         search(
             (self.image.width() as i32, self.image.height() as i32),
@@ -110,7 +110,7 @@ fn search(
     coarse: Option<Offset>,
     reference: impl Fn(i32, i32) -> f32,
     candidate: impl Fn(i32, i32) -> f32,
-) -> Offset {
+) -> Option<Offset> {
     let mut samples = Vec::new();
     let mut power = 0.;
     // Fixed overlap for every candidate. Stagger the grid to avoid aliasing
@@ -125,7 +125,7 @@ fn search(
         }
     }
     if power < 1. {
-        return (0, 0);
+        return None;
     }
     let score = |(dx, dy): Offset| {
         let (mut dot, mut norm) = (0., 0.);
@@ -138,7 +138,7 @@ fn search(
     };
     let zero = score((0, 0));
     if zero > 0.9999 {
-        return (0, 0);
+        return Some((0, 0));
     }
     let mut best = (0, 0);
     let mut high = zero;
@@ -155,9 +155,13 @@ fn search(
             }
         }
     }
-    if high < 0.24 || high - zero < 0.025 {
-        (0, 0)
+    if high < 0.24
+        || best.0.abs() == limit
+        || best.1.abs() == limit
+        || (best != (0, 0) && high - zero < 0.025)
+    {
+        None
     } else {
-        best
+        Some(best)
     }
 }

@@ -38,10 +38,14 @@ fn reject_wrong_scale_corruption_and_non_finite_samples() -> Result<()> {
     let grid = Tiles::new(&[1, 3, 64, 64])?;
     let mut output = Rgb32FImage::new(1, 1);
     let mut tile = vec![0.5; 3 * 64 * 64];
-    assert!(grid.blend(&mut output, (0, 0), 1, 2, &tile).is_err());
+    assert!(grid
+        .blend(&mut output, (0, 0), Window::new((1, 1), 0, 0, 1), 2, &tile)
+        .is_err());
     for bad in [f32::NAN, f32::INFINITY, 255.] {
         tile[0] = bad;
-        assert!(grid.blend(&mut output, (0, 0), 1, 1, &tile).is_err());
+        assert!(grid
+            .blend(&mut output, (0, 0), Window::new((1, 1), 0, 0, 1), 1, &tile)
+            .is_err());
     }
     Ok(())
 }
@@ -118,7 +122,13 @@ fn round_trip(width: u32, height: u32, native: usize, scale: u32) -> Result<()> 
             for (i, value) in tile.iter_mut().enumerate() {
                 *value = input[(i / side / native) * grid.side + i % side / native];
             }
-            grid.blend(&mut output, origin, scale as usize, native, &tile)?;
+            grid.blend(
+                &mut output,
+                origin,
+                Window::new((width, height), 0, 0, scale as usize),
+                native,
+                &tile,
+            )?;
         }
     }
     for (x, y, pixel) in output.enumerate_pixels() {
@@ -148,7 +158,13 @@ fn enhancement_reduction_averages_light_instead_of_encoded_values() -> Result<()
     let grid = Tiles::new(&[1, 3, 64, 64])?;
     let stripe: Vec<_> = (0..3 * 128 * 128).map(|i| (i % 2) as f32).collect();
     let mut result = Rgb32FImage::new(1, 1);
-    grid.blend(&mut result, (0, 0), 1, 2, &stripe)?;
+    grid.blend(
+        &mut result,
+        (0, 0),
+        Window::new((1, 1), 0, 0, 1),
+        2,
+        &stripe,
+    )?;
     assert_eq!(result[(0, 0)], Rgb([0.5; 3]));
     Ok(())
 }
@@ -191,6 +207,42 @@ fn restoration_models_reduce_seeded_flat_field_noise() -> Result<()> {
         assert_eq!(partial.dimensions(), result.dimensions());
         for ((&src, &full), &half) in original.iter().zip(result.iter()).zip(partial.iter()) {
             assert!(((src + full) * 0.5 - half).abs() < 1e-5, "{mode}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn shifted_preview_matches_export_even_for_position_dependent_model() -> Result<()> {
+    let grid = Tiles::new(&[1, 3, 64, 64])?;
+    let image = Rgb32FImage::from_fn(217, 193, |x, y| Rgb([((x * 3 + y) % 137) as f32 / 137.; 3]));
+    for task in [Task::Denoise, Task::Upscale] {
+        let scale = task.output_scale();
+        let render = |rect| {
+            render_tiles(&image, task, &grid, rect, |input, out, origin, window| {
+                let side = grid.side * scale;
+                let tile: Vec<_> = (0..3 * side * side)
+                    .map(|i| {
+                        0.5 * input[i / side / scale * grid.side + (i % side) / scale]
+                            + 0.3 * input[0]
+                            + (i % 7) as f32 / 50.
+                    })
+                    .collect();
+                grid.blend(out, origin, window, scale, &tile)
+            })
+        };
+        let full = render([0, 0, 217, 193])?;
+        for rect in [
+            [37, 53, 93, 99],
+            [151, 131, 66, 62],
+            [40, 40, 1, 1],
+            [0, 0, 39, 38],
+        ] {
+            let [x, y, w, h] = rect.map(|n| n * scale as u32);
+            assert_eq!(
+                render(rect)?,
+                imageops::crop_imm(&full, x, y, w, h).to_image()
+            );
         }
     }
     Ok(())

@@ -54,6 +54,23 @@ fn triple(words: &[&str]) -> Result<[f32; 3]> {
 // domain. Both the browser and FFmpeg interpolate this same RGB byte table.
 pub const VIDEO_SIZE: u32 = 65;
 impl Cube {
+    // Ignore comments and paths. The interpolation axes encode DOMAIN_MIN/MAX.
+    pub fn fingerprint(&self) -> Option<String> {
+        if self.strength == 0 {
+            return None;
+        }
+        let mut hash = Sha256::new();
+        hash.update([self.strength]);
+        for sample in self.samples.iter().flatten() {
+            hash.update(sample.to_le_bytes());
+        }
+        for &(offset, weight) in self.axes.iter().flatten() {
+            hash.update((offset as u64).to_le_bytes());
+            hash.update(weight.to_le_bytes());
+        }
+        Some(format!("{:x}", hash.finalize()))
+    }
+
     pub fn video_grid(&self) -> Vec<u8> {
         let n = VIDEO_SIZE;
         let mut image = RgbImage::from_fn(n * n, n, |x, y| {

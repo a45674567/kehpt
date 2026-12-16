@@ -522,7 +522,9 @@ function gradientControls(){
   el('solid-background').setAttribute('aria-pressed',String(!!g.solid));
   el('local-soft-label').textContent=g.solid?'Tolerance':g.shape==='matte'?'Brush feather':'Feather';
   if(g.solid&&!drawing&&!pen)el('gradient-help').textContent='Sample an even background. Increase tolerance to remove more nearby colours. Check clothing and hair with Show mask.';
-  el('refine-edges').hidden=g.shape!=='subject';
+  el('refine-edges').hidden=!['subject','matte'].includes(g.shape);
+  el('refine-edges').textContent=g.shape==='matte'?'Follow colour edges':'Refine edges';
+  el('refine-edges').title=g.shape==='matte'?'Use local colour contrast without running a model. Check fine detail at export size.':'Recover fine strands and gaps near contrasting edges';
   el('refine-edges').setAttribute('aria-pressed',String(!!g.refine));
   el('sample-pattern').hidden=g.shape!=='subject'||!g.refine;
   el('sample-pattern').setAttribute('aria-pressed',String(!!g.pattern));

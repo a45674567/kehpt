@@ -2,6 +2,70 @@
 
 This guide covers [Desktop RC 8](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.8). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
+## Changes on main after RC 8
+
+These features need a build from main. The RC 8 installers predate them.
+
+### Import a selection and resume it
+
+Use a UTF-8 text file with one photo path per line, relative to the card. Keep the original spelling and spaces. Include the photo, and Kehpt finds its XMP sidecars. The desktop contact sheet still imports the whole card. The selection and resume controls are currently in the CLI.
+
+```sh
+printf '%s\n' 'DCIM/100NIKON/DSC_0042.NEF' 'DCIM/100NIKON/DSC_0042.JPG' > picks.txt
+kehpt import CARD LIBRARY --backup BACKUP --select picks.txt --skip-paired-jpegs --dry-run
+kehpt import CARD LIBRARY --backup BACKUP --select picks.txt --skip-paired-jpegs
+```
+
+Check the exclusions before confirming. A JPEG selected by itself stays in the import. When both members of an unambiguous pair are selected, the skip option leaves the JPEG and its JPEG-only XMP on the card. Shared XMP follows the RAW. A dry run creates no files.
+
+Before copying, Kehpt saves a plan under `LIBRARY/kehpt_import_logs`. Keep the original `selection-…json` file and its name. To retry, use its path from `selection_manifest` with the same destinations. Use only plans from your own import logs. The checksum in the filename detects changes but does not authenticate the author.
+
+```sh
+kehpt import CARD LIBRARY --backup BACKUP --resume PLAN
+kehpt verify-import SUMMARY --library LIBRARY --backup BACKUP
+```
+
+Use the latest attempt’s `summary.json` for verification. The plan fixes filenames and checks the bytes of all selected photos and sidecars before retrying. Additional photos on the card stay outside the job. A missing source, different photo or backup conflict stops the retry. Each attempt keeps a separate report. If an existing library edit cannot safely be reused, Kehpt leaves it untouched and reports `needs_review: true` and `completed: false`. Keep the card and compare the sidecars before deciding which edit to retain.
+
+The contact sheet checks a hint from the folder, ordered filenames and sampled file metadata on page changes. A changed hint returns to page one and clears the focused photo. Two cards with identical metadata can share that hint. Only import verifies file contents.
+
+### Review a shortlist and gather an album
+
+Run `kehpt eval SHOOT PICKS --strict` on a fresh automatic cull. The grouping ceiling estimates the most reference picks the grouping rules allow before quota and stars. If two references share an ordinary burst, one is out of reach. A different winner can miss both. The report separates these as `group_limit_misses` and `other_misses`. Protected bracket members are exempt. Incomplete, manually changed or inconsistent results cannot support the estimate.
+
+Album membership records the chosen file checksum when available. Rescanning a drive preserves that choice even if a filename now contains different bytes. Run a dry check before copying.
+
+```sh
+kehpt library gather ClientA OUTPUT --dry-run
+kehpt library pin ClientA 42 --digest REVIEWED_SHA256
+kehpt library gather ClientA OUTPUT
+```
+
+The dry check lists unresolved members together. Reconnect missing drives and rescan changed files. For a replacement or a membership created without a checksum, inspect the current photo before confirming the digest. Supply at least the first 12 hexadecimal digits. An album check that finds a conflict creates no output. Older builds cannot enforce these pins.
+
+### Deliver client favourites
+
+A new proof saves a private fingerprint in the shoot database for each issued photo. It covers resolved adjustments, repairs, local masks, style curves, LUT and camera profile. The comparison ignores output size. Keep that database with the shoot.
+
+If edits changed or an older proof lacks a fingerprint, delivery pauses before creating a folder. Review the edit and choose **Deliver current edits** or **Cancel delivery**. In the CLI, repeat the same command with the displayed `--accept-changes` token. The token covers exactly the reviewed gallery, favourites and recipes. A changed original always blocks delivery. A matching recipe cannot guarantee identical pixels at different sizes or across decoder versions.
+
+### Check fine detail and alignment
+
+- AI detail previews now use the full export tile positions, neighbouring source pixels and blend weights. The preview processes only tiles that contribute to the padded crop.
+- For a saved subject matte, **Follow colour edges** uses local foreground and background colours at the current render resolution. It requires no model download. Check highlights and transparent edges at export size. Paint and Erase still take precedence. Leave this off if the subject and background share colours. Earlier builds cannot read a matte saved with refinement enabled.
+- HDR, fusion and focus stacks stop when the engine cannot establish a shift. For a fixed camera with verified framing, choose **Fixed tripod · skip alignment** or pass `--assume-aligned`. This also skips focus breathing compensation. Scene checks still run. The TIFF recipe and CLI output include an 8 × 8 overlap check for stacks and panoramas. Its warnings flag local changes or insufficient detail for visual review.
+
+### Measure exact semantic search
+
+Set `KEHPT_SEARCH_PROFILE=1` for a semantic query to print phase timings and vector counts to standard error. Encoder startup is included in preparation. Vector comparison time is included in SQL time. The diagnostic line omits paths, descriptions and embeddings.
+
+```sh
+KEHPT_SEARCH_PROFILE=1 kehpt library find --semantic --similar 42
+cargo test --locked -p kehpt --bin kehpt seeded_catalogue_latency -- --ignored --nocapture
+```
+
+The offline benchmark seeds 100,000 synthetic 512-dimensional vectors in SQLite memory, mixing current and legacy encodings. It checks the top ten on repeated searches and counts scoring calls. Set `KEHPT_BENCH_ASSETS` from 2,000 to 1,000,000 to vary the workload. The first query and ten warm queries measure this build on this machine. They do not measure text encoding, cold disk access or relevance to a photographer.
+
 ## Import and monitor jobs
 
 Choose a card or drop a folder on Import. The first contact sheet starts filling while Kehpt counts the files. Use the arrows or Page Up and Page Down for the next 12 photos. Select a thumbnail to enlarge it and press Escape to return. An unreadable preview keeps its place in the sheet. Paging through an unindexed card can take time.

@@ -23,6 +23,7 @@ mod photo;
 mod places;
 mod preset;
 mod recovery;
+mod registration_check;
 mod reports;
 mod retouch;
 mod stack;

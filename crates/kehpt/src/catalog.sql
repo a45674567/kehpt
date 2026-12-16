@@ -97,3 +97,22 @@ CREATE TABLE IF NOT EXISTS visual_searches (
  CHECK((similar IS NULL)=(reference_key IS NULL)),
  CHECK(similar IS NOT NULL OR negative IS NOT NULL),
  CHECK(negative IS NULL OR mode IS 'semantic'));
+
+-- Keep the bytes chosen for an album independent of later path rescans.
+-- Historical memberships have no trustworthy baseline. Never backfill them.
+CREATE TABLE IF NOT EXISTS album_pins (
+ asset INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+ album TEXT NOT NULL COLLATE NOCASE,
+ digest TEXT NOT NULL CHECK(length(digest)=64),
+ basis TEXT NOT NULL,
+ PRIMARY KEY(asset,album));
+CREATE TRIGGER IF NOT EXISTS pin_album_insert AFTER INSERT ON labels
+ WHEN NEW.kind='album' BEGIN
+ INSERT OR IGNORE INTO album_pins(asset,album,digest,basis)
+ SELECT NEW.asset,NEW.name,digest,'catalogue' FROM assets
+ WHERE id=NEW.asset AND length(digest)=64;
+END;
+CREATE TRIGGER IF NOT EXISTS pin_album_delete AFTER DELETE ON labels
+ WHEN OLD.kind='album' BEGIN
+ DELETE FROM album_pins WHERE asset=OLD.asset AND album=OLD.name;
+END;

@@ -51,6 +51,7 @@ pub struct Studio {
     zoom: bool,
     gpu: bool,
     float: bool,
+    tripod: bool,
     before: Option<egui::TextureHandle>,
     after: Option<egui::TextureHandle>,
     due: Option<Instant>,
@@ -67,6 +68,7 @@ impl Studio {
             self.mode = 4;
         }
         self.inputs = files;
+        self.tripod = false;
         self.neutral = None;
         self.picking = false;
         self.point = None;
@@ -123,6 +125,9 @@ impl Studio {
                     "--strength={}",
                     f32::from(self.strength.unwrap_or(100)) / 100.
                 ));
+            }
+            if self.tripod && matches!(mode, "hdr" | "fusion" | "focus") {
+                args.push("--assume-aligned".into());
             }
             if self.gpu {
                 args.push("--gpu".into());
@@ -386,6 +391,7 @@ impl Studio {
             });
         }
         if self.mode != old {
+            self.tripod = false;
             self.picking = false;
             self.point = None;
             self.refresh(true);
@@ -466,6 +472,11 @@ impl Studio {
                     },
                 );
             }
+        }
+        if matches!(self.mode, 4..=6)
+            && super::theme::check(ui, &mut self.tripod, "Fixed tripod · skip alignment").changed()
+        {
+            self.refresh(false);
         }
         if matches!(self.mode, 4 | 5) {
             label(ui, "Exposure stops in order");

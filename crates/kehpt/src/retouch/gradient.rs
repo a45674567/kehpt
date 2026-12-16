@@ -1,6 +1,6 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
-use super::subject::{Guide, Selection, Solid};
+use super::subject::{Guide, MatteEdges, Selection, Solid};
 use crate::matte::Matte;
 use anyhow::{ensure, Result};
 use image::{GrayImage, RgbImage};
@@ -177,8 +177,8 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
         ensure!(
             valid
                 && (matches!(g.shape, Shape::Matte) == g.matte.is_some())
-                && (!g.refine || matches!(g.shape, Shape::Subject))
-                && (!g.pattern || g.refine)
+                && (!g.refine || matches!(g.shape, Shape::Subject | Shape::Matte))
+                && (!g.pattern || (g.refine && matches!(g.shape, Shape::Subject)))
                 && (!g.solid || (matches!(g.shape, Shape::Subject) && !g.refine))
                 && (1..=100).contains(&g.feather)
                 && (-4.0..=4.0).contains(&g.exposure)
@@ -192,7 +192,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
 enum Subject<'a> {
     Guided(&'a Guide, Selection),
     Solid(Solid),
-    Matte(GrayImage, [f32; 2]),
+    Matte(GrayImage, [f32; 2], Option<MatteEdges<'a>>),
 }
 
 struct Mask<'a> {
@@ -219,7 +219,10 @@ impl<'a> Mask<'a> {
                 pixels.width() as f32 / w as f32,
                 pixels.height() as f32 / h as f32,
             ];
-            Some(Subject::Matte(pixels, scale))
+            let edges = guide
+                .filter(|_| g.refine)
+                .map(|guide| guide.matte_edges(&pixels));
+            Some(Subject::Matte(pixels, scale, edges))
         } else {
             guide
                 .filter(|_| matches!(g.shape, Shape::Subject))
@@ -268,7 +271,7 @@ impl<'a> Mask<'a> {
                 match &self.subject {
                     Some(Subject::Guided(guide, mask)) => guide.sample(mask, x, y, p),
                     Some(Subject::Solid(key)) => key.sample(p),
-                    Some(Subject::Matte(plane, [sx, sy])) => {
+                    Some(Subject::Matte(plane, [sx, sy], edges)) => {
                         let (w, h) = plane.dimensions();
                         let u = (x * sx - 0.5).clamp(0., (w - 1) as f32);
                         let v = (y * sy - 0.5).clamp(0., (h - 1) as f32);
@@ -279,7 +282,10 @@ impl<'a> Mask<'a> {
                             l + (r - l) * u.fract()
                         };
                         let top = row(b);
-                        (top + (row((b + 1).min(h - 1)) - top) * v.fract()) / 255.
+                        let base = (top + (row((b + 1).min(h - 1)) - top) * v.fract()) / 255.;
+                        edges
+                            .as_ref()
+                            .map_or(base, |edge| edge.sample(x, y, p, base))
                     }
                     None => self.base(x, y),
                 }
@@ -339,7 +345,7 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
     ensure!(w > 0 && h > 0, "Empty local adjustment image");
     let guide = gradients
         .iter()
-        .any(|g| matches!(g.shape, Shape::Subject))
+        .any(|g| g.refine || matches!(g.shape, Shape::Subject))
         .then(|| Guide::new(photo));
     let masks: Vec<_> = gradients
         .iter()
