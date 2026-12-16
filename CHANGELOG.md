@@ -2,6 +2,7 @@
 
 ## Desktop 0.5.0-rc.7
 
+- Run Kehpt on Fedora and compatible x86-64 Linux desktops with the [portable AppImage](NATIVE.md#run-the-linux-appimage).
 - Stop an import after the current photo, its sidecars and any backup finish verification. Run the same import again to reuse verified copies.
 - Save Library searches with a reference image and positive or negative descriptions. Kehpt warns if the reference has changed.
 - Dismiss a suggested pair of similar photos and restore it later. Exact checksum matches stay visible.

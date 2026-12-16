@@ -14,9 +14,10 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 | --- | --- | --- |
 | macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
 | Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
 | Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
 
-**Before installing**, [verify the download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify the download](NATIVE.md#desktop-preview) using the [AppImage checksum](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage.sha256) or, for the other packages, [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
 ## New in RC 7
 

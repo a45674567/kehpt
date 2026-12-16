@@ -46,6 +46,12 @@ The **Tests** workflow builds and checks desktop installers independently of the
 cargo test --locked --offline --release --workspace --test installed --test workflows -- --include-ignored
 ```
 
+### Linux AppImage
+
+After `bash tools/desktop/linux.sh`, run `bash tools/desktop/appimage.sh` with squashfs-tools installed. It repackages the tested amd64 DEB. Run `bash tools/desktop/test-appimage.sh` with Docker to check the CLI, engine and desktop window in Fedora 44 as an unprivileged user without FUSE. On a desktop, also launch the file normally and test the file chooser, external drives and browser handoff.
+
+For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
+
 ### Browser integration on Linux
 
 Build the Rust release engine, install FFmpeg with libx264 and AAC, and use Node.js 20 or newer with Chrome or Chromium that supports H.264. From the repository root, run the following commands. Set `CHROME_BIN` to your browser executable.

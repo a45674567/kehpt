@@ -52,11 +52,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri libraw-dev ffmpeg rclone
+          sudo apt-get install -y xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri libraw-dev ffmpeg rclone squashfs-tools
           cargo test --release --locked --offline -p kehpt --test system_raw -- --ignored
           cargo test --release --locked --offline --workspace --test video -- --ignored
           cargo test --release --locked --offline -p kehpt --test cloud -- --ignored
           bash tools/desktop/linux.sh
+      - name: Package the AppImage and launch it on Fedora 44
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          bash tools/desktop/appimage.sh
+          bash tools/desktop/test-appimage.sh
       - name: Exercise Develop and video playback in Chrome
         if: runner.os == 'Linux'
         timeout-minutes: 3

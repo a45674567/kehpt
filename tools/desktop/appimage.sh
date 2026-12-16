@@ -36,16 +36,17 @@ cp "$desktop" "$dir/kehpt.desktop"
 cp "$dir/usr/share/icons/hicolor/256x256/apps/kehpt.png" "$dir/kehpt.png"
 ln -s kehpt.png "$dir/.DirIcon"
 
-# Static AppImage type 2 runtime. The upstream continuous asset can change.
-# Fail closed on a new binary until its source and digest have been reviewed.
+# Upstream replaces its continuous runtime on each build. Keep using the
+# reviewed ELF prefix of the RC 7 AppImage, pinned to the upstream digest.
 revision=fedfad51acc2860b2916a1eef32ba4a500ff31ef
 fetch() {
   local url=$1 expected=$2 dest=$3
-  curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$url" -o "$dest"
+  shift 3
+  curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$@" "$url" -o "$dest"
   echo "$expected  $dest" | sha256sum --check
 }
-fetch https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 \
-  617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46 "$work/runtime"
+fetch https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage \
+  617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46 "$work/runtime" --range 0-944631
 fetch "https://raw.githubusercontent.com/AppImage/type2-runtime/$revision/LICENSE" \
   aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1 "$bin/notices/AppImage-LICENSE"
 printf 'Runtime source and build instructions\nhttps://github.com/AppImage/type2-runtime/tree/%s\n' \

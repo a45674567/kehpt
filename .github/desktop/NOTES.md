@@ -10,12 +10,13 @@
 
 ### Install or upgrade
 
-Back up the complete shoot and catalogue before upgrading. Quit Kehpt and verify your download against **SHA256SUMS**.
+Back up the complete shoot and catalogue before upgrading. Quit Kehpt and verify the AppImage with its [separate checksum](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage.sha256). For the other packages, use **SHA256SUMS**.
 
 | Platform | Download and install |
 | --- | --- |
 | macOS on Apple silicon | Open **Kehpt-macOS-arm64.dmg** and drag Kehpt to Applications. |
 | Windows x64 | Run **Kehpt-Windows-x64.exe** under your usual account. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible Linux x86-64 | Download the [AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage). Run `chmod +x Kehpt-Linux-x86_64.AppImage` and then `./Kehpt-Linux-x86_64.AppImage`. Requires glibc 2.39+ and X11 or XWayland. [Running without FUSE](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#run-the-linux-appimage) |
 | Ubuntu 24.04 amd64 | In the download folder, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
 
 **This is a prerelease.** The Mac app is ad hoc signed and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block installation.

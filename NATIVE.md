@@ -17,12 +17,13 @@ This guide covers [Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag
 
 ## Desktop preview
 
-Download the installer for your system and SHA256SUMS from [Releases](https://github.com/a45674567/kehpt/releases). Check the installer digest with `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in Windows PowerShell or `sha256sum FILE` on Linux. Stop if it differs. The macOS app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews. Follow your organization's software policy.
+For the portable Linux version, follow the [AppImage steps](#run-the-linux-appimage). For other packages, download the installer for your system and SHA256SUMS from [Releases](https://github.com/a45674567/kehpt/releases). Check the installer digest with `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in Windows PowerShell or `sha256sum FILE` on Linux. Stop if it differs. The macOS app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews. Follow your organization's software policy.
 
 | System | Install and start | Remove |
 | --- | --- | --- |
 | Apple silicon Mac | Open the DMG, drag Kehpt to Applications, eject the disk image and open Kehpt. | Quit Kehpt and move the app to Trash. |
 | Windows x64 | Run the EXE as your user, then open Kehpt from Start. Requires the Microsoft Visual C++ x64 runtime and OpenGL graphics drivers. | Use Installed apps. |
+| Linux x86-64 AppImage | [Verify and run the AppImage](#run-the-linux-appimage) as your usual user. | Quit and delete the AppImage. |
 | Ubuntu 24.04 amd64 | Run `sudo apt install ./Kehpt-Linux-amd64.deb` in Downloads, then select Kehpt in the launcher. Use an X11 or XWayland desktop with a file chooser portal. | Run `sudo apt remove kehpt`. |
 
 1. In **Cull**, open a backed-up shoot, set the genre and target, then choose **Cull Shoot**.
@@ -30,6 +31,20 @@ Download the installer for your system and SHA256SUMS from [Releases](https://gi
 3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create Delivery**.
 
 The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
+
+## Run the Linux AppImage
+
+Download the [RC 7 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage) and its [SHA-256 file](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.7/Kehpt-Linux-x86_64.AppImage.sha256) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
+
+```sh
+sha256sum -c Kehpt-Linux-x86_64.AppImage.sha256 &&
+chmod +x Kehpt-Linux-x86_64.AppImage &&
+./Kehpt-Linux-x86_64.AppImage
+```
+
+Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
+
+The RC 7 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Review and Develop open in your default browser.
 
 ## Upgrade or restore the desktop app
 
@@ -39,6 +54,7 @@ This preview is **0.5.0-rc.7**. Check the installed version with `kehpt --versio
 | --- | --- | --- |
 | Apple silicon Mac | Quit Kehpt. Move the old app to a backup folder. Drag the new app from the DMG to Applications and eject the DMG. | Quit, move the new app out of Applications and move the previous app back. |
 | Windows x64 | Quit and run the verified installer under the same Windows account. Keep the current installation folder. | Quit and run the earlier installer in the same folder. |
+| Linux AppImage | Quit, keep the old file in a separate folder and verify the new download before launching it. | Quit and run the saved AppImage. |
 | Ubuntu 24.04 amd64 | Quit and run `sudo apt install ./Kehpt-Linux-amd64.deb` with the new file. | From the folder containing the verified earlier file, run `sudo apt install --allow-downgrades ./Kehpt-Linux-amd64.deb` and review the proposed changes. |
 
 Replacing the executable leaves the project and catalogue in place. If you also need to restore data, keep any edits made after the upgrade separate. Restore the project and catalogue backups together to their original paths with Kehpt closed. Check several ratings, saved edits and offline albums before resuming work.
@@ -51,7 +67,8 @@ The desktop app and its command line use the same packaged RAW decoder. No extra
 | --- | --- |
 | Apple silicon Mac | `/Applications/Kehpt.app/Contents/MacOS/kehpt --version` |
 | Windows PowerShell, default installation | `& "$env:LOCALAPPDATA\Programs\Kehpt\kehpt.exe" --version` |
-| Ubuntu | `/usr/bin/kehpt --version` |
+| Linux AppImage | `./Kehpt-Linux-x86_64.AppImage --cli --version` |
+| Ubuntu DEB | `/usr/bin/kehpt --version` |
 
 ## Install the CLI
 
