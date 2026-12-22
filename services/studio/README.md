@@ -48,6 +48,10 @@ The invitation returns an ID and a secret fragment. Append the fragment, includi
 - **Automation** keeps a private audit history and queues non-internal event references. `studio notify` sends to one operator-configured HTTPS endpoint using `KEHPT_WEBHOOK_URL` and a secret of at least 32 characters in `KEHPT_SIGNING_KEY`. Optional `--slack` changes the payload format. The receiver must check the SHA-256 HMAC of the exact body and deduplicate the event ID. There is one shared queue and delivery is at least once. Do not use this command without permission to send. The automated tests do not send messages.
 - **Identity** supports optional signed bearer validation for named accounts and a limited SCIM User interface. Install `identity-requirements.txt`. Configure the same HTTPS issuer, audience and pinned RSA public key file in `KEHPT_OIDC_ISSUER`, `KEHPT_OIDC_AUDIENCE` and `KEHPT_OIDC_PUBLIC_KEY` for invite and serve. Use `studio access person SUBJECT enable` before `invite --account SUBJECT`. With identity configured, an API client must supply the matching bearer token at session creation. The demo page supports invitation-only sessions. A separate high-entropy `KEHPT_SCIM_SECRET` enables bearer-authenticated POST, GET and PUT under `/scim/v2/Users`. Deactivating a subject disables their invitations. No SAML login, browser redirect flow, key discovery or complete SCIM implementation is claimed.
 
+## Save a working file
+
+The [edit guide](../../docs/OML-EDITS.md) covers time-limited local leases, offboarding and conflict review. Use `edit begin` on the current revision, then `edit save` for one sidecar, document or timeline. If interrupted, inspect `edit status` and use `edit recover` for a prepared candidate. Exit code 3 means the save was retained as a conflict. Try `python3 services/studio/rehearse_edits.py CaptionTrial` to export both outcomes and their original. Remote mounts remain read-only.
+
 ## Storage and recovery
 
 ```sh

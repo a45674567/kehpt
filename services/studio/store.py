@@ -58,6 +58,29 @@ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,rev TEXT,fid TEXT,digest TE
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,stamp INTEGER,actor TEXT,action TEXT,detail TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,grant_id TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS people(subject TEXT PRIMARY KEY,active INTEGER);
+CREATE TABLE IF NOT EXISTS edits(
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, base TEXT NOT NULL, path TEXT NOT NULL,
+    editor TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL, fence TEXT,
+    revision TEXT UNIQUE, seal TEXT, digest TEXT, previous TEXT);
+CREATE INDEX IF NOT EXISTS edit_lookup ON edits(project,path,state);
+-- Both the operator CLI and SCIM replace rows on deactivation. Re-enabling
+-- an account must never restore its previous right to advance a project.
+CREATE TRIGGER IF NOT EXISTS edit_disable AFTER INSERT ON people WHEN NEW.active=0
+BEGIN
+    UPDATE edits SET state='revoked',fence='account disabled'
+        WHERE editor=NEW.subject AND state IN ('open','ready');
+END;
+-- Remember an intervening head change even if someone later restores the base.
+CREATE TRIGGER IF NOT EXISTS edit_publish AFTER INSERT ON heads
+BEGIN
+    UPDATE edits SET fence='head changed' WHERE project=NEW.project
+        AND state IN ('open','ready') AND base<>NEW.rev AND fence IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS edit_choose AFTER UPDATE OF rev ON heads WHEN OLD.rev<>NEW.rev
+BEGIN
+    UPDATE edits SET fence='head changed' WHERE project=NEW.project
+        AND state IN ('open','ready') AND fence IS NULL;
+END;
 CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,body TEXT,sent INTEGER DEFAULT 0);
 """
 
@@ -174,6 +197,13 @@ class Vault:
         return self.root / "packages" / row["seal"]
 
     def publish(self, file, limit=None, dry=False):
+        if dry:
+            return self._publish(file, limit, dry=True)
+        with self.exclusive():
+            return self._publish(file, limit)
+
+    def _publish(self, file, limit=None, dry=False, *, edit=None):
+        """Caller holds the publication lock for all writes."""
         file = Path(file).absolute()
         data, graph, project, files = snapshot(file)
         rev, pid, seal = project["revision"], project["id"], sha(data)
@@ -182,7 +212,7 @@ class Vault:
         if dry:
             return dict(result, state="estimate")
         require(limit is None or total <= limit, "Job exceeds byte budget")
-        with self.exclusive(), self.connect() as db:
+        with self.connect() as db:
             prior = db.execute(
                 "SELECT seal FROM revisions WHERE rev=?", (rev,)
             ).fetchone()
@@ -190,6 +220,13 @@ class Vault:
                 require(prior[0] == seal, "Existing revision has different content")
                 self.check(rev)
                 return dict(result, state="already stored")
+            pending = db.execute(
+                "SELECT id FROM edits WHERE revision=?", (rev,)
+            ).fetchone()
+            require(
+                not pending or pending["id"] == edit,
+                "Use edit recover for a journaled revision",
+            )
             current = db.execute(
                 "SELECT rev FROM heads WHERE project=?", (pid,)
             ).fetchone()
@@ -213,7 +250,6 @@ class Vault:
                 for path, _, _ in os.walk(stage, topdown=False):
                     syncdir(path)
                 os.rename(stage, dest)
-                syncdir(dest.parent)
             else:
                 # Replay after an interruption between the durable rename and DB commit.
                 require(
@@ -221,6 +257,20 @@ class Vault:
                     "Interrupted list differs",
                 )
                 oml.process(graph, None, {"package": dest})
+            # Also sync the two directory entries when retrying a rename.
+            syncdir(dest.parent)
+            syncdir(stage.parent)
+            db.execute("BEGIN IMMEDIATE")
+            if edit:
+                from edits import finish
+
+                conflict = finish(db, edit, rev, seal, current[0] if current else None)
+            elif current and not conflict:
+                from edits import overlaps
+
+                if overlaps(db, pid, files):
+                    conflict = True
+                    result["reason"] = "active file lock"
             db.execute(
                 "INSERT INTO revisions VALUES(?,?,?,?)",
                 (rev, pid, seal, int(time.time())),
@@ -332,6 +382,13 @@ class Vault:
             dest.executemany(
                 "UPDATE revisions SET created=? WHERE rev=? AND seal=?",
                 source.execute("SELECT created,rev,seal FROM revisions"),
+            )
+            # Only committed receipts are portable. A restore grants no locks.
+            dest.executemany(
+                "INSERT INTO edits VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                source.execute(
+                    "SELECT * FROM edits WHERE state IN ('current','conflict')"
+                ),
             )
             # Transactions on the source ensure that notes, views and pointers agree.
             for table in (

@@ -1,0 +1,38 @@
+{
+  "fixture": "Synthetic video and captions. Linux local filesystem. One timed trial.",
+  "scope": "Restore includes copying the isolated backup, opening the workspace, checking the head and verifying all package bytes. Export time excluded.",
+  "backupMs": 45.551,
+  "restoreMs": 9.652,
+  "verifiedRevisions": 3,
+  "verifiedFiles": 6,
+  "committedEditsAtBackup": 2,
+  "recoveredEdits": 2,
+  "lostAtSnapshot": 0,
+  "afterBackupExcluded": 1,
+  "restoredActiveLocks": 0,
+  "expiredSave": "conflict",
+  "packages": {
+    "Original": {
+      "revision": "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3",
+      "parents": [],
+      "manifestSha256": "26bb7b74695e0f3a6a7c4735b1302080067c7dddf9f4c2e3fbb38cf52b9f002c",
+      "captionsSha256": "f7120213f5176eeed0cb928d060d21c8f88cf8d2ce3c981a47e7371d2cbf4cd9"
+    },
+    "Current": {
+      "revision": "urn:uuid:601b6600-4d7c-46c9-b86c-8f459f19fc4e",
+      "parents": [
+        "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3"
+      ],
+      "manifestSha256": "5d9d656452ae18b5aecc8e804e4e0b52be26a248b785f941531415598d8a15c8",
+      "captionsSha256": "680eb52cae79c8804589952c663c42b05576a1757772c8f1e34629ea3c2bc9de"
+    },
+    "Conflict": {
+      "revision": "urn:uuid:8498ad05-1a52-4c7c-a967-7765932cdf7c",
+      "parents": [
+        "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3"
+      ],
+      "manifestSha256": "714c528ae1073db50d33a532ba3771316129937016893982f58f098374e04b76",
+      "captionsSha256": "e0f162fc99f8161bba1306625242d93b89ef80ff5477fca5cd67236fc3bac21b"
+    }
+  }
+}
