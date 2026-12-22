@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS appearances(
  start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL CHECK(end_ms>start_ms AND start_ms>=0),
  UNIQUE(consent,start_ms,end_ms));
 CREATE TABLE IF NOT EXISTS views(name TEXT PRIMARY KEY,query TEXT,fields TEXT);
+CREATE TABLE IF NOT EXISTS review_drives(project TEXT PRIMARY KEY,drive TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_policy(
+    id TEXT PRIMARY KEY,drive TEXT,project TEXT,folder TEXT,fid TEXT,subject TEXT,guests INTEGER NOT NULL,
+    permission TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS grants(id TEXT PRIMARY KEY,token TEXT UNIQUE,rev TEXT,scope TEXT,
     role TEXT,expires INTEGER,enabled INTEGER,passhash TEXT,brand TEXT,subject TEXT);
 CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,rev TEXT,fid TEXT,digest TEXT,author TEXT,
@@ -374,6 +378,8 @@ class Vault:
             )
             # Transactions on the source ensure that notes, views and pointers agree.
             for table in (
+                "review_drives",
+                "review_policy",
                 "heads",
                 "assets",
                 "spans",

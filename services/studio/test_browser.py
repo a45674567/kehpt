@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import demo
+import policy
 import review
 import uvicorn
 from store import Vault
@@ -48,6 +49,8 @@ def test():
             attachments=True,
             handle="editor",
         )
+        project, proof_rev, files = demo.collection(v, parent)
+        client_invitation = demo.client_invite(v, proof_rev, files)
         single = review.invite(v, rev, [fid], "viewer")
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
@@ -269,6 +272,67 @@ def test():
                         page.wait_for_selector("#layout")
                     page.click("#leave")
                     page.wait_for_selector("#login")
+                    page.close()
+                    gallery = context.new_page()
+                    gallery.set_default_timeout(5000)
+                    gallery.on(
+                        "pageerror",
+                        lambda error, bound=errors: bound.append(str(error)),
+                    )
+                    gallery.goto(address + client_invitation["fragment"])
+                    gallery.click("#login button")
+                    gallery.wait_for_selector("#layout")
+                    if width == 800:
+                        gallery.add_style_tag(content="html{font-size:200%}")
+                    expect(gallery.locator("#brand")).to_have_text("Field Studio")
+                    expect(gallery.locator("body")).to_have_attribute(
+                        "data-theme", "indigo"
+                    )
+                    expect(gallery.locator("#shared")).to_contain_text("First review")
+                    expect(gallery.locator("#tiles button")).to_have_count(3)
+                    expect(gallery.locator("#original")).to_be_hidden()
+                    expect(gallery.locator("#download")).to_be_visible()
+                    gallery.fill("#filter", "Internal estimate")
+                    expect(gallery.locator("#tiles button")).to_have_count(0)
+                    gallery.fill("#filter", "opening")
+                    expect(gallery.locator("#tiles button")).to_have_count(1)
+                    gallery.focus("#tiles button")
+                    gallery.keyboard.press("Enter")
+                    gallery.fill("#filter", "")
+                    until(gallery, "document.querySelector('#still').naturalWidth>0")
+                    expect(gallery.locator("#shared")).to_contain_text("Opening frame")
+                    assert (
+                        gallery.evaluate("document.documentElement.scrollWidth")
+                        <= width
+                    )
+                    if output := os.getenv("KEHPT_TEST_SCREENSHOTS"):
+                        gallery.locator("#filter").blur()
+                        gallery.mouse.move(1, 1)
+                        until(
+                            gallery,
+                            "Array.from(document.querySelectorAll('#tiles img')).every(i=>i.naturalWidth>0)",
+                        )
+                        gallery.screenshot(
+                            path=Path(output) / f"delivery-{width}.png", full_page=True
+                        )
+                    restrict = policy.add(v, "metadata", project=project, fid=files[1])
+                    gallery.click("#refresh")
+                    expect(gallery.locator("#shared")).to_be_empty()
+                    expect(gallery.locator("#tiles")).not_to_contain_text(
+                        "Opening frame"
+                    )
+                    block = policy.add(v, "view", project=project, folder="data/Proof")
+                    gallery.click("#refresh")
+                    expect(gallery.locator("#tiles button")).to_have_count(2)
+                    expect(gallery.locator("#shared")).to_contain_text("Colour study")
+                    expect(gallery.locator("#tiles")).to_contain_text("Closing frame")
+                    stop = policy.add(v, "view", project=project)
+                    gallery.click("#refresh")
+                    gallery.wait_for_selector("#login")
+                    expect(gallery.locator("#tiles")).to_be_empty()
+                    expect(gallery.locator("#brief")).to_be_empty()
+                    for rule in (restrict, block, stop):
+                        policy.remove(v, rule["id"])
                     assert not errors, errors
                     context.close()
                 browser.close()
@@ -277,7 +341,7 @@ def test():
             thread.join(10)
             sock.close()
     print(
-        "Comparison, mentions, file transfer, threads, approval and sign-out passed at 390, 800 and 1280px."
+        "Delivery, policy refresh, comparison, mentions, file transfer, threads, approval and sign-out passed at 390, 800 and 1280px."
     )
 
 

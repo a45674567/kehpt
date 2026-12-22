@@ -9,6 +9,7 @@ from pathlib import Path
 
 import catalogue
 import media
+import policy
 import review
 import tagging
 import timing
@@ -21,6 +22,7 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     tagging.commands(sub)
+    policy.commands(sub)
 
     def command(name, help_text, *pos):
         p = sub.add_parser(name, help=help_text)
@@ -116,6 +118,13 @@ def main():
         help="Allow one additional read-only preview for this item. Repeat to add more.",
     )
     p.add_argument("--title", default="Kehpt")
+    p.add_argument("--theme", choices=policy.THEMES, default="teal")
+    p.add_argument(
+        "--message", default="", help="Short client brief on the authenticated page"
+    )
+    p.add_argument(
+        "--metadata", nargs="+", help="Share only these already approved fields"
+    )
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--account")
     p.add_argument("--handle", help="Unique local mention handle on this revision")
@@ -144,6 +153,8 @@ def main():
     a = parser.parse_args()
     v = Vault(a.vault)
     match a.cmd:
+        case "policy":
+            result = policy.run(v, a)
         case "tags" | "people":
             result = tagging.run(v, a)
         case "publish":
@@ -201,6 +212,9 @@ def main():
                 a.proxy,
                 a.compare,
                 handle=a.handle,
+                theme=a.theme,
+                message=a.message,
+                metadata=a.metadata,
                 attachments=a.attachments,
             )
         case "access":

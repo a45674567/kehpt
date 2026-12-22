@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import demo
 import media
+import policy
 import review
 from fastapi.testclient import TestClient
 from store import HERE, Vault, sha
@@ -196,6 +197,16 @@ class Comparison(unittest.TestCase):
             self.assertEqual(
                 response.content, authorized.get(f"/media/{photo}/poster").content
             )
+
+        project = next(
+            row["project"] for row in self.v.revisions() if row["rev"] == rev
+        )
+        policy.add(self.v, "view", project=project, fid=b[1])
+        visible = client.get("/collection").json()["items"][0]
+        self.assertEqual(visible["references"], [a[0]])
+        self.assertEqual(visible["referenceSlots"], [1])
+        self.assertEqual(client.get(f"/reference/{fid}/0").status_code, 403)
+        self.assertEqual(client.get(f"/reference/{fid}/1").content, response.content)
 
     def test_thread_visibility_and_session_switch(self):
         rev = self.v.publish(HERE.parents[1] / "examples/oml-review/Project.ml")[

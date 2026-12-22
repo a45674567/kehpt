@@ -65,13 +65,46 @@ article.mentioned{padding-left:10px;border-left:4px solid var(--accent)}
 article.mentioned.private{border-color:#d6972b}
 article.mentioned>strong{display:block;font-size:.875rem;margin-bottom:5px}
 #extrasHint{font-size:.875rem}
+body[data-theme="indigo"]{--accent:#4a47aa;--tint:#ecebff}
+body[data-theme="clay"]{--accent:#964627;--tint:#fce9dc}
+@media(prefers-color-scheme:dark){
+  body[data-theme="indigo"]{--accent:#5955bb;--tint:#383554}
+  body[data-theme="clay"]{--accent:#99482b;--tint:#563526}
+}
+#identity{display:flex;align-items:center;gap:14px;min-width:0}
+#identity>div{min-width:0}
+#monogram{display:grid;place-items:center;color:white;background:var(--accent);border-radius:14px;min-width:2.8em;height:2.8em;font-weight:750;letter-spacing:.03em}
+#brief{padding:12px 16px;background:var(--tint);border-radius:12px;overflow-wrap:anywhere;white-space:pre-line}
+#brief:empty,#status:empty{display:none}
+#status:not(:empty){padding:8px 0}
+#layout{margin-top:16px}
+#shelf{margin-bottom:14px}
+#shelf label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#shelf input{width:min(100%,18em);margin:0;font-size:.94rem}
+#tiles{display:flex;gap:10px;overflow-x:auto;padding:6px 3px 9px;scroll-padding:6px;scroll-snap-type:x proximity}
+#tiles button{flex:0 0 min(12rem,75%);padding:6px;text-align:left;border:2px solid var(--line);scroll-snap-align:start;min-width:0}
+#tiles button[aria-current="true"]{border-color:var(--accent);background:var(--tint)}
+#tiles span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 3px 0}
+#tiles img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#111819;border-radius:5px}
+#tiles button:focus-visible{outline-offset:0}
+#shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr));gap:12px;padding:15px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+#shared:empty{display:none}
+#shared dt{font-size:.875rem;color:var(--muted)}
+#shared dd{margin:0;font-weight:550}
+@media(prefers-contrast:more){#tiles button[aria-current="true"] span{text-decoration:underline 3px}#tiles button[aria-current="true"]{outline:2px solid var(--fg)}}
+@media(max-width:600px){#tiles button{flex-basis:44%}#identity{gap:9px}#monogram{font-size:.875rem}}
 </style>
 <main>
-<header><div><h1 id="brand">Kehpt</h1><small id="version">Private review</small></div><button hidden id="leave">Sign out</button></header>
+<header><div id="identity"><span id="monogram" aria-hidden="true" hidden></span><div><h1 id="brand">Kehpt</h1><small id="version">Private review</small></div></div><button hidden id="leave">Sign out</button></header>
+<p id="brief"></p>
 <p id="status" role="status"></p>
 <form id="login"><h2>Open your collection</h2><label>Invitation code<input id="token" type="password" required autocomplete="off"></label><label>Password if required<input type="password" id="password" autocomplete="current-password"></label><button class="primary">Open review</button></form>
 <div id="layout" hidden>
 <section>
+<div id="shelf" hidden>
+<label><strong id="found" role="status">Collection</strong><input type="search" id="filter" aria-label="Find shared items" placeholder="Find shared items"></label>
+<div id="tiles" role="group" aria-label="Collection thumbnails"></div>
+</div>
 <nav><select id="asset" aria-label="Choose item"></select><button id="prev">Previous</button><button id="next">Next</button>
 <label id="compare" hidden>Compare<select id="reference" aria-label="Compare with another revision"></select></label></nav>
 <div id="panes">
@@ -84,6 +117,7 @@ article.mentioned>strong{display:block;font-size:.875rem;margin-bottom:5px}
 <small id="help" role="status" hidden></small>
 <img id="wave" alt="Audio waveform" hidden>
 <div class="controls"><button id="mark">Mark an area</button><button id="clear">Clear mark</button><a id="download" hidden>Save proxy</a><a id="original" hidden>Download original</a></div>
+<dl id="shared" aria-label="Shared details"></dl>
 </section>
 <aside>
 <header><h2>Feedback</h2><button id="refresh">Refresh</button></header>

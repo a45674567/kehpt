@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from uuid import uuid4
 
 from store import audit, require, sha
 
@@ -193,7 +194,11 @@ def share(vault, rev, fid, fields=None, expect=None, clear=False):
                     "planToken": current,
                 }
             require(expect == current, "Values changed. Preview the fields again")
-            info["sharing"] = {"fields": fields, "token": current}
+            info["sharing"] = {
+                "fields": fields,
+                "token": current,
+                "approval": uuid4().hex,
+            }
         db.execute(
             "UPDATE assets SET info=? WHERE rev=? AND fid=?",
             (json.dumps(info), rev, fid),

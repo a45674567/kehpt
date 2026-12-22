@@ -1,12 +1,14 @@
 """Run a temporary two-shot review locally with no cloud credentials."""
 
 import argparse
+import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from uuid import uuid4
 
+import catalogue
 import media
 import review
 import uvicorn
@@ -59,6 +61,103 @@ def comparison(vault, folder):
     return rev, fid, original, old_fid
 
 
+def collection(vault, folder):
+    """Build three synthetic proofs including sibling folder names for policy tests."""
+    source = HERE.parents[1] / "examples/oml-review"
+    target = folder / "proofs"
+    records = oml.parse((source / "Project.ml").read_bytes())
+    project = next(r for r in records if r["kind"] == "project")
+    project.update(id=uuid4().urn, revision=uuid4().urn, name="Colour studies")
+    shutil.copytree(source / "data", target / "data")
+    movie = next(r for r in records if r.get("path") == "data/Sequence.mp4")
+    files = [movie["id"]]
+    for frame, subdir in ((1, "Proof/Stills"), (4, "Proofs")):
+        name = f"chart-{frame}.jpg"
+        path = f"data/{subdir}/{name}"
+        (target / path).parent.mkdir(parents=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                str(frame),
+                "-i",
+                str(source / movie["path"]),
+                "-frames:v",
+                "1",
+                "-q:v",
+                "3",
+                str(target / path),
+            ],
+            check=True,
+        )
+        data = (target / path).read_bytes()
+        fid = uuid4().urn
+        files.append(fid)
+        records.extend(
+            [
+                {
+                    "kind": "file",
+                    "id": fid,
+                    "asset": movie["asset"],
+                    "name": name,
+                    "path": path,
+                    "mime": "image/jpeg",
+                    "role": "derivative",
+                    "derivedFrom": [movie["id"]],
+                    "size": str(len(data)),
+                    "sha256": sha(data),
+                },
+                {
+                    "kind": "copy",
+                    "id": uuid4().urn,
+                    "file": fid,
+                    "store": "package",
+                    "key": path,
+                },
+            ]
+        )
+    path = target / "Project.ml"
+    path.write_bytes(oml.encode(records))
+    rev = vault.publish(path)["revision"]
+    media.index(vault, rev)
+    fields = ["meta.title", "meta.credit", "custom.stage"]
+    for fid, title in zip(
+        files, ("Colour study", "Opening frame", "Closing frame"), strict=True
+    ):
+        info = {
+            "metadata": {
+                "title": title,
+                "credit": "Field Studio",
+                "creator": "Local operator",
+            },
+            "custom": {"stage": "First review", "private": "Internal estimate"},
+        }
+        annotation = folder / "proof.json"
+        annotation.write_text(json.dumps(info))
+        media.annotate(vault, rev, fid, annotation)
+        token = catalogue.share(vault, rev, fid, fields)["planToken"]
+        catalogue.share(vault, rev, fid, fields, token)
+    return project["id"], rev, files
+
+
+def client_invite(vault, rev, files):
+    return review.invite(
+        vault,
+        rev,
+        files,
+        "approver",
+        brand="Field Studio",
+        theme="indigo",
+        message="Please review the cut and choose an opening and closing frame. Leave timing notes on the video.",
+        metadata=["meta.title", "meta.credit", "custom.stage"],
+        proxy=True,
+        handle="client",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
@@ -92,11 +191,17 @@ def main():
             handle="editor",
             attachments=True,
         )
+        _, proof_rev, files = collection(v, Path(tmp))
+        client = client_invite(v, proof_rev, files)
         if options.check:
-            print(v.check(original), v.check(rev))
+            print(v.check(original), v.check(rev), v.check(proof_rev))
             return
         print("Temporary review. Changes are discarded on exit.", flush=True)
-        for handle, link in (("director", grant), ("editor", editor)):
+        for handle, link in (
+            ("director", grant),
+            ("editor", editor),
+            ("client", client),
+        ):
             print(
                 f"@{handle}  http://127.0.0.1:{options.port}/" + link["fragment"],
                 flush=True,

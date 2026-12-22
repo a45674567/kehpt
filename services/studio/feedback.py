@@ -56,7 +56,7 @@ def recipient(db, rev, fid, internal, name, issuer):
                 and issuer.audience == scope["audience"]
             )
         ):
-            return row["id"]
+            return row["id"], row["subject"]
     raise ValueError("Mention unavailable for this comment")
 
 

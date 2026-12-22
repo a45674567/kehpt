@@ -9,8 +9,10 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+import catalogue
 import feedback
 import identity
+import policy
 import timing
 from media import write_csv
 from store import HERE, audit, require, sha, write
@@ -51,14 +53,25 @@ def invite(
     *,
     handle=None,
     attachments=False,
+    metadata=None,
+    theme="teal",
+    message="",
 ):
     require(role in ("viewer", "reviewer", "approver", "staff"), "Invalid role")
     require(0 < hours <= 24 * 90 and 0 < len(brand) <= 100, "Invalid expiry or title")
     require(files and len(set(files)) == len(files), "Select specific files")
     require(password is None or 10 <= len(password) <= 256, "Use 10–256 characters")
+    require(
+        theme in policy.THEMES and len(message) <= 400,
+        "Invalid collection style or brief",
+    )
+    if metadata is not None:
+        catalogue.check_fields(metadata)
     gid, token = uuid4().hex, secrets.token_urlsafe(32)
     expires = int(time.time()) + hours * 3600
     scope = {"files": files, "original": original, "proxy": proxy}
+    scope["theme"] = theme
+    scope["message"] = message
     if attachments:
         scope["attachments"] = True
     if handle is not None:
@@ -69,6 +82,24 @@ def invite(
     with vault.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         targets = {fid: indexed(db, rev, fid) for fid in files}
+        if metadata:
+            # Only bind fields already approved on every selected item. Never store
+            # their values in the grant. Clearing and re-approving creates a new ID.
+            approvals = {}
+            for fid in files:
+                info = json.loads(
+                    db.execute(
+                        "SELECT info FROM assets WHERE rev=? AND fid=?", (rev, fid)
+                    ).fetchone()[0]
+                )
+                require(
+                    set(metadata) <= catalogue.approved_values(rev, fid, info).keys(),
+                    "Approve all requested metadata fields on each item first",
+                )
+                shared = info["sharing"]
+                approvals[fid] = shared.get("approval", shared["token"])
+            scope["fields"] = metadata
+            scope["approvals"] = approvals
         for fid, other_rev, other_fid in comparisons:
             require(
                 fid in targets and other_rev != rev,
@@ -294,7 +325,7 @@ def app(vault):
     def deny():
         raise HTTPException(403, "Unavailable or access expired")
 
-    def access(db, req, fid=None):
+    def access(db, req, fid=None, *, logout=False):
         sid = sha(req.cookies.get("kehpt_session", "").encode())
         row = db.execute(
             """SELECT g.*,h.handle FROM sessions s JOIN grants g ON g.id=s.grant_id
@@ -316,7 +347,7 @@ def app(vault):
             or grant["audience"] != issuer.audience
         ):
             deny()
-        if fid and fid not in grant["files"]:
+        if not logout and not policy.apply(db, grant, fid):
             deny()
         return grant
 
@@ -398,6 +429,8 @@ def app(vault):
                     if not header.startswith("Bearer "):
                         deny()
                     expires = min(expires, issuer.validate(header[7:], row["subject"]))
+            if not policy.apply(db, dict(row) | json.loads(row["scope"])):
+                deny()
             sid = secrets.token_urlsafe(32)
             db.execute(
                 "INSERT INTO sessions VALUES(?,?,?)",
@@ -417,7 +450,7 @@ def app(vault):
     @api.post("/logout")
     def logout(request: Request, response: Response):
         with vault.connect() as db:
-            access(db, request)
+            access(db, request, logout=True)
             db.execute(
                 "DELETE FROM sessions WHERE token=?",
                 (sha(request.cookies.get("kehpt_session", "").encode()),),
@@ -426,33 +459,64 @@ def app(vault):
         return {"ok": True}
 
     @api.get("/collection")
-    def collection(request: Request):
+    def collection(request: Request, q: str = ""):
         with vault.connect() as db:
+            db.execute("BEGIN")
             g = access(db, request)
             items = []
             for n, fid in enumerate(g["files"]):
-                _row, info = asset(db, g, fid)
+                _, info = asset(db, g, fid)
+                blocked = g["blocked"][fid]
+                metadata = {}
+                shared = info.get("sharing")
+                if (
+                    shared
+                    and "metadata" not in blocked
+                    and fid in g.get("approvals", {})
+                ) and shared.get("approval", shared["token"]) == g["approvals"][fid]:
+                    approved = catalogue.approved_values(g["rev"], fid, info)
+                    metadata = {k: approved[k] for k in g["fields"] if k in approved}
+                name = str(metadata.get("meta.title") or f"Item {n + 1}")
+                if q and not any(
+                    q.casefold() in str(v).casefold()
+                    for v in (name, *metadata.values())
+                ):
+                    continue
+                # A revoked reference must never move another revision into its URL.
+                refs = {
+                    i: r["rev"]
+                    for i, r in enumerate(g.get("references", {}).get(fid, []))
+                    if "view" not in policy.denied(db, r["rev"], r["fid"], g["subject"])
+                }
                 items.append(
                     {
                         "id": fid,
-                        "name": f"Item {n + 1}",
+                        "name": name,
                         "mode": info["mode"],
                         "wave": info["waveform"],
-                        "references": [
-                            r["rev"] for r in g.get("references", {}).get(fid, [])
-                        ],
+                        "references": list(refs.values()),
+                        "referenceSlots": list(refs),
+                        "metadata": metadata,
+                        **{
+                            k: bool(g.get(k)) and k not in blocked
+                            for k in ("original", "proxy", "attachments")
+                        },
                     }
                 )
             return {
                 "review": g["id"],
                 "title": g["brand"],
+                "theme": g.get("theme", "teal"),
+                "message": g.get("message", ""),
                 "revision": g["rev"],
                 "role": g["role"],
                 "items": items,
-                "original": g["original"],
-                "proxy": g["proxy"],
-                "attachments": bool(g.get("attachments")),
                 "handle": g["handle"],
+                # Preserve single-permission clients conservatively on mixed grants.
+                **{
+                    k: bool(items) and all(i[k] for i in items)
+                    for k in ("original", "proxy", "attachments")
+                },
             }
 
     def preview(info, name, *, signing=False):
@@ -478,6 +542,8 @@ def app(vault):
             if not 0 <= slot < len(refs):
                 deny()
             ref = refs[slot]
+            if "view" in policy.denied(db, ref["rev"], ref["fid"], g["subject"]):
+                deny()
             _, info = asset(db, ref, ref["fid"])
             return FileResponse(playable(info))
 
@@ -640,8 +706,12 @@ def app(vault):
                 raise HTTPException(413, "Attachment budget exceeded")
             if name:
                 try:
-                    recipient = feedback.recipient(
+                    recipient, subject = feedback.recipient(
                         db, g["rev"], fid, note.internal, name, issuer
+                    )
+                    require(
+                        "view" not in policy.denied(db, g["rev"], fid, subject),
+                        "Recipient unavailable",
                     )
                 except ValueError as exc:
                     raise HTTPException(
