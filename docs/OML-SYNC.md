@@ -27,7 +27,7 @@ Each client fetched 143 bytes of captions. The two accepted files totaled 282 by
 
 ## Try a manual exchange
 
-Use a trusted private directory. On the coordinator, create the sample workspace and a short-lived ticket. The service listens only on 127.0.0.1 and uses a separate port from browser review.
+Use a trusted private directory. On the coordinator, create the sample workspace and a short-lived ticket. The service listens by default on 127.0.0.1 and uses a separate port from browser review.
 
 ```sh
 WORK=$(mktemp -d)
@@ -59,13 +59,13 @@ editor status "$TICKET"
 
 Only fetch, push and status need a connection. Queue copies the exact bytes to the local SQLite database. Repeating queue with different bytes is rejected. Obtain a fresh ticket if you want to submit another version. `editor list` shows local records and any receipts. `editor export TICKET_ID NEW_FILE` recovers a queued draft even if authorization has ended. Keep the original or an independent export. Ordinary Studio backups omit queues and usable tickets.
 
-For a separate machine, use an existing, authenticated private channel to deliver the ticket to the assigned operator. Keep it owned by the editor with mode 0600. The client connects only to a trusted local port. An operator who already has approved SSH access can forward a local port to the coordinator's loopback listener, for example with the following command.
+For a separate machine, use an existing, authenticated private channel to deliver the ticket to the assigned operator. Keep it owned by the editor with mode 0600. For a direct private connection, follow the [mutual TLS guide](OML-SECURE-SYNC.md). The default mode connects to a trusted local port. An operator who already has approved SSH access can forward a local port to the coordinator's loopback listener, for example with the following command.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8766:127.0.0.1:8766 user@coordinator
 ```
 
-Use the correct host and verify the server identity through your usual SSH procedure. The client vault and ticket path belong on the editor's computer. Never share a SQLite vault over a network filesystem. The [two-guest recovery drill](OML-RECOVERY.md) used isolated virtual Ethernet on a single host. Independent hardware and SSH remain untested.
+Use the correct host and verify the server identity through your usual SSH procedure. The client vault and ticket path belong on the editor's computer. Never share a SQLite vault over a network filesystem. The [two-guest recovery drill](OML-RECOVERY.md) used mutual TLS over isolated virtual Ethernet on a single host. Independent hardware and SSH remain untested.
 
 ## Decide what to do after a push
 
@@ -92,4 +92,4 @@ The coordinator can inspect `hub history`, `hub edit status` and `hub audit`. Us
 
 Run `python3 -m unittest discover -s services/studio -p test_sync.py -v` for the [automated checks](../services/studio/test_sync.py). They cover simultaneous writers, lock priority, a lost response, changes in access during commit, invalid payloads, retries and backup isolation.
 
-The service is for trusted local trials. Keep it off public interfaces. There is no hosted authentication layer, distributed lock manager, queue retention policy, automatic background transfer or general-purpose network writeback. The next qualification step is a supervised two-machine run with independently provisioned users and realistic assets. Measure interruptions and disk pressure, verify offboarding, and inspect both recovered revisions before enabling any wider deployment.
+The service is for trusted local and private-network trials. Keep it off public interfaces. There is no hosted authentication layer, distributed lock manager, queue retention policy, automatic background transfer or general-purpose network writeback. The next qualification step is a supervised two-machine run with independently provisioned users and realistic assets. Measure interruptions and disk pressure, verify offboarding, and inspect both recovered revisions before enabling any wider deployment.

@@ -22,7 +22,7 @@ for name in failover net_failover virtio_net virtio_blk; do
 done
 ip link set lo up
 ip link set eth0 up
-ip addr add 192.0.2.$node/30 dev eth0
+ip addr add 10.77.0.$node/30 dev eth0
 mount -t ext4 /dev/vda /data
 chown -R 0:0 /data
 export PYTHONHOME=/py PYTHONPATH=/app/services/studio:/deps PYTHONUTF8=1

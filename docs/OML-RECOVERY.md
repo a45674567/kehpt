@@ -33,7 +33,7 @@ Use `hub history`, `hub edit status TICKET_ID` and `hub verify REVISION` to conf
 
 [Measured event log](OML-RECOVERY-CHECKS.json) · [Host runner](../services/studio/drills/recovery.py) · [Guest checks](../services/studio/drills/guest.py)
 
-Two independent Linux kernels ran on one physical host under QEMU software emulation. Each used a separate 64 MiB ext4 disk. The test connected two virtual network cards directly through a private socket pair. The disposable harness used the guest addresses for HTTP. The production listener and client remain restricted to loopback. No host port or external network was involved.
+Two independent Linux kernels ran on one physical host under QEMU software emulation. Each used a separate 64 MiB ext4 disk. The test connected two virtual network cards directly through a private socket pair. The guests exchanged media over [mutual TLS](OML-SECURE-SYNC.md) using separate temporary client and server certificates. The issuer key stayed on the host. Studio still defaults to loopback. No host port or external network was involved.
 
 The editor fetched an 8,388,652-byte stereo WAV, muted one second, queued the edit, deleted its working file and uploaded one 4,194,304-byte block. The coordinator allocated all but roughly 1 MiB of its disk before attempting assembly. The guest filesystem returned ENOSPC. The editor received HTTP 507 and confirmed that the ticket remained open. The test released the temporary allocation and retried the same draft.
 
@@ -55,7 +55,7 @@ python3 -m unittest discover -s services/studio -p test_edits.py -v
 python3 -m unittest discover -s services/studio -p test_media_sync.py -v
 ```
 
-The optional VM drill needs an x86-64 Linux host, a trusted Python environment with Studio installed, QEMU system x86, SeaBIOS, static BusyBox, cpio, e2fsprogs, ldd and a matching readable kernel and module directory. Allow at least 2 GiB of memory and 1 GiB of temporary disk space. The tested setup used Python 3.12.14, Debian's 6.12.117 cloud kernel and QEMU 10.0.13. The kernel needs built-in ext4, devtmpfs, serial console and VirtIO PCI support. The builder includes VirtIO block and network drivers and their failover modules. Use zstd for modules compressed with Zstandard.
+The optional VM drill needs an x86-64 Linux host, a trusted Python environment with Studio installed, QEMU system x86, SeaBIOS, OpenSSL 3, static BusyBox, cpio, e2fsprogs, ldd and a matching readable kernel and module directory. Allow at least 2 GiB of memory and 1 GiB of temporary disk space. The tested setup used Python 3.12.14, Debian's 6.12.117 cloud kernel and QEMU 10.0.13. The kernel needs built-in ext4, devtmpfs, serial console and VirtIO PCI support. The builder includes VirtIO block and network drivers and their failover modules. Use zstd for modules compressed with Zstandard.
 
 With those tools on PATH, point the runner at a trusted local kernel. For example, from the repository root with the matching Debian kernel extracted under `$KERNEL_ROOT` run
 
@@ -70,4 +70,4 @@ Run the host runner as an ordinary user. It builds a temporary boot image from t
 
 ## Limits
 
-The virtual machines have independent kernels, filesystems and SQLite databases. QEMU termination leaves the physical host and its write caches running. This trial cannot establish physical power-loss durability, protection against a faulty storage controller, authenticated remote access, or resilience on independently operated hosts. It tested one synthetic edit across four selected interruptions. The next qualification run should repeat the checks on separate hardware over an authenticated connection with real project sizes and independently managed storage.
+The virtual machines have independent kernels, filesystems and SQLite databases. QEMU termination leaves the physical host and its write caches running. This trial cannot establish physical power-loss durability, protection against a faulty storage controller, production certificate management, or resilience on independently operated hosts. It tested one synthetic edit across four selected interruptions. The next qualification run should repeat the checks on separate hardware over an authenticated connection with real project sizes and independently managed storage.

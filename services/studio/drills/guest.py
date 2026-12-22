@@ -12,11 +12,12 @@ import edits
 import sync_blocks
 import sync_client
 import sync_server
+import sync_transport
 import uvicorn
 from store import Vault, require, sha
 
 DATA = Path("/data")
-HOST = "192.0.2.1"
+HOST = "10.77.0.1"
 PORT = 8766
 
 
@@ -125,6 +126,7 @@ def coordinator(vault, phase):
     uvicorn.run(
         sync_server.app(vault),
         host=HOST,
+        **sync_transport.server_options(HOST, DATA / "tls"),
         port=PORT,
         access_log=False,
         proxy_headers=False,
@@ -136,9 +138,8 @@ def coordinator(vault, phase):
 
 def editor(vault, phase):
     info = sync_client.ticket(DATA / "ticket")
-    client = sync_client.Client(info, PORT)
-    # The two test NICs are connected only to one another. Production stays on loopback.
-    client.url = f"http://{HOST}:{PORT}/v1/"
+    client = sync_client.Client(info, PORT, host=HOST, tls_dir=DATA / "tls")
+    require(client.url.startswith("https://"), "Unexpected plaintext")
     for _ in range(180):
         try:
             with socket.create_connection((HOST, PORT), timeout=1):
@@ -169,6 +170,7 @@ def editor(vault, phase):
         report(
             "refused",
             http=507,
+            transport="mutual TLS",
             downloaded=result["downloadedBytes"],
             uploaded=client.uploaded_bytes,
             digest=queued["digest"],

@@ -54,7 +54,7 @@ The [edit guide](../../docs/OML-EDITS.md) covers time-limited local leases, offb
 
 ## Exchange a file between workspaces
 
-Use the [offline exchange guide](../../docs/OML-SYNC.md) for one-file tickets and a separate loopback coordinator. An editor can fetch a sidecar or document, queue one revision without a connection and push after reconnecting. A competing submission returns exit code 3 and a retained revision. Tickets and queued drafts stay out of backups. Protect credential files and retain independent copies of drafts. Run `python3 services/studio/rehearse_sync.py OfflineTrial` to try both reconnect orders with synthetic captions.
+Use the [offline exchange guide](../../docs/OML-SYNC.md) for one-file tickets and a separate coordinator that defaults to loopback. For [private-network sync](../../docs/OML-SECURE-SYNC.md), use mutual TLS with a separate certificate and key on each endpoint. The ticket still determines file access. An editor can fetch a sidecar or document, queue one revision without a connection and push after reconnecting. A competing submission returns exit code 3 and a retained revision. Tickets and queued drafts stay out of backups. Protect credential files and retain independent copies of drafts. Run `python3 services/studio/rehearse_sync.py OfflineTrial` to try both reconnect orders with synthetic captions.
 
 For a larger file or an original, [enable resumable media transfers](../../docs/OML-MEDIA-SYNC.md) with `--media-limit BYTES`. Run `python3 services/studio/rehearse_media.py` to interrupt a WAV download and upload, recover the queued edit and verify both packages without Git. The editor cache and coordinator can reuse unchanged blocks. Published revisions remain complete independent copies.
 

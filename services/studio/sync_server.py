@@ -1,4 +1,4 @@
-"""Loopback coordinator for file-scoped, one-use submissions from offline editors."""
+"""Studio coordinator for file-scoped, one-use submissions from offline editors."""
 
 import json
 import os

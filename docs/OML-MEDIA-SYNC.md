@@ -63,7 +63,7 @@ Successful completion and explicit revocation remove that ticket's staged block 
 
 ## Protocol for implementers
 
-Use the [same loopback and ticket precautions](OML-SYNC.md#access-and-integrity-boundaries) as for small files. The ticket adds `media.limit` and `media.source`. Each file map contains integer `size`, lowercase SHA-256 `digest` and ordered `blocks` of lowercase SHA-256 values. Blocks are 4,194,304 bytes except for the final remainder. Indices start at zero. Maps are bounded at 2 MiB. The ticket and maps stay outside the package.
+Use the [same ticket precautions](OML-SYNC.md#access-and-integrity-boundaries) as for small files. Direct private-network transfers require [mutual TLS](OML-SECURE-SYNC.md). The ticket adds `media.limit` and `media.source`. Each file map contains integer `size`, lowercase SHA-256 `digest` and ordered `blocks` of lowercase SHA-256 values. Blocks are 4,194,304 bytes except for the final remainder. Indices start at zero. Maps are bounded at 2 MiB. The ticket and maps stay outside the package.
 
 Send `Authorization: Bearer <secret>` and `X-Edit-ID` on every request. Each PUT uses `application/octet-stream`, an explicit length and `X-Content-SHA256` over the exact body. The source and proposed maps use independent offsets.
 

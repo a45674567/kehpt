@@ -1,4 +1,4 @@
-"""Offline submission queue. Only explicit fetch, status and push contact loopback."""
+"""Offline submission queue. Only explicit fetch, status and push contact the coordinator."""
 
 import json
 import os
@@ -10,6 +10,7 @@ import edits
 import httpx
 import sync_blocks as blocks
 import sync_server
+import sync_transport
 from store import audit, oml, require, sha
 from sync_access import LIMIT
 
@@ -185,18 +186,25 @@ def export(vault, identifier, destination):
 
 
 class Client:
-    def __init__(self, info, port):
+    def __init__(self, info, port, *, host=sync_transport.LOCAL, tls_dir=None):
         require(type(port) is int and 1 <= port <= 65535, "Invalid local port")
         self.info = info
         self.session = None
-        self.url = f"http://127.0.0.1:{port}/v1/"
+        self.tls = sync_transport.client_context(host, tls_dir)
+        scheme = "https" if self.tls else "http"
+        self.url = f"{scheme}://{host}:{port}/v1/"
         self.headers = {
             "Authorization": "Bearer " + info["secret"],
             "X-Edit-ID": info["id"],
         }
 
     def connection(self):
-        return httpx.Client(timeout=120, trust_env=False, follow_redirects=False)
+        return httpx.Client(
+            timeout=120,
+            trust_env=False,
+            follow_redirects=False,
+            verify=self.tls or True,
+        )
 
     def request(self, endpoint, content=None):
         headers = dict(self.headers)
@@ -238,6 +246,10 @@ class Client:
                     data.extend(block)
                 return bytes(data)
         except httpx.HTTPError as exc:
+            if self.tls:
+                raise ValueError(
+                    "Secure sync failed. Check the connection, IP address and certificates before retrying."
+                ) from exc
             raise ValueError(
                 "Connection interrupted. Check the coordinator and retry."
             ) from exc
@@ -393,6 +405,7 @@ def commands(sub):
             parser.add_argument("ticket")
         if action != "queue":
             parser.add_argument("--port", type=int, default=8766)
+            sync_transport.options(parser)
         if action == "queue":
             parser.add_argument("source")
         if action == "fetch":
@@ -420,7 +433,8 @@ def run(vault, args):
 
             uvicorn.run(
                 sync_server.app(vault),
-                host="127.0.0.1",
+                host=args.host,
+                **sync_transport.server_options(args.host, args.tls_dir),
                 port=args.port,
                 access_log=False,
                 proxy_headers=False,
@@ -436,7 +450,7 @@ def run(vault, args):
     info = ticket(args.ticket)
     if args.action == "queue":
         return queue(vault, info, args.source)
-    client = Client(info, args.port)
+    client = Client(info, args.port, host=args.host, tls_dir=args.tls_dir)
     if args.action == "fetch":
         return client.fetch(args.output, vault)
     if args.action == "push":

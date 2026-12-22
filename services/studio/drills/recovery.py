@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from build_guest import build
+from certificates import issue
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import review
@@ -26,6 +27,7 @@ def disks(work):
     client = work / "client"
     client.mkdir()
     hub = Vault(server / "vault")
+    issue(work, server / "tls", client / "tls", "10.77.0.1")
     manifest = sample(work, 2)
     rev = hub.publish(manifest)["revision"]
     review.change(hub, "person", "editor", True)
@@ -161,7 +163,7 @@ def run(kernel, modules):
         "emulator": subprocess.check_output(
             ["qemu-system-x86_64", "--version"], text=True
         ).splitlines()[0],
-        "scope": "Two TCG guests on one host, private virtual Ethernet and separate 64 MiB ext4 images. QEMU process termination leaves host caches intact.",
+        "scope": "Two TCG guests on one host, mutual TLS over private virtual Ethernet and separate 64 MiB ext4 images. QEMU process termination leaves host caches intact.",
         "events": results,
     }
 
