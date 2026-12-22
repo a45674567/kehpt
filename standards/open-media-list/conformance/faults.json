@@ -1,0 +1,28 @@
+{
+  "suite": "oml-0.5",
+  "selection": "data/cut.txt",
+  "order": ["data/B/C001.bin", "data/B/C001.xml", "data/cut.txt"],
+  "cases": [
+    {"id":"select-right", "action":"recover", "manifest":"cut", "exit":0, "outcomes":["verified","verified","verified"]},
+    {"id":"wrong-card", "action":"recover", "manifest":"cut", "exit":1, "outcomes":["mismatch","unchecked","unchecked"]},
+    {"id":"same-length", "action":"verify", "manifest":"cut", "exit":1, "outcomes":["verified","mismatch","unchecked"]},
+    {"id":"missing-sidecar", "action":"recover", "manifest":"cut", "exit":1, "outcomes":["verified","missing","unchecked"]},
+    {"id":"history", "action":"verify", "manifest":"both-events", "exit":0, "outcomes":["verified","verified","verified"]},
+    {"id":"bad-sha512", "action":"verify", "manifest":"cut", "exit":1, "outcomes":["verified","mismatch","unchecked"]},
+    {"id":"interrupt", "phase":"write", "outcomes":["verified","unchecked","unchecked"], "action":"recover", "manifest":"cut", "exit":1, "priorVerified":["data/B/C001.bin"]},
+    {"id":"damaged-stage", "phase":"readback", "outcomes":["verified","verified","unchecked"], "action":"recover", "manifest":"cut", "exit":1, "priorVerified":["data/B/C001.bin"]},
+    {"id":"version-skip", "action":"verify", "manifest":"versioned", "exit":2, "outcomes":["unchecked","verified","verified"]},
+    {"id":"version-block", "action":"recover", "manifest":"versioned", "exit":1, "outcomes":["unchecked","unchecked","unchecked"]},
+    {"id":"unmapped", "action":"verify", "manifest":"cut", "exit":2, "outcomes":["unchecked","unchecked","unchecked"]},
+    {"id":"partial-block", "action":"recover", "manifest":"partial", "exit":1, "outcomes":["unchecked","unchecked","unchecked"]},
+    {"id":"uncertain-block", "action":"recover", "manifest":"unknown", "exit":1, "outcomes":["unchecked","unchecked","unchecked"]},
+    {"id":"existing-target", "action":"recover", "manifest":"cut", "exit":1},
+    {"id":"inside-source", "action":"recover", "manifest":"cut", "exit":1},
+    {"id":"symlink", "action":"recover", "manifest":"cut", "exit":1, "outcomes":["verified","unreachable","unchecked"]},
+    {"id":"hardlink", "action":"recover", "manifest":"cut", "exit":1, "outcomes":["verified","unreachable","unchecked"]},
+    {"id":"fifo", "action":"recover", "manifest":"cut", "exit":1, "outcomes":["verified","unreachable","unchecked"]},
+    {"id":"traversal-key", "action":"recover", "manifest":"traversal-key", "exit":1},
+    {"id":"traversal", "action":"recover", "manifest":"traversal", "exit":1},
+    {"id":"conflicting-hashes", "action":"verify", "manifest":"conflicting-hashes", "exit":1}
+  ]
+}

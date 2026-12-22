@@ -1,0 +1,368 @@
+{
+  "startupAndProbeMs": 38.89,
+  "python": "3.12.14",
+  "git": "git version 2.56.1",
+  "annex": "10.20261215-gd776404123117820a0e7288a7a39409b1383fe55",
+  "trials": [
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 1,
+      "getOnlyMs": 159.33,
+      "deliveryMs": 162.26,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 1,
+      "getOnlyMs": null,
+      "deliveryMs": 138.1,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 1,
+      "getOnlyMs": null,
+      "deliveryMs": 47.95,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 2,
+      "getOnlyMs": null,
+      "deliveryMs": 135.22,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 2,
+      "getOnlyMs": null,
+      "deliveryMs": 55.04,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 2,
+      "getOnlyMs": 144.96,
+      "deliveryMs": 147.48,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 3,
+      "getOnlyMs": null,
+      "deliveryMs": 47.9,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 3,
+      "getOnlyMs": 129.38,
+      "deliveryMs": 131.62,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 3,
+      "getOnlyMs": null,
+      "deliveryMs": 120.59,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 4,
+      "getOnlyMs": 122.32,
+      "deliveryMs": 124.71,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 4,
+      "getOnlyMs": null,
+      "deliveryMs": 145.35,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 4,
+      "getOnlyMs": null,
+      "deliveryMs": 46.94,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 5,
+      "getOnlyMs": null,
+      "deliveryMs": 126.7,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 5,
+      "getOnlyMs": null,
+      "deliveryMs": 47.05,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 5,
+      "getOnlyMs": 125.21,
+      "deliveryMs": 127.68,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 6,
+      "getOnlyMs": null,
+      "deliveryMs": 56.53,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 6,
+      "getOnlyMs": 131.79,
+      "deliveryMs": 134.58,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "original",
+      "bytes": 114265,
+      "cycle": 6,
+      "getOnlyMs": null,
+      "deliveryMs": 132.34,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 1,
+      "getOnlyMs": 272.91,
+      "deliveryMs": 374.93,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 1,
+      "getOnlyMs": null,
+      "deliveryMs": 286.5,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 1,
+      "getOnlyMs": null,
+      "deliveryMs": 209.97,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 2,
+      "getOnlyMs": null,
+      "deliveryMs": 311.2,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 2,
+      "getOnlyMs": null,
+      "deliveryMs": 155.56,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 2,
+      "getOnlyMs": 271.49,
+      "deliveryMs": 324.51,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 3,
+      "getOnlyMs": null,
+      "deliveryMs": 142.95,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 3,
+      "getOnlyMs": 213.03,
+      "deliveryMs": 264.02,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 3,
+      "getOnlyMs": null,
+      "deliveryMs": 288.49,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 4,
+      "getOnlyMs": 209.33,
+      "deliveryMs": 298.98,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 4,
+      "getOnlyMs": null,
+      "deliveryMs": 268.41,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 4,
+      "getOnlyMs": null,
+      "deliveryMs": 136.87,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 5,
+      "getOnlyMs": null,
+      "deliveryMs": 325.51,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 5,
+      "getOnlyMs": null,
+      "deliveryMs": 163.59,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 5,
+      "getOnlyMs": 189.99,
+      "deliveryMs": 245.21,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "direct",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 6,
+      "getOnlyMs": null,
+      "deliveryMs": 139.57,
+      "cached": 0,
+      "verified": 4
+    },
+    {
+      "mode": "keys",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 6,
+      "getOnlyMs": 223.01,
+      "deliveryMs": 328.87,
+      "cached": 4,
+      "verified": 4
+    },
+    {
+      "mode": "session",
+      "size": "32MiB",
+      "bytes": 33572663,
+      "cycle": 6,
+      "getOnlyMs": null,
+      "deliveryMs": 298.53,
+      "cached": 4,
+      "verified": 4
+    }
+  ]
+}

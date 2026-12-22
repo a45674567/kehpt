@@ -6,6 +6,10 @@ Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`).
 - [Rust application](#rust-application) lists native dependencies and optional tools.
 - [Desktop packages](#desktop-packages) describes the user interface libraries and the replaceable LibRaw library under LGPL 2.1.
 
+## Open Media List review materials
+
+The [OML working draft and kits](standards/open-media-list/README.md) are separate review materials. Their [rights review](standards/open-media-list/governance/CHARTER.md#rights-review-before-distribution) remains open. No additional licence grant is made here. Exclude them from application releases and resolve rights before publishing this branch.
+
 ## Browser tests
 
 The Linux checks use [Playwright Core](https://github.com/microsoft/playwright) under [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) with a separately installed Chrome or Chromium. Only the test runner needs Node.js and Playwright. Desktop packages exclude both.

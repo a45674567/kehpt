@@ -1,0 +1,3 @@
+# Byte-exact manifests include intentional framing and decoding errors.
+*.ml -text
+shelf/** -text

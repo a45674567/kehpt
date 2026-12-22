@@ -1,0 +1,68 @@
+BagIt True
+                                                                                
+  ─────────────────────  ROCrate Validator (ver. 0.14.0) ─────────────────────  
+                                                                                
+                                                                                
+ ╭────────────────────────── - Validation Report - ───────────────────────────╮ 
+ │                                                                            │ 
+ │                                                                            │ 
+ │  RO-Crate: TRIAL/crate                           │ 
+ │  RO-Crate Package Type: Attached                                           │ 
+ │  Target Profile: ro-crate-1.3                                              │ 
+ │  Validation Severity: Severity.REQUIRED                                    │ 
+ │  Validation Scope: Full Package                                            │ 
+ │                                                                            │ 
+ │  ╭─────────────────── Requirements Checks Validation ───────────────────╮  │ 
+ │  │                                                                      │  │ 
+ │  │ ╭─ Severity: REQUIRE─╮╭─ Severity: RECOMMEN─╮╭─ Severity: OPTIONAL─╮ │  │ 
+ │  │ │                    ││                     ││                     │ │  │ 
+ │  │ │         66         ││          0          ││          0          │ │  │ 
+ │  │ │                    ││                     ││                     │ │  │ 
+ │  │ ╰────────────────────╯╰─────────────────────╯╰─────────────────────╯ │  │ 
+ │  │ ╭── PASSED Checks ───╮╭─── FAILED Checks ───╮╭── SKIPPED Checks ───╮ │  │ 
+ │  │ │                    ││                     ││                     │ │  │ 
+ │  │ │         65         ││          0          ││          1          │ │  │ 
+ │  │ │                    ││                     ││                     │ │  │ 
+ │  │ ╰────────────────────╯╰─────────────────────╯╰─────────────────────╯ │  │ 
+ │  │                                                                      │  │ 
+ │  ╰──────────────────────────────────────────────────────────────────────╯  │ 
+ │  ╭────────────────────────── Overall Progress ──────────────────────────╮  │ 
+ │  │ Profiles            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2/2   0:00:00 │  │ 
+ │  │ Requirements        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 35/35 0:00:00 │  │ 
+ │  │ Requirements Checks ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 66/66 0:00:00 │  │ 
+ │  ╰──────────────────────────────────────────────────────────────────────╯  │ 
+ │                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+                                                                                
+  ─────────────── [OK] RO-Crate is a valid ro-crate-1.3 !!!   ────────────────  
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                               Skipped Checks (1)                               
+  ┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  
+  ┃ Profile      ┃ Check             ┃ Category ┃ Reason                     ┃  
+  ┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩  
+  │ ro-crate-1.3 │ ro-crate-1.3_21.1 │ returned │ Detached RO-Crate: data    │  
+  │              │                   │          │ entities MUST be           │  
+  │              │                   │          │ web-based: detached        │  
+  │              │                   │          │ package context is         │  
+  │              │                   │          │ unavailable                │  
+  └──────────────┴───────────────────┴──────────┴────────────────────────────┘  
+                                                                                
+check folder at path: TRIAL/history/data
+verification (c4) of file A/C0001.MP4: OK
+verification (c4) of file A/C0001.XML: OK
+verification (c4) of file B/C0001.MP4: OK
+verification (c4) of file B/C0001.XML: OK
+verification (c4) of file proxies/A.mp4: OK
+verification (c4) of file proxies/B.mp4: OK
+verification (c4) of file sound/tone.wav: OK
+verification (c4) of file cut.mlt: OK
+verification (c4) of file cut.otio: OK
+validated: TRIAL/history/data/ascmhl/0001_data_2026-12-17_020717Z.mhl
+validated: TRIAL/history/data/ascmhl/ascmhl_chain.xml
+bagit round trip bytes match
+rocrate round trip bytes match
+mhl round trip bytes match

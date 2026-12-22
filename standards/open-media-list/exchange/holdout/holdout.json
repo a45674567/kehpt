@@ -1,0 +1,112 @@
+{
+  "cases": [
+    {
+      "id": "slate",
+      "file": "slate.ml",
+      "select": "data/v",
+      "valid": true,
+      "plan": {
+        "totalBytes": "81",
+        "externalBytes": "39",
+        "selected": [
+          "urn:uuid:095733da-ab44-4d5a-895b-4633dcb4eb72",
+          "urn:uuid:734563d3-9510-48ca-b0c9-fa113dde1bf0",
+          "urn:uuid:7e746b09-9b24-40df-9009-eb1d61424616",
+          "urn:uuid:debd861a-f2f3-4e41-bf87-232d62dbba74"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": []
+      }
+    },
+    {
+      "id": "rushes",
+      "file": "rushes.ml",
+      "select": "data/v",
+      "valid": false
+    },
+    {
+      "id": "cafe",
+      "file": "cafe.ml",
+      "select": "data/v",
+      "valid": false
+    },
+    {
+      "id": "registry",
+      "file": "registry.ml",
+      "select": null,
+      "valid": true,
+      "plan": {
+        "totalBytes": "55340232221128654845",
+        "externalBytes": "36893488147419103230",
+        "selected": [
+          "urn:uuid:83829c50-ae5a-418b-8657-c25245fba102",
+          "urn:uuid:bd4e2980-2dbb-4ec5-b084-bfc0f7adaf48",
+          "urn:uuid:cc14ace9-2b28-4277-b50a-91d1c2986137",
+          "urn:uuid:ce3d2059-b57d-4ffa-96a0-5b090dbc305a"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": []
+      }
+    },
+    {
+      "id": "registry2",
+      "file": "registry2.ml",
+      "select": null,
+      "valid": false
+    },
+    {
+      "id": "montage",
+      "file": "montage.ml",
+      "select": "data/r",
+      "valid": true,
+      "plan": {
+        "totalBytes": "21",
+        "externalBytes": "11",
+        "selected": [
+          "urn:uuid:0680f3ad-d79a-4c64-84a3-ddbfd27e694d",
+          "urn:uuid:4ee82002-32cf-4bb5-9b8c-1f70820f4487",
+          "urn:uuid:ca72b6bc-8284-42d9-b10a-b90b4cdef58d"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": [
+          "Missing title font"
+        ]
+      }
+    },
+    {
+      "id": "roughcut",
+      "file": "roughcut.ml",
+      "select": "data/r",
+      "valid": true,
+      "plan": {
+        "totalBytes": "21",
+        "externalBytes": "11",
+        "selected": [
+          "urn:uuid:3301478e-01ee-422d-ba2d-5c3a34bef865",
+          "urn:uuid:523c119e-3d5e-431f-9fcf-0b431453c273",
+          "urn:uuid:5e9f5650-428e-430e-ba54-a0b835e1aeb6"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": []
+      }
+    },
+    {
+      "id": "audio",
+      "file": "audio.ml",
+      "select": "data/r",
+      "valid": false
+    },
+    {
+      "id": "sheet",
+      "file": "sheet.ml",
+      "select": "data/r",
+      "valid": false
+    },
+    {
+      "id": "notes",
+      "file": "notes.ml",
+      "select": "data/r",
+      "valid": false
+    }
+  ]
+}

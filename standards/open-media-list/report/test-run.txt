@@ -1,0 +1,277 @@
+test_inactive_missing_alternate_then_manual_switch (test_audit.AuditTests.test_inactive_missing_alternate_then_manual_switch) ... ok
+test_native_audit_blocks_publication_on_omission (test_audit.AuditTests.test_native_audit_blocks_publication_on_omission) ... ok
+test_nested_relative_edit (test_audit.AuditTests.test_nested_relative_edit) ... ok
+test_plain_folder_and_cli (test_audit.AuditTests.test_plain_folder_and_cli) ... ok
+test_reject_links_and_empty_files (test_audit.AuditTests.test_reject_links_and_empty_files) ... ok
+test_resealed_graph_can_silently_omit_any_or_both_dependencies (test_audit.AuditTests.test_resealed_graph_can_silently_omit_any_or_both_dependencies) ... ok
+test_sidecar_is_explicit (test_audit.AuditTests.test_sidecar_is_explicit) ... ok
+test_unknown_key_never_selects_fallback (test_audit.AuditTests.test_unknown_key_never_selects_fallback) ... ok
+test_unknown_structures_and_malformed_edits_fail_closed (test_audit.AuditTests.test_unknown_structures_and_malformed_edits_fail_closed) ... ok
+test_unsupported_active_targets_fail_without_echoing_external_paths (test_audit.AuditTests.test_unsupported_active_targets_fail_without_echoing_external_paths) ... ok
+test_bad_or_blocked_xml (test_mlt.MltScanTests.test_bad_or_blocked_xml) ... ok
+test_bundled_cut (test_mlt.MltScanTests.test_bundled_cut) ... ok
+test_flat_single_clip_preserves_resource (test_mlt.MltScanTests.test_flat_single_clip_preserves_resource) ... ok
+test_skips_nonliteral_and_nested_resources (test_mlt.MltScanTests.test_skips_nonliteral_and_nested_resources) ... ok
+test_unsupported_graphs (test_mlt.MltScanTests.test_unsupported_graphs) ... ok
+test_ambiguous_choice (test_native.Native.test_ambiguous_choice) ... ok
+test_damaged_manifest (test_native.Native.test_damaged_manifest) ... ok
+test_detach_and_rebuild (test_native.Native.test_detach_and_rebuild) ... ok
+test_examples (test_native.Native.test_examples) ... ok
+test_failure_receipt (test_native.Native.test_failure_receipt) ... ok
+test_independent_writer (test_native.Native.test_independent_writer) ... ok
+test_mapping (test_native.Native.test_mapping) ... ok
+test_missing_optional_alternative (test_native.Native.test_missing_optional_alternative) ... ok
+test_new_copy_on_new_version (test_native.Native.test_new_copy_on_new_version) ... ok
+test_resealed_invalid_fields (test_native.Native.test_resealed_invalid_fields) ... ok
+test_unicode_and_reordering (test_native.Native.test_unicode_and_reordering) ... ok
+test_wrong_format_or_version (test_native.Native.test_wrong_format_or_version) ... ok
+test_no_git_no_site_packages (test_offline.Standalone.test_no_git_no_site_packages) ... ok
+test_still_reader_only (test_offline.Standalone.test_still_reader_only) ... ok
+test_active_wins_globally_in_either_order (test_otio.TestOTIO.test_active_wins_globally_in_either_order) ... ok
+test_broken_active_does_not_switch_to_backup (test_otio.TestOTIO.test_broken_active_does_not_switch_to_backup) ... ok
+test_change_of_key_changes_only_selected_media (test_otio.TestOTIO.test_change_of_key_changes_only_selected_media) ... ok
+test_disabled_clip_still_discovered (test_otio.TestOTIO.test_disabled_clip_still_discovered) ... ok
+test_empty_and_unsupported_documents (test_otio.TestOTIO.test_empty_and_unsupported_documents) ... ok
+test_fixture (test_otio.TestOTIO.test_fixture) ... ok
+test_inadmissible_inputs_raise (test_otio.TestOTIO.test_inadmissible_inputs_raise) ... ok
+test_nested_stacks_gap_repeated_clips_and_raw_targets (test_otio.TestOTIO.test_nested_stacks_gap_repeated_clips_and_raw_targets) ... ok
+test_unresolved_selection_does_not_promote_an_alternative (test_otio.TestOTIO.test_unresolved_selection_does_not_promote_an_alternative) ... ok
+test_unsupported_items_do_not_hide_other_clips_or_leak_labels (test_otio.TestOTIO.test_unsupported_items_do_not_hide_other_clips_or_leak_labels) ... ok
+test_default_version (test_reframe.Reframe.test_default_version) ... ok
+test_exact_roundtrip (test_reframe.Reframe.test_exact_roundtrip) ... ok
+test_invalid_manifest (test_reframe.Reframe.test_invalid_manifest) ... ok
+test_linked_inputs_and_outputs (test_reframe.Reframe.test_linked_inputs_and_outputs) ... ok
+test_never_overwrite (test_reframe.Reframe.test_never_overwrite) ... ok
+test_output_appears_late (test_reframe.Reframe.test_output_appears_late) ... ok
+test_package_binding (test_reframe.Reframe.test_package_binding) ... ok
+
+----------------------------------------------------------------------
+Ran 46 tests in 2.797s
+
+OK
+✔ strict version recognition, identical 0.3, 0.4 and 0.5 plans with no Git in PATH (406.52944ms)
+✔ only requirements counted, inactive candidate and lineage skipped (137.448086ms)
+✔ reject seal corruption, framing defects and resealed invalid records (2.715167ms)
+✔ writer hashes multi-chunk media, refuses symlinks and existing outputs (141.862396ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 752.081172
+test_destination (__main__.Migration.test_destination) ... ok
+test_integrity (__main__.Migration.test_integrity) ... ok
+test_invalid_old_fields (__main__.Migration.test_invalid_old_fields) ... ok
+test_lost_extension (__main__.Migration.test_lost_extension) ... ok
+test_original_native_export (__main__.Migration.test_original_native_export) ... ok
+test_reserved_extension (__main__.Migration.test_reserved_extension) ... ok
+test_reverse_refusal (__main__.Migration.test_reverse_refusal) ... ok
+test_reverse_roundtrip (__main__.Migration.test_reverse_roundtrip) ... ok
+test_supported_versions (__main__.Migration.test_supported_versions) ... ok
+test_symlink (__main__.Migration.test_symlink) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.959s
+
+OK
+test_extra_missing_and_duplicate (test_bridge.TestBridge.test_extra_missing_and_duplicate) ... ok
+test_offline_refused_and_existing_destination_untouched (test_bridge.TestBridge.test_offline_refused_and_existing_destination_untouched) ... ok
+test_plain_no_inferred_edit (test_bridge.TestBridge.test_plain_no_inferred_edit) ... ok
+test_same_size_corruption (test_bridge.TestBridge.test_same_size_corruption) ... ok
+test_tag_tampering_and_no_fallback (test_bridge.TestBridge.test_tag_tampering_and_no_fallback) ... ok
+test_tagged_roundtrip (test_bridge.TestBridge.test_tagged_roundtrip) ... ok
+test_unsafe_entries (test_bridge.TestBridge.test_unsafe_entries) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.052s
+
+OK
+test_consent (__main__.Exchange.test_consent) ... ok
+test_corruption (__main__.Exchange.test_corruption) ... ok
+test_duplicate_keys (__main__.Exchange.test_duplicate_keys) ... ok
+test_existing_target (__main__.Exchange.test_existing_target) ... ok
+test_external_only (__main__.Exchange.test_external_only) ... ok
+test_inventory (__main__.Exchange.test_inventory) ... ok
+test_links (__main__.Exchange.test_links) ... ok
+test_plain_files (__main__.Exchange.test_plain_files) ... ok
+test_untrusted_graph (__main__.Exchange.test_untrusted_graph) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.104s
+
+OK
+test_blocked_xml_and_links (__main__.MHLTests.test_blocked_xml_and_links) ... ok
+test_chain_mismatch (__main__.MHLTests.test_chain_mismatch) ... ok
+test_export_requires_embedded_files (__main__.MHLTests.test_export_requires_embedded_files) ... ok
+test_inventory_projection (__main__.MHLTests.test_inventory_projection) ... ok
+test_loss_consent (__main__.MHLTests.test_loss_consent) ... ok
+test_same_size_change (__main__.MHLTests.test_same_size_change) ... ok
+test_unknown_history_or_file (__main__.MHLTests.test_unknown_history_or_file) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.155s
+
+OK
+Open-Media-List-v0.1/examples/complete 0.1 -> 0.5 import pass
+Open-Media-List-v0.1/examples/minimal 0.1 -> 0.5 import pass
+Open-Media-List-v0.1/examples/offline 0.1 -> 0.5 import pass
+0.1 examples/Single.ml pass
+0.1 examples/Two-Cards.ml pass
+0.1 examples/complete/Project.ml pass
+0.1 examples/mlt-offline/Project.ml pass
+0.1 examples/otio-offline/Project.ml pass
+0.1 examples/partial-offline/Project.ml pass
+0.1 examples/still/Project.ml pass
+Open-Media-List-v0.2/examples/complete 0.2 -> 0.5 import pass
+Open-Media-List-v0.2/examples/legacy-0.1 0.1 -> 0.5 import pass
+Open-Media-List-v0.2/examples/mlt-offline 0.2 -> 0.5 import pass
+Open-Media-List-v0.2/examples/otio-offline 0.2 -> 0.5 import pass
+Open-Media-List-v0.2/examples/partial-offline 0.2 -> 0.5 import pass
+0.2 examples/Single.ml pass
+0.2 examples/Two-Cards.ml pass
+0.2 examples/complete/Project.ml pass
+0.2 examples/mlt-offline/Project.ml pass
+0.2 examples/otio-offline/Project.ml pass
+0.2 examples/partial-offline/Project.ml pass
+0.2 examples/still/Project.ml pass
+Open-Media-List-v0.3/examples/Single.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/Single.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.3/examples/Two-Cards.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/Two-Cards.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.3/examples/complete/Project.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/complete/Project.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.3/examples/mlt-offline/Project.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/mlt-offline/Project.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.3/examples/otio-offline/Project.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/otio-offline/Project.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.3/examples/partial-offline/Project.ml 0.3 -> 0.4 -> 0.3 pass
+Open-Media-List-v0.3/examples/partial-offline/Project.ml 0.3 -> 0.5 -> 0.3 pass
+Open-Media-List-v0.4/examples/Single.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/Single.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/Two-Cards.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/Two-Cards.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/complete/Project.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/complete/Project.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/mlt-offline/Project.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/mlt-offline/Project.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/otio-offline/Project.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/otio-offline/Project.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/partial-offline/Project.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/partial-offline/Project.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.4/examples/still/Project.ml 0.4 -> 0.3 -> 0.4 pass
+Open-Media-List-v0.4/examples/still/Project.ml 0.4 -> 0.5 -> 0.4 pass
+Open-Media-List-v0.5/examples/Single.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/Single.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/Two-Cards.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/Two-Cards.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/complete/Project.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/complete/Project.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/mlt-offline/Project.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/mlt-offline/Project.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/otio-offline/Project.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/otio-offline/Project.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/partial-offline/Project.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/partial-offline/Project.ml 0.5 -> 0.4 -> 0.5 pass
+Open-Media-List-v0.5/examples/still/Project.ml 0.5 -> 0.3 -> 0.5 pass
+Open-Media-List-v0.5/examples/still/Project.ml 0.5 -> 0.4 -> 0.5 pass
+{"legacyImports": 8, "importedPayloads": 28, "legacyRoundTrips": 14, "nativeRoundTrips": 40}
+PASS OTIO resolved video B and WAV, 24 frames at 24 fps
+PASS both active-key selections agree with OpenTimelineIO
+PASS original: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second
+PASS restored: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second
+PASS identical decoded YUV420p SHA-256 853782e6a004143e54b3b15f23f3ed693e27419dfb2cdb54a1ac31a9fa1cd08c
+PASS identical decoded PCM16LE SHA-256 4dd168ab920c0a47ddae5175084b83b13c4a0f47bce3d754e523297c51ce9231
+PASS per-frame mean absolute error: B max 0.0830, A min 74.2290
+PASS exact WAV samples, 220 rising zero crossings versus 879 on camera B
+{
+  "status": "pass",
+  "blender": "4.3.2",
+  "video": "//B/C0001.MP4",
+  "audio": "//sound/tone.wav",
+  "mixSamples": 48896,
+  "mixSha256": "c8973cb553a6d2d11fd57beff66e8c29acc3e66ba6d9152034d5c379b7761359",
+  "refs": [
+    "B/C0001.MP4",
+    "sound/tone.wav"
+  ],
+  "issues": [],
+  "discovery": {
+    "path": "data/cut.blend",
+    "coverage": "complete",
+    "discovery": "scan",
+    "method": "Blender 4.3 VSE movie and sound strips plus required same-stem uppercase XML for video",
+    "alternatives": []
+  },
+  "gapIssues": [
+    "Unsupported strip COLOR on channel 3"
+  ],
+  "partialRecoveryRejected": true,
+  "staleReportRejected": true,
+  "recovered": {
+    "data/B/C0001.MP4": "shelf",
+    "data/B/C0001.XML": "shelf",
+    "data/cut.blend": "package",
+    "data/sound/tone.wav": "shelf"
+  },
+  "framesCompared": 24,
+  "frameSequenceSha256": "e85f3656db37f104e4aecf14e95bb3119cb86d24b64c687b3232ade1c2f58828",
+  "sourcePcmSamplesMatched": 48000,
+  "unusedCardExcluded": true,
+  "wrongCardRejected": true
+}
+test_duplicate_names_sidecar_and_isolated_preview (test_rehearsals.Handovers.test_duplicate_names_sidecar_and_isolated_preview) ... ok
+test_extra_files_and_same_size_substitution_fail_comparison (test_rehearsals.Handovers.test_extra_files_and_same_size_substitution_fail_comparison) ... ok
+test_migration_and_restart (test_rehearsals.Handovers.test_migration_and_restart) ... ok
+test_two_cuts_and_finishing (test_rehearsals.Handovers.test_two_cuts_and_finishing) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.637s
+
+OK
+test_cold_clone (test_annex.Exchange.test_cold_clone) ... ok
+test_explicit_unavailable_remote_blocks (test_annex.Exchange.test_explicit_unavailable_remote_blocks) ... ok
+test_index_change (test_annex.Exchange.test_index_change) ... ok
+test_no_overwrite_or_output_in_repository (test_annex.Exchange.test_no_overwrite_or_output_in_repository) ... ok
+test_omission_fails_audit (test_annex.Exchange.test_omission_fails_audit) ... ok
+test_paired_xml_policy_is_opt_in (test_annex.Exchange.test_paired_xml_policy_is_opt_in) ... ok
+test_preflight_failure_never_fetches (test_annex.Exchange.test_preflight_failure_never_fetches) ... ok
+test_prior_header_and_rejected_remote_syntax (test_annex.Exchange.test_prior_header_and_rejected_remote_syntax) ... ok
+test_secondary_digest_mismatch_preserves_results (test_annex.Exchange.test_secondary_digest_mismatch_preserves_results) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 11.238s
+
+OK
+{
+  "source": "local DataLad dataset",
+  "formatVersion": "0.5",
+  "initialPayloads": 0,
+  "planFetched": 0,
+  "annexPaths": [
+    "data/B/C0001.MP4",
+    "data/B/C0001.XML",
+    "data/cut.otio",
+    "data/sound/tone.wav"
+  ],
+  "bytes": "114265",
+  "annexAudit": true,
+  "gitOnRecipientPath": false,
+  "sitePackages": false,
+  "portableChecks": 4,
+  "portableAudit": true,
+  "allPayloadBytesMatched": true,
+  "editor": "untested"
+}
+test_conflicting_bytes (__main__.Review.test_conflicting_bytes) ... ok
+test_conflicts_and_cycles (__main__.Review.test_conflicts_and_cycles) ... ok
+test_delete_vs_edit (__main__.Review.test_delete_vs_edit) ... ok
+test_disjoint (__main__.Review.test_disjoint) ... ok
+test_same_field (__main__.Review.test_same_field) ... ok
+test_wrong_parent (__main__.Review.test_wrong_parent) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.045s
+
+OK

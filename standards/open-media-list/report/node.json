@@ -1,0 +1,434 @@
+{
+  "suite": "oml-0.5",
+  "reader": "Node",
+  "total": 85,
+  "passed": 85,
+  "failed": 0,
+  "results": [
+    {
+      "id": "cut",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "legacy",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "previous",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "reordered",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "whole",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "preview",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "inactive-used",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "unknown",
+      "pass": true,
+      "exit": 2
+    },
+    {
+      "id": "partial",
+      "pass": true,
+      "exit": 2
+    },
+    {
+      "id": "nested-gap",
+      "pass": true,
+      "exit": 2
+    },
+    {
+      "id": "shared-label",
+      "pass": true,
+      "exit": 2
+    },
+    {
+      "id": "versioned",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "embedded",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "huge",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "mixed",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "both-events",
+      "pass": true,
+      "exit": 0
+    },
+    {
+      "id": "old-json",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-seal",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "tail",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "truncated",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "invalid-utf8",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bom",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "crlf",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "unsupported-version",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "blank-line",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "unknown-kind",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "unclosed-record",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "extra-tab",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "blank-value",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "control",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "duplicate-field",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "duplicate-list",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "unknown-field",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "short-extension",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "duplicate-id",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "revision-collision",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "parent-collision",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "uuid-variant",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "uuid-version",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "missing-project",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "empty-asset",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "missing-license",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "wrong-owner",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "missing-copy",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-mime",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "leading-zero",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "overflow",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "digest-case",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "short-digest",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "folded-prefix",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-role",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "self-link",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "dangling",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "mixed-cycle",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "alternative-required",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "role-lineage",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "missing-lineage",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "foreign-proxy",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "nonedit-coverage",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "false-complete",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "unlabelled-partial",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "scan-without-method",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "manual-with-method",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-alias",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-domain",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-version",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "binding",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "package-version",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "conflicting-hashes",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-date",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "year-zero",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "late-event",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "bad-outcome",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "wrong-event-target",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "traversal-key",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "traversal",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "absolute",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "prefix",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "case-collision",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "reserved",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "dot",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "empty-segment",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "long-segment",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "long-path",
+      "pass": true,
+      "exit": 1
+    },
+    {
+      "id": "encoding",
+      "pass": true,
+      "exit": 1
+    }
+  ]
+}

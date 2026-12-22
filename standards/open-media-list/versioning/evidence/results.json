@@ -1,0 +1,259 @@
+{
+  "versions": {
+    "git": "git version 2.56.1",
+    "hg": "Mercurial Distributed SCM (version 7.2.6)"
+  },
+  "cases": {
+    "separate-fields": {
+      "history": {
+        "git": "all three snapshots exact",
+        "hg": "all three snapshots exact"
+      },
+      "gitMergeFileExit": 2,
+      "review": {
+        "project": "urn:uuid:012b5bd4-3dad-4ea1-830f-90b4e14a1c87",
+        "base": "urn:uuid:2bf927f4-dc67-439a-aac0-84411d93867f",
+        "left": "urn:uuid:2bf0167b-6f21-5ae4-9033-67c4c8e85678",
+        "right": "urn:uuid:327fd0a4-629b-5686-8b0d-b0f5c18570fa",
+        "leftChanges": {
+          "urn:uuid:41319d68-f8e1-4b07-9e37-f33795c406a9": [
+            "name"
+          ]
+        },
+        "rightChanges": {
+          "urn:uuid:c7185370-195f-4652-9255-4dc1cd039e09": [
+            "name"
+          ]
+        },
+        "reviewFlags": [],
+        "plans": {
+          "base": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "left": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "right": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          }
+        },
+        "selection": "data/cut.otio",
+        "media": "unchecked",
+        "writes": false,
+        "disposition": "no structural conflict detected"
+      }
+    },
+    "two-cuts": {
+      "history": {
+        "git": "all three snapshots exact",
+        "hg": "all three snapshots exact"
+      },
+      "gitMergeFileExit": 3,
+      "review": {
+        "project": "urn:uuid:012b5bd4-3dad-4ea1-830f-90b4e14a1c87",
+        "base": "urn:uuid:2bf927f4-dc67-439a-aac0-84411d93867f",
+        "left": "urn:uuid:99b387e2-5393-565d-9575-2f1b92069d6f",
+        "right": "urn:uuid:5d5d1dfd-50b9-5647-a310-4574daa60b4b",
+        "leftChanges": {
+          "urn:uuid:16f7a69c-c9b1-5e31-9ca6-e19fda6e666b": [
+            "added"
+          ],
+          "urn:uuid:2b94fdde-4efb-4086-b4e5-dece470cbe1f": [
+            "removed"
+          ],
+          "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e": [
+            "removed"
+          ],
+          "urn:uuid:cd144e27-c30c-4866-9c67-17d2d18a40ca": [
+            "removed"
+          ],
+          "urn:uuid:eccc0b10-fb2f-5b69-99cc-cf2acce8a93c": [
+            "added"
+          ]
+        },
+        "rightChanges": {
+          "urn:uuid:245b19be-a431-50d9-9de9-63d0b211c5ab": [
+            "added"
+          ],
+          "urn:uuid:2b94fdde-4efb-4086-b4e5-dece470cbe1f": [
+            "removed"
+          ],
+          "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e": [
+            "removed"
+          ],
+          "urn:uuid:cd144e27-c30c-4866-9c67-17d2d18a40ca": [
+            "removed"
+          ],
+          "urn:uuid:d2bf65b6-9a16-5341-a641-a42a9efd8b92": [
+            "added"
+          ]
+        },
+        "reviewFlags": [
+          {
+            "reason": "competing-edit-asset",
+            "ids": [
+              "urn:uuid:245b19be-a431-50d9-9de9-63d0b211c5ab",
+              "urn:uuid:eccc0b10-fb2f-5b69-99cc-cf2acce8a93c"
+            ]
+          },
+          {
+            "reason": "competing-path",
+            "ids": [
+              "urn:uuid:245b19be-a431-50d9-9de9-63d0b211c5ab",
+              "urn:uuid:eccc0b10-fb2f-5b69-99cc-cf2acce8a93c"
+            ]
+          }
+        ],
+        "plans": {
+          "base": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "left": {
+            "selected": [
+              "urn:uuid:708faa38-597c-4e74-84a5-08898181e9d6",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:d080b0ba-9eee-4e96-951c-75ecca749c55",
+              "urn:uuid:eccc0b10-fb2f-5b69-99cc-cf2acce8a93c"
+            ],
+            "totalBytes": "142060",
+            "externalBytes": "142060",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "right": {
+            "selected": [
+              "urn:uuid:245b19be-a431-50d9-9de9-63d0b211c5ab",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114272",
+            "externalBytes": "114272",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          }
+        },
+        "selection": "data/cut.otio",
+        "media": "unchecked",
+        "writes": false,
+        "disposition": "manual conflict review"
+      }
+    },
+    "combined-cycle": {
+      "history": {
+        "git": "all three snapshots exact",
+        "hg": "all three snapshots exact"
+      },
+      "gitMergeFileExit": 2,
+      "review": {
+        "project": "urn:uuid:012b5bd4-3dad-4ea1-830f-90b4e14a1c87",
+        "base": "urn:uuid:2bf927f4-dc67-439a-aac0-84411d93867f",
+        "left": "urn:uuid:b3fe671d-4d8c-5dd8-a92e-dc6492bf1036",
+        "right": "urn:uuid:5a66876b-4406-5b3b-b20d-ceec88375eb4",
+        "leftChanges": {
+          "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7": [
+            "requires"
+          ]
+        },
+        "rightChanges": {
+          "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e": [
+            "requires"
+          ]
+        },
+        "reviewFlags": [
+          {
+            "reason": "combined-graph:CYCLE",
+            "ids": []
+          }
+        ],
+        "plans": {
+          "base": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "left": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          },
+          "right": {
+            "selected": [
+              "urn:uuid:51614bfc-928a-41ff-9dd2-c9ca874b477e",
+              "urn:uuid:a2935b5e-492c-4f00-94c5-4f5a8e15cf9e",
+              "urn:uuid:e07992c0-23ad-404d-826a-1f07fba602d7",
+              "urn:uuid:ed99f031-76e3-48ae-8e04-dd2b20197f5b"
+            ],
+            "totalBytes": "114265",
+            "externalBytes": "114265",
+            "declaredCoverageComplete": true,
+            "unresolved": [],
+            "incompleteEdits": []
+          }
+        },
+        "selection": "data/cut.otio",
+        "media": "unchecked",
+        "writes": false,
+        "disposition": "manual conflict review"
+      }
+    }
+  }
+}

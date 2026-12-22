@@ -1,0 +1,7 @@
+g++ (Debian 14.2.0-19) 14.2.0
+OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+v24.22.3
+Python 3.12.14
+Linux x86_64

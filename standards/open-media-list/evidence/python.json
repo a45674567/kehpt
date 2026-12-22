@@ -1,0 +1,538 @@
+{
+  "suite": "oml-0.5",
+  "total": 106,
+  "passed": 106,
+  "failed": 0,
+  "results": [
+    {
+      "group": "manifest",
+      "id": "cut",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "legacy",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "previous",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "reordered",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "whole",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "preview",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "inactive-used",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unknown",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "partial",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "nested-gap",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "shared-label",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "versioned",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "embedded",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "huge",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "mixed",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "both-events",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "old-json",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-seal",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "tail",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "truncated",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "invalid-utf8",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bom",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "crlf",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unsupported-version",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "blank-line",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unknown-kind",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unclosed-record",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "extra-tab",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "blank-value",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "control",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "duplicate-field",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "duplicate-list",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unknown-field",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "short-extension",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "duplicate-id",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "revision-collision",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "parent-collision",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "uuid-variant",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "uuid-version",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "missing-project",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "empty-asset",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "missing-license",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "wrong-owner",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "missing-copy",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-mime",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "leading-zero",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "overflow",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "digest-case",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "short-digest",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "folded-prefix",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-role",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "self-link",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "dangling",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "mixed-cycle",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "alternative-required",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "role-lineage",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "missing-lineage",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "foreign-proxy",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "nonedit-coverage",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "false-complete",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "unlabelled-partial",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "scan-without-method",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "manual-with-method",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-alias",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-domain",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-version",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "binding",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "package-version",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "conflicting-hashes",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-date",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "year-zero",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "late-event",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "bad-outcome",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "wrong-event-target",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "traversal-key",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "traversal",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "absolute",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "prefix",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "case-collision",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "reserved",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "dot",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "empty-segment",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "long-segment",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "long-path",
+      "passed": true
+    },
+    {
+      "group": "manifest",
+      "id": "encoding",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "select-right",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "wrong-card",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "same-length",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "missing-sidecar",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "history",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "bad-sha512",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "interrupt",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "damaged-stage",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "version-skip",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "version-block",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "unmapped",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "partial-block",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "uncertain-block",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "existing-target",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "inside-source",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "symlink",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "hardlink",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "fifo",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "traversal-key",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "traversal",
+      "passed": true
+    },
+    {
+      "group": "fault",
+      "id": "conflicting-hashes",
+      "passed": true
+    }
+  ]
+}

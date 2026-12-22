@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mlt producer="cut">
+  <profile width="320" height="180" progressive="1"
+           frame_rate_num="24" frame_rate_den="1"
+           sample_aspect_num="1" sample_aspect_den="1"
+           display_aspect_num="16" display_aspect_den="9" colorspace="601"/>
+  <producer id="cardB" in="0" out="23">
+    <property name="mlt_service">avformat</property>
+    <property name="resource">B/C0001.MP4</property>
+    <property name="audio_index">-1</property>
+  </producer>
+  <producer id="tone" in="0" out="23">
+    <property name="mlt_service">avformat</property>
+    <property name="resource">sound/tone.wav</property>
+    <property name="video_index">-1</property>
+  </producer>
+  <tractor id="cut" in="0" out="23">
+    <track producer="cardB" hide="audio"/>
+    <track producer="tone" hide="video"/>
+  </tractor>
+</mlt>

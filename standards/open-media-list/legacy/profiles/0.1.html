@@ -1,0 +1,791 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open Media List v0.1 — first working draft</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;color:#193343;background:#e6eeef;--deep:#132f41;--jade:#046b65;--pale:#edf6f4;font:15.5px/1.45 'Liberation Sans',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+main{max-width:210mm;margin:0 auto}article{padding:46px 56px 65px;position:relative;margin:20px 0;background:white}
+header,footer{display:flex;align-items:center;justify-content:space-between;letter-spacing:1.32px;color:var(--jade);font-size:11px;text-transform:uppercase;font-weight:700}
+header{border-bottom:2px solid var(--deep);padding-bottom:12px;margin-bottom:25px}
+footer{position:absolute;bottom:25px;left:56px;right:56px;border-top:1px solid #b5c8ca;padding-top:9px;color:#415d6e;font-size:10px}
+h1,h2,h3{color:var(--deep);line-height:1.13;letter-spacing:-.45px}h1{font:normal 57px/1.02 'Liberation Serif',Georgia,serif;letter-spacing:-1.7px;margin:0 0 14px}
+h2{font:normal 34px/1.12 'Liberation Serif',Georgia,serif;letter-spacing:-.65px;margin:22px 0 15px}section>h2:first-child{margin-top:0}
+h3{font-size:18px;margin:19px 0 8px}p{margin:10px 0}h1+p{font-size:14px;letter-spacing:.35px;color:var(--jade)}
+#s1 h1+p+p{font-size:20px;color:#23475c;margin:20px 0;line-height:1.36}
+strong{font-weight:700}a{color:var(--jade);text-decoration:underline;text-decoration-color:#96c8bf;text-underline-offset:2px}
+header a,footer a{color:inherit;text-decoration:none}
+code{font: .91em/1.22 'Liberation Mono',monospace;color:#005d5b;overflow-wrap:anywhere}
+pre{padding:14px 17px;background:var(--deep);border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{font-size:13px;color:#e6faf6}pre{font-size:13px;line-height:1.39}
+#i2 pre,#i2 pre code{font-size:11.45px;line-height:1.19}
+table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:.94em;line-height:1.36}
+td,th{padding:8px 10px;vertical-align:top;text-align:left;border-bottom:1px solid #c9d9d9}
+th{background:#174358;color:white;font-weight:bold;font-size:.91em}
+td:first-child{width:28%;font-weight:bold}tr:nth-child(even){background:var(--pale)}
+td p{margin:0}#i4 td:first-child{width:35%}
+ul,ol{padding-left:23px}li{margin-bottom:6px}li::marker{color:var(--jade);font-weight:700}
+nav,details{margin:auto;background:white;padding:22px 36px}nav a{display:block;padding:3px}
+summary{font-weight:700;cursor:pointer}details pre{font-size:12px}
+@media screen and (max-width:680px){article{padding:24px 4vw 60px;margin:10px 0}footer{left:4vw;right:4vw}h1{font-size:40px}h2{font-size:28px}table{font-size:13px;overflow-wrap:anywhere}td,th{padding:6px}header,footer{font-size:9px;letter-spacing:.85px}}
+@media print{nav,details{display:none}article{height:296.85mm;width:210mm;break-after:page;margin:0}article:last-of-type{break-after:auto}}
+@media print{#s1{font-size:15.1px} #s1 td,#s1 th{padding:6.5px 9px}}@media print{#s2{font-size:15.1px} #s2 td,#s2 th{padding:6.5px 9px}}@media print{#s3{font-size:15.1px} #s3 td,#s3 th{padding:6.5px 9px}}@media print{#s5{font-size:15.1px} #s5 td,#s5 th{padding:6.5px 9px}}@media print{#s6{font-size:15.1px} #s6 td,#s6 th{padding:6.5px 9px}}@media print{#s7{font-size:15.1px} #s7 td,#s7 th{padding:6.5px 9px}}@media print{#s9{font-size:15.1px} #s9 td,#s9 th{padding:6.5px 9px}}@media print{#i1{font-size:15.1px} #i1 td,#i1 th{padding:6.5px 9px}}@media print{#i3{font-size:15.1px} #i3 td,#i3 th{padding:6.5px 9px}}@media print{#s1{font-size:14.7px} #s1 td,#s1 th{padding:6.5px 9px}}@media print{#s2{font-size:14.7px} #s2 td,#s2 th{padding:6.5px 9px}}@media print{#s3{font-size:14.7px} #s3 td,#s3 th{padding:6.5px 9px}}@media print{#s5{font-size:14.7px} #s5 td,#s5 th{padding:6.5px 9px}}@media print{#s6{font-size:14.7px} #s6 td,#s6 th{padding:6.5px 9px}}@media print{#s7{font-size:14.7px} #s7 td,#s7 th{padding:6.5px 9px}}@media print{#s9{font-size:14.7px} #s9 td,#s9 th{padding:6.5px 9px}}@media print{#i1{font-size:14.7px} #i1 td,#i1 th{padding:6.5px 9px}}@media print{#i3{font-size:14.7px} #i3 td,#i3 th{padding:6.5px 9px}}@media print{#s1{font-size:14.299999999999999px} #s1 td,#s1 th{padding:6.5px 9px}}@media print{#s2{font-size:14.299999999999999px} #s2 td,#s2 th{padding:6.5px 9px}}@media print{#s3{font-size:14.299999999999999px} #s3 td,#s3 th{padding:6.5px 9px}}@media print{#s9{font-size:14.299999999999999px} #s9 td,#s9 th{padding:6.5px 9px}}@media print{#i3{font-size:14.299999999999999px} #i3 td,#i3 th{padding:6.5px 9px}}</style></head><body><main><details><summary>Contents</summary><nav><a href="#s1">Technical specification &nbsp; 1  Purpose and status</a><a href="#s2">Technical specification &nbsp; 2  Package and version discovery</a><a href="#s3">Technical specification &nbsp; 3  Mandatory records and identity</a><a href="#s4">Technical specification &nbsp; 4  Assets and representations</a><a href="#s5">Technical specification &nbsp; 5  Dependencies and editorial scope</a><a href="#s6">Technical specification &nbsp; 6  Copies and observations</a><a href="#s7">Technical specification &nbsp; 7  Safe storage and verification</a><a href="#s8">Technical specification &nbsp; 8  Change and compatibility</a><a href="#s9">Technical specification &nbsp; 9  Conformance</a></nav></details><article id="s1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h1 id="open-media-list">Open Media List</h1>
+<p><strong>Version 0.1 · First working draft · 16 December 2026</strong></p>
+<p>A portable inventory of the files a creative project uses, where copies were recorded and how to check recovered bytes.</p>
+<h2 id="1-purpose-and-status">1 Purpose and status</h2>
+<p>An editor receives a cut with two different camera clips called <code>C0001.MP4</code>. One is on card A and the other is on card B. An Open Media List identifies the exact representation the cut needs, its accompanying files, their expected sizes and hashes, and the stores that may hold them. A recipient can read this information without the originating archive application.</p>
+<p>This document specifies a compact <a href="https://www.researchobject.org/ro-crate/specification/1.3/">RO-Crate 1.3</a> profile for a single project snapshot. The profile covers photographs, moving images, audio, edits and supporting files. It leaves the choice of editor, codec, catalogue, transfer protocol, storage provider and access policy to applications.</p>
+<p>This draft is open for implementation review. No standards body has adopted it. The vocabulary namespace is provisional. No registration, endorsement, patent clearance or licence to third-party material is asserted.</p>
+<h3 id="11-reading-the-requirements">1.1 Reading the requirements</h3>
+<p>Sections 1–9 and the companion JSON Schema define version 0.1. Examples, implementation advice and annexes are informative. Uppercase <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong> and <strong>MAY</strong> have the meanings in <a href="https://www.rfc-editor.org/rfc/rfc2119">BCP 14</a> as clarified by <a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a>. The schema defines the compact syntax. The text adds constraints across records, files and application behaviour. An implementation MUST satisfy both. Report contradictions as draft defects.</p>
+<h3 id="12-independent-outcomes">1.2 Independent outcomes</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Outcome</th>
+<th>Evidence needed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>List validated</td>
+<td>The envelope, fields, relationships and declared embedded files pass structural checks.</td>
+</tr>
+<tr class="even">
+<td>Bytes verified</td>
+<td>The named copies were read and matched their recorded size and all required digests at a stated time.</td>
+</tr>
+<tr class="odd">
+<td>Edit recovered</td>
+<td>A stated version of an editor or independent evaluator opened the intended cut with the expected references. Report any substitutions or missing dependencies.</td>
+</tr>
+</tbody>
+</table>
+<p>A tool MUST report these outcomes separately. An unchecked result MUST remain unknown. A successful list validation cannot authorise deletion, prove ownership or guarantee that any external copy is reachable.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>01 &nbsp; / &nbsp; 09</span></footer></article><article id="s2"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="2-package-and-version-discovery">2 Package and version discovery</h2>
+<p>The exchange unit is a directory. Its authoritative metadata is one UTF-8 JSON document. The following example contains one embedded photograph. A package describing only external material may omit the <code>data/</code> directory.</p>
+<pre class="text"><code>project/
+  ro-crate-metadata.json
+  open-media-list.html
+  data/
+    still.png</code></pre>
+<p>The first two files MUST be regular files at the root. The HTML file MUST contain the human-readable version 0.1 profile and work without a network connection. Readers MUST NOT execute it to interpret the list. Treat it as untrusted documentation. Archive wrapping, including ZIP, is a distribution choice outside this draft.</p>
+<h3 id="21-exact-json-envelope">2.1 Exact JSON envelope</h3>
+<pre class="json"><code>{
+  &quot;@context&quot;: [
+    &quot;https://w3id.org/ro/crate/1.3/context&quot;,
+    {&quot;oml&quot;: &quot;https://example.org/open-media-list/0.1#&quot;}
+  ],
+  &quot;@graph&quot;: []
+}</code></pre>
+<p>The empty graph above illustrates the envelope only. A valid graph has at least six nodes. Use the context exactly as shown. The second entry maps the compact terms in this draft. It is an identifier under a reserved example domain. Readers MUST NOT depend on dereferencing it. A plain JSON parser is sufficient. JSON-LD processors SHOULD pin a trusted RO-Crate context and use the metadata document URI as the base.</p>
+<p>The document MUST satisfy <a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259</a> with no byte order mark, duplicate object names or unpaired Unicode surrogates. The only top-level fields are <code>@context</code> and <code>@graph</code>. Use the compact names below. Do not substitute expanded IRIs, nested records, alternate contexts, nulls or JSON numbers. String values MUST contain non-whitespace text. Keys and strings MUST NOT contain U+0000–001F or U+007F.</p>
+<h3 id="22-discovery">2.2 Discovery</h3>
+<p>Find nodes by exact <code>@id</code>, never by graph position. Require the descriptor, root and profile in Section 3. Recognise the pair <code>Open Media List</code> and <code>0.1</code> with the specified context. A reader MUST refuse unsupported versions for profile-specific import, verification or recovery. A separate generic RO-Crate view MAY still be offered with a warning.</p>
+<p>The local profile URI provides offline documentation. The RO-Crate recommendation for an absolute, persistent, versioned profile URI remains a publication issue. No <code>.oml</code> extension or new media type is assigned.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>02 &nbsp; / &nbsp; 09</span></footer></article><article id="s3"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="3-mandatory-records-and-identity">3 Mandatory records and identity</h2>
+<p>Each node has a unique <code>@id</code> and the exact <code>@type</code> specified here. A <strong>link</strong> is an object containing only <code>@id</code>. <strong>Links</strong> are non-empty arrays of distinct links, including when there is only one. Resolve links by exact match within the graph, except for the descriptor’s external RO-Crate specification identifier. Array order carries no application meaning except the fixed context and profile type encodings. Fields are required unless marked optional.</p>
+<h3 id="31-fixed-records">3.1 Fixed records</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Node</th>
+<th>Required fields and values</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Metadata descriptor</td>
+<td><code>@id</code> = <code>ro-crate-metadata.json</code>, <code>@type</code> = <code>CreativeWork</code>. The <code>about</code> link targets <code>./</code>. The <code>conformsTo</code> link targets <code>https://w3id.org/ro/crate/1.3</code>.</td>
+</tr>
+<tr class="even">
+<td>Profile document</td>
+<td><code>@id</code> = <code>open-media-list.html</code>, <code>@type</code> = <code>["CreativeWork","Profile","File"]</code>. Use <code>name</code> = <code>Open Media List</code>, <code>version</code> = <code>0.1</code> and <code>encodingFormat</code> = <code>text/html</code>. No copy record is needed.</td>
+</tr>
+<tr class="odd">
+<td>Project</td>
+<td><code>@id</code> = <code>./</code>, <code>@type</code> = <code>Dataset</code>. Its <code>conformsTo</code> link targets <code>open-media-list.html</code>. Additional fields follow below.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-project-fields">3.2 Project fields</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>identifier</code></td>
+<td>Stable project UUID URN, retained across revisions and moves.</td>
+</tr>
+<tr class="even">
+<td><code>name</code>, <code>description</code>, <code>license</code></td>
+<td>Human-readable title, scope and honest use or restriction statement. The statement concerns this package. It does not override rights in the media.</td>
+</tr>
+<tr class="odd">
+<td><code>datePublished</code></td>
+<td>UTC release of this snapshot to its intended recipients, including a private handover.</td>
+</tr>
+<tr class="even">
+<td><code>oml:revision</code></td>
+<td>New UUID URN for this immutable snapshot.</td>
+</tr>
+<tr class="odd">
+<td><code>oml:previous</code></td>
+<td>Optional non-empty array of distinct parent revision UUID strings. Parents may be unavailable.</td>
+</tr>
+<tr class="even">
+<td><code>oml:assets</code></td>
+<td>Links to all and only the logical assets. At least one is required.</td>
+</tr>
+<tr class="odd">
+<td><code>hasPart</code></td>
+<td>Links to the profile document and every representation, each once, including deliberately absent files. No other nodes.</td>
+</tr>
+<tr class="even">
+<td><code>oml:recovery</code></td>
+<td>Plain-language instructions for locating material and obtaining authorised access separately. Never include secrets.</td>
+</tr>
+</tbody>
+</table>
+<p>UUIDs use lowercase <a href="https://www.rfc-editor.org/rfc/rfc9562">RFC 9562</a> URNs, versions 1–8 with the IETF variant. New implementations SHOULD generate random v4 UUIDs. Project, revision, parent, asset, representation, copy and observation identities MUST be distinct within a snapshot. The identifier and revision fields are string literals.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>03 &nbsp; / &nbsp; 09</span></footer></article><article id="s4"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="4-assets-and-representations">4 Assets and representations</h2>
+<p>An <strong>asset</strong> is a logical creative item. Give it a stable UUID URN as <code>@id</code>, the type <code>oml:Asset</code>, a <code>name</code> and <code>oml:representations</code> links. Every asset MUST occur exactly once under the project. Every representation MUST belong to exactly one asset. Preserve an asset’s identity when it moves or is shared between projects. Distinct uses can retain separate identities even when their bytes match.</p>
+<p>A <strong>representation</strong> describes a particular byte sequence in a role. Its type is <code>File</code>. A new encoding or byte change MUST receive a new representation UUID. Moving unchanged bytes or changing their inclusion in a package MUST preserve that UUID. Do not merge logical items by digest.</p>
+<table>
+<thead>
+<tr class="header">
+<th>File field</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>identifier</code></td>
+<td>Stable representation UUID URN. Independent of the address used for links within this snapshot.</td>
+</tr>
+<tr class="even">
+<td><code>localPath</code></td>
+<td>Portable recovery destination beneath <code>data/</code>, following Section 7.</td>
+</tr>
+<tr class="odd">
+<td><code>@id</code></td>
+<td>For embedded bytes, exactly <code>localPath</code>. For deliberately absent bytes, <code>#file-</code> followed by the UUID portion of <code>identifier</code> without <code>urn:uuid:</code>.</td>
+</tr>
+<tr class="even">
+<td><code>name</code>, <code>encodingFormat</code></td>
+<td>Descriptive name and lowercase media type without parameters. Use <code>application/octet-stream</code> if unknown.</td>
+</tr>
+<tr class="odd">
+<td><code>contentSize</code></td>
+<td>Byte count as canonical decimal text, 0 through 18446744073709551615. No leading zero except <code>"0"</code>.</td>
+</tr>
+<tr class="even">
+<td><code>sha256</code></td>
+<td>Lowercase 64-character hexadecimal SHA-256 over the complete file bytes.</td>
+</tr>
+<tr class="odd">
+<td><code>oml:sha512</code></td>
+<td>Optional additional lowercase 128-character hexadecimal SHA-512 of the same bytes. Verify both when supplied.</td>
+</tr>
+<tr class="even">
+<td><code>oml:role</code>, <code>oml:copies</code></td>
+<td>One permitted role and links to one or more recorded copies.</td>
+</tr>
+<tr class="odd">
+<td><code>oml:sourcePath</code></td>
+<td>Optional original path label, for human reference only. It MUST NOT be used for filesystem access.</td>
+</tr>
+<tr class="even">
+<td>Relationship fields</td>
+<td><code>oml:derivedFrom</code>, <code>oml:requires</code>, <code>oml:coverage</code> and <code>oml:unresolved</code> follow Section 5.</td>
+</tr>
+</tbody>
+</table>
+<p>The seven roles are <code>original</code> for source media, <code>proxy</code> for a working substitute, <code>preview</code> for browsing, <code>derivative</code> for other generated work, <code>sidecar</code> for associated data, <code>edit</code> for a project or timeline and <code>document</code> for supporting records. A proxy MUST have its own identifier, byte count, hashes and copy records.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>04 &nbsp; / &nbsp; 09</span></footer></article><article id="s5"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="5-dependencies-and-editorial-scope">5 Dependencies and editorial scope</h2>
+<h3 id="51-lineage-versus-recovery">5.1 Lineage versus recovery</h3>
+<p><code>oml:derivedFrom</code> describes lineage. It MUST be present for proxy, preview and derivative roles and absent otherwise. A proxy or preview MUST link to exactly one original or derivative of the same asset. A derivative MAY have several sources across assets. A source is a File link target, never a copy or logical asset.</p>
+<p><code>oml:requires</code> is an optional array of File links. Every target is necessary for the declared use of its parent. An edit can require a clip, and that clip can require an XML sidecar. Record a sidecar dependency in this direction so the reader retrieves the sidecar with its parent. Files that come from an inseparable card tree SHOULD list all required siblings or use a common coordinating edit or document.</p>
+<p>All relationship links MUST resolve. The combined directed graph of both properties MUST be acyclic. A reference to unavailable, unidentified material belongs in <code>oml:unresolved</code>, an optional non-empty array of unique plain-text descriptions. It MUST NOT be encoded as a dangling link.</p>
+<h3 id="52-coverage-of-an-edit">5.2 Coverage of an edit</h3>
+<p>Only <code>edit</code> files carry <code>oml:coverage</code>, which is mandatory for that role. Coverage describes the writer’s knowledge of direct requirements. It is independent of whether their bytes are embedded.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Value</th>
+<th>Writer’s assertion</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>complete</code></td>
+<td>At least one required File, all known direct dependencies enumerated, no unresolved labels on this node.</td>
+</tr>
+<tr class="even">
+<td><code>partial</code></td>
+<td>Some dependencies could not be represented. At least one unresolved label is mandatory.</td>
+</tr>
+<tr class="odd">
+<td><code>unknown</code></td>
+<td>No completeness claim. A reader MUST retain any known requirements and warn of uncertainty.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-selection-algorithm">5.3 Selection algorithm</h3>
+<p>Start with the requested representation or set of representations. Resolve each link to its File and follow only <code>oml:requires</code> recursively. Visit each representation once. Keep the starting files in the result. Never substitute a proxy, same-named file or matching timestamp. Do not follow lineage unless the user separately requests sources.</p>
+<p>Report all unresolved labels and all selected edits with partial or unknown coverage. Any such finding precludes a complete recovery claim. Count a shared dependency once by representation UUID. Sum byte counts with exact integers. External bytes are the sum for selected fragment-identified Files. These totals describe planned content. Billed retrieval may differ.</p>
+<p><strong>Worked selection.</strong> The supplied cut selects B’s video and the WAV file. B’s video selects its XML sidecar. The resulting four files include the edit itself. Card A and both proxies stay outside the selection.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>05 &nbsp; / &nbsp; 09</span></footer></article><article id="s6"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="6-copies-and-observations">6 Copies and observations</h2>
+<p>A <strong>copy</strong> records a storage instance of one representation. A locator is a claim about where bytes may be found. A copy MAY be unreachable, missing or damaged. A historical observation MUST NOT be presented as a live check.</p>
+<h3 id="61-copy-record">6.1 Copy record</h3>
+<p>Use a UUID URN as <code>@id</code> and <code>oml:Copy</code> as <code>@type</code>. Link each copy from exactly one File using <code>oml:copies</code>. A replacement or relocation to another store or key receives a new copy ID. Preserve the previous snapshot for history.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Copy field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>oml:store</code></td>
+<td>Local alias for a store. Begin with a lowercase ASCII letter and use only lowercase ASCII letters, digits and hyphens. Maximum 63 characters.</td>
+</tr>
+<tr class="even">
+<td><code>oml:key</code></td>
+<td>Relative key within that store, restricted by Section 7.</td>
+</tr>
+<tr class="odd">
+<td><code>oml:objectVersion</code></td>
+<td>Optional opaque version token of 1–256 ASCII letters, digits or <code>._~+-</code>. An adapter MUST retrieve that version or declare the copy unsupported.</td>
+</tr>
+<tr class="even">
+<td><code>oml:domain</code></td>
+<td>Optional failure-domain label with the store alias syntax. Different labels do not prove independence.</td>
+</tr>
+<tr class="odd">
+<td><code>oml:events</code></td>
+<td>Optional links to observation records. Absence means no supplied evidence.</td>
+</tr>
+</tbody>
+</table>
+<p>The alias <code>package</code> always means this directory. Each embedded representation MUST have exactly one package copy with a key equal to its <code>localPath</code> and no object version. A fragment-identified File MUST have no package copy. Every external alias requires a separate, trusted mapping before use. A tuple of store, key and version, including omitted version, MUST NOT imply conflicting sizes or SHA-256 values. Repeated tuples do not add redundancy.</p>
+<h3 id="62-observation-record">6.2 Observation record</h3>
+<p>Use a UUID URN as <code>@id</code> and <code>oml:Observation</code> as <code>@type</code>. Each observation belongs to exactly one copy. Record <code>oml:agent</code> as a non-secret label, <code>oml:at</code> as UTC time and <code>oml:outcome</code> as one of the following strings.</p>
+<ul>
+<li><code>verified</code> means a complete read matched the linked representation’s length and digests.</li>
+<li><code>mismatch</code> means the observed length or a digest differed.</li>
+<li><code>missing</code> means an authoritative lookup reported no such object.</li>
+<li><code>unreachable</code> means the tool could not complete the check, including access denial.</li>
+</ul>
+<p>All times MUST be real Gregorian dates in UTC with the exact form <code>YYYY-MM-DDTHH:mm:ssZ</code>, years 0001–9999, seconds 00–59. Observations MUST NOT postdate publication. Keep conflicting records. Do not infer a total order or discard evidence on timestamp ties.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>06 &nbsp; / &nbsp; 09</span></footer></article><article id="s7"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="7-safe-storage-and-verification">7 Safe storage and verification</h2>
+<h3 id="71-portable-paths">7.1 Portable paths</h3>
+<p>Use literal, case-sensitive, relative paths with forward slashes. Each segment MUST match the following ASCII pattern, contain 1–200 characters and have no trailing dot. The full path is limited to 1,024 characters.</p>
+<pre class="text"><code>[A-Za-z0-9_~-][A-Za-z0-9_~.-]*</code></pre>
+<p>The part of each segment before its first dot MUST NOT equal CON, PRN, AUX, NUL, COM1–COM9 or LPT1–LPT9, ignoring ASCII case. Reject absolute paths, empty segments, leading dots, backslashes, percent escapes, queries and fragments. Do not URL-decode or expand keys. Every <code>localPath</code> starts with <code>data/</code>. Store keys need no such prefix.</p>
+<p>Recovery paths MUST be unique after ASCII case folding. A file path cannot also be a directory prefix of another file. Writers SHOULD retain the original spelling in <code>oml:sourcePath</code> when exporting non-portable names and choose a collision-free portable path. Missing mappings MUST be reported. Preserve the original bytes. Do not rewrite an embedded native edit solely to make its paths appear valid.</p>
+<h3 id="72-trust-boundaries">7.2 Trust boundaries</h3>
+<ul>
+<li>Treat the document, media and guide as untrusted input. Parse with resource limits. Do not load URLs, launch media, run scripts or contact a store merely because a package was opened.</li>
+<li>Resolve paths under explicitly approved roots. Block traversal, symlinks, device files and redirection outside the root. Use protected staging directories, exclusive creation and race-resistant access. Do not overwrite existing work. Ignore unrelated files.</li>
+<li>Never embed secrets, signed URLs, live peer addresses or private keys, including inside extensions. Use non-sensitive aliases. Obtain access separately. Ask for explicit approval before a billable operation or transfer.</li>
+<li>A package grants no authority to remove, overwrite or publish material. Keep access controls, backups and retention policies independent of the list.</li>
+</ul>
+<h3 id="73-verification-procedure">7.3 Verification procedure</h3>
+<p>Read the exact stored file bytes from beginning to end. Compare length and the lower-case hexadecimal digests in Section 4. Do not normalise text, decode, transcode or substitute provider ETags. A verifier MUST identify each checked copy, outcome and check time. A skipped or unrequested copy is unchecked. On restore, verify staged destination bytes before making them available. Never publish a failed staged result as a successful recovery.</p>
+<p>A checksum is useful only to the extent that the expected value is trusted. Authenticate the list separately when tampering is a concern. This draft defines neither digital signatures nor ownership verification.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>07 &nbsp; / &nbsp; 09</span></footer></article><article id="s8"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="8-change-and-compatibility">8 Change and compatibility</h2>
+<h3 id="81-snapshots-and-migration">8.1 Snapshots and migration</h3>
+<p>A project UUID persists through export and migration. Updating graph content, including observations, MUST create a new revision. When deriving from known revisions, record their UUIDs in <code>oml:previous</code>. Keep records of surviving assets, representations and unchanged copies stable. Reordering JSON or graph nodes without semantic change does not require a new revision.</p>
+<p>An external original becoming embedded changes its graph address. Replace the fragment with the portable path, update every affected link, and add a new package copy. Preserve the File’s stable <code>identifier</code> and any external records that remain in scope. Reverse those steps when omitting original bytes from a later package. Removing a description is independent of deleting bytes.</p>
+<p>If two revisions share a parent, preserve both branches until reconciled. A merger MUST record all known immediate parent revisions. Conflicting bytes under one representation identity MUST be reported. Neither timestamps nor matching display names resolve conflicts.</p>
+<h3 id="82-extensions">8.2 Extensions</h3>
+<p>A non-critical extension property MAY appear on any graph node. Its name MUST match the following expression. Choose a reverse-domain prefix under the implementer’s control and a local label. The value MUST be one non-empty text string subject to Section 2.</p>
+<pre class="text"><code>^oml:x-[a-z0-9-]+(?:[.][a-z0-9-]+){2,}$</code></pre>
+<p>For example, <code>"oml:x-org.example.department": "Editorial"</code> is an optional project label. Extensions MUST NOT change a core meaning, add hidden dependencies or authorise side effects. Readers MAY ignore an extension for display. Writers editing an existing list MUST preserve unknown extension names and values on retained nodes. If preservation is impossible, refuse a lossless rewrite and explain why. Other unknown keys and types are errors.</p>
+<h3 id="83-version-discipline">8.3 Version discipline</h3>
+<p>Version 0.1 is an exact wire contract. Do not compare versions as floating-point numbers. A future revision may change the provisional namespace or expand permitted values. An implementation MUST NOT silently reinterpret such a change. Conversion requires an explicit, documented mapping, an unchanged source and a new snapshot for semantic changes.</p>
+<p>A later public release should provide a persistent profile URI, a stable vocabulary, change records and reviewed implementation terms. This draft keeps compatibility independent of a vendor account or central registry.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>08 &nbsp; / &nbsp; 09</span></footer></article><article id="s9"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.1</a><span>Technical specification</span></header><section><h2 id="9-conformance">9 Conformance</h2>
+<h3 id="91-application-claims">9.1 Application claims</h3>
+<p>Applications MUST identify the version and each capability they implement.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Claim</th>
+<th>Required behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Reads Open Media List 0.1</td>
+<td>Recognise the version, enumerate stable identities, distinguish external material, resolve links, report dependencies and uncertainty, and refuse ambiguous selections. Readers working only on prevalidated documents MUST say so.</td>
+</tr>
+<tr class="even">
+<td>Writes Open Media List 0.1</td>
+<td>Emit an acceptable package, preserve identities and extensions, record truthful scope and make the committed snapshot consistent. Validate output before delivery.</td>
+</tr>
+<tr class="odd">
+<td>Validates Open Media List 0.1</td>
+<td>Enforce the schema and Sections 2–8 for the document and package. Check declared embedded files for presence and safe access. Identify defects. State any checks that require human review.</td>
+</tr>
+<tr class="even">
+<td>Verifies Open Media List 0.1</td>
+<td>For each requested copy perform or report inability to perform Section 7.3. Distinguish success, mismatch, missing, unreachable and untested copies. Report the selection.</td>
+</tr>
+<tr class="odd">
+<td>Recovers Open Media List 0.1</td>
+<td>Plan the declared dependency set, report gaps, retrieve only authorised bytes and verify the staged result. State supported stores. Never equate byte recovery with a successful editorial test.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="92-required-validation-passes">9.2 Required validation passes</h3>
+<ol type="1">
+<li>Reject malformed input, duplicate JSON keys and unsupported context or version. Apply the companion <code>open-media-list.schema.json</code> using JSON Schema Draft 2020-12.</li>
+<li>Enforce the fixed records, distinct identifiers, complete membership, reference types and cardinalities. Reject orphan or multiply owned nodes.</li>
+<li>Check paths, copy bindings, dates, digest formats, role constraints, coverage, locator conflicts and the combined dependency graph. Check local presence independently of external availability.</li>
+<li>Report the result and limitations. Record the failing field or node where possible. A resource limit or unsupported feature MUST NOT be reported as a successful validation.</li>
+</ol>
+<p>Independent implementations SHOULD check both this profile and RO-Crate 1.3. Each defines requirements beyond the compact JSON syntax.</p>
+<h3 id="93-minimum-exchange-test">9.3 Minimum exchange test</h3>
+<p>An implementation claiming recovery MUST distinguish the example’s two card paths, select only the intended edit dependencies, detect changed bytes even at unchanged length, and refrain from declaring unmapped external material verified. A writer MUST preserve unknown extensions and stable identities across an external-to-embedded transition.</p>
+</section><footer><a href="#s1">First working draft &nbsp; / &nbsp; 16 Dec 2026</a><span>09 &nbsp; / &nbsp; 09</span></footer></article><details><summary>Companion JSON Schema · Draft 2020-12</summary><pre>{
+  &quot;$schema&quot;: &quot;https://json-schema.org/draft/2020-12/schema&quot;,
+  &quot;title&quot;: &quot;Open Media List 0.1 — compact document syntax&quot;,
+  &quot;description&quot;: &quot;Also apply the graph, path and package rules in the specification.&quot;,
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;@context&quot;,
+    &quot;@graph&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;@context&quot;: {
+      &quot;const&quot;: [
+        &quot;https://w3id.org/ro/crate/1.3/context&quot;,
+        {
+          &quot;oml&quot;: &quot;https://example.org/open-media-list/0.1#&quot;
+        }
+      ]
+    },
+    &quot;@graph&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 6,
+      &quot;items&quot;: {
+        &quot;oneOf&quot;: [
+          {
+            &quot;$ref&quot;: &quot;#/$defs/descriptor&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/project&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/profile&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/asset&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/file&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/copy&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/$defs/event&quot;
+          }
+        ]
+      }
+    }
+  },
+  &quot;additionalProperties&quot;: false,
+  &quot;$defs&quot;: {
+    &quot;uuid&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$&quot;
+    },
+    &quot;text&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;pattern&quot;: &quot;\\S&quot;
+    },
+    &quot;time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$&quot;
+    },
+    &quot;link&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false
+    },
+    &quot;links&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/$defs/link&quot;
+      },
+      &quot;minItems&quot;: 1,
+      &quot;uniqueItems&quot;: true
+    },
+    &quot;path&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^data/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*$&quot;
+    },
+    &quot;descriptor&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;about&quot;,
+        &quot;conformsTo&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;const&quot;: &quot;ro-crate-metadata.json&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;CreativeWork&quot;
+        },
+        &quot;about&quot;: {
+          &quot;const&quot;: {
+            &quot;@id&quot;: &quot;./&quot;
+          }
+        },
+        &quot;conformsTo&quot;: {
+          &quot;const&quot;: {
+            &quot;@id&quot;: &quot;https://w3id.org/ro/crate/1.3&quot;
+          }
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;project&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;name&quot;,
+        &quot;description&quot;,
+        &quot;license&quot;,
+        &quot;datePublished&quot;,
+        &quot;identifier&quot;,
+        &quot;conformsTo&quot;,
+        &quot;hasPart&quot;,
+        &quot;oml:revision&quot;,
+        &quot;oml:assets&quot;,
+        &quot;oml:recovery&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;const&quot;: &quot;./&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;Dataset&quot;
+        },
+        &quot;name&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;description&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;license&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;datePublished&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/time&quot;
+        },
+        &quot;identifier&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;conformsTo&quot;: {
+          &quot;const&quot;: {
+            &quot;@id&quot;: &quot;open-media-list.html&quot;
+          }
+        },
+        &quot;hasPart&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        },
+        &quot;oml:revision&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;oml:previous&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+          },
+          &quot;minItems&quot;: 1,
+          &quot;uniqueItems&quot;: true
+        },
+        &quot;oml:assets&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        },
+        &quot;oml:recovery&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;profile&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;name&quot;,
+        &quot;version&quot;,
+        &quot;encodingFormat&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;const&quot;: &quot;open-media-list.html&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: [
+            &quot;CreativeWork&quot;,
+            &quot;Profile&quot;,
+            &quot;File&quot;
+          ]
+        },
+        &quot;name&quot;: {
+          &quot;const&quot;: &quot;Open Media List&quot;
+        },
+        &quot;version&quot;: {
+          &quot;const&quot;: &quot;0.1&quot;
+        },
+        &quot;encodingFormat&quot;: {
+          &quot;const&quot;: &quot;text/html&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;asset&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;name&quot;,
+        &quot;oml:representations&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;oml:Asset&quot;
+        },
+        &quot;name&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;oml:representations&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;file&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;identifier&quot;,
+        &quot;name&quot;,
+        &quot;localPath&quot;,
+        &quot;contentSize&quot;,
+        &quot;encodingFormat&quot;,
+        &quot;sha256&quot;,
+        &quot;oml:role&quot;,
+        &quot;oml:copies&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/$defs/path&quot;
+            },
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^#file-[0-9a-f-]{36}$&quot;
+            }
+          ]
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;File&quot;
+        },
+        &quot;identifier&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;name&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;localPath&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/path&quot;
+        },
+        &quot;contentSize&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(0|[1-9][0-9]*)$&quot;
+        },
+        &quot;encodingFormat&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9!#$&amp;^_.+-]*/[a-z0-9][a-z0-9!#$&amp;^_.+-]*$&quot;
+        },
+        &quot;sha256&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9a-f]{64}$&quot;
+        },
+        &quot;oml:role&quot;: {
+          &quot;enum&quot;: [
+            &quot;original&quot;,
+            &quot;proxy&quot;,
+            &quot;preview&quot;,
+            &quot;derivative&quot;,
+            &quot;sidecar&quot;,
+            &quot;edit&quot;,
+            &quot;document&quot;
+          ]
+        },
+        &quot;oml:copies&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        },
+        &quot;oml:derivedFrom&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        },
+        &quot;oml:requires&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        },
+        &quot;oml:coverage&quot;: {
+          &quot;enum&quot;: [
+            &quot;complete&quot;,
+            &quot;partial&quot;,
+            &quot;unknown&quot;
+          ]
+        },
+        &quot;oml:unresolved&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/$defs/text&quot;
+          },
+          &quot;minItems&quot;: 1,
+          &quot;uniqueItems&quot;: true
+        },
+        &quot;oml:sourcePath&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        },
+        &quot;oml:sha512&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9a-f]{128}$&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;copy&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;oml:store&quot;,
+        &quot;oml:key&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;oml:Copy&quot;
+        },
+        &quot;oml:store&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z][a-z0-9-]{0,62}$&quot;
+        },
+        &quot;oml:key&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[A-Za-z0-9_~-][A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*$&quot;
+        },
+        &quot;oml:objectVersion&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-zA-Z0-9._~+-]{1,256}$&quot;
+        },
+        &quot;oml:domain&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z][a-z0-9-]{0,62}$&quot;
+        },
+        &quot;oml:events&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/links&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    },
+    &quot;event&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;@id&quot;,
+        &quot;@type&quot;,
+        &quot;oml:at&quot;,
+        &quot;oml:outcome&quot;,
+        &quot;oml:agent&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;@id&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/uuid&quot;
+        },
+        &quot;@type&quot;: {
+          &quot;const&quot;: &quot;oml:Observation&quot;
+        },
+        &quot;oml:at&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/time&quot;
+        },
+        &quot;oml:outcome&quot;: {
+          &quot;enum&quot;: [
+            &quot;verified&quot;,
+            &quot;mismatch&quot;,
+            &quot;missing&quot;,
+            &quot;unreachable&quot;
+          ]
+        },
+        &quot;oml:agent&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      },
+      &quot;additionalProperties&quot;: false,
+      &quot;patternProperties&quot;: {
+        &quot;^oml:x-[a-z0-9-]+(?:\\.[a-z0-9-]+){2,}$&quot;: {
+          &quot;$ref&quot;: &quot;#/$defs/text&quot;
+        }
+      }
+    }
+  }
+}
+</pre></details></main></body></html>

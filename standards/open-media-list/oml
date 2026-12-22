@@ -1,0 +1,33 @@
+#!/bin/sh
+# Delegate native commands without parsing options, shell evaluation or Python startup.
+set -eu
+case "${1:-}" in
+    annex) shift; exec git annex "$@" ;;
+    datalad) shift; exec datalad "$@" ;;
+esac
+case "$0" in
+    */*) here=${0%/*} ;;
+    *) here=. ;;
+esac
+case "${1:-}" in
+    session) shift; exec python3 -B -S "$here/annex/session.py" "$@" ;;
+    plan|recover) exec python3 -B -S "$here/annex/recover.py" "$@" ;;
+    dataset) shift; exec python3 -B -S "$here/datalad/dataset.py" "$@" ;;
+    local) shift; exec python3 -B -S "$here/tools/oml.py" "$@" ;;
+    ''|-h|--help) cat <<'HELP'
+Open Media List 0.5.1    optional repository integration
+
+  oml local ...        offline .ml reader, planner, verifier and recovery
+  oml session          plan or recover repeatedly over trusted local pipes
+  oml dataset ...      save a verified external list and media to a new DataLad dataset
+  oml plan ...         check a pinned selection without fetching
+  oml recover ...      deliver ordinary files from a pinned annex
+  oml annex ...        run git annex with native arguments and permissions
+  oml datalad ...      run datalad with native arguments and permissions
+
+Select a command followed by --help. Native commands may change data or use
+the network. Their arguments must come from the operator, never a manifest.
+HELP
+    ;;
+    *) echo 'Unknown command. Use oml --help.' >&2; exit 2 ;;
+esac

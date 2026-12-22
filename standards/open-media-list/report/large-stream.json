@@ -1,0 +1,9 @@
+{
+  "sparse": true,
+  "logicalBytes": "50000000000",
+  "allocatedBytesBeforeChange": 8192,
+  "expectedSHA256": "392d232222d74f2fca44e0ce7d003c92a7bf57f1b4e8ed58a7a03f91c8268380",
+  "verified": true,
+  "lastByteMismatchDetected": true,
+  "scope": "two logical reads only, no copy, network, media decode or physical throughput trial"
+}

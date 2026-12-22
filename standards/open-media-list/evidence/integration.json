@@ -1,0 +1,27 @@
+{
+  "datalad": "datalad 1.8.0",
+  "annex": "10.20261215-gd776404123117820a0e7288a7a39409b1383fe55",
+  "saved": 9,
+  "corruptImportBlocked": true,
+  "overwriteBlocked": true,
+  "directWithoutCache": true,
+  "sessionResults": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    true
+  ],
+  "objectsRequested": [
+    4,
+    4,
+    0
+  ],
+  "cachedPaths": [
+    "data/B/C0001.MP4",
+    "data/B/C0001.XML",
+    "data/cut.otio",
+    "data/sound/tone.wav"
+  ]
+}

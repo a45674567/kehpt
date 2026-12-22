@@ -1,0 +1,702 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Open Media List 0.5 | Specification and guide</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;color:#193343;background:#e6eeef;--deep:#132f41;--jade:#046b65;--pale:#edf6f4;font:15.5px/1.45 'Liberation Sans',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+main{max-width:210mm;margin:0 auto}article{padding:46px 56px 65px;position:relative;margin:20px 0;background:white}
+header,footer{display:flex;align-items:center;justify-content:space-between;letter-spacing:1.32px;color:var(--jade);font-size:11px;text-transform:uppercase;font-weight:700}
+header{border-bottom:2px solid var(--deep);padding-bottom:12px;margin-bottom:25px}
+footer{position:absolute;bottom:25px;left:56px;right:56px;border-top:1px solid #b5c8ca;padding-top:9px;color:#415d6e;font-size:10px}
+h1,h2,h3{color:var(--deep);line-height:1.13;letter-spacing:-.45px}h1{font:normal 57px/1.02 'Liberation Serif',Georgia,serif;letter-spacing:-1.7px;margin:0 0 14px}
+h2{font:normal 34px/1.12 'Liberation Serif',Georgia,serif;letter-spacing:-.65px;margin:22px 0 15px}section>h2:first-child{margin-top:0}
+h3{font-size:18px;margin:19px 0 8px}p{margin:10px 0}h1+p{font-size:14px;letter-spacing:.35px;color:var(--jade)}
+#s1 h1+p+p{font-size:20px;color:#23475c;margin:20px 0;line-height:1.36}
+strong{font-weight:700}a{color:var(--jade);text-decoration:underline;text-decoration-color:#96c8bf;text-underline-offset:2px}
+header a,footer a{color:inherit;text-decoration:none}
+code{font: .91em/1.22 'Liberation Mono',monospace;color:#005d5b;overflow-wrap:anywhere}
+pre{padding:14px 17px;background:var(--deep);border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{font-size:13px;color:#e6faf6}pre{font-size:13px;line-height:1.39}
+#i9 pre,#i9 pre code{font-size:11.45px;line-height:1.19}
+table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:.94em;line-height:1.36}
+td,th{padding:8px 10px;vertical-align:top;text-align:left;border-bottom:1px solid #c9d9d9}
+th{background:#174358;color:white;font-weight:bold;font-size:.91em}
+td:first-child{width:28%;font-weight:bold}tr:nth-child(even){background:var(--pale)}
+td p{margin:0}#i4 td:first-child{width:35%}
+ul,ol{padding-left:23px}li{margin-bottom:6px}li::marker{color:var(--jade);font-weight:700}
+nav,details{margin:auto;background:white;padding:22px 36px}nav a{display:block;padding:3px}
+summary{font-weight:700;cursor:pointer}details pre{font-size:12px}
+@media screen and (max-width:680px){article{padding:24px 4vw 60px;margin:10px 0}footer{left:4vw;right:4vw}h1{font-size:40px}h2{font-size:28px}table{font-size:13px;overflow-wrap:anywhere}td,th{padding:6px}header,footer{font-size:9px;letter-spacing:.85px}}
+@media print{nav,details{display:none}article{height:296.85mm;width:210mm;break-after:page;margin:0}article:last-of-type{break-after:auto}}
+pre,pre code{font-size:12.3px;line-height:1.35}#i1 pre,#i1 pre code{font-size:12.3px;line-height:1.2}#s3 td:first-child{width:20%}#r1 h1{font-size:47px}#r1 h2{font-size:25px;margin:14px 0 9px}#r1 p{margin:8px 0}#r1 pre{margin:10px 0}#r1 td,#r1 th{padding:6px 9px}#r1 table{margin:12px 0}@media print{#s1{font-size:15.15px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}@media print{#s4{font-size:15.15px} #s4 td,#s4 th{padding:6px 8px} #s4 p{margin:8px 0}}@media print{#s6{font-size:15.15px} #s6 td,#s6 th{padding:6px 8px} #s6 p{margin:8px 0}}@media print{#s7{font-size:15.15px} #s7 td,#s7 th{padding:6px 8px} #s7 p{margin:8px 0}}@media print{#i3{font-size:15.15px} #i3 td,#i3 th{padding:6px 8px} #i3 p{margin:8px 0}}@media print{#r1{font-size:15.15px} #r1 td,#r1 th{padding:6px 8px} #r1 p{margin:8px 0}}@media print{#s1{font-size:14.8px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}@media print{#s7{font-size:14.8px} #s7 td,#s7 th{padding:6px 8px} #s7 p{margin:8px 0}}@media print{#i3{font-size:14.8px} #i3 td,#i3 th{padding:6px 8px} #i3 p{margin:8px 0}}@media print{#s1{font-size:14.450000000000001px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}@media print{#s7{font-size:14.450000000000001px} #s7 td,#s7 th{padding:6px 8px} #s7 p{margin:8px 0}}@media print{#s1{font-size:14.1px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}@media print{#s7{font-size:14.1px} #s7 td,#s7 th{padding:6px 8px} #s7 p{margin:8px 0}}@media print{#s1{font-size:13.75px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}@media print{#s7{font-size:13.75px} #s7 td,#s7 th{padding:6px 8px} #s7 p{margin:8px 0}}@media print{#s1{font-size:13.4px} #s1 td,#s1 th{padding:6px 8px} #s1 p{margin:8px 0}}</style></head><body><main><details><summary>Contents</summary><nav><a href="#s1">Technical specification &nbsp; 1  Scope and status</a><a href="#s2">Technical specification &nbsp; 2  Wire format</a><a href="#s3">Technical specification &nbsp; 3  Record dictionary</a><a href="#s4">Technical specification &nbsp; 4  What an edit needs</a><a href="#s5">Technical specification &nbsp; 5  Copies, time and safe recovery</a><a href="#s6">Technical specification &nbsp; 6  Names, revisions and extensions</a><a href="#s7">Technical specification &nbsp; 7  Conformance and compatibility</a><a href="#i1">Implementation guide &nbsp; 1  Read your first list</a><a href="#i2">Implementation guide &nbsp; 2  Write and update a project</a><a href="#i3">Implementation guide &nbsp; 3  Convert a handover</a><a href="#i4">Implementation guide &nbsp; 4  Interpret the evidence</a><a href="#i5">Implementation guide &nbsp; 5  Connect an optional git-annex store</a><a href="#i6">Implementation guide &nbsp; 6  Hand over ordinary files</a><a href="#d1">DataLad study &nbsp; 1  What DataLad already covers</a><a href="#d2">DataLad study &nbsp; 2  Where each layer belongs</a><a href="#e1">Engineering review &nbsp; 1  What the format contributes</a><a href="#e2">Engineering review &nbsp; 2  Can two implementations exchange a list?</a><a href="#e3">Engineering review &nbsp; 3  Does the list improve recovery?</a><a href="#e4">Engineering review &nbsp; 4  Should we write our own version control?</a><a href="#e5">Engineering review &nbsp; 5  Which approach fits each team?</a><a href="#r1">Recovery guide &nbsp; 1  Inspect the list</a></nav></details><article id="s1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h1 id="open-media-list">Open Media List</h1>
+<p>Version 0.5 · Fifth working draft · 17 December 2026</p>
+<p>A single <code>.ml</code> file describes a media project, the files an edit needs, where to look for copies and how to verify recovered bytes. It can travel alone, with a few local files or alongside an entire project.</p>
+<h2 id="1-scope-and-status">1 Scope and status</h2>
+<p>The unit of exchange is a standalone text document. Reading, validation and planning MUST work without Git, git-annex, DataLad, a catalogue, a network connection or a directory wrapper. A local-files reader MUST be able to verify ordinary files without repository software. Media are separate files. A folder called <code>data</code> beside the list is needed only when the list declares local package copies.</p>
+<p>The native format replaces the RO-Crate profile used in 0.1 and 0.2. Older snapshots remain readable through explicit converters. The core defines no compression, playback engine, storage provider, synchronization protocol or permission to share media.</p>
+<h3 id="11-recognition">1.1 Recognition</h3>
+<p>Use the full name <strong>Open Media List</strong> in application menus. The proposed suffix is <code>.ml</code>. OCaml and other software already use it. A reader MUST check the exact versioned header and parse the file as data. It MUST NOT run the file, invoke a compiler, infer validity from its suffix or claim all files using that suffix.</p>
+<p>The literal format name and version provide the offline identifier for this draft. No exclusive extension, registered media type, permanent URL, legal clearance, independent adoption or standards-body approval is claimed.</p>
+<h3 id="12-separate-conclusions">1.2 Separate conclusions</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Question</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Is the list valid?</td>
+<td>Framing, seal, field and graph checks passed.</td>
+</tr>
+<tr class="even">
+<td>Is the declaration complete?</td>
+<td>The dependency closure contains no unresolved label or uncertain edit within its stated scope.</td>
+</tr>
+<tr class="odd">
+<td>Are the bytes verified?</td>
+<td>Named copies were read and matched size and every supplied digest at the stated time.</td>
+</tr>
+<tr class="even">
+<td>Are references present?</td>
+<td>A separate check resolved the saved edit’s active targets and any stated companion rules in the delivered folder.</td>
+</tr>
+<tr class="odd">
+<td>Does the edit work?</td>
+<td>A named application opened the intended cut with documented references and results.</td>
+</tr>
+</tbody>
+</table>
+<p>Sections 1–7 define the proposed rules. MUST and MUST NOT express requirements, SHOULD a recommendation and MAY an option. Examples and implementation notes are informative. An untested outcome MUST remain unknown.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>01 &nbsp; / &nbsp; 21</span></footer></article><article id="s2"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="2-wire-format">2 Wire format</h2>
+<p>Encode the list as UTF-8 without a byte order mark. Use LF (hex 0A) for every line, including the last. TAB means one byte 09. No blank lines, CR, indentation, comments, quoting, escape processing or line continuations are permitted.</p>
+<pre class="text"><code>list    = header, one or more records, seal
+header  = &quot;Open Media List 0.5&quot;, LF
+record  = kind, TAB, id, LF, one or more fields, &quot;end&quot;, LF
+field   = key, TAB, value, LF
+seal    = &quot;seal&quot;, TAB, 64 lowercase hexadecimal digits, LF</code></pre>
+<p>Terms in quotation marks denote literal text. The first byte is the O in Open. All keys, kinds, IDs and keywords are case-sensitive. The same kind may appear in multiple records where cardinality permits. The seal occurs only once, at the end.</p>
+<h3 id="21-integrity">2.1 Integrity</h3>
+<p>SHA-256 covers the bytes from offset zero through the LF of the last <code>end</code> line, inclusive. The final 70 bytes contain the seal line. Verify the digest over the received bytes before interpreting relationships. Never trim values, translate newline sequences or normalise Unicode. A change of record order requires a new seal even if meaning is unchanged.</p>
+<p>The seal detects accidental damage. Anyone able to alter the document can also replace the seal. Authenticate the source separately when trust matters.</p>
+<h3 id="22-values-and-identity">2.2 Values and identity</h3>
+<p>Every value is one nonblank Unicode string. Reject invalid UTF-8, surrogates, U+0000–001F and U+007F inside values. A string composed only of Unicode White_Space characters or U+FEFF is blank. Leading and trailing spaces in other strings are significant.</p>
+<p>Use lowercase UUID URNs for record IDs, revisions and links. The exact shape is <code>urn:uuid:xxxxxxxx-xxxx-Vxxx-Wxxx-xxxxxxxxxxxx</code>, where x is lowercase hexadecimal, V is 1–8 and W is 8, 9, a or b. Generate fresh random v4 IDs for new objects where possible. All record IDs, the current revision and the parent revisions MUST be mutually distinct.</p>
+<p>A parser MUST reject duplicate single fields, repeated identical list values, unknown record kinds, dangling links, unsupported versions, bad seals and trailing bytes. If a resource limit prevents parsing, report the limit and withhold a validity claim.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>02 &nbsp; / &nbsp; 21</span></footer></article><article id="s3"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="3-record-dictionary">3 Record dictionary</h2>
+<p>Each line in the following table names fields within one kind of record. The first line of each record already supplies its kind and ID. Do not add separate <code>kind</code> or <code>id</code> fields.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Kind</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>project</code></td>
+<td><code>name description license published revision parent* recovery</code></td>
+</tr>
+<tr class="even">
+<td><code>asset</code></td>
+<td><code>name</code></td>
+</tr>
+<tr class="odd">
+<td><code>file</code></td>
+<td><code>asset name path mime size sha256 sha512? role sourcePath? requires* alternative* derivedFrom* coverage? discovery? method? unresolved*</code></td>
+</tr>
+<tr class="even">
+<td><code>copy</code></td>
+<td><code>file store key version? domain?</code></td>
+</tr>
+<tr class="odd">
+<td><code>event</code></td>
+<td><code>copy at outcome agent</code></td>
+</tr>
+</tbody>
+</table>
+<p>Unmarked fields occur once. A question mark permits zero or one. An asterisk permits zero or more distinct occurrences, one line per value. These marks are notation only. Section 4 adds role-specific requirements. Record order and field order carry no meaning. Forward references are allowed.</p>
+<h3 id="31-project-and-asset">3.1 Project and asset</h3>
+<p>Exactly one project owns every asset. At least one asset is required. Each asset represents a logical creative item and MUST own one or more files through the file’s <code>asset</code> link. Do not merge assets solely because their bytes match.</p>
+<p>The project record ID survives revisions. Provide a name, description, honest licence or use statement, UTC publication time, revision ID and instructions for obtaining authorised access separately. Each <code>parent</code> is an immediate predecessor revision ID. Predecessors need not be present. A licence statement does not establish ownership.</p>
+<h3 id="32-file">3.2 File</h3>
+<p>The file ID identifies a representation in one role. It survives a move or a change between local and external storage. New bytes or a new role require a fresh file identity. The required name is descriptive. Use a relative recovery <code>path</code> under <code>data/</code>. The optional <code>sourcePath</code> records the original relative spelling for human review.</p>
+<p>Use a lowercase MIME type without parameters. Each side of the single slash matches <code>[a-z0-9][a-z0-9!#$&amp;^_.+-]*</code>. Use <code>application/octet-stream</code> if unknown. The byte count is unsigned decimal from 0 through 18446744073709551615 with no leading zero except 0. SHA-256 is required and SHA-512 optional. Use 64 and 128 lowercase hexadecimal digits respectively.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>03 &nbsp; / &nbsp; 21</span></footer></article><article id="s4"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="4-what-an-edit-needs">4 What an edit needs</h2>
+<p>The permitted file roles are <code>original</code>, <code>proxy</code>, <code>preview</code>, <code>derivative</code>, <code>sidecar</code>, <code>edit</code> and <code>document</code>. Give proxies and previews distinct identities. Never infer an original from a basename, timestamp or preview.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Link</th>
+<th>Meaning and selection rule</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>requires</code></td>
+<td>Each target file is necessary. Follow recursively. A clip can require a sidecar. Use a coordinating record for inseparable siblings.</td>
+</tr>
+<tr class="even">
+<td><code>alternative</code></td>
+<td>Only edits may declare inactive candidates. Never follow this link automatically. A direct requirement cannot also be an alternative on that edit.</td>
+</tr>
+<tr class="odd">
+<td><code>derivedFrom</code></td>
+<td>Lineage only. Required for proxies, previews and derivatives. Forbidden otherwise. A proxy or preview has one source, an original or derivative of the same asset.</td>
+</tr>
+</tbody>
+</table>
+<p>Every link here names a file ID. Reject self-links and cycles in the union of requirements and lineage. An alternate that becomes active elsewhere in the selected closure is retrieved through its actual requirement. Each <code>unresolved</code> value describes a gap without disclosing secrets. Never invent a missing file’s hash.</p>
+<h3 id="41-edit-declarations">4.1 Edit declarations</h3>
+<p>Only edit files carry <code>coverage</code> and <code>discovery</code>, both required. Coverage <code>complete</code> requires at least one direct requirement, all direct needs identified and no unresolved label on the edit. Use <code>partial</code> with at least one label for known gaps. Use <code>unknown</code> when completeness is uncertain, even without labels.</p>
+<p>Discovery is <code>manual</code> for a person’s inventory, <code>scan</code> for software inspection, <code>mixed</code> for a reviewed and amended scan, or <code>unspecified</code> where evidence is unavailable. A single <code>method</code> is required for scan and mixed and forbidden otherwise. Describe the tool, scope and pairing rules. Bind separate scan reports to the saved bytes. An ambiguous active reference or unsupported construct that could hide a dependency MUST prevent a complete claim.</p>
+<h3 id="42-planning">4.2 Planning</h3>
+<p>Start with the requested file IDs. With no selection include every file. Follow only requirements. Count each selected ID once and add sizes with exact integers. External bytes count only files with no package copy. Surface every selected unresolved label and every partial or unknown edit. Any gap prevents a complete recovery claim. An inactive candidate may remain offline when the selected edit does not require it.</p>
+<p>A summary MUST report each distinct unresolved string once, with exact Unicode comparison. Retain the individual labels on their records. Identify each selected uncertain edit by path and coverage even when it has no labels. Summary order is immaterial.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>04 &nbsp; / &nbsp; 21</span></footer></article><article id="s5"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="5-copies-time-and-safe-recovery">5 Copies, time and safe recovery</h2>
+<p>Every file has at least one <code>copy</code> record. Its <code>file</code> field identifies the representation. The store alias and optional failure-domain label each match <code>[a-z][a-z0-9-]{0,62}</code>. A domain label cannot establish that two backups are independent.</p>
+<h3 id="51-locators-and-observations">5.1 Locators and observations</h3>
+<p>The alias <code>package</code> means the directory containing this list. At most one such copy may exist per file. Its key MUST equal the file path. It has no version. An external copy uses a separate mapping supplied outside the list. Its key is relative to the mapped root. A version, if present, matches <code>[a-zA-Z0-9._~+-]{1,256}</code>. Retrieve that exact version or report it as unsupported.</p>
+<p>For the same store, key and version, sizes and all supplied digests for the same algorithm MUST agree. Omission of an optional digest makes no claim. Historical observations apply only to the copy they identify.</p>
+<p>An event links one copy with a non-secret agent label, a UTC <code>at</code> time and one outcome. Use <code>verified</code> for a full match, <code>mismatch</code> for conflicting bytes, <code>missing</code> for an authoritative absence and <code>unreachable</code> for failed access. All times, including <code>published</code>, use real Gregorian dates in UTC, years 0001–9999 and the exact shape <code>YYYY-MM-DDTHH:mm:ssZ</code> with seconds 00–59. Events MUST NOT postdate publication. Retain conflicting evidence.</p>
+<h3 id="52-retrieval-and-verification">5.2 Retrieval and verification</h3>
+<ol type="1">
+<li>Require an authorised store mapping. Never fetch a URL, execute a file, contact a service or start a billable transfer just because a list was opened. Keep credentials outside the list.</li>
+<li>Resolve each path beneath the authorised root. Block links, traversal, special files and redirection. Use exclusive creation and a private staging directory. Leave existing data untouched.</li>
+<li>Read each chosen copy completely. Compare size and every supplied digest on the raw bytes. Report the copy ID, check time and outcome. Keep prior successes after failure. Distinguish unattempted copies and output failures.</li>
+<li>Recheck staged destination bytes before release. Never present a failed stage as recovered. A successful byte check grants no authority to delete originals, share content or claim that an editor can reopen it.</li>
+</ol>
+<h3 id="53-optional-reference-audit">5.3 Optional reference audit</h3>
+<p>When requested for recovery, a reference audit MUST inspect the actual staged edit independently of the declared links. Require every active target and every companion imposed by the named policy to be selected and present. Reject unsupported or ambiguous references within the declared scope. An unsuccessful requested audit MUST block release. Report what was checked. A byte-only restore MUST NOT imply editorial readiness.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>05 &nbsp; / &nbsp; 21</span></footer></article><article id="s6"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="6-names-revisions-and-extensions">6 Names, revisions and extensions</h2>
+<h3 id="61-portable-paths">6.1 Portable paths</h3>
+<p>Recovery paths and storage keys are literal, case-sensitive and relative. Separate segments with one forward slash. A path starts with <code>data/</code>. A key needs no fixed prefix. The full value has at most 1,024 ASCII characters. Each segment has 1–200 characters and matches the following pattern.</p>
+<pre class="text"><code>[A-Za-z0-9_~-][A-Za-z0-9_~.-]*</code></pre>
+<p>Reject trailing dots and segments whose stem before the first dot equals CON, PRN, AUX, NUL, COM1–COM9 or LPT1–LPT9 ignoring ASCII case. No empty segment, absolute root, URL decoding or environment expansion is permitted. File paths must be unique after ASCII case folding. Apply that same folding when testing whether a file path prefixes another as a directory. Reject such prefixes.</p>
+<p>For a nonportable relative name, preserve the exact original spelling in <code>sourcePath</code> and assign an unambiguous safe path. The sample inventory tool reserves <code>data/_mapped/</code> and uses the SHA-256 of the original relative name’s UTF-8 bytes, with an optional short ASCII extension. It retains original case and Unicode in the record. Readers MUST NOT pass <code>sourcePath</code> directly to filesystem operations. Report names that require manual host relinking. Do not rewrite native edits silently.</p>
+<h3 id="62-changes">6.2 Changes</h3>
+<p>A semantic change, including new observations, requires a new revision. Record all known immediate parents. Keep branch snapshots until reconciliation. Preserve unchanged project, asset and file IDs, relationships and opaque metadata. If the same file ID denotes different bytes, report a conflict. Timestamps do not resolve it.</p>
+<p>Create a new copy ID for any newly written package copy or change of file, store, key or object version. Retain the previous history in its original snapshot. Do not move a successful verification event onto a new storage instance.</p>
+<h3 id="63-extension-keys">6.3 Extension keys</h3>
+<p>A record may contain one value per extension key matching <code>x-[a-z0-9-]+(?:[.][a-z0-9-]+){2,}</code>. Use a controlled reverse-domain prefix and a local label. Preserve unknown extension strings on retained records or decline a lossless rewrite. Extensions cannot change core meanings, conceal requirements or authorise side effects.</p>
+<h3 id="64-optional-repository-adapters">6.4 Optional repository adapters</h3>
+<p>A repository binding belongs outside the list. No record may require a Git commit, annex key or DataLad installation to determine meaning. A repository adapter MUST verify the resolved bytes against the file record. Its receipt MUST distinguish a checked local object from an unobserved remote copy. Never infer a current copy, a deletion right or a complete handover from a tag, location log, retrieval exit code or command history.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>06 &nbsp; / &nbsp; 21</span></footer></article><article id="s7"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Technical specification</span></header><section><h2 id="7-conformance-and-compatibility">7 Conformance and compatibility</h2>
+<p>Claim the exact version and only the capabilities exercised. An implementation may support a subset of capabilities. Every claim must identify resource limits, supported stores and any prerequisite validation.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Capability</th>
+<th>Minimum evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Read</td>
+<td>Detect version, decode fields and resolve identities and copies offline.</td>
+</tr>
+<tr class="even">
+<td>Plan</td>
+<td>Compute the exact selection, byte counts and gaps offline.</td>
+</tr>
+<tr class="odd">
+<td>Validate</td>
+<td>Check the complete grammar, seal, values, ownership and graph constraints. Separate these results from availability and byte checks.</td>
+</tr>
+<tr class="even">
+<td>Write</td>
+<td>Emit a valid snapshot. Check output, preserve retained identities and extensions and report scope truthfully.</td>
+</tr>
+<tr class="odd">
+<td>Discover</td>
+<td>Identify the supported edit subset. Demonstrate a changed active reference, an inactive alternative and a gap that blocks complete recovery.</td>
+</tr>
+<tr class="even">
+<td>Verify</td>
+<td>Identify the observed copy. Detect unchanged-length damage. Report unchecked, unsupported and attempted copies separately.</td>
+</tr>
+<tr class="odd">
+<td>Recover</td>
+<td>Stage the intended files, verify readback and withhold failed output.</td>
+</tr>
+<tr class="even">
+<td>Audit</td>
+<td>State the supported edit subset and pairing policy. Catch omitted active references and distinguish reference checks from playback.</td>
+</tr>
+<tr class="odd">
+<td>Convert</td>
+<td>State source and target versions, supported features, identity mapping, discarded information and checks performed. Reject unsupported structures or obtain explicit acceptance of a documented lossy projection.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="71-earlier-drafts">7.1 Earlier drafts</h3>
+<p>Versions 0.3, 0.4 and 0.5 use the same record grammar. A multi-version reader MUST validate the exact incoming header and seal. A pure reframe between them changes only the header and seal, preserves the revision and keeps package references rooted in the same directory. Older readers may require this export.</p>
+<p>Versions 0.1 and 0.2 use directory packages. A native reader MUST reject an older descriptor presented as an .ml file. A converter MUST validate the source version before interpreting its relationships. Changing a filename alone is never conversion.</p>
+<p>For a project-preserving conversion, retain project, asset and unchanged representation identities, remap typed links and preserve external records. When migrating the older directory packages, record a new revision and keep the source untouched. Set missing discovery evidence to <code>unspecified</code>. A converter may preserve newer metadata in a documented noncritical extension if ignoring it leaves the old version’s selection safe. Reject extension collisions.</p>
+<h3 id="72-other-standards">7.2 Other standards</h3>
+<p>An inventory projection may preserve media while omitting the original dependency graph. It MUST disclose its limits and MUST NOT claim complete edit recovery on the strength of file checksums. An archived native list can preserve relationships only if its integrity, provenance and correspondence to the payload are checked. A valid checksum alone does not establish trusted authorship.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>07 &nbsp; / &nbsp; 21</span></footer></article><article id="i1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h1 id="application-guide">Application guide</h1>
+<p>Open Media List v0.5 · Implementation notes · 17 December 2026</p>
+<h2 id="1-read-your-first-list">1 Read your first list</h2>
+<p>The two-card example is a 9,486-byte standalone list describing 168,780 bytes of synthetic media. You can open the list without installing an editor or connecting to a store. Run these commands from the kit root on a trusted POSIX system with Python 3.10 or newer. No Python package installation is required for the native tools.</p>
+<pre class="sh"><code>python tools/oml.py validate examples/Two-Cards.ml
+python tools/oml.py plan examples/Two-Cards.ml --select data/cut.otio
+python tools/oml.py recover examples/Two-Cards.ml \
+  --select data/cut.otio --store media=examples/complete/data \
+  --audit --paired-xml --out restored</code></pre>
+<p>Both cards contain a clip called C0001.MP4. The edit on card B references the external sound and card B’s clip. The clip requires its XML. The correct result is four files totalling 114,265 bytes.</p>
+<pre class="text"><code>restored/data/
+  cut.otio
+  B/C0001.MP4
+  B/C0001.XML
+  sound/tone.wav</code></pre>
+<h3 id="what-a-record-looks-like">What a record looks like</h3>
+<p>This exact excerpt from <code>examples/Single.ml</code> shows the representation ID and the associated asset. The layout below displays tabs as spaces. Use the supplied file for tests.</p>
+<pre class="text"><code>file    urn:uuid:1d34d3f2-f105-4402-87e2-e919d85149a7
+asset   urn:uuid:0ca1bf7f-293e-4ff4-98ba-aadce843ac06
+name    tone.wav
+path    data/tone.wav
+mime    application/octet-stream
+size    96078
+sha256  29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc
+role    original
+end</code></pre>
+<p>The local mapping simulates a separate store. Never rely on two folders on a single disk as independent backups. Use a new output. The optional audit checks the saved edit and XML policy before the folder is released.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>08 &nbsp; / &nbsp; 21</span></footer></article><article id="i2"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h2 id="2-write-and-update-a-project">2 Write and update a project</h2>
+<h3 id="create-from-an-edit">Create from an edit</h3>
+<pre class="sh"><code>python tools/discover.py examples/complete/data/cut.otio discovered \
+  --paired-xml
+python tools/oml.py plan discovered/offline/Project.ml
+node node/read.mjs discovered/offline/Project.ml data/cut.otio</code></pre>
+<p>The scanner emits two linked native revisions. The complete tree includes the media. The offline tree contains the edit and its list. Map <code>shelf</code> to <code>discovered/complete/data</code> for recovery. Pairing requires a same-stem uppercase XML for every supported video. It is an archive rule. The editor itself need not read that file.</p>
+<p>An explicit active OTIO reference becomes a requirement. A distinct available inactive reference can be recorded as an alternative. If an optional reference cannot be catalogued, the export receipt reports its position. If the active key is ambiguous, show a gap and do not promote an alternate. Review the copied files before sharing.</p>
+<h3 id="create-an-inventory-or-rebuild-a-complete-package">Create an inventory or rebuild a complete package</h3>
+<pre class="sh"><code>python tools/pack.py inventory examples/complete/data inventory
+python tools/pack.py detach examples/complete/Project.ml detached
+python tools/pack.py embed detached/Project.ml rebuilt \
+  --store media=examples/complete/data
+python tools/oml.py validate rebuilt/Project.ml \
+  --parent detached/Project.ml</code></pre>
+<p>Inventory copies every regular file in the authorised tree as a generic document. It preserves the spelling of remapped names, including Unicode and case collisions. It assigns no editorial dependencies. Detach checks the existing package copies and creates a child list pointing to their original media root. Embed verifies the entire listed inventory and issues new package copies. Use selective recovery for one edit.</p>
+<h3 id="integrate-the-native-codec">Integrate the native codec</h3>
+<p>In Python, use <code>oml.load(path)</code>, <code>oml.inventory(graph, path)</code> and <code>oml.encode(records)</code>. Each record has <code>kind</code>, <code>id</code> and named string fields. Repeating fields use lists. In Node 18+, import <code>plan</code> from <code>node/read.mjs</code> with a byte buffer and an optional portable path. Both readers return inspection results as JSON for automation. The .ml bytes use the grammar in Section 2.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>09 &nbsp; / &nbsp; 21</span></footer></article><article id="i3"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h2 id="3-convert-a-handover">3 Convert a handover</h2>
+<p>Use a new, private destination outside the source tree for each command. Keep the source snapshot. Converters support specific subsets. A format name alone cannot establish a lossless round trip.</p>
+<h3 id="earlier-open-media-list-releases">Earlier Open Media List releases</h3>
+<p>The reader also accepts 0.3 and 0.4 directly. To send a 0.5 list to a 0.3 reader, use the first command. For lists with package copies, keep the result beside its source. Only the second and later commands concern the older directory formats.</p>
+<pre class="sh"><code>python tools/reframe.py examples/Two-Cards.ml cut-03.ml --version 0.3
+python -m pip install -r legacy/requirements.txt
+python legacy/export.py examples/complete/Project.ml old02 --version 0.2
+python legacy/convert.py old02 upgraded
+python tools/oml.py verify upgraded/Project.ml</code></pre>
+<p>Select <code>--version 0.1</code> for a first-draft recipient. The exporter preserves absent edit fields through the reserved legacy extension <code>oml:x-org.example.oml03-edit</code>. Version 0.1 uses it for discovery and method. Both versions use it for inactive choices. Older readers can ignore those details without selecting the wrong file. Third-party rewrites must preserve the extension to recover them later.</p>
+<h3 id="other-exchange-formats">Other exchange formats</h3>
+<pre class="sh"><code>python bagit/bridge.py export examples/complete/Project.ml bag
+python bagit/bridge.py import bag from-bag
+
+python rocrate/bridge.py export examples/complete/Project.ml crate \
+  --allow-loss
+python rocrate/bridge.py import crate from-crate --allow-loss
+
+python mhl/convert.py export examples/complete/Project.ml history \
+  --allow-loss
+python mhl/convert.py import history/data from-history --allow-loss</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>Receiver</th>
+<th>What survives</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>BagIt 1.0</td>
+<td>Local SHA-256 manifest and media. Preserve the checksummed Source.ml tag for identities and edit links. Plain bags produce fresh inventories.</td>
+</tr>
+<tr class="even">
+<td>Generic RO-Crate 1.3</td>
+<td>Flat local inventory, sizes, SHA-256, basic descriptions and accepted project/file UUIDs. Grouping, edit roles and relationships are lost.</td>
+</tr>
+<tr class="odd">
+<td>ASC MHL 2.0</td>
+<td>Local first-generation C4-only inventory. Import rehashes the bytes and creates fresh identities. It cannot rebuild editorial structure or earlier history.</td>
+</tr>
+</tbody>
+</table>
+<p>All three require media on disk. Embed external material first. For example commands, accepted layouts and unsupported features consult the individual bridge guides.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>10 &nbsp; / &nbsp; 21</span></footer></article><article id="i4"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h2 id="4-interpret-the-evidence">4 Interpret the evidence</h2>
+<h3 id="tested-on-this-draft">Tested on this draft</h3>
+<p>The Python and Node readers agreed on seven examples and 85 shared manifest cases. Python passed 21 further recovery and verification scenarios. The v0.1 and v0.2 readers accepted 14 exports. Forty conversions between 0.3, 0.4 and 0.5 round-tripped exactly. Reimporting the project through each of the five conversion paths preserved the nine payload files byte for byte.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>What was established</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>OpenTimelineIO 0.18.1</td>
+<td>Both active-key choices agreed with the library. It reopened the restored references and timing. No OTIO render was claimed.</td>
+</tr>
+<tr class="even">
+<td>MLT 7.30.0</td>
+<td>All 24 decoded frames and 48,000 sound samples matched before and after restoration.</td>
+</tr>
+<tr class="odd">
+<td>Blender 4.3.2</td>
+<td>After removing source and package trees, 24 frames and full mixes matched. Both mixes included 896 samples beyond the 48,000-sample edit.</td>
+</tr>
+<tr class="even">
+<td>Exchange tools</td>
+<td>BagIt validation passed. The ASC MHL reference tool verified nine C4 hashes. RO-Crate validation passed 65 required checks. One detached-only check was inapplicable.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="limits-that-affect-adoption">Limits that affect adoption</h3>
+<p>The reference readers cap lists at 16 MiB. The Node parser also caps the body at 250,000 lines. The example scanners cover a subset of OTIO JSON, flat aligned MLT XML and controlled Blender movie and sound strips. The core uses local, unversioned stores and stable POSIX directory roots. It does not test cloud access, arbitrary plug-ins or commercial editor compatibility.</p>
+<p>An exit status of 2 from discovery or planning indicates gaps. Verification can also return 2 for unchecked required files. Recovery refuses incomplete selections. A malformed list or failed operation exits 1. Status 0 has the scope of the command performed. A list can pass validation while one or more referenced originals are unavailable.</p>
+<h3 id="roadmap-status">Roadmap status</h3>
+<p>Roadmap items 07–09 have internal results for two-way exchange, handover rehearsals and workflow comparisons. Manual review is still required. The outside maintainer and three pilot teams are unfilled. No public release, legal grant or permanent namespace has been established. The next step is to review these proposals with an independently organised implementer and test a real 50–100 GB handover across operating systems.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>11 &nbsp; / &nbsp; 21</span></footer></article><article id="i5"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h2 id="5-connect-an-optional-git-annex-store">5 Connect an optional git-annex store</h2>
+<p>Keep the standalone list under ordinary version control if useful. No repository metadata belongs in its required fields. The external-only example maps <code>media</code> to the repository’s <code>data/</code> tree. Store the full commit ID and authorisation separately.</p>
+<h3 id="local-linux-example">Local Linux example</h3>
+<p>Use a trusted, initialised, non-bare clone with a regular .git directory. Set PIN to the independently confirmed full HEAD commit ID. The local repository may need a repository-specific Git identity. The origin must resolve to one authorised absolute local worktree path. Use this layout for the two-card example.</p>
+<pre class="sh"><code>python3 annex/recover.py plan receiver/Project.ml \\
+  --repo receiver --commit &quot;$PIN&quot; --alias media \\
+  --select data/cut.otio --hints
+
+python3 annex/recover.py recover receiver/Project.ml \\
+  --repo receiver --commit &quot;$PIN&quot; --alias media \\
+  --select data/cut.otio --from origin \\
+  --audit --paired-xml --out restored</code></pre>
+<p>Planning checks the index against the pinned tree and the SHA256E keys against the list. It requests no payloads. Hints are optional suggestions for tags. They never change the store. Identical content can share tags across different creative roles.</p>
+<p>Omit <code>--from</code> to require cached objects. With a named origin, the adapter retrieves absent keys and checks the resulting local objects. It stages ordinary files, checks all supplied hashes and reads each destination back. A failed operation may leave useful objects in the cache. It must not release a partial destination.</p>
+<h3 id="boundaries">Boundaries</h3>
+<p>This adapter supports at most 5,000 selected files, one unversioned external copy per file under the chosen alias, a direct path mapping and 120 seconds per Git invocation. Trusted stable trees are required. It excludes remote URLs, special remotes, linked worktrees, hard-linked objects and versioned copies. The receipt verifies local bytes. The original remote copy stays unconfirmed.</p>
+<p>For a reproducible run without supplying any repository, use the synthetic dataset exercise on the next page. Optional tools are installed separately.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>12 &nbsp; / &nbsp; 21</span></footer></article><article id="i6"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Implementation guide</span></header><section><h2 id="6-hand-over-ordinary-files">6 Hand over ordinary files</h2>
+<p>The integration test creates a disposable DataLad dataset. It stores the external-only list as an ordinary Git file and all nine media and edit files in git-annex. It then clones the dataset and invokes the same adapter offered to applications.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Check in the bundled trial</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Before transfer</td>
+<td>Zero local media. Preflight fetched none. The selected paths and pinned SHA256E keys agreed.</td>
+</tr>
+<tr class="even">
+<td>Local git-annex</td>
+<td>Four files arrived. The adapter checked the bytes, active references and XML policy before publishing.</td>
+</tr>
+<tr class="odd">
+<td>Disconnect</td>
+<td>Both repository paths were moved out of reach. A fresh recipient folder held the list, ordinary files and three Python modules.</td>
+</tr>
+<tr class="even">
+<td>Portable reader</td>
+<td>With an empty executable search path and Python site packages disabled, all four files verified and recovered again. Every byte matched its original.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reproduce">Reproduce</h3>
+<p>Use Linux with Git, git-annex, Python 3.10+, DataLad 1.8.0 and GNU sha256sum on the sender. The scripts create only local trial repositories. They require no hosted account. The second script executes a preselected checksum command in the test dataset.</p>
+<pre class="sh"><code>python3 tests/handover.py
+python3 datalad/check.py
+python3 -B -S tests/test_offline.py</code></pre>
+<p>The final command works without any sender tools. The output folder for a selected cut is a subset. Keep the external list and map only the delivered store for that selection. Five files in the full inventory remain external. For a newly published embedded package, mint fresh copy IDs and a child revision.</p>
+<h3 id="limits-of-the-trial">Limits of the trial</h3>
+<p>This is a process-level isolation check on one Linux system with synthetic media. The recipient had no Git command on its search path. It was not an independently developed implementation or another physical machine. No evidence here estimates network speed, cloud charges or failure rates. The archive rule for uppercase XML must be agreed separately.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>13 &nbsp; / &nbsp; 21</span></footer></article><article id="d1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>DataLad study</span></header><section><h2 id="1-what-datalad-already-covers">1 What DataLad already covers</h2>
+<p>Use DataLad when collaborators need a history of how they produced a deliverable. Use git-annex to manage its media. A recipient who only needs the cut can work with a portable list and regular files.</p>
+<h3 id="evidence-from-datalad-180">Evidence from DataLad 1.8.0</h3>
+<p>We ran the same synthetic cut on Linux with Git 2.56.1 and git-annex 10.20261215. DataLad saved nine annexed files and two plain lists. We explicitly selected SHA256E. The initial setup in this build used MD5E. A cold clone had both lists and zero annex payloads.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Operation</th>
+<th>Measured outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Disconnect the origin</td>
+<td>Fetching the edit failed. Both lists still selected the same four representation IDs.</td>
+</tr>
+<tr class="even">
+<td>Request only the OTIO edit</td>
+<td>DataLad fetched one file of 5,374 bytes. The saved edit referred to media still outside the clone.</td>
+</tr>
+<tr class="odd">
+<td>Request the planned paths</td>
+<td>DataLad added card B’s movie, its XML and the WAV. The four verified files totalled 114,265 bytes. Five other files stayed offline.</td>
+</tr>
+<tr class="even">
+<td>Record and replay a checksum command</td>
+<td>A fresh clone fetched the four declared inputs. The resulting checksum file was identical. No new commit appeared because the output was unchanged.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-the-result-means">What the result means</h3>
+<p>DataLad can preserve and replay an explicit selection. In this trial Open Media List supplied the paths. A curated tag or a script can also supply them. A team with a stable repository and a flat delivery set may need only git-annex tags, a saved checklist and DataLad history.</p>
+<p>The useful test for a separate standard is a handover across different tools. Can a recipient identify the right take, inspect an unresolved edit and recover it without the sender’s repository? A successful run cannot establish that an exporter included every required input.</p>
+<h3 id="record-evidence-separately">Record evidence separately</h3>
+<p>A repeated verification may leave no Git commit. If every custody check matters, retain a separate dated receipt with the actual observed copy, agent and outcome. A cached object cannot establish the current state of its remote source.</p>
+<p>Source material includes Halchenko et al. (2021), <a href="https://doi.org/10.21105/joss.03262">DataLad, JOSS 6(63), 3262</a>, the <a href="https://pypi.org/project/datalad/1.8.0/">DataLad 1.8.0</a> command manuals and the bundled experiment in <code>datalad/check.py</code> and <code>datalad/results.json</code>.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>14 &nbsp; / &nbsp; 21</span></footer></article><article id="d2"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>DataLad study</span></header><section><h2 id="2-where-each-layer-belongs">2 Where each layer belongs</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Reuse</th>
+<th>Keep in the media application</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Git and git-annex</td>
+<td>Versioned trees, content keys, selective transfer, copy policies, location logs and integrity scans.</td>
+<td>Decide which take, sidecar and representation the edit requires. Keep distinct roles even if two paths share a content key.</td>
+</tr>
+<tr class="even">
+<td>DataLad</td>
+<td>Dataset saves, clones, explicit input retrieval and recorded command replay.</td>
+<td>Decide the active inputs and explain why a recipient needs each one. Audit the saved edit separately.</td>
+</tr>
+<tr class="odd">
+<td>Open Media List</td>
+<td>One portable inventory with roles, dependency links, coverage, recovery paths and observations.</td>
+<td>Obtain authorised access, inspect the delivered media and confirm playback in a named editor.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="additional-capabilities-to-evaluate">Additional capabilities to evaluate</h3>
+<p>The DataLad manuals describe pinned subdatasets, publication to configured siblings and RIA stores that separate Git history from annex storage. These may help organise many productions. They were outside the local test. An installed dataset can have missing media. A stored subdataset commit tells you which revision to request.</p>
+<p><a href="https://pypi.org/project/datalad-metalad/0.4.22/">MetaLad</a> offers metadata extraction and aggregation. <a href="https://pypi.org/project/datalad-catalog/1.1.1/">DataLad Catalog</a> can build browser catalogues. <a href="https://pypi.org/project/datalad-container/1.2.8/">DataLad Container</a> supports containerised workflows. Treat these as candidates for indexing and reproducibility. We reviewed their project descriptions without installing them.</p>
+<h3 id="a-production-decision-for-v05">A production decision for v0.5</h3>
+<p>Compare DataLad with a tagged annex and checklist against the same dataset plus a portable list. Give an outside team a revised edit, reused audio and a changed sidecar policy. Count missing requirements, false successes, unnecessary bytes and time to a usable edit. Repeat after disconnecting the sender’s repositories. Any silent substitution should block acceptance.</p>
+<p>Only replay trusted commands after inspection. The tested command wrote a SHA-256 receipt. DataLad uses MIT terms with component notices. <a href="https://git-annex.branchable.com/license/">git-annex</a> is licensed as a whole under AGPL v3 or later. Review obligations for the intended distribution and service model.</p>
+<p>Further sources include the installed manuals for <code>subdatasets</code>, <code>siblings</code>, <code>push</code> and <code>create-sibling-ria</code>, and the <a href="https://handbook.datalad.org/">DataLad Handbook</a>. The kit contains the full research and reproduction notes under <code>datalad/</code>.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>15 &nbsp; / &nbsp; 21</span></footer></article><article id="e1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Engineering review</span></header><section><h1 id="open-media-list-05">Open Media List 0.5</h1>
+<p>Engineering review · Independent code paths and version control · 17 December 2026</p>
+<p><strong>Build the media-aware comparison tool. Keep existing systems for history and storage.</strong> The same list travelled through Git and Mercurial and remained useful after the sender’s repositories became unavailable in a separate handover test.</p>
+<h2 id="1-what-the-format-contributes">1 What the format contributes</h2>
+<p>An editor receives a project with two files called C0001.MP4. The filename alone cannot identify the right card. The saved edit points to card B’s clip and a separate WAV. The archive also requires an XML sidecar. A useful delivery includes the edit and exactly those three dependencies.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Decision</th>
+<th>Evidence in this draft</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Keep .ml independent</td>
+<td>The core ran with no Git on its executable search path. A recipient recovered all 114,265 selected bytes from ordinary files.</td>
+</tr>
+<tr class="even">
+<td>Keep git-annex optional</td>
+<td>Prepared tags, a DataLad checklist and the audited Open Media List adapter each recovered the correct four files in all three baseline runs.</td>
+</tr>
+<tr class="odd">
+<td>Audit before release</td>
+<td>On six deliberately faulty selections, the audited adapter withheld all six folders. A separate check found every corresponding error in the control outputs.</td>
+</tr>
+<tr class="even">
+<td>Compare media records</td>
+<td>Git and Mercurial preserved exact snapshots. The prototype identified two competing replacements for one edit and a cycle spanning two otherwise valid branches.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="limits-on-the-conclusion">Limits on the conclusion</h3>
+<p>The tests establish a practical way to exchange selections. They do not show that a custom format is always necessary. A team that already maintains a correct checklist and checks the delivered cut may gain little from another parser. The stronger case is a handover between tools or organisations that cannot rely on the same repository.</p>
+<p>The release remains an experimental working draft. No external maintainer or real pilot team has signed off. All measured results come from synthetic materials on one Linux system. The complete kit includes source, fixtures, per-trial data and reproduction instructions.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>16 &nbsp; / &nbsp; 21</span></footer></article><article id="e2"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Engineering review</span></header><section><h2 id="2-can-two-implementations-exchange-a-list">2 Can two implementations exchange a list?</h2>
+<p>Two separate coding agents implemented C++20 and Rust readers, planners and writers from written rules and published cases. They used separate parsers, graph traversal, serializers and build tools. Another agent designed ten previously unseen cases without inspecting any implementation. This is engineering independence within a single project.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Exercise</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Shared cases</td>
+<td>All four readers agreed on 85 public and 10 holdout cases. There were 20 valid inputs, including incomplete declarations, and 75 expected rejections.</td>
+</tr>
+<tr class="even">
+<td>Two-way rewrites</td>
+<td>Each of the 20 valid inputs travelled in both directions. All 40 routes preserved the records, including extension values and significant spaces. Each peer wrote a return list.</td>
+</tr>
+<tr class="odd">
+<td>New lists</td>
+<td>Each compiled writer created fresh PNG and WAV inventories. The other writer read and rewrote them. Python recovered all four payloads byte for byte.</td>
+</tr>
+<tr class="even">
+<td>Deliberate gaps</td>
+<td>A valid incomplete plan returned status 2. The recovery suite refused incomplete output. A parser rejection returned status 1.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-discrepancy-the-test-design-exposed">The discrepancy the test design exposed</h3>
+<p>The original 83 public cases and ten holdouts agreed. A reviewer then asked how to report the same unresolved label on two files. The first C++ and Rust implementations returned two copies of the label. Python and Node.js returned one.</p>
+<p>Section 4.2 now requires a distinct-label summary. Each underlying record retains its original value. A second regression case covers a filename that would become a directory prefix on a case-insensitive filesystem. Both cases are included in the final 85.</p>
+<h3 id="language-choice">Language choice</h3>
+<p>C++20 with OpenSSL is a practical option for native editor plug-ins. Rust is a candidate for a reusable command-line reader. Both use iterative graph traversal and exact totals wider than 64 bits. Neither compiled tool recovers media. Use the Python reference tool for recovery and the Node reader for applications already using JavaScript. The experiments did not rank language speed or safety.</p>
+<p>The kit records the build versions, input hashes, per-route plans and output files under <code>exchange/</code>. Fresh creation covers one file at a time. The multi-file tests use validated rewrites. Independent implementation by a separate organisation remains open.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>17 &nbsp; / &nbsp; 21</span></footer></article><article id="e3"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Engineering review</span></header><section><h2 id="3-does-the-list-improve-recovery">3 Does the list improve recovery?</h2>
+<p>The benchmark used a checked local DataLad clone with no annex payloads for each run. A fixed answer key defined the correct paths and SHA-256 values before retrieval. Three methods ran in rotating order, three times per scenario. Only the Open Media List workflow included an edit check before publication.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Workflow</th>
+<th>Correct handovers</th>
+<th>Faulty folders released</th>
+<th>Median for correct recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>git-annex, prepared tags</td>
+<td>3 of 3</td>
+<td>6 of 6</td>
+<td>191 ms</td>
+</tr>
+<tr class="even">
+<td>DataLad, explicit paths</td>
+<td>3 of 3</td>
+<td>6 of 6</td>
+<td>549 ms</td>
+</tr>
+<tr class="odd">
+<td>Open Media List, annex and audit</td>
+<td>3 of 3</td>
+<td>0 of 6</td>
+<td>1,029 ms</td>
+</tr>
+</tbody>
+</table>
+<p>All correct runs retrieved four files totalling 114,265 bytes. The audited path took longest on this small local example. It issued several per-file commands and checked extra digests. The two controls batched their requests. The timing includes command startup, staging and verification, excludes setup and cloning, and cannot isolate the cost of the audit.</p>
+<h3 id="two-controlled-mistakes">Two controlled mistakes</h3>
+<p><strong>Omitted sound.</strong> All selectors left out a required WAV. Each workflow retrieved the three requested files totalling 18,187 bytes. Every selected file matched its digest. The audit found the unresolved audio reference and withheld the folder.</p>
+<p><strong>Stale camera selection.</strong> The saved edit now referred to card A. All selectors still requested card B. Each retrieved 114,265 bytes. The correct result would have been 142,060 bytes. Two files were missing and two were extra. A name-only check would have missed the substitution.</p>
+<h3 id="what-can-be-reused">What can be reused</h3>
+<p>An independent scan of active OTIO paths plus the XML rule identified all 12 faulty control folders and flagged none of the nine correct folders. Either control could run a comparable check before publication. No workflow automatically repaired a bad selection.</p>
+<p>These are deliberately imposed faults. They measure detection in this fixture. Human setup effort, network traffic, cloud costs and time to an editor-approved cut remain unmeasured. See <code>comparison/results.json</code> for the full 27 runs and <code>comparison/README.md</code> for accounting rules.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>18 &nbsp; / &nbsp; 21</span></footer></article><article id="e4"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Engineering review</span></header><section><h2 id="4-should-we-write-our-own-version-control">4 Should we write our own version control?</h2>
+<p><strong>Build a read-only three-way reviewer first.</strong> A custom repository would also need durable transactions, replica coordination, permission checks, locking, retention, migration and recovery tooling. The measured gap concerns editorial meaning.</p>
+<h3 id="what-changed-on-two-branches">What changed on two branches?</h3>
+<p>We committed a base and two direct children in both Git 2.56.1 and Mercurial 7.2.6. Each system retrieved all nine stored snapshots exactly across three cases. We then ran Git’s ordinary line merge and a separate comparison by record identity. The latter works offline on three .ml files.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Pair of changes</th>
+<th>Git text conflicts</th>
+<th>Media-aware review</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Rename two different assets</td>
+<td>2 regions</td>
+<td>No structural conflict detected.</td>
+</tr>
+<tr class="even">
+<td>Replace the same cut twice</td>
+<td>3 regions</td>
+<td>Competing file IDs claim one edit asset and the same recovery path.</td>
+</tr>
+<tr class="odd">
+<td>Add different dependencies</td>
+<td>2 regions</td>
+<td>Each branch is valid. Together the requirements form a cycle.</td>
+</tr>
+</tbody>
+</table>
+<p>Changing the revision and seal produces line differences even when two editors change unrelated labels. The prototype compares fields, checks ancestry and tests the combined graph in memory. It writes no merged list. A person must choose between competing cuts. Mercurial was tested for exact history only.</p>
+<h3 id="git-lfs-as-another-storage-option">Git LFS as another storage option</h3>
+<p>Ordinary Git and default Git LFS both materialised nine files in the local test. With automatic LFS downloads disabled, the clone held nine pointers. A selective fetch and checkout recovered the four needed files, leaving 54,515 bytes deferred. A clean Git status alone did not prove that media was available. The local cache shared inodes with the source, so these figures establish neither network savings nor an independent backup.</p>
+<p>Run <code>versioning/review.py</code> with a base, left and right snapshot. The kit includes all three branch pairs and the <a href="https://git-scm.com/docs/git-merge-file">Git merge-file documentation</a> describes the comparison baseline. Further evidence is in <code>versioning/evidence/</code> and <code>versioning/lfs/</code>.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>19 &nbsp; / &nbsp; 21</span></footer></article><article id="e5"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Engineering review</span></header><section><h2 id="5-which-approach-fits-each-team">5 Which approach fits each team?</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Suggested starting point</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>One editor, intermittent connectivity</td>
+<td>Keep dated, validated .ml snapshots and redundant media. Add Mercurial or Fossil for distributed history without Git.</td>
+</tr>
+<tr class="even">
+<td>Multiple drives and archives</td>
+<td>Use git-annex for locations and selective transfer. DataLad adds saved datasets and trusted replay. Keep an ordinary-file exit route.</td>
+</tr>
+<tr class="odd">
+<td>Existing Git hosting</td>
+<td>Consider Git LFS where the host permits the file sizes. Test deferred checkout, restore and recurring charges.</td>
+</tr>
+<tr class="even">
+<td>Facility editing binary projects</td>
+<td>Evaluate Perforce P4 exclusive opens or Subversion locks. Rehearse recovery of a lock when an editor is unavailable.</td>
+</tr>
+<tr class="odd">
+<td>Automated processing</td>
+<td>Evaluate DVC for inputs and pipeline outputs. For object-store branches, examine lakeFS deployment terms.</td>
+</tr>
+<tr class="even">
+<td>Long-term preservation</td>
+<td>Consider OCFL for preservation structure and a separate backup tool such as restic. Rehearse recovery with another operator.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-still-blocks-a-release-decision">What still blocks a release decision</h3>
+<p>The photography rehearsal recovered B’s original and XMP, retrieved the preview independently and rejected a same-size substitution. An editorial rehearsal reproduced 24 pictures, 48,000 sound samples and an additional look and caption pass. A migration rehearsal rejected a truncated transfer, then restarted from zero against the second authorised store.</p>
+<p>A separate sparse-file check read 50 billion logical bytes twice and caught a changed final byte. The initial allocation was only 8,192 bytes. It tests length handling and streaming verification. It cannot stand in for a real 50–100 GB project.</p>
+<p>Before freezing the format, recruit an outside maintainer and three authorised production teams, and test on a non-Linux host. Alternate the established workflow and the list-based workflow. Record operator interventions, omissions, excess bytes, silent substitutions and time to an approved result. Require three complete handovers with no false success.</p>
+<h3 id="sources">Sources</h3>
+<p>Halchenko et al. (2021), <a href="https://doi.org/10.21105/joss.03262">DataLad</a>, JOSS 6(63), 3262. See also <a href="https://git-annex.branchable.com/git-annex-get/">git-annex</a>, <a href="https://git-lfs.com/">Git LFS</a> and <a href="https://www.mercurial-scm.org/">Mercurial</a>. The decision matrix in <code>versioning/OPTIONS.md</code> links the upstream manuals and licence terms for each option. Only the named local trials supplied measurements.</p>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>20 &nbsp; / &nbsp; 21</span></footer></article><article id="r1"><header><a href="#s1">Open Media List &nbsp; / &nbsp; 0.5</a><span>Recovery guide</span></header><section><h1 id="recover-a-cut-offline">Recover a cut offline</h1>
+<p>Open Media List 0.5 · Quick start · Python 3.10+ on POSIX</p>
+<h2 id="1-inspect-the-list">1 Inspect the list</h2>
+<p>Extract the kit. Open a terminal in its top folder. This example needs no Git, DataLad, network or additional Python packages. Treat a shared <code>.ml</code> file as data. Check the sender and obtain permission to read the media separately.</p>
+<pre class="sh"><code>python3 tools/oml.py validate examples/Two-Cards.ml
+python3 tools/oml.py plan examples/Two-Cards.ml --select data/cut.otio</code></pre>
+<p>Expect four files and 114,265 bytes. The plan reads only the list. The folder <code>examples/complete/data</code> acts as the authorised store named <code>media</code>.</p>
+<h2 id="2-recover-and-check">2 Recover and check</h2>
+<p>Use a new output name under a trusted directory. Keep source and destination stable. Run this as one command with the line continuations shown.</p>
+<pre class="sh"><code>python3 tools/oml.py recover examples/Two-Cards.ml \\
+  --select data/cut.otio --store media=examples/complete/data \\
+  --audit --paired-xml --out restored</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>Look for</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Four verified and four staged entries</td>
+<td>The source bytes and destination readback matched the list.</td>
+</tr>
+<tr class="even">
+<td><code>audit.ok</code> is true</td>
+<td>The supported OTIO edit’s active targets and the requested uppercase XML companions were present.</td>
+</tr>
+<tr class="odd">
+<td><code>editor</code> is <code>untested</code></td>
+<td>No editor opened the cut. Check playback separately.</td>
+</tr>
+</tbody>
+</table>
+<p>The new folder contains <code>data/cut.otio</code>, <code>data/B/C0001.MP4</code>, <code>data/B/C0001.XML</code> and <code>data/sound/tone.wav</code>. Card A remains outside this selection.</p>
+<h2 id="3-handle-gaps-safely">3 Handle gaps safely</h2>
+<p>Exit 1 means the operation failed. Inspect the JSON error and any earlier checks. Exit 2 from planning or verification means there are gaps or unchecked files. Obtain the correct media or corrected list. Keep the originals. Never substitute a clip by name alone.</p>
+<p>For a single self-contained still, run the following command without edit checks.</p>
+<pre class="sh"><code>python3 tools/oml.py recover examples/still/Project.ml --out still-copy</code></pre>
+</section><footer>Fifth working draft &nbsp; / &nbsp; 17 Dec 2026<span>21 &nbsp; / &nbsp; 21</span></footer></article></main></body></html>

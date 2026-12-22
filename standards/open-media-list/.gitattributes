@@ -1,0 +1,5 @@
+# Preserve binary test data, intentional invalid frames and sealed text.
+* -text
+*.ml -diff -merge
+governance/*.csv whitespace=cr-at-eol
+report/validators.txt -diff

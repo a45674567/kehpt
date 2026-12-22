@@ -1,0 +1,2374 @@
+{
+  "system": "Linux",
+  "architecture": "x86_64",
+  "python": "3.12.14",
+  "node": "v24.22.3",
+  "gitOnPath": false,
+  "binarySHA256": {
+    "cpp": "b158b6e5e35fd3777d1a138376bfdb7021b5ab7989d148aa2641e868a562484a",
+    "rust": "864971f4899ab99c951f84187f3601fc3621103d78328091e5c99a21447aa84e"
+  },
+  "fixtures": 95,
+  "accepted": 20,
+  "routes": 40,
+  "newLists": [
+    {
+      "author": "cpp",
+      "reader": "rust",
+      "source": "complete/data/sound/tone.wav",
+      "sha256": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+      "receivedPlan": {
+        "projectId": "urn:uuid:32a6a2b6-3073-4279-90ba-a7032a9609eb",
+        "revision": "urn:uuid:cfb0d6d5-716f-4a10-add0-1973e3ecdfac",
+        "selected": [
+          "urn:uuid:5a6e4a38-1832-45bf-be67-cf355079715e"
+        ],
+        "totalBytes": "96078",
+        "externalBytes": "96078",
+        "unresolved": [],
+        "declaredCoverageComplete": true,
+        "incompleteEdits": []
+      },
+      "inputSHA256": "3213a558b1309c8a5a7ff80e3002e072b8c79f4de4cbcabece517ae173622878",
+      "returnSHA256": "36a6e2c8c49ff9a2afc0921c5314541d3176068d40a92a384d884c5ef5bb30b4",
+      "recovered": true
+    },
+    {
+      "author": "rust",
+      "reader": "cpp",
+      "source": "complete/data/sound/tone.wav",
+      "sha256": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+      "receivedPlan": {
+        "projectId": "urn:uuid:7fd06859-e2f4-46d2-aabd-544ef1301601",
+        "revision": "urn:uuid:5310fbc3-dda0-4a22-b392-309dc37730d3",
+        "selected": [
+          "urn:uuid:0e25513c-2201-4d47-849d-8867f34939cb"
+        ],
+        "totalBytes": "96078",
+        "externalBytes": "96078",
+        "unresolved": [],
+        "declaredCoverageComplete": true,
+        "incompleteEdits": []
+      },
+      "inputSHA256": "39fe2e3a09125af93b25d318b6c7f4f6ec76258f34b49380d8fed0358876e7a2",
+      "returnSHA256": "39fe2e3a09125af93b25d318b6c7f4f6ec76258f34b49380d8fed0358876e7a2",
+      "recovered": true
+    },
+    {
+      "author": "cpp",
+      "reader": "rust",
+      "source": "still/data/bars.png",
+      "sha256": "9e91ca7e9d800d2cec977321c1e1551de6190ffe52cbd0b74dbc21e213a6a1b5",
+      "receivedPlan": {
+        "projectId": "urn:uuid:10953a8c-0370-4756-93af-04b0561524dd",
+        "revision": "urn:uuid:a68a11aa-1142-41ef-b8cc-76f18ab14d52",
+        "selected": [
+          "urn:uuid:6e99dc50-0407-42e5-b151-33f03a91bfed"
+        ],
+        "totalBytes": "169",
+        "externalBytes": "169",
+        "unresolved": [],
+        "declaredCoverageComplete": true,
+        "incompleteEdits": []
+      },
+      "inputSHA256": "6842a4352472b4d4f4eca097e68cace4dd1e5a75fb8f34548d07878bc5bd589e",
+      "returnSHA256": "a9242fb3e2f1b264ea03c29c099b4e84be1dc23114669de513f7f25ce2edff58",
+      "recovered": true
+    },
+    {
+      "author": "rust",
+      "reader": "cpp",
+      "source": "still/data/bars.png",
+      "sha256": "9e91ca7e9d800d2cec977321c1e1551de6190ffe52cbd0b74dbc21e213a6a1b5",
+      "receivedPlan": {
+        "projectId": "urn:uuid:a48c1095-fe28-469f-ba98-d02c19ea3f63",
+        "revision": "urn:uuid:b18491ec-fa17-4dea-a581-3063cb6d61b9",
+        "selected": [
+          "urn:uuid:163b5c83-64b9-4d4f-bc7e-237321bbb255"
+        ],
+        "totalBytes": "169",
+        "externalBytes": "169",
+        "unresolved": [],
+        "declaredCoverageComplete": true,
+        "incompleteEdits": []
+      },
+      "inputSHA256": "6dba93a3850c987ef19ff92b48fc4398c15b4ce0a065765a47800ff2a9399402",
+      "returnSHA256": "6dba93a3850c987ef19ff92b48fc4398c15b4ce0a065765a47800ff2a9399402",
+      "recovered": true
+    }
+  ],
+  "cases": [
+    {
+      "group": "public",
+      "id": "cut",
+      "input": "conformance/valid/cut.ml",
+      "sha256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "legacy",
+      "input": "conformance/valid/legacy.ml",
+      "sha256": "13558a214c92b11cc9833ce7d501bafb15fa82eda932ba01e702f3763cc64684",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "previous",
+      "input": "conformance/valid/previous.ml",
+      "sha256": "c3199e43db263015208fd1c6a31b7d222c71ecaf1f6736d2d76ff0438c93c863",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "reordered",
+      "input": "conformance/valid/reordered.ml",
+      "sha256": "49d3c67406e70955ca5f46cf08713cc4b4fa93f835a48b148ce003cd4dd9908c",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "49d3c67406e70955ca5f46cf08713cc4b4fa93f835a48b148ce003cd4dd9908c",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "whole",
+      "input": "conformance/valid/whole.ml",
+      "sha256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+      "valid": true,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000010",
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000013",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "12",
+            "externalBytes": "12",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "d8fe8e5ae199d429f9218224f8d03ef7dbd34712d01c5e8782b4c2198a5e18cb",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000010",
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000013",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "12",
+            "externalBytes": "12",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "returnSHA256": "2e01b4497a5a1ab2bfbbc3f6c07591f3524f7f53ae743c3aa93eb2ac8a1fdc29",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "preview",
+      "input": "conformance/valid/preview.ml",
+      "sha256": "723b93ce1f39626c5527bce9da31ecb4a1d8824de63181ea353f3fe1d05ee987",
+      "valid": true,
+      "select": "data/proxy.bin",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000013"
+            ],
+            "totalBytes": "1",
+            "externalBytes": "1",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "723b93ce1f39626c5527bce9da31ecb4a1d8824de63181ea353f3fe1d05ee987",
+          "returnSHA256": "d1b5155932cd684ab413b82b414a4e395f552ae17cbbc9d2ee7b1a65b2eaa782",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000013"
+            ],
+            "totalBytes": "1",
+            "externalBytes": "1",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "d1b5155932cd684ab413b82b414a4e395f552ae17cbbc9d2ee7b1a65b2eaa782",
+          "returnSHA256": "d1b5155932cd684ab413b82b414a4e395f552ae17cbbc9d2ee7b1a65b2eaa782",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "inactive-used",
+      "input": "conformance/valid/inactive-used.ml",
+      "sha256": "0bde96a9e4321cfefeaecac65192063cc69f00783c881bdb1bb218ac18ecdee8",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000010",
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "11",
+            "externalBytes": "11",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "0bde96a9e4321cfefeaecac65192063cc69f00783c881bdb1bb218ac18ecdee8",
+          "returnSHA256": "50eb3793435eb8b2fd9d2791af2f601430eee7e953df547fedfab75d3f8ef7c8",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000010",
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "11",
+            "externalBytes": "11",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "50eb3793435eb8b2fd9d2791af2f601430eee7e953df547fedfab75d3f8ef7c8",
+          "returnSHA256": "50eb3793435eb8b2fd9d2791af2f601430eee7e953df547fedfab75d3f8ef7c8",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unknown",
+      "input": "conformance/valid/unknown.ml",
+      "sha256": "1f511055f754cb0204dfa68c7c607e39d5c023da97f2dcec1dcb06469367e1c2",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "coverage": "unknown",
+                "path": "data/cut.txt"
+              }
+            ]
+          },
+          "outputSHA256": "1f511055f754cb0204dfa68c7c607e39d5c023da97f2dcec1dcb06469367e1c2",
+          "returnSHA256": "e83f78155707c4b306e541ed34c7e26b3273c834d9e918e3b1e432197e39451e",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "path": "data/cut.txt",
+                "coverage": "unknown"
+              }
+            ]
+          },
+          "outputSHA256": "e83f78155707c4b306e541ed34c7e26b3273c834d9e918e3b1e432197e39451e",
+          "returnSHA256": "e83f78155707c4b306e541ed34c7e26b3273c834d9e918e3b1e432197e39451e",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "partial",
+      "input": "conformance/valid/partial.ml",
+      "sha256": "d4e0025c72953c13cc79685277a2e46c0b0317dd069ee86fada3f339738aa180",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Sound"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "coverage": "partial",
+                "path": "data/cut.txt"
+              }
+            ]
+          },
+          "outputSHA256": "d4e0025c72953c13cc79685277a2e46c0b0317dd069ee86fada3f339738aa180",
+          "returnSHA256": "ea4ba1b0465a447a6412977a0db4edbd6ab8658b2a76ad44d7e7643d8fc8e340",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Sound"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "path": "data/cut.txt",
+                "coverage": "partial"
+              }
+            ]
+          },
+          "outputSHA256": "ea4ba1b0465a447a6412977a0db4edbd6ab8658b2a76ad44d7e7643d8fc8e340",
+          "returnSHA256": "ea4ba1b0465a447a6412977a0db4edbd6ab8658b2a76ad44d7e7643d8fc8e340",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "nested-gap",
+      "input": "conformance/valid/nested-gap.ml",
+      "sha256": "9b9a6a8a6db5f36ed220ed595cbc965ee7086a71193631320ab7028bad4d1fde",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Notes"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "9b9a6a8a6db5f36ed220ed595cbc965ee7086a71193631320ab7028bad4d1fde",
+          "returnSHA256": "0476de35808c4f1fb5e2681738ee9ce847aba1f04a9da546df0e6bbb65bdf289",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Notes"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "0476de35808c4f1fb5e2681738ee9ce847aba1f04a9da546df0e6bbb65bdf289",
+          "returnSHA256": "0476de35808c4f1fb5e2681738ee9ce847aba1f04a9da546df0e6bbb65bdf289",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "shared-label",
+      "input": "conformance/valid/shared-label.ml",
+      "sha256": "7f761aa92831d6e98a27a5b19130c6c159d7a12c8bc45f10d126e8e331dd0413",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Notes"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "7f761aa92831d6e98a27a5b19130c6c159d7a12c8bc45f10d126e8e331dd0413",
+          "returnSHA256": "1d43cb0a8096f6feeff162c09c6e794fb1f92e485e325341f111e8319d97ec9e",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [
+              "Notes"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "1d43cb0a8096f6feeff162c09c6e794fb1f92e485e325341f111e8319d97ec9e",
+          "returnSHA256": "1d43cb0a8096f6feeff162c09c6e794fb1f92e485e325341f111e8319d97ec9e",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "versioned",
+      "input": "conformance/valid/versioned.ml",
+      "sha256": "f78c4ae02d1d0b1fa247e561e29ab2a2449260cbea060de7365e565cc778d673",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "f78c4ae02d1d0b1fa247e561e29ab2a2449260cbea060de7365e565cc778d673",
+          "returnSHA256": "6680d42cfd03ffdf7b1ef291607a7e95de737ed2d5fb745303a32adc82ea5dce",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "6680d42cfd03ffdf7b1ef291607a7e95de737ed2d5fb745303a32adc82ea5dce",
+          "returnSHA256": "6680d42cfd03ffdf7b1ef291607a7e95de737ed2d5fb745303a32adc82ea5dce",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "embedded",
+      "input": "conformance/valid/embedded.ml",
+      "sha256": "943734668be6a9207976461b0a6b277a675eed73e25656fd0609be8510702395",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "6",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "943734668be6a9207976461b0a6b277a675eed73e25656fd0609be8510702395",
+          "returnSHA256": "599118b3aae7448af4ee93991715b8fcf52018508991c76ef53cc265ee5a19ee",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "6",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "599118b3aae7448af4ee93991715b8fcf52018508991c76ef53cc265ee5a19ee",
+          "returnSHA256": "599118b3aae7448af4ee93991715b8fcf52018508991c76ef53cc265ee5a19ee",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "huge",
+      "input": "conformance/valid/huge.ml",
+      "sha256": "e69e6e1ffb2cbbf47758764d8db9b02066401ceb1437a494b4f7b6498da51ed3",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "18446744073709551621",
+            "externalBytes": "18446744073709551621",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "e69e6e1ffb2cbbf47758764d8db9b02066401ceb1437a494b4f7b6498da51ed3",
+          "returnSHA256": "bd08e04811df1934057be0a73188c9315a3b80486fcbb26758ddbd34af3d635d",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "18446744073709551621",
+            "externalBytes": "18446744073709551621",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "bd08e04811df1934057be0a73188c9315a3b80486fcbb26758ddbd34af3d635d",
+          "returnSHA256": "bd08e04811df1934057be0a73188c9315a3b80486fcbb26758ddbd34af3d635d",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "mixed",
+      "input": "conformance/valid/mixed.ml",
+      "sha256": "39d2da0a98ab29c7a7ff1fb546412ec13f04927d5e666371bfa526105b00429d",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "39d2da0a98ab29c7a7ff1fb546412ec13f04927d5e666371bfa526105b00429d",
+          "returnSHA256": "3d8ddebbd1308dbe8edcdb0dadf687098bd124e999e2810a00852ad84fb10ca4",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "3d8ddebbd1308dbe8edcdb0dadf687098bd124e999e2810a00852ad84fb10ca4",
+          "returnSHA256": "3d8ddebbd1308dbe8edcdb0dadf687098bd124e999e2810a00852ad84fb10ca4",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "both-events",
+      "input": "conformance/valid/both-events.ml",
+      "sha256": "a61f20b4abdef045f7b2d7e9e6ea10698e4999233b8de668d70e85f673e07a58",
+      "valid": true,
+      "select": "data/cut.txt",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "a61f20b4abdef045f7b2d7e9e6ea10698e4999233b8de668d70e85f673e07a58",
+          "returnSHA256": "b62c0f73d35a538b84767645a319e8db4d913ec0efdba17a4ebc225eedd6253d",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+            "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+            "selected": [
+              "urn:uuid:00000000-0000-4000-8000-000000000011",
+              "urn:uuid:00000000-0000-4000-8000-000000000012",
+              "urn:uuid:00000000-0000-4000-8000-000000000014"
+            ],
+            "totalBytes": "9",
+            "externalBytes": "9",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "b62c0f73d35a538b84767645a319e8db4d913ec0efdba17a4ebc225eedd6253d",
+          "returnSHA256": "b62c0f73d35a538b84767645a319e8db4d913ec0efdba17a4ebc225eedd6253d",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "public",
+      "id": "old-json",
+      "input": "conformance/invalid/old-json.ml",
+      "sha256": "b8cfadc9663948a7b0cbaca690e658811e4f4a4a3eefcc7d389c88bdcb384d4e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-seal",
+      "input": "conformance/invalid/bad-seal.ml",
+      "sha256": "ad563a50b89fd9217d5b8d7e25683196fa57472c440c31cf0bcfda565ea228a5",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "tail",
+      "input": "conformance/invalid/tail.ml",
+      "sha256": "89fcc38bfb84d91c4a06322efe9922b0e9f7af894fe743720ed411fb1c4be449",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "truncated",
+      "input": "conformance/invalid/truncated.ml",
+      "sha256": "1080dd1ef43bb9f33a6d1237f4005ab824bab481b718d4c99642d35e77cb1961",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "invalid-utf8",
+      "input": "conformance/invalid/invalid-utf8.ml",
+      "sha256": "1b84ab0546aa3f68309c4da09378b249166eda3e9294290f1e26fecfcc7a7444",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bom",
+      "input": "conformance/invalid/bom.ml",
+      "sha256": "ec3be7fd8c84ad6639f0170a939e92acdbda835550b21b134d3083e5d9304eb9",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "crlf",
+      "input": "conformance/invalid/crlf.ml",
+      "sha256": "4004e0003d00f34bdc1e6ecc3c5e39276aaaa720251e1b3a0e6505b205d6cc1b",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unsupported-version",
+      "input": "conformance/invalid/unsupported-version.ml",
+      "sha256": "799683c67d9f6d53328bc7b89999906319754ed1634a8c977eb60a2c84834689",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "blank-line",
+      "input": "conformance/invalid/blank-line.ml",
+      "sha256": "d4ef071792fca7b57fd89fb24047b71755ba093cccdc258140c4f09665edeca3",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unknown-kind",
+      "input": "conformance/invalid/unknown-kind.ml",
+      "sha256": "c6899ce9049e7ec3a420ddf57ac871f15af0afed13f9ab337c3339e154a28276",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unclosed-record",
+      "input": "conformance/invalid/unclosed-record.ml",
+      "sha256": "39eb653c2e13a80d7c107acaf84c8ba699700159ec792f1e8eead6ef3436ad55",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "extra-tab",
+      "input": "conformance/invalid/extra-tab.ml",
+      "sha256": "6c51073e16eaf494c29004e16f5e06e647bf202d4e7887bf76a7462621de5c6e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "blank-value",
+      "input": "conformance/invalid/blank-value.ml",
+      "sha256": "06af72068f22c0f1f217b35acf1dcd9d494b04633cfffaf153832314bfd61397",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "control",
+      "input": "conformance/invalid/control.ml",
+      "sha256": "cb7241d8d2b72d46d8f2ab2a89870e914ca76dfd4cb5e7fb76822c9ae8dc0193",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "duplicate-field",
+      "input": "conformance/invalid/duplicate-field.ml",
+      "sha256": "6b44b51fbe10521f05633d91195316ce6f70b231e2d9d4daa6340fa95b74004e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "duplicate-list",
+      "input": "conformance/invalid/duplicate-list.ml",
+      "sha256": "d51c64472e2f5b30746252456810e509c8d51dee3337f9e1b09e79c235573bd9",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unknown-field",
+      "input": "conformance/invalid/unknown-field.ml",
+      "sha256": "063890e6000546fe59d5f067856be26958848c74ddd30f17d9990bcc9deeb04f",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "short-extension",
+      "input": "conformance/invalid/short-extension.ml",
+      "sha256": "aedaa982f0b42e2a833c16c8151e96e56c71fcb267195ccbdc54b617a0375a55",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "duplicate-id",
+      "input": "conformance/invalid/duplicate-id.ml",
+      "sha256": "02a58aaa5f258c762457c292e7f1853d38e2d49ba76e7d853fc7efcf961efe0d",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "revision-collision",
+      "input": "conformance/invalid/revision-collision.ml",
+      "sha256": "de796c4d893330f781da060f0d9f2e0e64684c2c26dee208a5ff7331f55a687c",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "parent-collision",
+      "input": "conformance/invalid/parent-collision.ml",
+      "sha256": "bd3c53f60f04bdfe5aec33efa9c9441b30d99abf8a69b1f93f66c84dd698cb08",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "uuid-variant",
+      "input": "conformance/invalid/uuid-variant.ml",
+      "sha256": "684602cadf47d559edb2e325f5a175ef80def660769afd93de0e95184f81ebf2",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "uuid-version",
+      "input": "conformance/invalid/uuid-version.ml",
+      "sha256": "93189403e39dbf41ec692a5f4060e6f56dce54bd8d79accd7d64124f10900d97",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "missing-project",
+      "input": "conformance/invalid/missing-project.ml",
+      "sha256": "8d45cb4f7d63d877667b7527f89b1471800e74569bc273c3d8023a91af751f2a",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "empty-asset",
+      "input": "conformance/invalid/empty-asset.ml",
+      "sha256": "23a3abf65a8165a9471f3f39d003fdcdeec0ab4e7ee6149008fc810f22eee02b",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "missing-license",
+      "input": "conformance/invalid/missing-license.ml",
+      "sha256": "a0cca2220da14bcc17b264c74b628d7f35cc784aefb58abcc136043f5e80acd6",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "wrong-owner",
+      "input": "conformance/invalid/wrong-owner.ml",
+      "sha256": "119930575a9223d26580e816b008f982c6489568506db95f98ffa56dfa261e8d",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "missing-copy",
+      "input": "conformance/invalid/missing-copy.ml",
+      "sha256": "5c14835669e8b1651147a1ebdb1e9ebf301073ec84ac5543ba1ec172681f393e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-mime",
+      "input": "conformance/invalid/bad-mime.ml",
+      "sha256": "40a00e2f328f7b766f803d272a383fde957d261693e07d426ae6e5923f9d6b6c",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "leading-zero",
+      "input": "conformance/invalid/leading-zero.ml",
+      "sha256": "c479266c75ac342eea0a08b899b00879fd180e9660705f3ea440b3dbf727af79",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "overflow",
+      "input": "conformance/invalid/overflow.ml",
+      "sha256": "428ce34ae551bf4b71e6174ded1b0797e1a20d9ebeffc4b11cd1e4dc7f7cd92d",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "digest-case",
+      "input": "conformance/invalid/digest-case.ml",
+      "sha256": "1497df7a44f584b96ab50c6c155c63ba3abb85f748eecd15ed4f4477249a1cef",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "short-digest",
+      "input": "conformance/invalid/short-digest.ml",
+      "sha256": "946c31e9723665b76216ad790dbe4c7ebea7e539229cd11fa49a70c96c140f52",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "folded-prefix",
+      "input": "conformance/invalid/folded-prefix.ml",
+      "sha256": "632271c22bc393577afe3dc52ae5f290605c5d0ca09c4de2ca2acba4b71cbf52",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-role",
+      "input": "conformance/invalid/bad-role.ml",
+      "sha256": "6493d0d2bb1a46c4ab2ac2e09b230b390c99507e39dff076bc2cd06156340ce1",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "self-link",
+      "input": "conformance/invalid/self-link.ml",
+      "sha256": "9e40b3b92a5366c4f6dec09915fe67ceddf0b95da27ee609a890b2481b7c9c05",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "dangling",
+      "input": "conformance/invalid/dangling.ml",
+      "sha256": "bb12296b4ded0c63b7cf62aece1f02f3047a6693a3fb2c7d0ec28f3cb44708e8",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "mixed-cycle",
+      "input": "conformance/invalid/mixed-cycle.ml",
+      "sha256": "b06210afd92252b410e4d9ee98021e5e16b9e4c62524a140909b6c9a81d5afd4",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "alternative-required",
+      "input": "conformance/invalid/alternative-required.ml",
+      "sha256": "835ef72a3c86c0a128dd64a374cd20dfed94429002beece9d9b89367a6fa7cca",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "role-lineage",
+      "input": "conformance/invalid/role-lineage.ml",
+      "sha256": "b2de95089b58ea59a21522c0191b615e9ae3e0a6a9f87424c9fc96f413ad43f5",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "missing-lineage",
+      "input": "conformance/invalid/missing-lineage.ml",
+      "sha256": "d72769db57269872774873b5e5214f955127f49be47fa35583ef0341b0b4f16e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "foreign-proxy",
+      "input": "conformance/invalid/foreign-proxy.ml",
+      "sha256": "1248e2cf1d8b769594d1eb8e8d57a646285a131993aa95daeb0bc647b75492f4",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "nonedit-coverage",
+      "input": "conformance/invalid/nonedit-coverage.ml",
+      "sha256": "5050001e9e7912c3350797d8075e6048e52a8454b235cf54a865cc2ccc1ce225",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "false-complete",
+      "input": "conformance/invalid/false-complete.ml",
+      "sha256": "69b3cbc14ba527831975fd7a7be52a09605fede573e7985888f12a4b686ab5dc",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "unlabelled-partial",
+      "input": "conformance/invalid/unlabelled-partial.ml",
+      "sha256": "7503a41813ba930556f318d2004f80a131bcd3518ecca18e40107ffd637bb94e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "scan-without-method",
+      "input": "conformance/invalid/scan-without-method.ml",
+      "sha256": "59b9c6a9b345c60fc991eb20aaf0ef6995448f4f6ef546e49a0a94945757955c",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "manual-with-method",
+      "input": "conformance/invalid/manual-with-method.ml",
+      "sha256": "78324b2071f25a503f8f2036fdc4288db3b4979ae5b1980389c4b51d2e4615ba",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-alias",
+      "input": "conformance/invalid/bad-alias.ml",
+      "sha256": "bafcf1e586854c5bdcce858b583548784250d58a83eb4081249858c2ec4cf8f5",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-domain",
+      "input": "conformance/invalid/bad-domain.ml",
+      "sha256": "f5f73bb5fb7ca395a7d3f3d2de4892eb8bdf5366d9ad27ab576104544c927110",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-version",
+      "input": "conformance/invalid/bad-version.ml",
+      "sha256": "020c0c3708862e19d897491ec64f4428e62a2b716b22701254ea86b8230a1fd2",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "binding",
+      "input": "conformance/invalid/binding.ml",
+      "sha256": "ab9e161394c9213afa7f469ac36e482a190d97a95f602f66023423a31f47b7bd",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "package-version",
+      "input": "conformance/invalid/package-version.ml",
+      "sha256": "cf0e29b3dc54c9945a1c2620c37629a1619498c292ec23f815d6c1eba383259e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "conflicting-hashes",
+      "input": "conformance/invalid/conflicting-hashes.ml",
+      "sha256": "13fd3075c3d8125300c9fceceef5c6770b3f6b3bca381167e6c2ecb5817d9e9d",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-date",
+      "input": "conformance/invalid/bad-date.ml",
+      "sha256": "8d560452bec464ac92fcee094650720cda8602ab545b8e4b1c47c4cca4dbc4c4",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "year-zero",
+      "input": "conformance/invalid/year-zero.ml",
+      "sha256": "1eb4b9d57da1ccb109892b45eb4019577e1d6f85f5e9deca9efd2736ad32691e",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "late-event",
+      "input": "conformance/invalid/late-event.ml",
+      "sha256": "61d7c2669e9febfa3dc3377eebcebf0a28fdc6c935f5bcc5fe76cc07089da59f",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "bad-outcome",
+      "input": "conformance/invalid/bad-outcome.ml",
+      "sha256": "ed54b18cdd48e932ba88ea6278d61ded012913643f96447205408ac1279a1ec6",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "wrong-event-target",
+      "input": "conformance/invalid/wrong-event-target.ml",
+      "sha256": "7a559dcb405236954283e52cde5467633118f20b4170bd6558a0ac337b5605f7",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "traversal-key",
+      "input": "conformance/invalid/traversal-key.ml",
+      "sha256": "c08eb2f87b24967b9bc15294041f335edbad2a34c026ae78037023780f5ab409",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "traversal",
+      "input": "conformance/invalid/traversal.ml",
+      "sha256": "00b3f614bef7dcea7d10235a6d9450ec521f4509fc66d11f42d177724069d8cd",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "absolute",
+      "input": "conformance/invalid/absolute.ml",
+      "sha256": "06dc70b4c477f1f5899605bb33353e9ebfd97dba2ffd0f3a0afcbc6a50f0c804",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "prefix",
+      "input": "conformance/invalid/prefix.ml",
+      "sha256": "29343f6bcd17095ca8c44ff0d7fc2537d87cbfa13ca074a61203e6b81a3c0a2f",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "case-collision",
+      "input": "conformance/invalid/case-collision.ml",
+      "sha256": "51c0a913e1d56d7f688498cc8ad72e4899d0ef7b33b9cdca485a119aac75e90d",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "reserved",
+      "input": "conformance/invalid/reserved.ml",
+      "sha256": "507c139e13b82dedf26e86ca974458f684aa1d4ca65df8185a89163dfcd62b62",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "dot",
+      "input": "conformance/invalid/dot.ml",
+      "sha256": "77bf5065fbe669d14f8467cd0516c0c38ab93c12d2bbc820f67ec627d68b9df8",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "empty-segment",
+      "input": "conformance/invalid/empty-segment.ml",
+      "sha256": "5e561cbc91a678e54a0c9ad4957fa6da2927d4fc100ff62fe63d0e10fc411426",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "long-segment",
+      "input": "conformance/invalid/long-segment.ml",
+      "sha256": "eb1336b9f4f02cd79a4d8b43ed9f93d6bee804c857c47103fa43e6389769a3f7",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "long-path",
+      "input": "conformance/invalid/long-path.ml",
+      "sha256": "56c8bc996b3a49e1e8eb56dc9bdbf3d1d94ffe1b06e2edcb603a906ad9b2e3e9",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "public",
+      "id": "encoding",
+      "input": "conformance/invalid/encoding.ml",
+      "sha256": "6bce7992816d150adb650417b4abeb07864dda989dde9757de4ae7643e0dd5e3",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "slate",
+      "input": "exchange/holdout/slate.ml",
+      "sha256": "8d68f077e4131f794729d1d58cf507aa2070d7bd30d10fa43c749257f5ecde01",
+      "valid": true,
+      "select": "data/v",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:c0334936-a63f-4f3d-9094-93beb954ce83",
+            "revision": "urn:uuid:069d0fc1-bcb2-48e1-ac6c-d8f9a9a93031",
+            "selected": [
+              "urn:uuid:095733da-ab44-4d5a-895b-4633dcb4eb72",
+              "urn:uuid:734563d3-9510-48ca-b0c9-fa113dde1bf0",
+              "urn:uuid:7e746b09-9b24-40df-9009-eb1d61424616",
+              "urn:uuid:debd861a-f2f3-4e41-bf87-232d62dbba74"
+            ],
+            "totalBytes": "81",
+            "externalBytes": "39",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "8d68f077e4131f794729d1d58cf507aa2070d7bd30d10fa43c749257f5ecde01",
+          "returnSHA256": "881f9c8885ac595e7089e21da29af11f5c29bf9fcea417db9803a09c3e1ade23",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:c0334936-a63f-4f3d-9094-93beb954ce83",
+            "revision": "urn:uuid:069d0fc1-bcb2-48e1-ac6c-d8f9a9a93031",
+            "selected": [
+              "urn:uuid:095733da-ab44-4d5a-895b-4633dcb4eb72",
+              "urn:uuid:734563d3-9510-48ca-b0c9-fa113dde1bf0",
+              "urn:uuid:7e746b09-9b24-40df-9009-eb1d61424616",
+              "urn:uuid:debd861a-f2f3-4e41-bf87-232d62dbba74"
+            ],
+            "totalBytes": "81",
+            "externalBytes": "39",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "881f9c8885ac595e7089e21da29af11f5c29bf9fcea417db9803a09c3e1ade23",
+          "returnSHA256": "881f9c8885ac595e7089e21da29af11f5c29bf9fcea417db9803a09c3e1ade23",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "rushes",
+      "input": "exchange/holdout/rushes.ml",
+      "sha256": "756cca62bfdc4c512be29b97de15cdbde87c8c6d8e42784a66953ca9ecdc1353",
+      "valid": false,
+      "select": "data/v",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "cafe",
+      "input": "exchange/holdout/cafe.ml",
+      "sha256": "0e392d965a0041d759fcef9972f6e7fd77224a1e9dc3cefcaa67ac837be37c87",
+      "valid": false,
+      "select": "data/v",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "registry",
+      "input": "exchange/holdout/registry.ml",
+      "sha256": "5f4ef6ccf8c9d0a8c2a9c1415500ac6b29ace9ca38d62b47f4652297949f4825",
+      "valid": true,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:70ee2b04-0103-4ccc-8ce5-a8b37a045769",
+            "revision": "urn:uuid:d63af621-5ec4-4fab-aa22-7b61a20425e4",
+            "selected": [
+              "urn:uuid:83829c50-ae5a-418b-8657-c25245fba102",
+              "urn:uuid:bd4e2980-2dbb-4ec5-b084-bfc0f7adaf48",
+              "urn:uuid:cc14ace9-2b28-4277-b50a-91d1c2986137",
+              "urn:uuid:ce3d2059-b57d-4ffa-96a0-5b090dbc305a"
+            ],
+            "totalBytes": "55340232221128654845",
+            "externalBytes": "36893488147419103230",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "5f4ef6ccf8c9d0a8c2a9c1415500ac6b29ace9ca38d62b47f4652297949f4825",
+          "returnSHA256": "861eae353086bb494be5ca5285325ef6404fb9b5bd5b40d081ccf28024724c84",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:70ee2b04-0103-4ccc-8ce5-a8b37a045769",
+            "revision": "urn:uuid:d63af621-5ec4-4fab-aa22-7b61a20425e4",
+            "selected": [
+              "urn:uuid:83829c50-ae5a-418b-8657-c25245fba102",
+              "urn:uuid:bd4e2980-2dbb-4ec5-b084-bfc0f7adaf48",
+              "urn:uuid:cc14ace9-2b28-4277-b50a-91d1c2986137",
+              "urn:uuid:ce3d2059-b57d-4ffa-96a0-5b090dbc305a"
+            ],
+            "totalBytes": "55340232221128654845",
+            "externalBytes": "36893488147419103230",
+            "unresolved": [],
+            "declaredCoverageComplete": true,
+            "incompleteEdits": []
+          },
+          "outputSHA256": "861eae353086bb494be5ca5285325ef6404fb9b5bd5b40d081ccf28024724c84",
+          "returnSHA256": "861eae353086bb494be5ca5285325ef6404fb9b5bd5b40d081ccf28024724c84",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "registry2",
+      "input": "exchange/holdout/registry2.ml",
+      "sha256": "33f34de701ba8a0636a81d143475b5a2503af370c9f69bd635a974ce746e5db2",
+      "valid": false,
+      "select": null,
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "montage",
+      "input": "exchange/holdout/montage.ml",
+      "sha256": "2b991959066088fd0c5c24a4b2957252f5a5aca8835a75390bdbdb449d6fa9d7",
+      "valid": true,
+      "select": "data/r",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:a2a9216c-b7bb-481f-900a-1408543ade0b",
+            "revision": "urn:uuid:2e7177dc-10a1-41f7-a17b-7adc33ab41a4",
+            "selected": [
+              "urn:uuid:0680f3ad-d79a-4c64-84a3-ddbfd27e694d",
+              "urn:uuid:4ee82002-32cf-4bb5-9b8c-1f70820f4487",
+              "urn:uuid:ca72b6bc-8284-42d9-b10a-b90b4cdef58d"
+            ],
+            "totalBytes": "21",
+            "externalBytes": "11",
+            "unresolved": [
+              "Missing title font"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "coverage": "partial",
+                "path": "data/s"
+              }
+            ]
+          },
+          "outputSHA256": "2b991959066088fd0c5c24a4b2957252f5a5aca8835a75390bdbdb449d6fa9d7",
+          "returnSHA256": "e8f5b6ba1e379e5603904888f1c183b76615841f44f25c1461bcf8e7ae564ffa",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:a2a9216c-b7bb-481f-900a-1408543ade0b",
+            "revision": "urn:uuid:2e7177dc-10a1-41f7-a17b-7adc33ab41a4",
+            "selected": [
+              "urn:uuid:0680f3ad-d79a-4c64-84a3-ddbfd27e694d",
+              "urn:uuid:4ee82002-32cf-4bb5-9b8c-1f70820f4487",
+              "urn:uuid:ca72b6bc-8284-42d9-b10a-b90b4cdef58d"
+            ],
+            "totalBytes": "21",
+            "externalBytes": "11",
+            "unresolved": [
+              "Missing title font"
+            ],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "path": "data/s",
+                "coverage": "partial"
+              }
+            ]
+          },
+          "outputSHA256": "e8f5b6ba1e379e5603904888f1c183b76615841f44f25c1461bcf8e7ae564ffa",
+          "returnSHA256": "e8f5b6ba1e379e5603904888f1c183b76615841f44f25c1461bcf8e7ae564ffa",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "roughcut",
+      "input": "exchange/holdout/roughcut.ml",
+      "sha256": "3ce3ece40c7614bb89a049d4b9247cdb6d011421be069e7d33a28c097c305b9f",
+      "valid": true,
+      "select": "data/r",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ],
+      "routes": [
+        {
+          "sender": "cpp",
+          "receiver": "rust",
+          "receivedPlan": {
+            "projectId": "urn:uuid:f21008dd-c8be-4669-b7ca-ff94458893ef",
+            "revision": "urn:uuid:85b61cc3-39df-4d4e-b35b-1c4f226601d2",
+            "selected": [
+              "urn:uuid:3301478e-01ee-422d-ba2d-5c3a34bef865",
+              "urn:uuid:523c119e-3d5e-431f-9fcf-0b431453c273",
+              "urn:uuid:5e9f5650-428e-430e-ba54-a0b835e1aeb6"
+            ],
+            "totalBytes": "21",
+            "externalBytes": "11",
+            "unresolved": [],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "coverage": "unknown",
+                "path": "data/s"
+              }
+            ]
+          },
+          "outputSHA256": "3ce3ece40c7614bb89a049d4b9247cdb6d011421be069e7d33a28c097c305b9f",
+          "returnSHA256": "74afbcbc9696d7e0c48c8513ace03c98b6b56a33a15c149eabe6887e93f8e421",
+          "recordBytesPreserved": true
+        },
+        {
+          "sender": "rust",
+          "receiver": "cpp",
+          "receivedPlan": {
+            "projectId": "urn:uuid:f21008dd-c8be-4669-b7ca-ff94458893ef",
+            "revision": "urn:uuid:85b61cc3-39df-4d4e-b35b-1c4f226601d2",
+            "selected": [
+              "urn:uuid:3301478e-01ee-422d-ba2d-5c3a34bef865",
+              "urn:uuid:523c119e-3d5e-431f-9fcf-0b431453c273",
+              "urn:uuid:5e9f5650-428e-430e-ba54-a0b835e1aeb6"
+            ],
+            "totalBytes": "21",
+            "externalBytes": "11",
+            "unresolved": [],
+            "declaredCoverageComplete": false,
+            "incompleteEdits": [
+              {
+                "path": "data/s",
+                "coverage": "unknown"
+              }
+            ]
+          },
+          "outputSHA256": "74afbcbc9696d7e0c48c8513ace03c98b6b56a33a15c149eabe6887e93f8e421",
+          "returnSHA256": "74afbcbc9696d7e0c48c8513ace03c98b6b56a33a15c149eabe6887e93f8e421",
+          "recordBytesPreserved": true
+        }
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "audio",
+      "input": "exchange/holdout/audio.ml",
+      "sha256": "55d594c8b897eb7f508a0d08c8e4790d0e93a64e5ce53396f961f40cea09a2a7",
+      "valid": false,
+      "select": "data/r",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "sheet",
+      "input": "exchange/holdout/sheet.ml",
+      "sha256": "e75ce13f970f73507b6e9cc3edd940fa650c756641334ebf5603cdbcc9b7758f",
+      "valid": false,
+      "select": "data/r",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    },
+    {
+      "group": "holdout",
+      "id": "notes",
+      "input": "exchange/holdout/notes.ml",
+      "sha256": "8f1b4c62785cdd4433090c845d235971f685de9c8f48077db19ecf80008cd593",
+      "valid": false,
+      "select": "data/r",
+      "agreed": [
+        "cpp",
+        "rust",
+        "node",
+        "python"
+      ]
+    }
+  ]
+}

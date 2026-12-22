@@ -1,0 +1,75 @@
+test_batch_once_then_warm (test_annex.Exchange.test_batch_once_then_warm) ... ok
+test_cold_clone (test_annex.Exchange.test_cold_clone) ... ok
+test_direct_failed_digest_and_missing_audio (test_annex.Exchange.test_direct_failed_digest_and_missing_audio) ... ok
+test_direct_mixed_cache_and_offline (test_annex.Exchange.test_direct_mixed_cache_and_offline) ... ok
+test_explicit_unavailable_remote_blocks (test_annex.Exchange.test_explicit_unavailable_remote_blocks) ... ok
+test_index_change (test_annex.Exchange.test_index_change) ... ok
+test_malformed_locked_pointer_before_fetch (test_annex.Exchange.test_malformed_locked_pointer_before_fetch) ... ok
+test_no_overwrite_or_output_in_repository (test_annex.Exchange.test_no_overwrite_or_output_in_repository) ... ok
+test_omission_fails_audit (test_annex.Exchange.test_omission_fails_audit) ... ok
+test_paired_xml_policy_is_opt_in (test_annex.Exchange.test_paired_xml_policy_is_opt_in) ... ok
+test_preflight_failure_never_fetches (test_annex.Exchange.test_preflight_failure_never_fetches) ... ok
+test_prior_header_and_rejected_remote_syntax (test_annex.Exchange.test_prior_header_and_rejected_remote_syntax) ... ok
+test_secondary_digest_mismatch_preserves_results (test_annex.Exchange.test_secondary_digest_mismatch_preserves_results) ... ok
+test_unlocked_pointer_compatibility (test_annex.Exchange.test_unlocked_pointer_compatibility) ... ok
+test_bad_length_or_changed_end (test_stream.Digest.test_bad_length_or_changed_end) ... ok
+test_either_bad_hash (test_stream.Digest.test_either_bad_hash) ... ok
+test_short_write (test_stream.Digest.test_short_write) ... ok
+test_stage_and_reread (test_stream.Digest.test_stage_and_reread) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 9.164s
+
+OK
+test_inactive_missing_alternate_then_manual_switch (test_audit.AuditTests.test_inactive_missing_alternate_then_manual_switch) ... ok
+test_native_audit_blocks_publication_on_omission (test_audit.AuditTests.test_native_audit_blocks_publication_on_omission) ... ok
+test_nested_relative_edit (test_audit.AuditTests.test_nested_relative_edit) ... ok
+test_plain_folder_and_cli (test_audit.AuditTests.test_plain_folder_and_cli) ... ok
+test_reject_links_and_empty_files (test_audit.AuditTests.test_reject_links_and_empty_files) ... ok
+test_resealed_graph_can_silently_omit_any_or_both_dependencies (test_audit.AuditTests.test_resealed_graph_can_silently_omit_any_or_both_dependencies) ... ok
+test_sidecar_is_explicit (test_audit.AuditTests.test_sidecar_is_explicit) ... ok
+test_unknown_key_never_selects_fallback (test_audit.AuditTests.test_unknown_key_never_selects_fallback) ... ok
+test_unknown_structures_and_malformed_edits_fail_closed (test_audit.AuditTests.test_unknown_structures_and_malformed_edits_fail_closed) ... ok
+test_unsupported_active_targets_fail_without_echoing_external_paths (test_audit.AuditTests.test_unsupported_active_targets_fail_without_echoing_external_paths) ... ok
+test_bad_or_blocked_xml (test_mlt.MltScanTests.test_bad_or_blocked_xml) ... ok
+test_bundled_cut (test_mlt.MltScanTests.test_bundled_cut) ... ok
+test_flat_single_clip_preserves_resource (test_mlt.MltScanTests.test_flat_single_clip_preserves_resource) ... ok
+test_skips_nonliteral_and_nested_resources (test_mlt.MltScanTests.test_skips_nonliteral_and_nested_resources) ... ok
+test_unsupported_graphs (test_mlt.MltScanTests.test_unsupported_graphs) ... ok
+test_ambiguous_choice (test_native.Native.test_ambiguous_choice) ... ok
+test_damaged_manifest (test_native.Native.test_damaged_manifest) ... ok
+test_detach_and_rebuild (test_native.Native.test_detach_and_rebuild) ... ok
+test_examples (test_native.Native.test_examples) ... ok
+test_failure_receipt (test_native.Native.test_failure_receipt) ... ok
+test_independent_writer (test_native.Native.test_independent_writer) ... ok
+test_mapping (test_native.Native.test_mapping) ... ok
+test_missing_optional_alternative (test_native.Native.test_missing_optional_alternative) ... ok
+test_new_copy_on_new_version (test_native.Native.test_new_copy_on_new_version) ... ok
+test_resealed_invalid_fields (test_native.Native.test_resealed_invalid_fields) ... ok
+test_unicode_and_reordering (test_native.Native.test_unicode_and_reordering) ... ok
+test_wrong_format_or_version (test_native.Native.test_wrong_format_or_version) ... ok
+test_no_git_no_site_packages (test_offline.Standalone.test_no_git_no_site_packages) ... ok
+test_still_reader_only (test_offline.Standalone.test_still_reader_only) ... ok
+test_active_wins_globally_in_either_order (test_otio.TestOTIO.test_active_wins_globally_in_either_order) ... ok
+test_broken_active_does_not_switch_to_backup (test_otio.TestOTIO.test_broken_active_does_not_switch_to_backup) ... ok
+test_change_of_key_changes_only_selected_media (test_otio.TestOTIO.test_change_of_key_changes_only_selected_media) ... ok
+test_disabled_clip_still_discovered (test_otio.TestOTIO.test_disabled_clip_still_discovered) ... ok
+test_empty_and_unsupported_documents (test_otio.TestOTIO.test_empty_and_unsupported_documents) ... ok
+test_fixture (test_otio.TestOTIO.test_fixture) ... ok
+test_inadmissible_inputs_raise (test_otio.TestOTIO.test_inadmissible_inputs_raise) ... ok
+test_nested_stacks_gap_repeated_clips_and_raw_targets (test_otio.TestOTIO.test_nested_stacks_gap_repeated_clips_and_raw_targets) ... ok
+test_unresolved_selection_does_not_promote_an_alternative (test_otio.TestOTIO.test_unresolved_selection_does_not_promote_an_alternative) ... ok
+test_unsupported_items_do_not_hide_other_clips_or_leak_labels (test_otio.TestOTIO.test_unsupported_items_do_not_hide_other_clips_or_leak_labels) ... ok
+test_default_version (test_reframe.Reframe.test_default_version) ... ok
+test_exact_roundtrip (test_reframe.Reframe.test_exact_roundtrip) ... ok
+test_invalid_manifest (test_reframe.Reframe.test_invalid_manifest) ... ok
+test_linked_inputs_and_outputs (test_reframe.Reframe.test_linked_inputs_and_outputs) ... ok
+test_never_overwrite (test_reframe.Reframe.test_never_overwrite) ... ok
+test_output_appears_late (test_reframe.Reframe.test_output_appears_late) ... ok
+test_package_binding (test_reframe.Reframe.test_package_binding) ... ok
+
+----------------------------------------------------------------------
+Ran 46 tests in 2.904s
+
+OK
+All checks completed

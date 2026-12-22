@@ -1,0 +1,143 @@
+{
+  "git": "git version 2.56.1",
+  "gitLfs": "git-lfs/3.6.1 (GitHub; linux amd64; go 1.24.4)",
+  "fixture": "Two-Cards.ml",
+  "manifestBytes": 9486,
+  "manifestSha256": "6906c6389ca4918affd560c515161152f1c004df30a18d832d9e2d6fcb4817f5",
+  "selection": "data/cut.otio",
+  "network": "none",
+  "ordinaryGit": {
+    "manifestIdentical": true,
+    "clone": {
+      "mediaFiles": 9,
+      "mediaBytes": 168780,
+      "mediaPaths": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML",
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.mlt",
+        "data/cut.otio",
+        "data/proxies/A.mp4",
+        "data/proxies/B.mp4",
+        "data/sound/tone.wav"
+      ],
+      "pointers": 0,
+      "pointerBytes": 0,
+      "cacheObjects": 0,
+      "cacheBytes": 0,
+      "cacheOids": []
+    },
+    "gitStatusCleanAtClone": true,
+    "remoteLfsObjects": 0,
+    "remoteLfsBytes": 0,
+    "gitStatusCleanAfterSelection": true,
+    "verifiedSelection": 4,
+    "omlVerifiedSha512": 4,
+    "selectionBytes": 114265
+  },
+  "selectedSha256": {
+    "data/B/C0001.MP4": "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+    "data/B/C0001.XML": "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7",
+    "data/cut.otio": "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8",
+    "data/sound/tone.wav": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc"
+  },
+  "gitLfsDefault": {
+    "manifestIdentical": true,
+    "clone": {
+      "mediaFiles": 9,
+      "mediaBytes": 168780,
+      "mediaPaths": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML",
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.mlt",
+        "data/cut.otio",
+        "data/proxies/A.mp4",
+        "data/proxies/B.mp4",
+        "data/sound/tone.wav"
+      ],
+      "pointers": 0,
+      "pointerBytes": 0,
+      "cacheObjects": 9,
+      "cacheBytes": 168780,
+      "cacheOids": [
+        "25c44f3a0a9c1726e8c0084f4dede5fa3abc4a5402d511ab06ae9fe564c7192f",
+        "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+        "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7",
+        "32c4041adf29e3d118066c7bab0716b0f5dd4762e483ceaba030dca48c6e71f0",
+        "5106227382dbba5ebc125d9e62496d8310b5109e7c8aaf57fbbd383b3d0c54e5",
+        "5f6475733ec538d4abbc1d0c02bd660bcec706a55fd4ed2155fd35402cc5b187",
+        "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+        "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8",
+        "c9244bb280f1ba88337d7c9579f56204cd847d1b97e5d8d5dd673b04bc33c359"
+      ]
+    },
+    "gitStatusCleanAtClone": true,
+    "remoteLfsObjects": 9,
+    "remoteLfsBytes": 168780,
+    "gitStatusCleanAfterSelection": true,
+    "verifiedSelection": 4,
+    "omlVerifiedSha512": 4,
+    "selectionBytes": 114265
+  },
+  "gitLfsSkipped": {
+    "manifestIdentical": true,
+    "clone": {
+      "mediaFiles": 0,
+      "mediaBytes": 0,
+      "mediaPaths": [],
+      "pointers": 9,
+      "pointerBytes": 1160,
+      "cacheObjects": 0,
+      "cacheBytes": 0,
+      "cacheOids": []
+    },
+    "gitStatusCleanAtClone": true,
+    "remoteLfsObjects": 9,
+    "remoteLfsBytes": 168780,
+    "pointersRejectedByOML": true,
+    "afterFetch": {
+      "mediaFiles": 0,
+      "mediaBytes": 0,
+      "mediaPaths": [],
+      "pointers": 9,
+      "pointerBytes": 1160,
+      "cacheObjects": 4,
+      "cacheBytes": 114265,
+      "cacheOids": [
+        "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+        "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7",
+        "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+        "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8"
+      ]
+    },
+    "afterCheckout": {
+      "mediaFiles": 4,
+      "mediaBytes": 114265,
+      "mediaPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "pointers": 5,
+      "pointerBytes": 644,
+      "cacheObjects": 4,
+      "cacheBytes": 114265,
+      "cacheOids": [
+        "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+        "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7",
+        "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+        "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8"
+      ]
+    },
+    "cacheObjectsSharingRemoteInode": 4,
+    "uncachedFetchFailedWithoutRemote": true,
+    "gitStatusCleanAfterSelection": true,
+    "verifiedSelection": 4,
+    "omlVerifiedSha512": 4,
+    "selectionBytes": 114265
+  }
+}

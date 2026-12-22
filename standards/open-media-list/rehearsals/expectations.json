@@ -1,0 +1,7 @@
+{
+  "photo": ["data/B/IMG_0001.raw", "data/B/IMG_0001.xmp"],
+  "preview": ["data/previews/B.png"],
+  "cut": ["data/B/C0001.MP4", "data/cut.mlt", "data/finish/caption.srt", "data/finish/look.cube", "data/sound/tone.wav"],
+  "archive": ["data/archive/master.bin", "data/archive/notes.txt"],
+  "render": {"fps": 24, "frames": 24, "samples": 48000, "captionFrames": 12}
+}

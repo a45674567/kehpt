@@ -1,0 +1,20 @@
+{
+  "source": "local DataLad dataset",
+  "formatVersion": "0.5",
+  "initialPayloads": 0,
+  "planFetched": 0,
+  "annexPaths": [
+    "data/B/C0001.MP4",
+    "data/B/C0001.XML",
+    "data/cut.otio",
+    "data/sound/tone.wav"
+  ],
+  "bytes": "114265",
+  "annexAudit": true,
+  "gitOnRecipientPath": false,
+  "sitePackages": false,
+  "portableChecks": 4,
+  "portableAudit": true,
+  "allPayloadBytesMatched": true,
+  "editor": "untested"
+}

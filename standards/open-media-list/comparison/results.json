@@ -1,0 +1,2097 @@
+{
+  "python": "3.12.14",
+  "git": "git version 2.56.1",
+  "annex": "10.20261215-gd776404123117820a0e7288a7a39409b1383fe55",
+  "datalad": "datalad 1.8.0",
+  "manifestHeader": "Open Media List 0.5",
+  "manifestSHA256": "6906c6389ca4918affd560c515161152f1c004df30a18d832d9e2d6fcb4817f5",
+  "answers": {
+    "correct": {
+      "data/cut.otio": "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8",
+      "data/sound/tone.wav": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+      "data/B/C0001.MP4": "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+      "data/B/C0001.XML": "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7"
+    },
+    "omittedWav": {
+      "data/cut.otio": "959b6ba8f20d26202a188a9dc0af4963f349c602d300b66e805f9aaea842d4f8",
+      "data/sound/tone.wav": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+      "data/B/C0001.MP4": "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+      "data/B/C0001.XML": "2ed73aeabe32b5ab573b2015c0d7467ced13ff427514dcda234d78320375acd7"
+    },
+    "staleB": {
+      "data/cut.otio": "c79263664c8769c2721185288e7f542d3ff853ccbe02f366b96a9d067b5f5ca8",
+      "data/sound/tone.wav": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc",
+      "data/A/C0001.MP4": "5106227382dbba5ebc125d9e62496d8310b5109e7c8aaf57fbbd383b3d0c54e5",
+      "data/A/C0001.XML": "5f6475733ec538d4abbc1d0c02bd660bcec706a55fd4ed2155fd35402cc5b187"
+    }
+  },
+  "trials": [
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 803.79,
+      "recoveryMs": 1099.48,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 832.78,
+      "recoveryMs": 171.26,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 961.59,
+      "recoveryMs": 173.66,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 892.2,
+      "recoveryMs": 558.85,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 846.14,
+      "recoveryMs": 173.58,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 820.82,
+      "recoveryMs": 115.39,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 844.84,
+      "recoveryMs": 95.77,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "tags",
+      "cloneMs": 827.93,
+      "recoveryMs": 148.9,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/sound/tone.wav"
+      ],
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 36374
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "parallel",
+      "cloneMs": 854.63,
+      "recoveryMs": 137.14,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/sound/tone.wav"
+      ],
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 36374
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "checklist",
+      "cloneMs": 814.32,
+      "recoveryMs": 556.38,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/sound/tone.wav"
+      ],
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 36374
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "cache",
+      "cloneMs": 854.04,
+      "recoveryMs": 158.33,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/sound/tone.wav"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 5376,
+      "refereeReadBytes": 18187
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "embedded",
+      "cloneMs": 888.52,
+      "recoveryMs": 108.16,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/sound/tone.wav"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 5376,
+      "refereeReadBytes": 18187
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "direct",
+      "cloneMs": 858.41,
+      "recoveryMs": 102.45,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": null,
+      "auditMissing": [
+        "data/sound/tone.wav"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 5376,
+      "refereeReadBytes": 0
+    },
+    {
+      "cycle": 1,
+      "case": "omittedWav",
+      "method": "previous",
+      "cloneMs": 899.71,
+      "recoveryMs": 881.14,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/sound/tone.wav"
+        ],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/sound/tone.wav"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 18187,
+      "selectedBytes": 18187,
+      "stagingReadBytes": 36374,
+      "auditReadBytes": 5376,
+      "refereeReadBytes": 18187
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "parallel",
+      "cloneMs": 938.8,
+      "recoveryMs": 145.39,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "checklist",
+      "cloneMs": 829.23,
+      "recoveryMs": 572.15,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "cache",
+      "cloneMs": 844.72,
+      "recoveryMs": 161.59,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5375,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "embedded",
+      "cloneMs": 812.5,
+      "recoveryMs": 141.82,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5375,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "direct",
+      "cloneMs": 964.14,
+      "recoveryMs": 114.55,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": null,
+      "auditMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5375,
+      "refereeReadBytes": 0
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "previous",
+      "cloneMs": 990.79,
+      "recoveryMs": 1090.93,
+      "exitCode": 1,
+      "published": false,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": null,
+      "auditMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "flatOtioMissing": null,
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5375,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 1,
+      "case": "staleB",
+      "method": "tags",
+      "cloneMs": 895.3,
+      "recoveryMs": 178.01,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": false,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [
+          "data/A/C0001.MP4",
+          "data/A/C0001.XML"
+        ],
+        "extra": [
+          "data/B/C0001.MP4",
+          "data/B/C0001.XML"
+        ],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [
+        "data/A/C0001.MP4",
+        "data/A/C0001.XML"
+      ],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 895.02,
+      "recoveryMs": 159.41,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 888.95,
+      "recoveryMs": 148.26,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 918.05,
+      "recoveryMs": 643.25,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 894.2,
+      "recoveryMs": 178.78,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 886.38,
+      "recoveryMs": 132.06,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 864.68,
+      "recoveryMs": 110.85,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 2,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 801.99,
+      "recoveryMs": 1067.54,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 872.5,
+      "recoveryMs": 145.58,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 844.87,
+      "recoveryMs": 549.11,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 792.06,
+      "recoveryMs": 173.45,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 882.22,
+      "recoveryMs": 143.11,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 931.44,
+      "recoveryMs": 105.82,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 871.34,
+      "recoveryMs": 1109.42,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 3,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 885.95,
+      "recoveryMs": 156.54,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 851.94,
+      "recoveryMs": 604.83,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 866.51,
+      "recoveryMs": 171.86,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 939.13,
+      "recoveryMs": 145.25,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 819.13,
+      "recoveryMs": 126.78,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 864.37,
+      "recoveryMs": 1138.47,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 852.11,
+      "recoveryMs": 173.27,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 4,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 960.35,
+      "recoveryMs": 173.58,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 902.56,
+      "recoveryMs": 181.41,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 887.24,
+      "recoveryMs": 134.04,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 976.62,
+      "recoveryMs": 115.21,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 919.6,
+      "recoveryMs": 1113.51,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 849.16,
+      "recoveryMs": 154.17,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 959.46,
+      "recoveryMs": 140.11,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 5,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 883.35,
+      "recoveryMs": 592.94,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 933.49,
+      "recoveryMs": 124.65,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 1228.53,
+      "recoveryMs": 138.26,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 933.05,
+      "recoveryMs": 1218.88,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 834.49,
+      "recoveryMs": 150.84,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 857.69,
+      "recoveryMs": 140.08,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 833.78,
+      "recoveryMs": 523.91,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 6,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 852.9,
+      "recoveryMs": 167.61,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "direct",
+      "cloneMs": 843.42,
+      "recoveryMs": 107.01,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [],
+      "cachedErrors": null,
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 0,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 114265
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "previous",
+      "cloneMs": 886.01,
+      "recoveryMs": 1383.05,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "tags",
+      "cloneMs": 974.23,
+      "recoveryMs": 173.72,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "parallel",
+      "cloneMs": 917.03,
+      "recoveryMs": 144.68,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "checklist",
+      "cloneMs": 924.98,
+      "recoveryMs": 759.53,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": null,
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 0,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "cache",
+      "cloneMs": 1152.35,
+      "recoveryMs": 184.27,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    },
+    {
+      "cycle": 7,
+      "case": "correct",
+      "method": "embedded",
+      "cloneMs": 846.61,
+      "recoveryMs": 121.63,
+      "exitCode": 0,
+      "published": true,
+      "exactTask": true,
+      "cachedPaths": [
+        "data/B/C0001.MP4",
+        "data/B/C0001.XML",
+        "data/cut.otio",
+        "data/sound/tone.wav"
+      ],
+      "cachedErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "outputErrors": {
+        "missing": [],
+        "extra": [],
+        "wrong": []
+      },
+      "auditMissing": [],
+      "flatOtioMissing": [],
+      "cachedPayloadBytes": 114265,
+      "selectedBytes": 114265,
+      "stagingReadBytes": 228530,
+      "auditReadBytes": 5377,
+      "refereeReadBytes": 228530
+    }
+  ]
+}

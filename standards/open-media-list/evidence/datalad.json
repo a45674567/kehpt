@@ -1,0 +1,75 @@
+{
+  "versions": {
+    "python": "3.12.14",
+    "git": "git version 2.56.1",
+    "annex": "10.20261215-gd776404123117820a0e7288a7a39409b1383fe55",
+    "datalad": "datalad 1.8.0"
+  },
+  "save": {
+    "status": [
+      "ok"
+    ],
+    "backend": "SHA256E",
+    "dataFiles": 9,
+    "dataBytes": 168780
+  },
+  "clone": {
+    "header": "Open Media List 0.5",
+    "plainGitBlobMatches": true,
+    "manifestSHA256": "b9c009b6564597027b75bb2aefdf48a1bc092a8ee2bafe4446df63bd5fad25fa",
+    "annexFilesHere": 0
+  },
+  "originUnavailable": {
+    "getStatus": "error",
+    "externalGitBlobMatches": true,
+    "externalSHA256": "6906c6389ca4918affd560c515161152f1c004df30a18d832d9e2d6fcb4817f5",
+    "matchingSelectionAcrossRevisions": true
+  },
+  "editGet": {
+    "data/cut.otio": 5374
+  },
+  "selectedGet": {
+    "additionalPaths": [
+      "data/B/C0001.MP4",
+      "data/B/C0001.XML",
+      "data/sound/tone.wav"
+    ],
+    "totalBytesHere": 114265,
+    "plainVerified": [
+      "data/B/C0001.MP4",
+      "data/B/C0001.XML",
+      "data/cut.otio",
+      "data/sound/tone.wav"
+    ]
+  },
+  "run": {
+    "cmd": "sha256sum -- {inputs} > {outputs}",
+    "inputs": [
+      "data/B/C0001.MP4",
+      "data/B/C0001.XML",
+      "data/cut.otio",
+      "data/sound/tone.wav"
+    ],
+    "outputs": [
+      "receipt.sha256"
+    ],
+    "exit": 0
+  },
+  "rerun": {
+    "getPaths": [
+      "data/B/C0001.MP4",
+      "data/B/C0001.XML",
+      "data/cut.otio",
+      "data/sound/tone.wav"
+    ],
+    "runStatus": [
+      "ok"
+    ],
+    "saveStatus": [
+      "notneeded"
+    ],
+    "sameCommit": true,
+    "sameReceipt": true,
+    "receiptSHA256": "6d232b7c77c5e886e08472ae409b9836c5f28e43848e550f23cb8a5c7078facd"
+  }
+}

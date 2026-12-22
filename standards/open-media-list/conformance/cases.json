@@ -1,0 +1,841 @@
+{
+  "suite": "oml-0.5",
+  "cases": [
+    {
+      "id": "cut",
+      "file": "valid/cut.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "B, its sidecar once, and the edit. Exclude A and proxy.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "legacy",
+      "file": "valid/legacy.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "The 0.3 header remains readable.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "previous",
+      "file": "valid/previous.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "The 0.4 header remains readable.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "reordered",
+      "file": "valid/reordered.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Forward references and significant Unicode.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "whole",
+      "file": "valid/whole.ml",
+      "valid": true,
+      "select": null,
+      "reason": "All files when no selection is supplied.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "12",
+        "externalBytes": "12",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000010",
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000013",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "preview",
+      "file": "valid/preview.ml",
+      "valid": true,
+      "select": "data/proxy.bin",
+      "reason": "Lineage does not imply retrieval.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "1",
+        "externalBytes": "1",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000013"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "inactive-used",
+      "file": "valid/inactive-used.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "An alternative independently required by B becomes active.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "11",
+        "externalBytes": "11",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000010",
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "unknown",
+      "file": "valid/unknown.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Valid uncertain edit with no named gap.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": [],
+        "incompleteEdits": [
+          {
+            "path": "data/cut.txt",
+            "coverage": "unknown"
+          }
+        ]
+      }
+    },
+    {
+      "id": "partial",
+      "file": "valid/partial.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Valid partial edit.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": [
+          "Sound"
+        ],
+        "incompleteEdits": [
+          {
+            "path": "data/cut.txt",
+            "coverage": "partial"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nested-gap",
+      "file": "valid/nested-gap.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "A missing dependency on a sidecar propagates.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": [
+          "Notes"
+        ],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "shared-label",
+      "file": "valid/shared-label.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Each record keeps its label. The summary deduplicates exact values.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": false,
+        "unresolved": [
+          "Notes"
+        ],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "versioned",
+      "file": "valid/versioned.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Valid list. Local mappings cannot supply immutable versions.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "embedded",
+      "file": "valid/embedded.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Count embedded bytes from declared copies even before checking availability.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "6",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "huge",
+      "file": "valid/huge.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "The sum can exceed uint64.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "18446744073709551621",
+        "externalBytes": "18446744073709551621",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "mixed",
+      "file": "valid/mixed.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Mixed discovery names its method.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "both-events",
+      "file": "valid/both-events.ml",
+      "valid": true,
+      "select": "data/cut.txt",
+      "reason": "Contradictory historical evidence is retained.",
+      "plan": {
+        "projectId": "urn:uuid:00000000-0000-4000-8000-000000000001",
+        "revision": "urn:uuid:00000000-0000-4000-8000-000000000002",
+        "totalBytes": "9",
+        "externalBytes": "9",
+        "selected": [
+          "urn:uuid:00000000-0000-4000-8000-000000000011",
+          "urn:uuid:00000000-0000-4000-8000-000000000012",
+          "urn:uuid:00000000-0000-4000-8000-000000000014"
+        ],
+        "declaredCoverageComplete": true,
+        "unresolved": [],
+        "incompleteEdits": []
+      }
+    },
+    {
+      "id": "old-json",
+      "file": "invalid/old-json.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Legacy JSON is not a native list."
+    },
+    {
+      "id": "bad-seal",
+      "file": "invalid/bad-seal.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Content changed after sealing."
+    },
+    {
+      "id": "tail",
+      "file": "invalid/tail.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Trailing bytes after the seal."
+    },
+    {
+      "id": "truncated",
+      "file": "invalid/truncated.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Missing final LF."
+    },
+    {
+      "id": "invalid-utf8",
+      "file": "invalid/invalid-utf8.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Malformed Unicode."
+    },
+    {
+      "id": "bom",
+      "file": "invalid/bom.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Leading byte order mark."
+    },
+    {
+      "id": "crlf",
+      "file": "invalid/crlf.ml",
+      "valid": false,
+      "select": null,
+      "reason": "CRLF line separators."
+    },
+    {
+      "id": "unsupported-version",
+      "file": "invalid/unsupported-version.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Unsupported version."
+    },
+    {
+      "id": "blank-line",
+      "file": "invalid/blank-line.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Blank line."
+    },
+    {
+      "id": "unknown-kind",
+      "file": "invalid/unknown-kind.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Unknown kind."
+    },
+    {
+      "id": "unclosed-record",
+      "file": "invalid/unclosed-record.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Unclosed record."
+    },
+    {
+      "id": "extra-tab",
+      "file": "invalid/extra-tab.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Extra tab."
+    },
+    {
+      "id": "blank-value",
+      "file": "invalid/blank-value.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Blank value."
+    },
+    {
+      "id": "control",
+      "file": "invalid/control.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Control."
+    },
+    {
+      "id": "duplicate-field",
+      "file": "invalid/duplicate-field.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Duplicate field."
+    },
+    {
+      "id": "duplicate-list",
+      "file": "invalid/duplicate-list.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Duplicate list."
+    },
+    {
+      "id": "unknown-field",
+      "file": "invalid/unknown-field.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Unknown field."
+    },
+    {
+      "id": "short-extension",
+      "file": "invalid/short-extension.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Short extension."
+    },
+    {
+      "id": "duplicate-id",
+      "file": "invalid/duplicate-id.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Duplicate id."
+    },
+    {
+      "id": "revision-collision",
+      "file": "invalid/revision-collision.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Revision collision."
+    },
+    {
+      "id": "parent-collision",
+      "file": "invalid/parent-collision.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Parent collision."
+    },
+    {
+      "id": "uuid-variant",
+      "file": "invalid/uuid-variant.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Uuid variant."
+    },
+    {
+      "id": "uuid-version",
+      "file": "invalid/uuid-version.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Uuid version."
+    },
+    {
+      "id": "missing-project",
+      "file": "invalid/missing-project.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Missing project."
+    },
+    {
+      "id": "empty-asset",
+      "file": "invalid/empty-asset.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Empty asset."
+    },
+    {
+      "id": "missing-license",
+      "file": "invalid/missing-license.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Missing license."
+    },
+    {
+      "id": "wrong-owner",
+      "file": "invalid/wrong-owner.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Wrong owner."
+    },
+    {
+      "id": "missing-copy",
+      "file": "invalid/missing-copy.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Missing copy."
+    },
+    {
+      "id": "bad-mime",
+      "file": "invalid/bad-mime.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad mime."
+    },
+    {
+      "id": "leading-zero",
+      "file": "invalid/leading-zero.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Leading zero."
+    },
+    {
+      "id": "overflow",
+      "file": "invalid/overflow.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Overflow."
+    },
+    {
+      "id": "digest-case",
+      "file": "invalid/digest-case.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Digest case."
+    },
+    {
+      "id": "short-digest",
+      "file": "invalid/short-digest.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Short digest."
+    },
+    {
+      "id": "folded-prefix",
+      "file": "invalid/folded-prefix.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Folded prefix."
+    },
+    {
+      "id": "bad-role",
+      "file": "invalid/bad-role.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad role."
+    },
+    {
+      "id": "self-link",
+      "file": "invalid/self-link.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Self link."
+    },
+    {
+      "id": "dangling",
+      "file": "invalid/dangling.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Dangling."
+    },
+    {
+      "id": "mixed-cycle",
+      "file": "invalid/mixed-cycle.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Mixed cycle."
+    },
+    {
+      "id": "alternative-required",
+      "file": "invalid/alternative-required.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Alternative required."
+    },
+    {
+      "id": "role-lineage",
+      "file": "invalid/role-lineage.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Role lineage."
+    },
+    {
+      "id": "missing-lineage",
+      "file": "invalid/missing-lineage.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Missing lineage."
+    },
+    {
+      "id": "foreign-proxy",
+      "file": "invalid/foreign-proxy.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Foreign proxy."
+    },
+    {
+      "id": "nonedit-coverage",
+      "file": "invalid/nonedit-coverage.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Nonedit coverage."
+    },
+    {
+      "id": "false-complete",
+      "file": "invalid/false-complete.ml",
+      "valid": false,
+      "select": null,
+      "reason": "False complete."
+    },
+    {
+      "id": "unlabelled-partial",
+      "file": "invalid/unlabelled-partial.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Unlabelled partial."
+    },
+    {
+      "id": "scan-without-method",
+      "file": "invalid/scan-without-method.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Scan without method."
+    },
+    {
+      "id": "manual-with-method",
+      "file": "invalid/manual-with-method.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Manual with method."
+    },
+    {
+      "id": "bad-alias",
+      "file": "invalid/bad-alias.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad alias."
+    },
+    {
+      "id": "bad-domain",
+      "file": "invalid/bad-domain.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad domain."
+    },
+    {
+      "id": "bad-version",
+      "file": "invalid/bad-version.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad version."
+    },
+    {
+      "id": "binding",
+      "file": "invalid/binding.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Binding."
+    },
+    {
+      "id": "package-version",
+      "file": "invalid/package-version.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Package version."
+    },
+    {
+      "id": "conflicting-hashes",
+      "file": "invalid/conflicting-hashes.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Conflicting hashes."
+    },
+    {
+      "id": "bad-date",
+      "file": "invalid/bad-date.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad date."
+    },
+    {
+      "id": "year-zero",
+      "file": "invalid/year-zero.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Year zero."
+    },
+    {
+      "id": "late-event",
+      "file": "invalid/late-event.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Late event."
+    },
+    {
+      "id": "bad-outcome",
+      "file": "invalid/bad-outcome.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Bad outcome."
+    },
+    {
+      "id": "wrong-event-target",
+      "file": "invalid/wrong-event-target.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Wrong event target."
+    },
+    {
+      "id": "traversal-key",
+      "file": "invalid/traversal-key.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Traversal key."
+    },
+    {
+      "id": "traversal",
+      "file": "invalid/traversal.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. traversal."
+    },
+    {
+      "id": "absolute",
+      "file": "invalid/absolute.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. absolute."
+    },
+    {
+      "id": "prefix",
+      "file": "invalid/prefix.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. prefix."
+    },
+    {
+      "id": "case-collision",
+      "file": "invalid/case-collision.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. case collision."
+    },
+    {
+      "id": "reserved",
+      "file": "invalid/reserved.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. reserved."
+    },
+    {
+      "id": "dot",
+      "file": "invalid/dot.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. dot."
+    },
+    {
+      "id": "empty-segment",
+      "file": "invalid/empty-segment.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. empty segment."
+    },
+    {
+      "id": "long-segment",
+      "file": "invalid/long-segment.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. long segment."
+    },
+    {
+      "id": "long-path",
+      "file": "invalid/long-path.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. long path."
+    },
+    {
+      "id": "encoding",
+      "file": "invalid/encoding.ml",
+      "valid": false,
+      "select": null,
+      "reason": "Invalid destination. encoding."
+    }
+  ]
+}
