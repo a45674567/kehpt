@@ -2,7 +2,7 @@
 
 A caption editor can fetch one subtitle file, work without a connection and submit the change later. The coordinator already holds the movie. It verifies the submitted bytes, creates the new package locally and keeps competing versions for review. The editor never needs access to the entire project.
 
-This pilot supports **one sidecar or document per ticket**, up to 16 MiB. A ticket is permission to submit one version. It does not reserve a file. An existing local lease takes priority. For timelines or changes to dependencies use the [local editing workflow](OML-EDITS.md) or publish an updated package.
+The default mode supports **one sidecar or document per ticket**, up to 16 MiB. For original media, larger files and interrupted transfers, use [resumable media tickets](OML-MEDIA-SYNC.md). A ticket is permission to submit one version. It does not reserve a file. An existing local lease takes priority. For timelines or changes to dependencies use the [local editing workflow](OML-EDITS.md) or publish an updated package.
 
 ## Run both reconnect orders
 
@@ -85,7 +85,7 @@ The coordinator can inspect `hub history`, `hub edit status` and `hub audit`. Us
 - Tickets expire after 24 hours by default. Set `--ttl` to 1–86,400 seconds. Use `hub sync revoke TICKET_ID` to disable one, or `hub access person editor-a disable` to invalidate the account's tickets. Re-enabling the account does not revive them. Previously downloaded bytes cannot be recalled.
 - View, original and metadata restrictions on the assigned base file apply at issuance, access, preparation and final publication. A policy denial blocks use while in force. An expired or revoked submission stays off the project head. A conflicting edit from an authorized ticket remains a distinct revision.
 - The coordinator accepts a changed, non-empty file and checks its length and SHA-256. The server determines the base and path. Clients cannot provide package paths, revision identities or project graphs to the submission endpoint. The coordinator rechecks the immutable base before writing. File checksums establish byte integrity. They do not validate content safety or caption semantics.
-- The private protocol has three operations. GET `/v1/source` returns the assigned bytes. GET `/v1/submission` returns a scoped receipt or pending state. PUT `/v1/submission` submits replacement bytes. It adds no fields to the Open Media List format. The exported packages remain readable without the coordinator, a ticket or Git.
+- The default mode has three operations. GET `/v1/source` returns the assigned bytes. GET `/v1/submission` returns a scoped receipt or pending state. PUT `/v1/submission` submits replacement bytes. It adds no fields to the Open Media List format. The exported packages remain readable without the coordinator, a ticket or Git.
 
 ## Release boundary
 

@@ -1,0 +1,50 @@
+{
+  "trials": [
+    {
+      "scope": "One Linux host, separate vaults and loopback coordinator processes. File payloads exclude control data, HTTP and SQLite overhead.",
+      "format": "48 kHz stereo 16-bit PCM WAV",
+      "fileBytes": 25165868,
+      "blockBytes": 4194304,
+      "mutedAudioBytes": 384000,
+      "fetchBytes": [
+        8388608,
+        16777260
+      ],
+      "queueNewBytes": 8388608,
+      "queueReusedBytes": 16777260,
+      "pushBytes": [
+        4194304,
+        4194304,
+        0
+      ],
+      "offlineExportVerified": true,
+      "independentlyVerifiedRevisions": 2,
+      "serverStagedBlocksAfterCommit": 0,
+      "originalSha256": "2b4be246c8eeb4e7905c022c2ab2c474087401e1441ebe60f69058a60961a182",
+      "editedSha256": "d5c14bac480475b4ad77bef71e38ed6256a1cf3524e2bd9fee260070bcdc2eff"
+    },
+    {
+      "scope": "One Linux host, separate vaults and loopback coordinator processes. File payloads exclude control data, HTTP and SQLite overhead.",
+      "format": "48 kHz stereo 16-bit PCM WAV",
+      "fileBytes": 1073741868,
+      "blockBytes": 4194304,
+      "mutedAudioBytes": 384000,
+      "fetchBytes": [
+        8388608,
+        1065353260
+      ],
+      "queueNewBytes": 8388608,
+      "queueReusedBytes": 1065353260,
+      "pushBytes": [
+        4194304,
+        4194304,
+        0
+      ],
+      "offlineExportVerified": true,
+      "independentlyVerifiedRevisions": 2,
+      "serverStagedBlocksAfterCommit": 0,
+      "originalSha256": "6dc5f582ea321010a3379ec3e9e398e83f5ea3b30cea3768acb88d616faf1104",
+      "editedSha256": "1ae9a0c8e63b861610da1e4dd127f9616525dc30600ecd953ed8537e12bc1ce2"
+    }
+  ]
+}

@@ -3,10 +3,12 @@
 import json
 import os
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import edits
 import httpx
+import sync_blocks as blocks
 import sync_server
 from store import audit, oml, require, sha
 from sync_access import LIMIT
@@ -33,10 +35,11 @@ def read_file(path, cap, *, private=False):
 
 
 def ticket(path):
-    info = json.loads(read_file(path, 4096, private=True))
+    info = json.loads(read_file(path, blocks.MAP_LIMIT, private=True))
     require(
         isinstance(info, dict)
-        and set(info) == {"id", "secret", "path", "base", "expires", "sourceSha256"},
+        and set(info) - {"media"}
+        == {"id", "secret", "path", "base", "expires", "sourceSha256"},
         "Invalid ticket",
     )
     for key, n in (("id", 32), ("secret", 64), ("sourceSha256", 64)):
@@ -55,23 +58,60 @@ def ticket(path):
         "Invalid ticket scope",
     )
     oml.check_path(info["path"])
+    if "media" in info:
+        blocks.spec(info)
     return info
 
 
+def capture_draft(db, source, limit):
+    path = Path(source).absolute()
+    added = 0
+
+    def remember(key, data):
+        nonlocal added
+        if blocks.get(db, blocks.LOCAL, key) is None:
+            blocks.put(db, blocks.LOCAL, key, data)
+            added += len(data)
+
+    with oml.opened(path.parent, path.name) as stream:
+        before = edits.fingerprint(stream)
+        plan = blocks.scan(stream, limit, remember)
+        with oml.opened(path.parent, path.name) as current:
+            require(
+                before == edits.fingerprint(current) == edits.fingerprint(stream),
+                "Input changed during capture",
+            )
+    return plan, added
+
+
 def queue(vault, info, source):
-    data = read_file(source, LIMIT)
-    digest = sha(data)
-    require(
-        data and digest != info["sourceSha256"], "Provide a changed, non-empty file"
-    )
+    media = "media" in info
+    data = b"" if media else read_file(source, LIMIT)
     with vault.connect() as db:
         db.execute("BEGIN IMMEDIATE")
+        if media:
+            plan, added = capture_draft(db, source, blocks.spec(info)["limit"])
+            digest = plan["digest"]
+            stats = {
+                "bytes": plan["size"],
+                "newBytes": added,
+                "reusedBytes": plan["size"] - added,
+            }
+        else:
+            digest = sha(data)
+            stats = {"bytes": len(data)}
+        require(
+            stats["bytes"] and digest != info["sourceSha256"],
+            "Provide a changed, non-empty file",
+        )
         prev = db.execute(
-            "SELECT base,path,digest FROM sync_queue WHERE id=?", (info["id"],)
+            """SELECT base,path,digest,d.id IS NOT NULL FROM sync_queue q
+            LEFT JOIN sync_drafts d ON q.id=d.id WHERE q.id=?""",
+            (info["id"],),
         ).fetchone()
         if prev:
             require(
-                tuple(prev) == (info["base"], info["path"], digest),
+                tuple(prev) == (info["base"], info["path"], digest, media),
                 "Ticket already queued with different bytes",
             )
         else:
@@ -79,19 +119,49 @@ def queue(vault, info, source):
                 "INSERT INTO sync_queue VALUES(?,?,?,?,?,NULL)",
                 (info["id"], info["base"], info["path"], digest, data),
             )
+            if media:
+                db.execute(
+                    "INSERT INTO sync_drafts VALUES(?,?)",
+                    (info["id"], json.dumps(plan)),
+                )
             audit(db, "operator", "sync-queue", {"id": info["id"], "digest": digest})
-    return {"id": info["id"], "digest": digest, "bytes": len(data)}
+    return {"id": info["id"], "digest": digest, **stats}
 
 
 def queued(vault, identifier):
     with vault.connect() as db:
         row = db.execute(
-            "SELECT * FROM sync_queue WHERE id=?", (identifier,)
+            """SELECT q.*,d.plan FROM sync_queue q LEFT JOIN sync_drafts d ON q.id=d.id WHERE q.id=?""",
+            (identifier,),
         ).fetchone()
+    require(row, "Missing or damaged queued file")
+    plan = blocks.validate(json.loads(row["plan"])) if row["plan"] else None
     require(
-        row and sha(row["content"]) == row["digest"], "Missing or damaged queued file"
+        (plan["digest"] if plan else sha(row["content"])) == row["digest"],
+        "Missing or damaged queued file",
     )
-    return row
+    return dict(row, plan=plan)
+
+
+def trim_cache(vault):
+    """Discard only local blocks absent from all queued drafts."""
+    with vault.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TEMP TABLE keep(digest TEXT PRIMARY KEY)")
+        for row in db.execute(
+            "SELECT d.plan,q.digest FROM sync_drafts d JOIN sync_queue q ON q.id=d.id"
+        ):
+            plan = blocks.validate(json.loads(row["plan"]))
+            require(plan["digest"] == row["digest"], "Damaged queue")
+            db.executemany(
+                "INSERT OR IGNORE INTO keep VALUES(?)",
+                ((key,) for key in plan["blocks"]),
+            )
+        deleted = db.execute(
+            "DELETE FROM sync_blocks WHERE owner=? AND digest NOT IN (SELECT digest FROM keep)",
+            (blocks.LOCAL,),
+        )
+        return {"removedBlocks": deleted.rowcount}
 
 
 def listing(vault):
@@ -107,7 +177,10 @@ def listing(vault):
 
 def export(vault, identifier, destination):
     row = queued(vault, identifier)
-    sync_server.private_file(destination, row["content"])
+    if row["plan"]:
+        blocks.export(vault, row["plan"], destination)
+    else:
+        sync_server.private_file(destination, row["content"])
     return {"id": identifier, "digest": row["digest"]}
 
 
@@ -115,11 +188,15 @@ class Client:
     def __init__(self, info, port):
         require(type(port) is int and 1 <= port <= 65535, "Invalid local port")
         self.info = info
+        self.session = None
         self.url = f"http://127.0.0.1:{port}/v1/"
         self.headers = {
             "Authorization": "Bearer " + info["secret"],
             "X-Edit-ID": info["id"],
         }
+
+    def connection(self):
+        return httpx.Client(timeout=120, trust_env=False, follow_redirects=False)
 
     def request(self, endpoint, content=None):
         headers = dict(self.headers)
@@ -132,8 +209,8 @@ class Client:
             )
         try:
             with (
-                httpx.Client(
-                    timeout=120, trust_env=False, follow_redirects=False
+                (
+                    nullcontext(self.session) if self.session else self.connection()
                 ) as client,
                 client.stream(
                     "GET" if content is None else "PUT",
@@ -147,6 +224,10 @@ class Client:
                     f"Sync request rejected (HTTP {response.status_code})",
                 )
                 cap = LIMIT if endpoint == "source" else 4096
+                if endpoint.startswith("blocks/") and content is None:
+                    cap = blocks.BLOCK
+                if endpoint == "plan":
+                    cap = blocks.MAP_LIMIT
                 data = bytearray()
                 for block in response.iter_bytes():
                     require(len(data) + len(block) <= cap, "Response too large")
@@ -157,14 +238,44 @@ class Client:
                 "Connection interrupted. Check the coordinator and retry."
             ) from exc
 
-    def fetch(self, output):
+    def fetch(self, output, vault=None):
+        with self.connection() as self.session:
+            try:
+                return self._fetch(output, vault)
+            finally:
+                self.session = None
+
+    def _fetch(self, output, vault):
+        if "media" in self.info:
+            require(vault is not None, "Choose an offline vault")
+            source = blocks.spec(self.info)["source"]
+            self.status()
+            downloaded = 0
+            for i, key in enumerate(source["blocks"]):
+                if blocks.local_get(vault, key) is None:
+                    data = self.request(f"blocks/{i}")
+                    require(len(data) == blocks.length(source, i), "Wrong block size")
+                    blocks.local_put(vault, key, data)
+                    downloaded += len(data)
+            self.status()
+            blocks.export(vault, source, output)
+            return {
+                "id": self.info["id"],
+                "path": self.info["path"],
+                "bytes": source["size"],
+                "downloadedBytes": downloaded,
+                "reusedBytes": source["size"] - downloaded,
+            }
         data = self.request("source")
         require(sha(data) == self.info["sourceSha256"], "Wrong source bytes")
         sync_server.private_file(output, data)
         return {"id": self.info["id"], "path": self.info["path"], "bytes": len(data)}
 
     def status(self, content=None):
-        result = json.loads(self.request("submission", content))
+        return self.receipt(self.request("submission", content))
+
+    def receipt(self, data):
+        result = json.loads(data)
         require(
             isinstance(result, dict)
             and all(result.get(k) == self.info[k] for k in ("id", "base", "path")),
@@ -172,10 +283,40 @@ class Client:
         )
         return result
 
+    def upload_media(self, vault, plan, state):
+        if state == "open":
+            response = json.loads(self.request("plan", json.dumps(plan).encode()))
+            missing = response.get("missing") if isinstance(response, dict) else None
+            require(isinstance(missing, list), "Invalid block request")
+            seen = set(self.info["media"]["source"]["blocks"])
+            for i in missing:
+                size = blocks.length(plan, i)
+                key = plan["blocks"][i]
+                require(key not in seen, "Unexpected block request")
+                seen.add(key)
+                data = blocks.local_get(vault, key)
+                require(
+                    data is not None and len(data) == size,
+                    "Missing or damaged queued block",
+                )
+                self.request(f"blocks/{i}", data)
+                self.uploaded_bytes += size
+        return self.receipt(self.request("complete", plan["digest"].encode()))
+
     def push(self, vault):
+        with self.connection() as self.session:
+            try:
+                return self._push(vault)
+            finally:
+                self.session = None
+
+    def _push(self, vault):
+        self.uploaded_bytes = 0
         row = queued(vault, self.info["id"])
         require(
-            row["base"] == self.info["base"] and row["path"] == self.info["path"],
+            row["base"] == self.info["base"]
+            and row["path"] == self.info["path"]
+            and bool(row["plan"]) == ("media" in self.info),
             "Ticket scope changed",
         )
         result = self.status()
@@ -185,7 +326,11 @@ class Client:
                 and result["digest"] in (None, row["digest"]),
                 "Ticket already used",
             )
-            result = self.status(row["content"])
+            result = (
+                self.upload_media(vault, row["plan"], result["state"])
+                if row["plan"]
+                else self.status(row["content"])
+            )
         require(
             result["state"] in edits.TERMINAL
             and result["digest"] == row["digest"]
@@ -218,8 +363,20 @@ def commands(sub):
     for name in ("rev", "path", "ticket"):
         issue.add_argument(name)
     issue.add_argument("--editor", required=True)
+    issue.add_argument(
+        "--media-limit",
+        type=int,
+        metavar="BYTES",
+        help="Enable resumable transfer and cap the proposed file size",
+    )
+    actions.add_parser(
+        "prune", help="Discard expired, revoked and completed server upload blocks"
+    )
     issue.add_argument("--ttl", type=int, default=86400)
     actions.add_parser("revoke", help="Disable access immediately").add_argument("id")
+    actions.add_parser(
+        "trim-cache", help="Remove local downloads outside queued drafts"
+    )
     actions.add_parser("list", help="Show local queued files and receipts")
     export_cmd = actions.add_parser(
         "export", help="Recover queued bytes without a connection or ticket"
@@ -242,8 +399,16 @@ def run(vault, args):
     match args.action:
         case "issue":
             return sync_server.issue(
-                vault, args.rev, args.path, args.editor, args.ticket, args.ttl
+                vault,
+                args.rev,
+                args.path,
+                args.editor,
+                args.ticket,
+                args.ttl,
+                media_limit=args.media_limit,
             )
+        case "prune":
+            return sync_server.prune(vault)
         case "revoke":
             return sync_server.revoke(vault, args.id)
         case "serve":
@@ -258,6 +423,8 @@ def run(vault, args):
                 limit_concurrency=16,
             )
             return
+        case "trim-cache":
+            return trim_cache(vault)
         case "list":
             return listing(vault)
         case "export":
@@ -267,7 +434,12 @@ def run(vault, args):
         return queue(vault, info, args.source)
     client = Client(info, args.port)
     if args.action == "fetch":
-        return client.fetch(args.output)
+        return client.fetch(args.output, vault)
     if args.action == "push":
-        return client.push(vault)
+        result = client.push(vault)
+        return (
+            dict(result, uploadedBytes=client.uploaded_bytes)
+            if "media" in info
+            else result
+        )
     return client.status()

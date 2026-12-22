@@ -23,7 +23,7 @@ def allowed(db, base, fid, editor):
 
 def check(db, identifier, now):
     row = db.execute(
-        """SELECT e.*,t.disabled,t.fid FROM sync_tickets t
+        """SELECT e.*,t.disabled,t.fid,m.id IS NOT NULL AS media FROM sync_tickets t LEFT JOIN sync_media m ON m.id=t.id
         JOIN edits e ON e.id=t.id WHERE t.id=?""",
         (identifier,),
     ).fetchone()

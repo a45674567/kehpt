@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import sync_access
+import sync_blocks
 from store import audit, oml, require, sha, snapshot, syncdir, transfer, write
 
 TERMINAL = ("current", "conflict")
@@ -98,14 +99,22 @@ def active(db, editor):
     )
 
 
-def base_records(vault, base, key):
+def base_records(vault, base, key, *, media=False):
     root = vault.folder(base)
     raw, graph, project, files = snapshot(root / "Project.ml")
     require(sha(raw) == root.name and project["revision"] == base, "Base list changed")
     f = next((r for r in files if r["path"] == key), None)
     require(
-        f and f["role"] in ("sidecar", "edit", "document"),
-        "Select a declared sidecar, document or edit",
+        f
+        and f["role"]
+        in (
+            ("original", "document", "sidecar")
+            if media
+            else ("sidecar", "edit", "document")
+        ),
+        "Select a source, document or sidecar for media sync"
+        if media
+        else "Select a declared sidecar, document or edit",
     )
     require(
         not any(f["id"] in r.get("derivedFrom", []) for r in files),
@@ -209,13 +218,21 @@ def capture(source, out=None):
 
 
 def candidate(vault, row, source, stage):
-    root, graph, project, files, target = base_records(vault, row["base"], row["path"])
+    upload = isinstance(source, sync_blocks.Upload)
+    require(
+        not upload or (row["remote"] and source.identifier == row["id"]), "Wrong upload"
+    )
+    root, graph, project, files, target = base_records(
+        vault, row["base"], row["path"], media=upload
+    )
     with oml.opened(root, row["path"]) as original:
         oml.check_bytes(original, target)
     dest = stage / row["path"]
     dest.parent.mkdir(mode=0o700, parents=True)
     with dest.open("xb") as out:
-        digest, extra, size = capture(source, out)
+        digest, extra, size = (
+            source.capture(root, row["path"], out) if upload else capture(source, out)
+        )
         out.flush()
         os.fsync(out.fileno())
     require(
@@ -343,7 +360,11 @@ def save(vault, identifier, source=None, *, remote=False):
                 bool(row["remote"]) == remote, "Use the matching submission channel"
             )
             if remote:
-                sync_access.check(db, identifier, now())
+                access = sync_access.check(db, identifier, now())
+                require(
+                    bool(access["media"]) == isinstance(source, sync_blocks.Upload),
+                    "Wrong ticket mode",
+                )
         require(
             row["state"] in ("open", "ready", *TERMINAL), "Released or revoked edit"
         )
@@ -354,7 +375,12 @@ def save(vault, identifier, source=None, *, remote=False):
                 row = job(db, identifier)
         elif source is not None:
             require(
-                capture(source)[0] == row["digest"],
+                (
+                    source.digest
+                    if isinstance(source, sync_blocks.Upload)
+                    else capture(source)[0]
+                )
+                == row["digest"],
                 "Different bytes require a new edit",
             )
         if row["state"] in TERMINAL:

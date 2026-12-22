@@ -56,9 +56,12 @@ def coordinator(workspace):
                     process.kill()
 
 
-def cli(root, *args, code=0):
+def cli(root, *args, code=0, timeout=40):
     result = subprocess.run(
-        [*command(root), *map(str, args)], capture_output=True, check=False, timeout=40
+        [*command(root), *map(str, args)],
+        capture_output=True,
+        check=False,
+        timeout=timeout,
     )
     require(
         result.returncode == code,

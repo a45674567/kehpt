@@ -70,6 +70,13 @@ CREATE TABLE IF NOT EXISTS sync_tickets(
 CREATE TABLE IF NOT EXISTS sync_queue(
     id TEXT PRIMARY KEY, base TEXT NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL,
     content BLOB NOT NULL, receipt TEXT);
+-- Blocks belong to the local queue or one remote upload, never a published revision.
+CREATE TABLE IF NOT EXISTS sync_media(
+    id TEXT PRIMARY KEY REFERENCES sync_tickets(id),spec TEXT NOT NULL,plan TEXT);
+CREATE TABLE IF NOT EXISTS sync_drafts(
+    id TEXT PRIMARY KEY REFERENCES sync_queue(id),plan TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_blocks(
+    owner TEXT NOT NULL,digest TEXT NOT NULL,content BLOB NOT NULL,PRIMARY KEY(owner,digest));
 CREATE TRIGGER IF NOT EXISTS sync_disable AFTER INSERT ON people WHEN NEW.active=0
 BEGIN
     UPDATE sync_tickets SET disabled=1 WHERE id IN (SELECT id FROM edits WHERE editor=NEW.subject);
