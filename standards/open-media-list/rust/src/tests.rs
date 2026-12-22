@@ -15,8 +15,8 @@ fn corpus() -> Result<()> {
             assert!(result.is_err(), "accepted {name}");
             continue;
         }
-        let (db, index) = result.unwrap_or_else(|e| panic!("rejected {name}: {e}"));
-        let report = plan(&db, &index, case["select"].as_str())?;
+        let (db, _) = result.unwrap_or_else(|e| panic!("rejected {name}: {e}"));
+        let report = List::decode(&bytes)?.plan(case["select"].as_str())?;
         assert_eq!(report, case["plan"], "{name}");
         let out = encode(&db);
         assert!(out.starts_with("Open Media List 0.5\n"));
@@ -37,10 +37,10 @@ fn external_inventory() -> Result<()> {
     create(&source, &list)?;
     let bytes = read_list(&list)?;
     let db = parse(&bytes)?;
-    let index = validate(&db)?;
-    let report = plan(&db, &index, Some("data/clip.bin"))?;
+    validate(&db)?;
+    let report = List::decode(&bytes)?.plan(Some("data/clip.bin"))?;
     assert_eq!(report["externalBytes"], "3");
-    assert!(plan(&db, &index, Some("data/CLIP.bin")).is_err());
+    assert!(List::decode(&bytes)?.plan(Some("data/CLIP.bin")).is_err());
     assert_eq!(
         db[report["selected"][0].as_str().unwrap()].get("sha256"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

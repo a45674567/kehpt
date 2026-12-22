@@ -14,6 +14,8 @@ python3 -B -S tools/oml.py recover examples/Two-Cards.ml --select data/cut.otio 
 
 Use a new destination. Expect four files and 114,265 bytes. No Git, server, account or Kehpt is required. See [conformance](conformance/README.md), [cross-language exchange](exchange/README.md), [older formats](legacy/README.md) and [optional git-annex and DataLad integration](INTEGRATION.md). The Rust package builds separately with its own lockfile. No application database is part of the format.
 
+The [Rust library](rust/README.md#embed-the-reader) and [candidate companion guidance](docs/COMPANIONS.md) are subsequent edits in this development branch. The native file grammar is unchanged.
+
 ## Provenance and release boundary
 
 This review tree combines the original [0.5 developer kit](DEVELOPER-KIT.md) with the changed files from the [0.5.1 integration kit](INTEGRATION.md). Both input checksum inventories were verified before import. The later adapter, tests and benchmark files take precedence. The format text is byte-identical across the two kits. The [earlier comparison](comparison/original.md) and [current comparison](comparison/README.md) describe separate experiments. Historical guides, PDFs and evidence describe their respective snapshots. Use the commands above for this tree.
@@ -25,4 +27,4 @@ This review tree combines the original [0.5 developer kit](DEVELOPER-KIT.md) wit
 
 The input inventories apply only to their original archives. Generate fresh checksums for any future standalone release. Local Git attributes preserve exact fixture bytes and apply only to this subtree.
 
-**Distribution pending.** The [proposed charter](governance/CHARTER.md) has open rights and governance questions. This import makes no new licence grant. Keep the review tree out of published source and application packages until each item has been cleared. Track outside implementation and field trials in the [pilot brief](governance/PILOT.md).
+**Distribution pending.** The [proposed charter](governance/CHARTER.md) has open rights and governance questions. This import makes no new licence grant. The development app links the Rust reader. Withhold source and binary publication until all included material is cleared. Track outside implementation and field trials in the [pilot brief](governance/PILOT.md).

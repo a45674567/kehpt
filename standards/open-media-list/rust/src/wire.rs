@@ -24,6 +24,16 @@ impl<'a> Record<'a> {
         }
     }
 
+    pub fn add(&mut self, key: &'a str, value: &'a str) {
+        self.fields.entry(key).or_default().insert(value);
+    }
+
+    pub fn fields(&self) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        self.fields
+            .iter()
+            .flat_map(|(&k, items)| items.iter().map(move |&v| (k, v)))
+    }
+
     pub fn values(&self, key: &str) -> impl Iterator<Item = &'a str> + '_ {
         self.fields.get(key).into_iter().flatten().copied()
     }

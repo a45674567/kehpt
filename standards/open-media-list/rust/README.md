@@ -36,3 +36,19 @@ Both writers validate the serialized records before exclusive creation and compa
 The parser, schema checks, graph validation, selection and serializer were written independently from the draft specification, wire reference and published cases. No other Open Media List implementation was consulted or invoked. General-purpose Rust crates supply SHA-256, UUIDs, dates and JSON. The executable uses no repository software or network services.
 
 Lists are limited to 32 MiB and must fit in memory with the decoded records and indexes. Oversized inputs produce a limit diagnostic without a validity claim. Cycle checking and planning use iterative traversals. Unsigned 128-bit totals suffice even if each file in a list of this size has the maximum 64-bit length. Plan and rewrite never open declared media keys. They use package declarations for counting and preserve external versions as metadata. This tool performs no retrieval, copy verification, discovery, reference audit or playback test. A complete plan alone says nothing about availability.
+
+## Embed the reader
+
+The package now builds both a library and a thin command. Add `oml-rust` as a local path dependency on this directory. There is no crates.io release. Supply already authorized bytes and keep them alive while using the borrowed graph.
+
+```rust
+use oml_rust::{List, ListError};
+
+fn inspect(bytes: &[u8]) -> Result<String, ListError> {
+    let list = List::decode(bytes)?;
+    let plan = list.plan(None)?;
+    Ok(plan.to_string())
+}
+```
+
+Decode validates framing, seal, field rules and graph. Errors distinguish framing, structure and selection. `list.records()` exposes the validated records, `list.plan(Some("data/cut.otio"))` selects a closure and `list.encode()` writes 0.5 text. Cache the original bytes for byte-exact retention. Planning opens no files. The host performs recovery and decides which roots are trusted. Never execute a file based on its suffix.
