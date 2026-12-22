@@ -1,6 +1,6 @@
 # Studio in Rust
 
-The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **29 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The web server, media pipeline and sync protocol account for much of the remaining work.
+The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **46 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The web server, virtual drive and sync protocol account for much of the remaining work.
 
 ## Try a round trip
 
@@ -34,6 +34,35 @@ For an edit, run `studio access person alice enable` and then
 
 A prepared save survives loss of the working copy. Check `studio edit status ID` and run `studio edit recover ID` to finish a prepared save or retrieve a receipt. An open edit still needs the working copy. A late save can leave a conflict. Compare the revisions before using `studio choose NEW_REVISION EXPECTED_HEAD`. The expected head prevents replacing someone else's more recent work. See [local editing](OML-EDITS.md).
 
+## Index the example and find a frame
+
+Continue in the disposable vault above. Install FFmpeg and FFprobe with libx264 and AAC support. ExifTool is optional. No model, Python runtime or external service is needed for this sequence.
+
+```sh
+clip=urn:uuid:16c27a45-bb89-48f0-8e4c-3efb8b2bb55b
+studio index "$rev"
+studio annotate "$rev" "$clip" examples/oml-source/metadata.json
+studio search "$rev" --query sound
+studio locate "$rev" "$clip" 1333 --png "$work/frame.png"
+studio similar "$rev" examples/oml-review/data/Sequence.mp4 --at 1 --limit 3
+studio tags suggest "$rev" "$clip"
+studio tags list "$rev"
+studio metadata "$rev" "$clip"
+studio share-fields "$rev" "$clip" --fields custom.project width height
+```
+
+The example has two captions. The sound query finds the caption from 3,200 to 5,800 ms. A lookup at 1,333 ms selects frame 31 at 31/24 seconds. The tag queue contains four suggestions. A suggestion becomes searchable after an operator approves it with `studio tags decide ID approve`. Changing its supporting text invalidates the decision.
+
+The last command previews the exact fields that a shared view could show. Inspect the values, then repeat it with `--expect TOKEN` using the returned `planToken` to record local approval. Inspect the projection with `studio search "$rev" --shared`. Clear approval with `studio share-fields "$rev" "$clip" --clear`. Local search and CSV exports may contain private information. Keep them separate from shared output.
+
+### Media behavior
+
+- Indexing commits each completed asset separately. A failed decoder leaves successful siblings available. A retry checks the recipe and hashes of the generated files before reusing them. Cached media and the SQLite catalogue remain local. Rebuilding a video with a different frame map removes its appearance permissions.
+- Each frame record holds the original and proxy presentation timestamps. The reader verifies the frame map and proxy, then searches the timestamp pairs using exact fractional clocks. The PNG export decodes the original in presentation order and only accepts a new external filename.
+- Search includes local metadata, transcript text, shot boundaries and approved tags. Visual comparison ranks 8×8 RGB samples from up to 120 shot starts. See [media and search](OML-MEDIA.md) for limits.
+- Appearance search requires documented permission for a specific revision, clip and pseudonym, followed by manual review of each interval. It stores no biometric template. Withdrawal removes the dependent marks. Expiry is enforced on the next appearance command. See [video permissions](OML-VIDEO-TAGS.md).
+- Work on trusted media in this pilot. External codecs run with the operator's local privileges. Long recordings need temporary disk space for timestamp streams. Extracted metadata depends on the installed version of ExifTool.
+
 ## What runs where
 
 | Area | Rust commands | Dependencies and limits |
@@ -41,11 +70,15 @@ A prepared save survives loss of the working copy. Check `studio edit status ID`
 | Local packages | publish, history, verify, pin-status, compare, choose, checkout, backup | Uses the independent Rust OML reader and bundled SQLite. No Git, network or interpreter is needed. |
 | Local edits | edit begin, status, renew, release, save, recover | Sidecars, documents and edits. Confirm dependencies for edits. Local operations reject remote tickets. |
 | Access and auditing | access, audit | Operators manage people and existing review grants. |
+| Media | index, locate, similar | FFmpeg and FFprobe for indexing, FFmpeg for visual search and PNG extraction. Existing frame maps can be queried without a decoder. |
+| Catalogue | annotate, metadata, share-fields, search | Local SQLite, scoped approvals and CSV export. |
+| Tag review | tags suggest, list, decide | Uses operator-provided speech and captions. |
+| Private appearances | people grant, list, mark, find, unmark, withdraw, forget | Uses consent records and manually reviewed intervals. |
 | Review restrictions | policy list, drives, assign, unassign, deny, remove, explain | Rules narrow invitations. The existing Python review service enforces them when serving browser requests. |
 | Storage costs | costs set, status, forecast | USD decimal strings, integer accounting and a UTC monthly ceiling for modeled pull charges. |
 | Remote storage | pull, mount, remote-mount | Requires rclone for pulls and executing mounts. Mount plans work offline. Mount execution needs FUSE. |
 
-Commands write JSON on success. A failed pin check exits 2. An edit save or recovery with a retained conflict exits 3. Inspect the JSON on these exits. Ordinary operational errors go to stderr and exit 1. Invalid CLI arguments can also exit 2 with usage text on stderr.
+Commands write JSON on success. A failed pin check or an index with failed files exits 2. An edit save or recovery with a retained conflict exits 3. Inspect the JSON on these exits. Ordinary operational errors go to stderr and exit 1. Invalid CLI arguments can also exit 2 with usage text on stderr.
 
 ### Portability and trust
 
@@ -65,20 +98,19 @@ cargo test --locked -p kehpt-studio
 
 The offline CLI tests clear PATH. They exercise lost working files, rollback after a package rename, revoked and racing leases, corruption, backup filtering, read-only mount plans, policy inheritance and cost calculations. A separate unit test opens twelve database connections competing for three reservations.
 
-To include cross-implementation checks, install rclone and the [Studio reference environment](../services/studio/README.md). Activate its Python environment on PATH and run the following from the repository root.
+To include cross-implementation checks, install FFmpeg, FFprobe, ExifTool, rclone and the [Studio reference environment](../services/studio/README.md). Activate its Python environment on PATH and run the following from the repository root.
 
 ```sh
+cargo build --locked -p kehpt
 cargo test --locked -p kehpt-studio -- --include-ignored
 ```
 
-The rclone test uses a temporary local alias and the synthetic clip. Two reference tests compare JSON results, switch writers after a failed publish in both directions and check policy and rate sharing. These checks simulate transaction failure. They do not establish physical power-loss safety, real provider behavior, FUSE operation or performance parity.
+The rclone test uses a temporary local alias and the synthetic clip. Reference tests compare JSON results, switch writers after a failed publish in both directions and check shared policy, rates, media caches and review records. Media tests cover 82 boundaries on a 41-frame variable-rate clip, delayed audio, frame export, a damaged sibling, Unicode approval tokens, private photo tags and permission expiry. These checks simulate transaction failure. They do not establish physical power-loss safety, real provider behavior, FUSE operation or performance parity.
 
 ## Remaining migration
 
 | Work | Current owner | Acceptance check |
 | --- | --- | --- |
-| Frame lookup, indexing, annotation, metadata, field sharing, search and similarity | Python media and catalogue modules | Compare variable-rate timestamps, approved field values, private data exclusion, search results and original-frame exports. |
-| Three tag commands and seven appearance commands | Python tagging module | Preserve review evidence and expiry, withdrawal and erasure across implementations. |
 | Drive mapping, streaming and warming | Python drive service | Verify byte ranges, cache bounds and recovery from interrupted reads. |
 | Eleven sync commands | Python sync client and server | Cross-connect each client and server, verify ticket revocation and certificate checks, then repeat the network and storage failure drills. |
 | Invitations, browser review, feedback, notifications and handover | Python web service and browser client | Verify identity, scoped access, private feedback and exported files with existing browser tests. |

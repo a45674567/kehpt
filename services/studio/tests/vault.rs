@@ -1,4 +1,6 @@
 #![cfg(target_os = "linux")]
+#[path = "workflows/media.rs"]
+mod media;
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde_json::{Value, json};

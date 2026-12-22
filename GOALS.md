@@ -80,7 +80,7 @@ Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & lea
 
 ## 4. Full Rust migration
 
-The [Studio port](docs/RUST-PORT.md) covers 29 of 65 operator commands on Linux. Vaults, edits, policy and cost controls run in Rust. Remote pulls use rclone. The migration tracker lists remaining service and media work.
+The [Studio port](docs/RUST-PORT.md) covers 46 of 65 operator commands on Linux. Vaults, edits, media indexing, search, annotations, tag review, permissions and budgets run in Rust. Media decoding uses FFmpeg and FFprobe. ExifTool provides optional embedded metadata and rclone handles remote pulls. The migration tracker lists remaining service work.
 
 **RUST-01 · In progress** — The [native executable](NATIVE.md) runs the end-to-end application without Python. Rust now owns the CLI, loopback server, SQLite workflows, scoring, standard and ONNX-extended taste models, LightCraft processing, proofing, library, CLIP inference and Whisper integration. Keep the Python reference until the compatibility and release checks below pass. Rust supports optional MediaPipe Tasks 1.4.0, parallel culling, staged runs, ICC conversion and verified executable upgrades and rollback. The Rust proof preview serves only the generated page and checksum-verified gallery JPEGs. Desktop packaging tests exercise the installed engine with an empty PATH, including a DNG round trip with the bundled decoder. The Rust desktop Reconnect screen and CLI verify whole-folder moves and snapshot the database. Individually renamed files still need the original layout. Outstanding checks include confidence and image-quality comparisons, platform-specific optional libraries and field recovery trials.
 

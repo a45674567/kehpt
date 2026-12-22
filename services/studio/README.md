@@ -1,6 +1,6 @@
 # Local review and storage pilot
 
-For local vaults, edits, policy and storage, try the [Rust operator CLI](../../docs/RUST-PORT.md). The browser demo and sync service below still use the Python implementation.
+For local vaults, edits, indexing, search, metadata, tag review, policy and storage, try the [Rust operator CLI](../../docs/RUST-PORT.md). The browser demo and sync service below still use the Python implementation.
 
 Use one private workspace per trusted team on Linux. This optional service uses Python 3.11+, SQLite, FFmpeg and FFprobe. Install rclone for remote operations, ExifTool for additional tags, and a compatible FFmpeg encoder for H.264 previews. Build the Rust CLI for the end-to-end tests. From the repository root, start the synthetic demo as follows.
 

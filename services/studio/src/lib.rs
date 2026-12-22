@@ -6,6 +6,7 @@ mod costs;
 mod edits;
 mod files;
 mod manifest;
+mod media;
 mod policy;
 mod transfer;
 mod vault;
@@ -36,6 +37,8 @@ enum State {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Media(media::Media),
     /// Pin a remote package using bounded, resumable rclone reads.
     Pull(transfer::Pull),
     /// Verify and pin an ordinary package.
@@ -158,6 +161,7 @@ fn execute(v: &Vault, command: &Command) -> Result<Value> {
         Command::Policy(action) => policy::run(v, action),
         Command::Costs(action) => costs::run(v, action),
         Command::Pull(options) => transfer::pull(v, options),
+        Command::Media(action) => media::run(v, action),
     }
 }
 
@@ -177,7 +181,11 @@ pub fn run() -> Result<ExitCode> {
         ) && result["state"] == "conflict"
         {
             ExitCode::from(3)
-        } else if matches!(args.command, Command::PinStatus { .. }) && result["pinned"] == false {
+        } else if (matches!(args.command, Command::PinStatus { .. }) && result["pinned"] == false)
+            || result["failed"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
+        {
             ExitCode::from(2)
         } else {
             ExitCode::SUCCESS

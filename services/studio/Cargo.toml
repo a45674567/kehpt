@@ -15,13 +15,17 @@ pedantic = "warn"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 anyhow = "1"
+caseless = "0.2"
 chrono = "0.4"
 clap = { version = "4.5", features = ["derive"] }
+csv = "1.4"
+num-rational = "0.4"
 oml-rust = { path = "../../standards/open-media-list/rust" }
+regex = "1"
 rusqlite = { version = "0.37", features = ["bundled", "serde_json"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
