@@ -117,6 +117,11 @@ impl Row {
         &self.id
     }
 
+    pub fn replace(&mut self, field: &str, value: &str) {
+        self.fields.retain(|(k, _)| k != field);
+        self.add(field, value);
+    }
+
     pub fn revise(&mut self, at: &str, parent: Option<&str>) {
         self.fields
             .retain(|(k, _)| !matches!(k.as_str(), "revision" | "parent" | "published"));

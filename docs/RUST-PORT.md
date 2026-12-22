@@ -192,6 +192,10 @@ python3 services/studio/check_sync.py "$PWD/target/release/kehpt-studio"
 
 This compares the command inventory, then runs 16 scenarios with the Rust coordinator and three with each mixed pairing. They include TLS identity checks, interrupted media transfers, replay and independent package verification. Each pairing also runs both caption reconnect orders and checks that a revoked editor can recover a draft locally. Python drives the scenarios and creates fixtures. The native CLI tests separately run both peers with an empty PATH and simulate a full database and failures during publication.
 
+## Recover with a standalone executable
+
+Use [the offline guide](OML-PACKAGES.md) to inventory a folder, detach a list, inspect its graph or recover a verified selection. The bundled Rust executable also accepts a parent list and can rebuild a fully embedded package. Linux checks cover all 85 manifest cases and 21 fault scenarios from the kit.
+
 ## Prepare a timeline for handover
 
 The [Rust timeline guide](OML-TIMELINES.md) covers OTIO and MLT discovery, trusted Blender scan reports, offline package creation and an independent OTIO audit during restore. The standalone tool can inspect and gather edits with an empty PATH.
@@ -202,6 +206,6 @@ Use [the archive guide](OML-CONVERSION.md) for the standalone Rust converter and
 
 ## Remaining migration
 
-- Check the remaining optional package authoring and storage tools against the independent kit. Blender still supplies its own scan report through the host adapter.
+- Check the remaining optional git-annex and DataLad storage adapters against the independent kit. Blender still supplies its own scan report through the host adapter.
 - The review page still uses HTML and JavaScript. Studio's vault and filesystem checks target Linux. The Windows and macOS distributions require their own verification.
 - Repeat the storage and network recovery trials on independent machines. Follow the [release gates](../GOALS.md) for installer upgrades, rollback, representative camera files and offline recovery before retiring reference code or declaring a full Rust release.

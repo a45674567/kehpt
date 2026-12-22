@@ -30,7 +30,15 @@ Project and file identifiers persist between the two revisions. Each copy has it
 
 ## Restore and check the result
 
-The full `kehpt` CLI can also check a selected OTIO edit before it publishes a restore. Build it from source with `cargo build --locked --release -p kehpt`. The three-executable Studio bundle includes `oml-convert` and omits the full desktop engine. Use the same `work` directory as above and point `engine` at the built executable.
+The bundled tool can restore and audit the edit from the previous example.
+
+```sh
+"$tool" recover "$work/handover/offline/Project.ml" --out "$work/recovered" \
+  --select data/cut.otio --store "shelf=$work/handover/complete/data" \
+  --audit --paired-xml
+```
+
+See [offline packages](OML-PACKAGES.md) for the receipt and verification rules. The full `kehpt` CLI also supports resumable restores and a dry run. Build it from source with `cargo build --locked --release -p kehpt`. The three-executable Studio bundle includes `oml-convert` and omits the full desktop engine. Use the same `work` directory as above and point `engine` at the built executable.
 
 ```sh
 engine="$PWD/target/release/kehpt"

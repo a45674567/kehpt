@@ -11,7 +11,7 @@
 3. **Review.** Pin an authorized package in a private workspace. Generate proxies and waveforms, search cuts and timed text, compare shot colors, issue a scoped local invitation, leave comments and approve a specific version.
 4. **Leave.** Export the whole approved package and non-internal feedback, restore a prior version, or copy the workspace for recovery. The backup retains original arrival times and omits video appearance permissions and marks. Local decisions remain tied to the original revision. New revisions do not inherit approvals.
 
-The [Rust timeline commands](OML-TIMELINES.md) scan OTIO and flat MLT edits, gather trusted Blender report references and check direct OTIO dependencies before publication. Tests include an intact but incomplete manifest, a recovered MLT render and a Blender VSE reopen.
+The [offline Rust package tool](OML-PACKAGES.md) checks and restores media from local storage mappings without a vault. Linux tests include all 85 manifest cases and 21 fault scenarios. The [Rust timeline commands](OML-TIMELINES.md) scan OTIO and flat MLT edits, gather trusted Blender report references and check direct OTIO dependencies before publication. Tests include an intact but incomplete manifest, a recovered MLT render and a Blender VSE reopen.
 
 Operators can [review suggested tags and manually mark appearances](OML-VIDEO-TAGS.md). Private appearance search is disabled until a grant and reviewed time range exist. It creates no biometric index. No live consent workflow or automatic face matching was tested.
 

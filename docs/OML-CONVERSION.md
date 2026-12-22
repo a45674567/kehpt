@@ -4,7 +4,7 @@ Use the **tagged BagIt** profile when the archive needs to preserve the exact li
 
 The Rust converter works on local, uncompressed directories. It needs no Python, Git repository, account, media decoder or network connection. The standalone executable and `kehpt oml convert` call the same code. The archive files are optional exchange formats. The native list still uses the Open Media List 0.5 wire format.
 
-For saved edits, see [timeline discovery and audit](OML-TIMELINES.md).
+To copy a folder, detach its media or restore from a list, see [offline packages](OML-PACKAGES.md). For saved edits, see [timeline discovery and audit](OML-TIMELINES.md).
 
 ## Inspect the cost before making a copy
 

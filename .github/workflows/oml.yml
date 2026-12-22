@@ -45,6 +45,8 @@ jobs:
           cargo test --locked -p oml-convert
           python3 -B -S integrations/oml/test_conversion.py -v
           python3 -B -S integrations/oml/test_timeline.py -v
+          python3 -B -S integrations/oml/test_pack.py -v
+          python3 -B -S integrations/oml/check_pack_stream.py
           OML_CONVERT_BIN="$PWD/target/debug/oml-convert" python3 -B -S standards/open-media-list/legacy/test_convert.py -v
           python3 -B -S integrations/oml/test_gather.py -v
           python3 -B -S integrations/oml/test_album.py -v

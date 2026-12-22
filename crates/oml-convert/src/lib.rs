@@ -6,6 +6,8 @@ mod files;
 mod legacy;
 mod mhl;
 mod model;
+mod native;
+pub use native::failure;
 mod reframe;
 mod report;
 mod rocrate;
@@ -46,6 +48,17 @@ pub struct Options {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Check a native list seal, graph and optional parent without reading media.
+    Validate(native::Input),
+    /// Inspect required media, alternatives and storage without opening files.
+    Plan(native::Selection),
+    /// Verify selected bytes in the package and explicitly mapped local stores.
+    Verify(native::Sources),
+    /// Restore verified media to an unused folder, optionally auditing an OTIO edit.
+    Recover(native::Recover),
+    /// Create an inventory, detach local media or embed a full list.
+    #[command(subcommand)]
+    Pack(native::Pack),
     /// Inspect raw references without resolving them. Output can include private URLs.
     Scan(timeline::Scan),
     /// Create a complete and an offline package from a trusted local timeline.
@@ -155,6 +168,11 @@ impl Options {
     /// I/O failure or a verification mismatch. Never replaces a destination.
     pub fn run(&self) -> Result<Value> {
         match &self.operation {
+            Operation::Validate(args) => args.validate(),
+            Operation::Plan(args) => args.plan(),
+            Operation::Verify(args) => args.verify(),
+            Operation::Recover(args) => args.run(),
+            Operation::Pack(args) => args.run(),
             Operation::Scan(args) => args.run(),
             Operation::Discover(args) => args.run(),
             Operation::Audit(args) => args.run(),
@@ -248,6 +266,10 @@ pub fn status(report: &Value) -> u8 {
         1
     } else if report["coverage"].as_str().is_some_and(|c| c != "complete")
         || report["issues"].as_array().is_some_and(|a| !a.is_empty())
+        || (report["formatVersion"].is_string()
+            && ["notChecked", "unresolved", "incompleteEdits"]
+                .iter()
+                .any(|&key| report[key].as_array().is_some_and(|a| !a.is_empty())))
     {
         2
     } else {

@@ -2,8 +2,8 @@
 //! of the active dependency closure and never replace missing active media.
 use super::{Edit, Input, MAX_TARGETS, files, mime, missing, sidecar};
 use crate::{
-    files_in,
     model::{self, Row, id, now},
+    native::inventory,
     report, sha,
 };
 use anyhow::{Context, Result, ensure};
@@ -234,31 +234,6 @@ impl Stage<'_> {
     }
 }
 
-fn inventory(list: &List, name: &str, alternatives: &[String]) -> Result<Value> {
-    let mut plan = list.plan(Some(&format!("data/{name}")))?;
-    let selected = plan["selected"]
-        .as_array()
-        .context("Missing selection")?
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<BTreeSet<_>>();
-    let mut files = Vec::new();
-    let mut edits = Vec::new();
-    for (path, (key, r)) in files_in(list) {
-        if !selected.contains(key) {
-            continue;
-        }
-        let local = r.get("role") == "edit";
-        if local {
-            edits.push(json!({"path":path,"coverage":r.get("coverage"),"discovery":"scan","method":r.get("method"),"alternatives":alternatives}));
-        }
-        files.push(json!({"localPath":path,"identifier":key,"role":r.get("role"),"embedded":local,"stores":[if local{"package"}else{"shelf"}]}));
-    }
-    plan["files"] = Value::Array(files);
-    plan["edits"] = Value::Array(edits);
-    Ok(plan)
-}
-
 impl Discover {
     pub fn run(&self) -> Result<Value> {
         let mut edit = self.input.load()?;
@@ -333,7 +308,7 @@ impl Discover {
             Ok(
                 json!({"output":output,"coverage":stage.coverage(),"method":edit.method,
                 "unlistedAlternativeIndices":stage.skipped,"verifiedFiles":stage.media.len(),"editor":"untested",
-                "offlinePlan":inventory(&second,&edit.name,&stage.alternatives)?}),
+                "offlinePlan":inventory(&second,&child,Some(&format!("data/{}",edit.name)))?}),
             )
         })
     }

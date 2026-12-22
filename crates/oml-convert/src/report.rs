@@ -44,6 +44,13 @@ impl Estimate {
 }
 
 pub fn continuity(before: &List, after: &List) -> Result<()> {
+    check_child(before, after, false)
+}
+pub fn check_child(before: &List, after: &List, update_recovery: bool) -> Result<()> {
+    let stable = |(k, _): &(&str, &str)| {
+        !(matches!(*k, "published" | "revision" | "parent")
+            || (update_recovery && *k == "recovery"))
+    };
     let (a, p) = project(before);
     let (b, q) = project(after);
     ensure!(
@@ -64,11 +71,7 @@ pub fn continuity(before: &List, after: &List) -> Result<()> {
             ensure!(restored == Some(r), "Changed retained record");
         } else {
             ensure!(
-                r.fields()
-                    .filter(|(k, _)| !matches!(*k, "published" | "revision" | "parent"))
-                    .eq(q
-                        .fields()
-                        .filter(|(k, _)| !matches!(*k, "published" | "revision" | "parent"))),
+                r.fields().filter(stable).eq(q.fields().filter(stable)),
                 "Project changed"
             );
         }

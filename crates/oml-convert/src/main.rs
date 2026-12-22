@@ -6,7 +6,7 @@ fn main() -> std::process::ExitCode {
         process::ExitCode,
     };
     #[derive(Parser)]
-    #[command(about = "Convert Open Media List versions and exchange local archives")]
+    #[command(about = "Create, verify, recover and exchange Open Media List packages")]
     struct Cli {
         #[command(flatten)]
         options: oml_convert::Options,
@@ -21,7 +21,7 @@ fn main() -> std::process::ExitCode {
             ExitCode::from(oml_convert::status(&report))
         }
         Err(error) => {
-            eprintln!("{}", serde_json::json!({"error":format!("{error:#}")}));
+            eprintln!("{}", oml_convert::failure(&error));
             ExitCode::FAILURE
         }
     }

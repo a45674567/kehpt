@@ -11,9 +11,17 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+#[derive(Debug)]
+pub struct OutputStep(pub &'static str);
+impl std::fmt::Display for OutputStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Output {}", self.0)
+    }
+}
+
 pub const LIMIT: u64 = 16 * 1024 * 1024;
 
-pub fn open(root: &Path, path: &Path) -> Result<File> {
+fn beneath(root: &Path, path: &Path, directory: bool) -> Result<File> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
     let mut fd = at::open(root, flags | OFlags::DIRECTORY, Mode::empty())?;
     let mut parts = path.components().peekable();
@@ -21,14 +29,22 @@ pub fn open(root: &Path, path: &Path) -> Result<File> {
         let Component::Normal(name) = part else {
             anyhow::bail!("Invalid relative input")
         };
-        let mode = if parts.peek().is_some() {
+        let mode = if directory || parts.peek().is_some() {
             flags | OFlags::DIRECTORY
         } else {
             flags
         };
         fd = at::openat(&fd, name, mode, Mode::empty())?;
     }
-    let file = File::from(fd);
+    Ok(File::from(fd))
+}
+
+pub fn directory(root: &Path, path: &Path) -> Result<File> {
+    beneath(root, path, true)
+}
+
+pub fn open(root: &Path, path: &Path) -> Result<File> {
+    let file = beneath(root, path, false)?;
     let meta = file.metadata()?;
     ensure!(
         meta.is_file() && meta.nlink() == 1,
@@ -83,7 +99,7 @@ impl Hashes {
     }
 }
 
-fn digest(mut source: File, size: u64, sha512: bool, mut sink: impl Write) -> Result<Hashes> {
+pub fn digest(mut source: File, size: u64, sha512: bool, mut sink: impl Write) -> Result<Hashes> {
     ensure!(source.metadata()?.len() == size, "Size mismatch");
     let mut left = size;
     let mut primary = Sha256::new();
@@ -101,7 +117,7 @@ fn digest(mut source: File, size: u64, sha512: bool, mut sink: impl Write) -> Re
         if let Some(hash) = &mut extra {
             hash.update(&buf[..n]);
         }
-        sink.write_all(&buf[..n])?;
+        sink.write_all(&buf[..n]).context(OutputStep("write"))?;
     }
     ensure!(left == 0, "Short read");
     Ok(Hashes {
@@ -125,13 +141,28 @@ pub fn copy_open(
     size: u64,
     extra: bool,
 ) -> Result<Hashes> {
+    let hashes = stage_open(stage, path, |sink| digest(source, size, extra, sink))?;
+    let saved = open(stage, path)
+        .and_then(|file| digest(file, size, extra, std::io::sink()))
+        .context(OutputStep("readback"))?;
+    if hashes != saved {
+        return Err(anyhow::anyhow!("Staged payload changed").context(OutputStep("readback")));
+    }
+    Ok(hashes)
+}
+
+// Keep the observed source digest separate from destination readback.
+// The stream callback can inject synchronous writer errors in tests.
+pub fn stage_open(
+    stage: &Path,
+    path: &Path,
+    stream: impl FnOnce(&mut File) -> Result<Hashes>,
+) -> Result<Hashes> {
     let output = stage.join(path);
-    fs::create_dir_all(output.parent().context("No data parent")?)?;
-    let mut sink = File::create_new(output)?;
-    let hashes = digest(source, size, extra, &mut sink)?;
-    sink.sync_all()?;
-    let saved = digest(open(stage, path)?, size, extra, std::io::sink())?;
-    ensure!(hashes == saved, "Staged payload changed");
+    fs::create_dir_all(output.parent().context("No data parent")?).context(OutputStep("create"))?;
+    let mut sink = File::create_new(output).context(OutputStep("create"))?;
+    let hashes = stream(&mut sink)?;
+    sink.sync_all().context(OutputStep("sync"))?;
     Ok(hashes)
 }
 
@@ -165,12 +196,21 @@ pub fn external(root: &Path, dir: &Path) -> Result<PathBuf> {
 pub fn publish<T>(root: &Path, dest: &Path, op: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
     let target = std::path::absolute(dest)?;
     let parent = external(root, target.parent().context("Missing output parent")?)?;
+    publish_under(&parent, &target, op)
+}
+
+// The caller has checked the canonical output parent against every input root.
+pub fn publish_under<T>(
+    parent: &Path,
+    target: &Path,
+    op: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
     let path = parent.join(target.file_name().context("Missing output name")?);
     ensure!(
         matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
         "OUTPUT requires an unused destination"
     );
-    let temp = tempfile::tempdir_in(&parent)?;
+    let temp = tempfile::tempdir_in(parent)?;
     let result = op(temp.path())?;
     at::renameat_with(at::CWD, temp.path(), at::CWD, &path, RenameFlags::NOREPLACE)
         .context("OUTPUT could not be published without replacement")?;
