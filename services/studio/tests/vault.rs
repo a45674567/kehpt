@@ -5,6 +5,8 @@ mod drive;
 mod media;
 #[path = "workflows/review.rs"]
 mod review;
+#[path = "workflows/sync.rs"]
+mod sync;
 #[path = "workflows/web.rs"]
 mod web;
 use anyhow::{Context, Result, ensure};

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
+
 import review
 import sync_server
 from store import HERE, Vault, require, sha
@@ -19,8 +21,11 @@ SAMPLE = HERE.parents[1] / "examples/oml-review"
 KEY = "data/Captions.srt"
 
 
-def command(workspace):
-    return [sys.executable, str(HERE / "studio.py"), "--vault", str(workspace), "sync"]
+def command(workspace, *, server=False):
+    """Select each peer independently for the compatibility tests."""
+    binary = os.getenv("KEHPT_SYNC_SERVER" if server else "KEHPT_SYNC_CLIENT")
+    entry = [binary] if binary else [sys.executable, str(HERE / "studio.py")]
+    return [*entry, "--vault", str(workspace), "sync"]
 
 
 @contextmanager
@@ -29,7 +34,7 @@ def coordinator(workspace):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with subprocess.Popen(
-        [*command(workspace), "serve", "--port", str(port)],
+        [*command(workspace, server=True), "serve", "--port", str(port)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     ) as process:
@@ -54,6 +59,20 @@ def coordinator(workspace):
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     process.kill()
+
+
+def api(case, vault):
+    """Use live HTTP for Rust, keeping the reference tests in process."""
+    if os.getenv("KEHPT_SYNC_SERVER"):
+        port = case.enterContext(coordinator(vault.root))
+        return case.enterContext(
+            httpx.Client(
+                base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=60
+            )
+        )
+    from fastapi.testclient import TestClient
+
+    return case.enterContext(TestClient(sync_server.app(vault)))
 
 
 def cli(root, *args, code=0, timeout=40):

@@ -175,15 +175,18 @@ pub fn verify_named(
     Ok(())
 }
 
+pub fn private(meta: &fs::Metadata) -> bool {
+    meta.uid() == rustix::process::getuid().as_raw()
+        && !Mode::from_raw_mode(meta.mode()).intersects(Mode::RWXG | Mode::RWXO)
+}
+
 pub fn private_root(path: &Path) -> Result<PathBuf> {
     if !path.try_exists()? {
         DirBuilder::new().mode(0o700).recursive(true).create(path)?;
     }
     let meta = fs::symlink_metadata(path)?;
     ensure!(
-        meta.is_dir()
-            && meta.uid() == rustix::process::getuid().as_raw()
-            && !Mode::from_raw_mode(meta.mode()).intersects(Mode::RWXG | Mode::RWXO),
+        meta.is_dir() && private(&meta),
         "Use a private workspace directory (0700)"
     );
     Ok(path.canonicalize()?)

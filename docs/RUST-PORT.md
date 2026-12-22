@@ -1,6 +1,6 @@
 # Studio in Rust
 
-The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **54 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The eleven remaining commands handle synchronization. A second binary, `kehpt-verify-delivery`, checks an exported package without a vault.
+The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **all 65 Studio operator command paths**, including the sync client and coordinator. The inventory compares command names. Workflow tests assess compatibility separately. A second binary, `kehpt-verify-delivery`, checks an exported package without a vault.
 
 ## Try a round trip
 
@@ -33,6 +33,14 @@ For an edit, run `studio access person alice enable` and then
 `studio edit begin "$rev" data/Captions.srt --editor alice`. Change the restored captions with a text editor. Use the returned ID in `studio edit save ID "$work/restored/data/Captions.srt"`. Run `studio compare "$rev" NEW_REVISION` using the returned revision to inspect the replacement and updated dependencies. The original remains available.
 
 A prepared save survives loss of the working copy. Check `studio edit status ID` and run `studio edit recover ID` to finish a prepared save or retrieve a receipt. An open edit still needs the working copy. A late save can leave a conflict. Compare the revisions before using `studio choose NEW_REVISION EXPECTED_HEAD`. The expected head prevents replacing someone else's more recent work. See [local editing](OML-EDITS.md).
+
+## Work with an offline editor
+
+Follow the [two-terminal example](OML-SYNC.md#try-a-manual-exchange) with a fresh project. The coordinator issues a private ticket for one sidecar or document up to 16 MiB. The editor fetches it, queues a change offline and pushes after reconnecting. If another editor has already advanced the project, compare the competing revisions. The coordinator preserves both.
+
+For larger files or originals, the coordinator can specify [a media limit](OML-MEDIA-SYNC.md) up to 64 GiB. The largest test used 1 GiB of audio. Two changes required an 8 MiB upload and a repeated push sent zero file bytes. Each new revision still needs space for a complete local package.
+
+Keep the ticket outside the project and protect it like a password. Use [mutual TLS](OML-SECURE-SYNC.md) on a private network. Backups omit queued drafts, so keep a separate working copy or use `sync export` to recover one.
 
 ## Index the example and find a frame
 
@@ -109,6 +117,8 @@ This checks internal consistency. For a delivery you receive, pass `--receipt-sh
 | --- | --- | --- |
 | Local packages | publish, history, verify, pin-status, compare, choose, checkout, backup | Uses the independent Rust OML reader and bundled SQLite. No Git, network or interpreter is needed. |
 | Local edits | edit begin, status, renew, release, save, recover | Sidecars, documents and edits. Confirm dependencies for edits. Local operations reject remote tickets. |
+| Sync coordinator | sync issue, revoke, prune, serve | One authorized file per ticket. Default loopback HTTP. Private IPv4 requires mutual TLS. |
+| Sync editor | sync fetch, queue, list, export, trim-cache, status, push | Work offline between fetch and push. Media mode resumes verified 4 MiB blocks. |
 | Access and auditing | access, audit | Operators manage people and existing review grants. |
 | Media | index, locate, similar | FFmpeg and FFprobe for indexing, FFmpeg for visual search and PNG extraction. Existing frame maps can be queried without a decoder. |
 | Catalogue | annotate, metadata, share-fields, search | Local SQLite, scoped approvals and CSV export. |
@@ -121,7 +131,7 @@ This checks internal consistency. For a delivery you receive, pass `--receipt-sh
 | Storage costs | costs set, status, forecast | USD decimal strings, integer accounting and a UTC monthly ceiling for modeled pull charges. |
 | Remote storage | pull, mount, remote-mount | Requires rclone for pulls and executing mounts. Mount plans work offline. Mount execution needs FUSE. |
 
-Commands write JSON on success. A failed pin check or an index with failed files exits 2. An edit save or recovery with a retained conflict exits 3. Inspect the JSON on these exits. Ordinary operational errors go to stderr and exit 1. Invalid CLI arguments can also exit 2 with usage text on stderr.
+Commands write JSON on success. A failed pin check or an index with failed files exits 2. An edit save, recovery or sync push with a retained conflict exits 3. Inspect the JSON on these exits. Ordinary operational errors go to stderr and exit 1. Invalid CLI arguments can also exit 2 with usage text on stderr.
 
 ### Portability and trust
 
@@ -171,10 +181,19 @@ unset KEHPT_REVIEW_BIN
 
 The fixture starts the Rust server with an empty executable search path. The test driver generates disposable packages and accounts. One test switches servers in both directions between signing in, posting a comment with an attachment, retrying and signing out. Without `KEHPT_REVIEW_BIN`, the scenarios use the reference server and skip the two-server exchange.
 
+### Compare sync implementations
+
+Use the reference environment above and OpenSSL 3 for disposable certificates.
+
+```sh
+cargo build --locked --release -p kehpt-studio
+python3 services/studio/check_sync.py "$PWD/target/release/kehpt-studio"
+```
+
+This compares the command inventory, then runs 16 scenarios with the Rust coordinator and three with each mixed pairing. They include TLS identity checks, interrupted media transfers, replay and independent package verification. Each pairing also runs both caption reconnect orders and checks that a revoked editor can recover a draft locally. Python drives the scenarios and creates fixtures. The native CLI tests separately run both peers with an empty PATH and simulate a full database and failures during publication.
+
 ## Remaining migration
 
-| Work | Current owner | Acceptance check |
-| --- | --- | --- |
-| Eleven sync commands | Python sync client and server | Cross-connect each client and server, verify ticket revocation and certificate checks, then repeat the network and storage failure drills. |
-
-After Studio reaches parity, check the remaining application entry points, packaging and conversion tools for runtime dependencies. Keep the independent format implementations as interoperability checks. Follow the [release gates](../GOALS.md) before retiring reference code or declaring a full Rust release.
+- Application tools still include Python converters for BagIt, RO-Crate, MHL and older lists. Preserve their conversion reports and check round trips with independent readers.
+- The review page still uses HTML and JavaScript. Studio's vault and filesystem checks target Linux. The Windows and macOS distributions require their own verification.
+- Repeat the storage and network recovery trials on independent machines. Follow the [release gates](../GOALS.md) for installer upgrades, rollback, representative camera files and offline recovery before retiring reference code or declaring a full Rust release.

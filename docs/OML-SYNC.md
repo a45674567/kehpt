@@ -9,7 +9,10 @@ The default mode supports **one sidecar or document per ticket**, up to 16 MiB. 
 On Linux with the [Studio dependencies](../services/studio/README.md) installed, run from the repository root. Use a new output folder.
 
 ```sh
-python3 services/studio/rehearse_sync.py OfflineTrial
+cargo build --locked --release -p kehpt-studio
+KEHPT_SYNC_SERVER="$PWD/target/release/kehpt-studio" \
+KEHPT_SYNC_CLIENT="$PWD/target/release/kehpt-studio" \
+  python3 services/studio/rehearse_sync.py OfflineTrial
 python3 -B -S standards/open-media-list/tools/oml.py verify OfflineTrial/AB/Current/Project.ml \
   --parent OfflineTrial/AB/Original/Project.ml
 python3 -B -S standards/open-media-list/tools/oml.py verify OfflineTrial/AB/Conflict/Project.ml \
@@ -27,13 +30,13 @@ Each client fetched 143 bytes of captions. The two accepted files totaled 282 by
 
 ## Try a manual exchange
 
-Use a trusted private directory. On the coordinator, create the sample workspace and a short-lived ticket. The service listens by default on 127.0.0.1 and uses a separate port from browser review.
+Build with `cargo build --locked --release -p kehpt-studio` from the repository root. In a prebuilt bundle, run from the extracted directory and replace `target/release/kehpt-studio` with `./kehpt-studio` in both terminals. Use a trusted private directory. On the coordinator, create the sample workspace and a short-lived ticket. The service listens by default on 127.0.0.1 and uses a separate port from browser review.
 
 ```sh
 WORK=$(mktemp -d)
 printf 'Private trial directory %s\n' "$WORK"
 hub() {
-  python3 services/studio/studio.py --vault "$WORK/hub" "$@"
+  target/release/kehpt-studio --vault "$WORK/hub" "$@"
 }
 REV=urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3
 hub publish examples/oml-review/Project.ml
@@ -42,11 +45,11 @@ hub sync issue "$REV" data/Captions.srt --editor editor-a "$WORK/assignment.json
 hub sync serve --port 8766
 ```
 
-For a same-computer exercise, open a second terminal with the same Python environment. Set `WORK` to the private directory printed above. The editor uses a separate vault.
+For a same-computer exercise, open a second terminal in the same starting directory. Set `WORK` to the private directory printed above. The editor uses a separate vault.
 
 ```sh
 editor() {
-  python3 services/studio/studio.py --vault "$WORK/client" sync "$@"
+  target/release/kehpt-studio --vault "$WORK/client" sync "$@"
 }
 TICKET="$WORK/assignment.json"
 editor fetch "$TICKET" "$WORK/Captions.srt"
@@ -90,6 +93,6 @@ The coordinator can inspect `hub history`, `hub edit status` and `hub audit`. Us
 
 ## Release boundary
 
-Run `python3 -m unittest discover -s services/studio -p test_sync.py -v` for the [automated checks](../services/studio/test_sync.py). They cover simultaneous writers, lock priority, a lost response, changes in access during commit, invalid payloads, retries and backup isolation.
+Use the [compatibility checks](RUST-PORT.md#compare-sync-implementations) for the Rust and mixed pairs. Run `python3 -m unittest discover -s services/studio -p test_sync.py -v` for the [automated checks](../services/studio/test_sync.py). They cover simultaneous writers, lock priority, a lost response, changes in access during commit, invalid payloads, retries and backup isolation.
 
 The service is for trusted local and private-network trials. Keep it off public interfaces. There is no hosted authentication layer, distributed lock manager, queue retention policy, automatic background transfer or general-purpose network writeback. The next qualification step is a supervised two-machine run with independently provisioned users and realistic assets. Measure interruptions and disk pressure, verify offboarding, and inspect both recovered revisions before enabling any wider deployment.

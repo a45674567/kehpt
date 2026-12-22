@@ -14,18 +14,18 @@ Use your own dedicated certificate authority for the pilot. Restrict the coordin
 | `cert.pem` | Server certificate and any intermediate chain. Include the coordinator IPv4 address as an IP subject alternative name and allow server authentication | Client certificate and any intermediate chain allowing client authentication |
 | `key.pem` | Matching coordinator private key | Matching editor private key |
 
-Use PEM files owned by the account running Studio. Set the directory to mode 0700 and the private key to 0600. Use ordinary files without symlinks or group or other write access. The key must have a single link. This pilot expects a key that loads without an interactive password. Keep issuer private keys off both endpoints. Verify the trust roots independently and check system clocks before starting.
+Use PEM files owned by the account running Studio. Set the directory to mode 0700 and the private key to 0600. Use ordinary files without symlinks or group or other write access. The Rust implementation requires all three files to have a single link and limits each to 1 MiB. This pilot expects a key that loads without an interactive password. Keep issuer private keys off both endpoints. Verify the trust roots independently and check system clocks before starting.
 
 The two certificate checks establish membership in the configured trust domain. The bearer ticket still controls the assignment and is transferable to another party holding an accepted client certificate. Studio does not bind a ticket to an individual certificate. Revoke the ticket immediately if it is exposed. A revoked ticket cannot be used with an otherwise valid certificate. For a lost device, disable its assignments and rotate the relevant trust material before restarting. This pilot has no automatic certificate revocation checks, renewal or device enrolment.
 
 ## Run a transfer
 
-Start with a published project and an active editor as described in [the assignment guide](OML-SYNC.md#try-a-manual-exchange). Issue the ticket on the coordinator with the project's actual current revision and declared path. Here the example caps the edited recording at 512 MiB.
+Build `cargo build --locked --release -p kehpt-studio` on each Linux computer or substitute the path to the installed executable. Start with a published project and an active editor as described in [the assignment guide](OML-SYNC.md#try-a-manual-exchange). Issue the ticket on the coordinator with the project's actual current revision and declared path. Here the example caps the edited recording at 512 MiB.
 
 ```sh
-python3 services/studio/studio.py --vault "$HUB" sync issue "$REV" data/Take.wav \
+target/release/kehpt-studio --vault "$HUB" sync issue "$REV" data/Take.wav \
   "$PRIVATE/assignment.json" --editor editor-a --ttl 3600 --media-limit 536870912
-python3 services/studio/studio.py --vault "$HUB" sync serve \
+target/release/kehpt-studio --vault "$HUB" sync serve \
   --host 10.77.0.1 --port 8766 --tls-dir "$HOME/.config/kehpt/coordinator"
 ```
 
@@ -35,7 +35,7 @@ Deliver the ticket separately through an authenticated private channel. Keep the
 
 ```sh
 editor() {
-  python3 services/studio/studio.py --vault "$EDITOR_VAULT" sync "$@"
+  target/release/kehpt-studio --vault "$EDITOR_VAULT" sync "$@"
 }
 remote_edit() {
   editor "$@" --host 10.77.0.1 --port 8766 --tls-dir "$HOME/.config/kehpt/editor"
@@ -68,6 +68,6 @@ With the [Studio dependencies](../services/studio/README.md) and OpenSSL 3 insta
 python3 -m unittest discover -s services/studio -p test_sync_transport.py -v
 ```
 
-[Five transport tests](../services/studio/test_sync_transport.py) exercise a real local TLS listener, CLI fetch and offline queueing, reconnect and replay, refusal of missing or foreign client certificates, issuer and server address checks, ticket denial and file permissions. The test helper generates temporary identities. It is for disposable fixtures only.
+Run the [sync comparison](RUST-PORT.md#compare-sync-implementations) to exercise the Rust listener and both mixed pairs with temporary certificates on loopback. The command above runs the Python reference. [Five transport tests](../services/studio/test_sync_transport.py) exercise a real local TLS listener, CLI fetch and offline queueing, reconnect and replay, refusal of missing or foreign client certificates, issuer and server address checks, ticket denial and file permissions. The test helper generates temporary identities. It is for disposable fixtures only.
 
-The [two-guest exercise](OML-RECOVERY.md#two-guest-fault-drill) repeats the full-disk and four abrupt restart sequence over mutual TLS with a private virtual network. The editor uploaded one 4 MiB block. The [event log](OML-RECOVERY-CHECKS.json) records zero additional media bytes on retries. Both guests ran on the same physical host. A deployment with separate physical computers, managed certificates and a production network remains unqualified.
+The earlier Python [two-guest exercise](OML-RECOVERY.md#two-guest-fault-drill) repeats the full-disk and four abrupt restart sequence over mutual TLS with a private virtual network. The editor uploaded one 4 MiB block. The [event log](OML-RECOVERY-CHECKS.json) records zero additional media bytes on retries. Both guests ran on the same physical host. A deployment with separate physical computers, managed certificates and a production network remains unqualified.

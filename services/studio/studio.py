@@ -21,7 +21,7 @@ import timing
 from store import Vault, storage_full
 
 
-def main():
+def command_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vault", type=Path, required=True)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -165,7 +165,11 @@ def main():
     p.add_argument("--execute", action="store_true")
     p = command("serve", "Run review on loopback only")
     p.add_argument("--port", type=int, default=8765)
-    a = parser.parse_args()
+    return parser
+
+
+def main():
+    a = command_parser().parse_args()
     v = Vault(a.vault)
     match a.cmd:
         case "sync":

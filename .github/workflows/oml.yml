@@ -61,5 +61,6 @@ jobs:
               test_timing.Timeline.test_corruption_repair_and_no_unverified_playback \
               test_tagging.VideoReview.test_no_identity_in_views_grants_delivery_or_backup
           )
+          "$RUNNER_TEMP/oml-env/bin/python" services/studio/check_sync.py "$PWD/target/debug/kehpt-studio"
           "$RUNNER_TEMP/oml-env/bin/python" services/studio/demo.py --check
           "$RUNNER_TEMP/oml-env/bin/python" services/studio/evaluate.py --synthetic --runs 2

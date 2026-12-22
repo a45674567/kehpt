@@ -12,6 +12,7 @@ mod media;
 mod policy;
 mod review;
 pub use review::verify_delivery;
+mod sync;
 mod transfer;
 mod vault;
 use anyhow::Result;
@@ -41,6 +42,9 @@ enum State {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Exchange one authorized file with a trusted coordinator.
+    #[command(subcommand)]
+    Sync(sync::Command),
     #[command(flatten)]
     Review(review::Review),
     #[command(flatten)]
@@ -111,6 +115,7 @@ enum Command {
 
 fn execute(v: &Vault, command: &Command) -> Result<Value> {
     match command {
+        Command::Sync(action) => sync::run(v, action),
         Command::Review(action) => review::run(v, action),
         Command::Drive(action) => drive::run(v, action),
         Command::Publish {
@@ -188,6 +193,7 @@ pub fn run() -> Result<ExitCode> {
         if matches!(
             args.command,
             Command::Edit(edits::Edit::Recover { .. } | edits::Edit::Save { .. })
+                | Command::Sync(sync::Command::Push { .. })
         ) && result["state"] == "conflict"
         {
             ExitCode::from(3)

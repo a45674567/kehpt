@@ -1,8 +1,9 @@
-//! Local file leases. A prepared package is durable before the database records
+//! File leases and remote submissions. A prepared package is durable before the database records
 //! its seal. Publication and its receipt then share a single transaction.
 use crate::{
     files,
     manifest::Package,
+    sync,
     vault::{Vault, audit, now, rows},
 };
 use anyhow::{Context, Result, ensure};
@@ -64,12 +65,12 @@ pub fn run(v: &Vault, cmd: &Edit) -> Result<Value> {
         Edit::Status { id } => status(&v.db, id.as_deref()),
         Edit::Release { id } => modify(v, id, None),
         Edit::Renew { id, ttl } => modify(v, id, Some(*ttl)),
-        Edit::Save { id, file } => save(v, id, Some(file)),
+        Edit::Save { id, file } => save(v, id, Some(Input::Local(file))),
         Edit::Recover { id } => save(v, id, None),
     }
 }
 
-fn local(v: &Vault) -> Result<()> {
+pub(crate) fn local(v: &Vault) -> Result<()> {
     let mut mounts = BTreeSet::new();
     for name in ["", "staging", "packages", "workspace.sqlite3"] {
         let fd = File::open(v.root.join(name))?;
@@ -166,14 +167,25 @@ fn status(db: &Connection, id: Option<&str>) -> Result<Value> {
     Ok(result)
 }
 
-fn target<'a>(package: &Package<'a>, rev: &str, key: &str) -> Result<&'a str> {
+pub(crate) fn target<'a>(
+    package: &Package<'a>,
+    rev: &str,
+    key: &str,
+    media: bool,
+) -> Result<&'a str> {
     ensure!(package.revision == rev, "Base list changed");
     let (id, _) = package
         .files()
         .find(|(_, r)| {
-            r.get("path") == key && matches!(r.get("role"), "sidecar" | "document" | "edit")
+            r.get("path") == key
+                && match r.get("role") {
+                    "sidecar" | "document" => true,
+                    "edit" => !media,
+                    "original" => media,
+                    _ => false,
+                }
         })
-        .context("Select a declared sidecar, document or edit")?;
+        .context("Select a supported file for this edit mode")?;
     ensure!(
         !package
             .files()
@@ -194,7 +206,7 @@ fn begin(
     local(v)?;
     let bytes = v.stored(rev)?;
     let package = Package::decode(&bytes)?;
-    let fid = target(&package, rev, key)?;
+    let fid = target(&package, rev, key, false)?;
     ensure!(
         confirmed || package.graph()[fid].get("role") != "edit",
         "Confirm the edit keeps its existing media dependencies"
@@ -266,7 +278,7 @@ pub fn pending(v: &Vault, id: &str) -> Result<PathBuf> {
     Ok(v.root.join("staging").join(format!("edit-{id}")))
 }
 
-fn fingerprint(file: &File) -> Result<(u64, u64, u64, i64, i64, i64, i64)> {
+pub(crate) fn fingerprint(file: &File) -> Result<(u64, u64, u64, i64, i64, i64, i64)> {
     let m = file.metadata()?;
     Ok((
         m.dev(),
@@ -352,10 +364,26 @@ fn rewrite(p: &Package<'_>, old: &str, hashes: &files::Hashes) -> Result<String>
     Ok(result)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Input<'a> {
+    Local(&'a Path),
+    Submission(&'a [u8]),
+    Media(&'a str),
+}
+impl Input<'_> {
+    fn digest(self) -> Result<String> {
+        match self {
+            Self::Local(path) => Ok(capture(path, std::io::sink())?.digest),
+            Self::Submission(data) => Ok(files::sha(data)),
+            Self::Media(digest) => Ok(digest.to_owned()),
+        }
+    }
+}
+
 fn candidate(
     v: &Vault,
     row: &Value,
-    input: &Path,
+    input: Input<'_>,
     stage: &Path,
 ) -> Result<(String, String, String)> {
     let base = text(row, "base")?;
@@ -363,14 +391,26 @@ fn candidate(
     let source = v.folder(base)?;
     let bytes = v.stored(base)?;
     let package = Package::decode(&bytes)?;
-    let old = target(&package, base, key)?;
+    let old = target(&package, base, key, matches!(input, Input::Media(_)))?;
     let record = &package.graph()[old];
     files::verify(&source, record, std::io::sink())?;
     let dest = stage.join(key);
     let parent = dest.parent().context("Missing staging directory")?;
     fs::create_dir_all(parent)?;
     let out = File::create_new(&dest)?;
-    let hashes = capture(input, &out)?;
+    let hashes = match input {
+        Input::Local(path) => capture(path, &out)?,
+        Input::Submission(data) => {
+            use sha2::{Digest, Sha512};
+            (&out).write_all(data)?;
+            files::Hashes {
+                digest: files::sha(data),
+                extra: Some(format!("{:x}", Sha512::digest(data))),
+                size: data.len() as u64,
+            }
+        }
+        Input::Media(digest) => sync::capture(v, text(row, "id")?, digest, &source, key, &out)?,
+    };
     out.sync_all()?;
     ensure!(hashes.digest != record.get("sha256"), "Unchanged file");
     let data = rewrite(&package, old, &hashes)?;
@@ -393,12 +433,13 @@ fn candidate(
     Ok((next.revision.to_owned(), next.seal, hashes.digest))
 }
 
-fn prepare(v: &Vault, row: &Value, input: &Path) -> Result<()> {
+fn prepare(v: &Vault, row: &Value, input: Input<'_>) -> Result<()> {
     let id = text(row, "id")?;
     let stage = pending(v, id)?;
     if stage.try_exists()? {
         ensure!(
-            stage.symlink_metadata()?.is_dir() && !input.canonicalize()?.starts_with(&stage),
+            stage.symlink_metadata()?.is_dir()
+                && !matches!(input,Input::Local(path) if path.canonicalize()?.starts_with(&stage)),
             "Move input outside staging"
         );
         fs::remove_dir_all(&stage)?;
@@ -409,6 +450,9 @@ fn prepare(v: &Vault, row: &Value, input: &Path) -> Result<()> {
     })?;
     let db = v.transaction()?;
     let editor = text(row, "editor")?;
+    if row["remote"] == 1 {
+        sync::check(&db, id)?;
+    }
     active(&db, editor)?;
     ensure!(
         db.execute(
@@ -429,9 +473,15 @@ fn prepare(v: &Vault, row: &Value, input: &Path) -> Result<()> {
 
 pub fn finish(db: &Connection, id: &str, p: &Package<'_>, head: Option<&str>) -> Result<bool> {
     let row = job(db, id)?;
+    // Recheck the account, grant, file policy, expiry and any competing
+    // local lease within the same transaction as head and receipt updates.
+    let lock = if row["remote"] == 1 {
+        sync::check_promotion(db, id)?
+    } else {
+        None
+    };
     ensure!(
-        row["remote"] == 0
-            && row["state"] == "ready"
+        row["state"] == "ready"
             && row["revision"] == p.revision
             && row["seal"] == p.seal
             && row["project"] == p.project,
@@ -441,6 +491,7 @@ pub fn finish(db: &Connection, id: &str, p: &Package<'_>, head: Option<&str>) ->
     let reason = if Some(text(&row, "base")?) == head {
         row["fence"]
             .as_str()
+            .or(lock)
             .or_else(|| (row["expires"].as_i64().is_some_and(|n| n <= now())).then_some("expired"))
     } else {
         Some("head changed")
@@ -458,11 +509,22 @@ pub fn finish(db: &Connection, id: &str, p: &Package<'_>, head: Option<&str>) ->
     Ok(reason.is_some())
 }
 
-fn save(v: &Vault, id: &str, input: Option<&Path>) -> Result<Value> {
+pub(crate) fn save(v: &Vault, id: &str, input: Option<Input<'_>>) -> Result<Value> {
     local(v)?;
     let _lock = v.exclusive()?;
     let mut row = job(&v.db, id)?;
-    ensure!(row["remote"] == 0, "Use the matching submission channel");
+    let remote = matches!(input, Some(Input::Submission(_) | Input::Media(_)));
+    ensure!(
+        (row["remote"] == 1) == remote,
+        "Use the matching submission channel"
+    );
+    if remote {
+        let grant = sync::check(&v.db, id)?;
+        ensure!(
+            (grant["media"] == 1) == matches!(input, Some(Input::Media(_))),
+            "Wrong ticket mode"
+        );
+    }
     ensure!(
         matches!(
             text(&row, "state")?,
@@ -479,7 +541,7 @@ fn save(v: &Vault, id: &str, input: Option<&Path>) -> Result<Value> {
         row = job(&v.db, id)?;
     } else if let Some(input) = input {
         ensure!(
-            capture(input, std::io::sink())?.digest == text(&row, "digest")?,
+            input.digest()? == text(&row, "digest")?,
             "Different bytes require a new edit"
         );
     }

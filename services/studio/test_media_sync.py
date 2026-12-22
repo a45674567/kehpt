@@ -15,9 +15,9 @@ import review
 import sync_blocks as blocks
 import sync_client as client
 import sync_server as server
-from fastapi.testclient import TestClient
 from rehearse_media import run
 from rehearse_sync import KEY, SAMPLE
+from rehearse_sync import api as sync_api
 from store import Vault, sha, storage_full
 
 MOVIE = "data/Sequence.mp4"
@@ -52,7 +52,7 @@ class MediaSync(unittest.TestCase):
         self.local = Vault(self.root / "local")
         self.base = self.hub.publish(SAMPLE / "Project.ml")["revision"]
         review.change(self.hub, "person", "editor", True)
-        self.api = self.enterContext(TestClient(server.app(self.hub)))
+        self.api = sync_api(self, self.hub)
         self.ticket = self.issue("movie")
         self.draft = self.root / "working"
         self.draft.write_bytes(DATA)

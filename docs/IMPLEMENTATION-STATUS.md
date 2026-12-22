@@ -1,6 +1,6 @@
 # Kehpt and Open Media List implementation review
 
-**Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. The [Linux Studio CLI](RUST-PORT.md) now implements 54 of 65 operator commands in Rust. It also ships an offline delivery verifier. Browser review runs in the same Rust binary with an embedded HTML and JavaScript client. Network sync still uses Python.
+**Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. The [Linux Studio CLI](RUST-PORT.md) now implements all 65 operator command paths in Rust. It also ships an offline delivery verifier. Browser review runs in the same Rust binary with an embedded HTML and JavaScript client. The Rust sync client and coordinator can each exchange files with the Python reference. The [1 GiB audio trial](OML-MEDIA-SYNC.md) used a single Linux host. Independent workstations and real network interruptions still need testing.
 
 [Try the native workflow](OML-HANDOVER.md) · [Check metadata and frame timing](OML-MEDIA.md) · [Run the browser demo](../services/studio/README.md) · [Inspect 39 work items](KEHPT-OML-BACKLOG.csv) · [Original release sequence](KEHPT-OML-ROADMAP.md)
 

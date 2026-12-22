@@ -7,8 +7,12 @@ An editor who mutes two seconds of a long recording can send just the affected b
 On Linux, install the [Studio dependencies](../services/studio/README.md) and run the following from the repository root. The larger run needs several full-size working copies. Allow at least 10 GiB of free temporary storage for that exercise.
 
 ```sh
+cargo build --locked --release -p kehpt-studio
+export KEHPT_SYNC_SERVER="$PWD/target/release/kehpt-studio"
+export KEHPT_SYNC_CLIENT="$KEHPT_SYNC_SERVER"
 python3 services/studio/rehearse_media.py
 python3 services/studio/rehearse_media.py --blocks 256
+unset KEHPT_SYNC_SERVER KEHPT_SYNC_CLIENT
 python3 -m unittest discover -s services/studio -p test_media_sync.py -v
 ```
 
@@ -24,6 +28,8 @@ The [harness](../services/studio/rehearse_media.py) generates stereo PCM with a 
 | Additional upload on resume | 4,194,304 | 4,194,304 |
 | Repeat push | 0 | 0 |
 | Independently verified revisions | 2 | 2 |
+
+The Rust coordinator and resuming Rust client reproduced every payload count and both file digests from the 1 GiB reference run. The Python harness created the input, injected the partial transfers and independently checked the two revisions. The coordinator retained zero staged blocks after commit.
 
 In the larger trial, Studio reused **99.22% of the file** on upload. The two mutes covered 384,000 bytes of PCM. Fixed 4 MiB boundaries put them in two blocks, so 8 MiB crossed the connection. The initial download still transferred the full recording. A remux, insertion near the beginning or full re-encode can change every block. The [recorded counts and digests](OML-MEDIA-SYNC-CHECKS.json) exclude HTTP overhead, control messages, database pages and filesystem copies. These results measure file payloads on one Linux machine with separate workspaces and loopback processes. They do not establish throughput or multi-host reliability.
 
@@ -79,4 +85,4 @@ The two transfer modes share receipt reads. Whole-file submission and source rea
 
 ## Remaining release checks
 
-A [separate fault drill](OML-RECOVERY.md) exercised an actual full ext4 guest disk, four abrupt VM stops and receipt recovery. Test independently administered physical machines over an authenticated private connection, realistic camera originals, sustained network loss and hardware power interruption. Verify queued recovery after offboarding and record disk growth for full revisions. The loopback pilot has no public listener, hosted identity boundary or distributed filesystem lock.
+A [separate Python fault drill](OML-RECOVERY.md) exercised an actual full ext4 guest disk, four abrupt VM stops and receipt recovery. Test independently administered physical machines over an authenticated private connection, realistic camera originals, sustained network loss and hardware power interruption. Verify queued recovery after offboarding and record disk growth for full revisions. The loopback pilot has no public listener, hosted identity boundary or distributed filesystem lock.

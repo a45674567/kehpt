@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
+
 import review
 import sync_client
 import sync_server
@@ -25,7 +26,14 @@ def listener(workspace, credentials):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with subprocess.Popen(
-        [*command(workspace), "serve", "--tls-dir", credentials, "--port", str(port)],
+        [
+            *command(workspace, server=True),
+            "serve",
+            "--tls-dir",
+            credentials,
+            "--port",
+            str(port),
+        ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -112,6 +120,23 @@ class Transport(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Secure sync failed") as caught:
                 client.status()
             self.assertIn("IP address mismatch", str(caught.exception.__cause__))
+            failed = subprocess.run(
+                [
+                    *command(self.local),
+                    "status",
+                    self.ticket,
+                    "--port",
+                    str(port),
+                    "--tls-dir",
+                    self.editor,
+                ],
+                check=False,
+                timeout=30,
+                capture_output=True,
+            )
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn(b"Secure sync failed", failed.stderr)
+            self.assertNotIn(self.info["secret"].encode(), failed.stderr)
 
     def test_client_certificate_and_ticket_both_required(self):
         self.identities()

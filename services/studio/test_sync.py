@@ -7,13 +7,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 import edits
 import policy
 import review
 import sync_client as client
 import sync_server as server
-from fastapi.testclient import TestClient
 from rehearse_sync import KEY, SAMPLE, coordinator
+from rehearse_sync import api as sync_api
 from store import Vault, sha
 from sync_access import LIMIT, Denied
 
@@ -33,7 +35,7 @@ class Sync(unittest.TestCase):
         self.project = saved["project"]
         for person in ("alice", "bob"):
             review.change(self.hub, "person", person, True)
-        self.api = self.enterContext(TestClient(server.app(self.hub)))
+        self.api = sync_api(self, self.hub)
         self.a = self.issue("alice")
 
     def issue(self, name):

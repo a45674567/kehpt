@@ -1,6 +1,6 @@
 # Local review and storage pilot
 
-For local vaults, edits, indexing, search, metadata, tag review, policy, streaming, browser review, invitations, feedback, notifications and handover, try the [Rust operator CLI](../../docs/RUST-PORT.md). The synthetic demo script and sync service below still use the Python implementation.
+The [Rust operator CLI](../../docs/RUST-PORT.md) implements all 65 Linux Studio command paths. It includes the browser review server, offline editing, resumable media transfers and a private sync coordinator. The synthetic demo and reference tests use Python. See [how to compare the sync implementations](../../docs/RUST-PORT.md#compare-sync-implementations).
 
 Use one private workspace per trusted team on Linux. The reference environment uses Python 3.11+, SQLite, FFmpeg and FFprobe. Install rclone for remote operations, ExifTool for additional tags, and a compatible FFmpeg encoder for H.264 previews. Build the Rust CLI for the end-to-end tests. From the repository root, start the synthetic demo as follows.
 
