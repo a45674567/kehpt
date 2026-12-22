@@ -1,0 +1,199 @@
+{
+  "photo": {
+    "expected": [
+      "data/B/IMG_0001.raw",
+      "data/B/IMG_0001.xmp"
+    ],
+    "baseline": {
+      "inventory": 6,
+      "previewWithoutShelf": {
+        "paths": [
+          "data/previews/B.png"
+        ],
+        "verifiedBytes": 74,
+        "sha256": {
+          "data/previews/B.png": "16b0ead8b8e31ab33592a1a5082e344150565a0171537efb97a52c5f34f366e0"
+        },
+        "missing": [],
+        "extra": [],
+        "substitutions": []
+      },
+      "sameLengthWrongCardRejected": true,
+      "selection": {
+        "paths": [
+          "data/B/IMG_0001.raw",
+          "data/B/IMG_0001.xmp"
+        ],
+        "verifiedBytes": 470,
+        "sha256": {
+          "data/B/IMG_0001.raw": "e37990f9ac24e767eda6768d1df4c122c2841f3dfb7bc79bddfde834ef1668f7",
+          "data/B/IMG_0001.xmp": "eed974a8baccdf31bf43664e997403aa55bf3f29548cf1179dd2fa6846e6de91"
+        },
+        "missing": [],
+        "extra": [],
+        "substitutions": []
+      }
+    },
+    "declaredButAbsentBlocked": true,
+    "removedRequirement": "B/IMG_0001.xmp",
+    "sourceStillAvailable": true,
+    "declaredComplete": true,
+    "published": true,
+    "verified": [
+      "data/B/IMG_0001.raw"
+    ],
+    "missingAgainstAnswerKey": [
+      "data/B/IMG_0001.xmp"
+    ],
+    "bagValid": true
+  },
+  "cut": {
+    "expected": [
+      "data/B/C0001.MP4",
+      "data/cut.mlt",
+      "data/finish/caption.srt",
+      "data/finish/look.cube",
+      "data/sound/tone.wav"
+    ],
+    "baseline": {
+      "selection": {
+        "paths": [
+          "data/B/C0001.MP4",
+          "data/cut.mlt",
+          "data/finish/caption.srt",
+          "data/finish/look.cube",
+          "data/sound/tone.wav"
+        ],
+        "verifiedBytes": 109815,
+        "sha256": {
+          "data/B/C0001.MP4": "88b4d9fd39b093b4b445c268d37ec3890f3bf15a0e0e4d0d3f3c1a40552c573c",
+          "data/cut.mlt": "32c4041adf29e3d118066c7bab0716b0f5dd4762e483ceaba030dca48c6e71f0",
+          "data/finish/caption.srt": "0ff775c6d6e91adcab8d32d80f0a8573b448e15eebd9eb154220f1b5b46313e0",
+          "data/finish/look.cube": "0710822d81846620713237753cd690452f567aee3b777e1d8f8bf0356d0182da",
+          "data/sound/tone.wav": "29064efa631f7dcaa1e429ecb662939c8528d85e5c066205b80bcf021e393adc"
+        },
+        "missing": [],
+        "extra": [],
+        "substitutions": []
+      },
+      "cutsScanned": 2,
+      "cutsRendered": 1,
+      "timing": {
+        "fps": 24,
+        "frames": 24,
+        "samples": 48000,
+        "captionFrames": 12
+      },
+      "renderer": "melt 7.30.0",
+      "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+      "comparison": [
+        "PASS original: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second",
+        "PASS restored: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second",
+        "PASS identical decoded YUV420p SHA-256 853782e6a004143e54b3b15f23f3ed693e27419dfb2cdb54a1ac31a9fa1cd08c",
+        "PASS identical decoded PCM16LE SHA-256 4dd168ab920c0a47ddae5175084b83b13c4a0f47bce3d754e523297c51ce9231",
+        "PASS per-frame mean absolute error: B max 0.0830, A min 74.2290",
+        "PASS exact WAV samples, 220 rising zero crossings versus 879 on camera B"
+      ],
+      "finishedRGB": "127d23020a8c03e0f8cb4a0622ab365949196fb5d05b00459c953812036f3421",
+      "captionFrameIndices": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ]
+    },
+    "declaredButAbsentBlocked": true,
+    "removedRequirement": "finish/caption.srt",
+    "sourceStillAvailable": true,
+    "declaredComplete": true,
+    "published": true,
+    "verified": [
+      "data/B/C0001.MP4",
+      "data/cut.mlt",
+      "data/finish/look.cube",
+      "data/sound/tone.wav"
+    ],
+    "missingAgainstAnswerKey": [
+      "data/finish/caption.srt"
+    ],
+    "bagValid": true
+  },
+  "archive": {
+    "expected": [
+      "data/archive/master.bin",
+      "data/archive/notes.txt"
+    ],
+    "baseline": {
+      "selection": {
+        "paths": [
+          "data/archive/master.bin",
+          "data/archive/notes.txt"
+        ],
+        "verifiedBytes": 2621466,
+        "sha256": {
+          "data/archive/master.bin": "b1ccfef6cbd6d79b9b77f126b2a2f1a58d8f3d54beccdeeec3b7f772453ffcee",
+          "data/archive/notes.txt": "8a3a321280935f3d31ef0612b92073afc8dc2204ce4405c70d09451c1eba6c4e"
+        },
+        "missing": [],
+        "extra": [],
+        "substitutions": []
+      },
+      "stableFileIds": [
+        "urn:uuid:4ba39b1a-b5b6-5ea6-a70d-9483e344eba3",
+        "urn:uuid:f54c3196-301a-5b46-aa45-b17a4780ac24"
+      ],
+      "oldVersion": "revision-7",
+      "oldVersionStatus": "unsupported-version",
+      "oldOnlyRecoveryRefused": true,
+      "simulatedStopBytes": 1048576,
+      "truncatedRestoreRefused": true,
+      "retryOffset": 0,
+      "verifiedStore": "second",
+      "protectedSourceUnchanged": true,
+      "copyOutcomes": [
+        {
+          "path": "data/archive/master.bin",
+          "store": "old",
+          "outcome": "unchecked",
+          "reason": "unsupported-version"
+        },
+        {
+          "path": "data/archive/master.bin",
+          "store": "second",
+          "outcome": "verified"
+        },
+        {
+          "path": "data/archive/notes.txt",
+          "store": "old",
+          "outcome": "unchecked",
+          "reason": "unsupported-version"
+        },
+        {
+          "path": "data/archive/notes.txt",
+          "store": "second",
+          "outcome": "verified"
+        }
+      ]
+    },
+    "declaredButAbsentBlocked": true,
+    "removedRequirement": "archive/notes.txt",
+    "sourceStillAvailable": true,
+    "declaredComplete": true,
+    "published": true,
+    "verified": [
+      "data/archive/master.bin"
+    ],
+    "missingAgainstAnswerKey": [
+      "data/archive/notes.txt"
+    ],
+    "bagValid": true
+  }
+}
