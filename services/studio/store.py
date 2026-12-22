@@ -1,5 +1,6 @@
 """Local, operator-managed vault. Each workspace has a separate root and database."""
 
+import errno
 import fcntl
 import hashlib
 import json
@@ -101,6 +102,13 @@ BEGIN
 END;
 CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,body TEXT,sent INTEGER DEFAULT 0);
 """
+
+
+def storage_full(exc):
+    return (isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT)) or (
+        isinstance(exc, sqlite3.Error)
+        and getattr(exc, "sqlite_errorcode", 0) & 255 == sqlite3.SQLITE_FULL
+    )
 
 
 def require(ok, message):
@@ -257,6 +265,14 @@ class Vault:
             conflict = bool(current and current[0] not in parents)
             dest = self.root / "packages" / seal
             stage = self.root / "staging" / seal
+            if edit and not dest.exists():
+                from edits import pending_path
+
+                require(
+                    file.parent in (stage, pending_path(self, edit)),
+                    "Wrong edit staging directory",
+                )
+                stage = file.parent
             if not dest.exists():
                 stage.mkdir(exist_ok=True, mode=0o700)
                 transfer(file.parent, stage, files)

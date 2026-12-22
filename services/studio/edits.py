@@ -2,7 +2,8 @@
 
 import hashlib
 import os
-import tempfile
+import re
+import shutil
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -278,34 +279,52 @@ def candidate(vault, row, source, stage):
     return project["revision"], sha(data), digest
 
 
+def pending_path(vault, identifier):
+    require(re.fullmatch("[a-f0-9]{32}", identifier), "Invalid edit ID")
+    return vault.root / "staging" / ("edit-" + identifier)
+
+
 def prepare(vault, row, source):
-    # Only complete, flushed candidates enter the journal. Temporary files can
-    # be discarded until then, and the operator retains the original input.
-    staging = vault.root / "staging"
-    with tempfile.TemporaryDirectory(dir=staging) as tmp:
-        rev, seal, digest = candidate(vault, row, source, Path(tmp))
-        with vault.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            active(db, row["editor"])
-            if row["remote"]:
-                sync_access.check(db, row["id"], now())
+    # The publication lock is held. Only an open edit can rebuild its own
+    # uncommitted scratch directory after a crash. Keep ready packages intact.
+    stage = pending_path(vault, row["id"])
+    if stage.exists():
+        # Never discard an operator's supplied working file during a retry.
+        if not isinstance(source, sync_blocks.Upload):
             require(
-                job(db, row["id"])["state"] == "open",
-                "Lease released or revoked during save",
+                not Path(source).resolve().is_relative_to(stage.resolve()),
+                "Move input outside staging",
             )
-            os.rename(tmp, staging / seal)
-            syncdir(staging)
-            db.execute(
-                """UPDATE edits SET state='ready',revision=?,seal=?,digest=?
-                WHERE id=?""",
-                (rev, seal, digest, row["id"]),
-            )
-            audit(
-                db,
-                row["editor"],
-                "edit-ready",
-                {"id": row["id"], "revision": rev, "digest": digest},
-            )
+        shutil.rmtree(stage)
+    stage.mkdir(mode=0o700)
+    try:
+        rev, seal, digest = candidate(vault, row, source, stage)
+        syncdir(stage.parent)
+    except (ValueError, OSError):
+        shutil.rmtree(stage)
+        raise
+    # A failed commit can have an uncertain outcome. Leave the directory
+    # in place until a fresh connection determines whether it is journaled.
+    with vault.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        active(db, row["editor"])
+        if row["remote"]:
+            sync_access.check(db, row["id"], now())
+        require(
+            job(db, row["id"])["state"] == "open",
+            "Lease released or revoked during save",
+        )
+        db.execute(
+            """UPDATE edits SET state='ready',revision=?,seal=?,digest=?
+            WHERE id=?""",
+            (rev, seal, digest, row["id"]),
+        )
+        audit(
+            db,
+            row["editor"],
+            "edit-ready",
+            {"id": row["id"], "revision": rev, "digest": digest},
+        )
 
 
 def overlaps(db, project, files):
@@ -389,7 +408,10 @@ def save(vault, identifier, source=None, *, remote=False):
             require(row["state"] == "ready", "Revoked edit")
             path = vault.root / "packages" / row["seal"]
             if not path.exists():
+                # Pre-upgrade journals used the manifest seal for staging.
                 path = vault.root / "staging" / row["seal"]
+                if not path.exists():
+                    path = pending_path(vault, identifier)
             file = path / "Project.ml"
             require(sha(snapshot(file)[0]) == row["seal"], "Journaled manifest changed")
             vault._publish(file, edit=identifier)

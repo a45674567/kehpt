@@ -66,7 +66,7 @@ A normal package import that changes a locked file is retained as a conflict. An
 ## Failure boundaries
 
 1. The operator submits a stable regular file. Studio rejects a symlink, a multiply linked input or a file observed changing during capture. A completed temporary-file rename before capture is accepted.
-2. Studio verifies the base and builds an entire immutable candidate. It flushes files and directories before recording `ready` in SQLite. Interruptions before this commit can leave unreferenced staging data. Retain the input for retry.
+2. Studio verifies the base and builds an entire immutable candidate. It flushes files and directories before recording `ready` in SQLite. An interruption before commit can leave scratch data named for the open edit. Retain the input for retry. A retry rebuilds only that job’s uncommitted candidate. Earlier prepared packages named by manifest hash remain recoverable.
 3. A single publication lock serializes saves. After the package rename, Studio syncs both parent directories. In one SQLite transaction it checks the lease and account, records the result, registers the revision and conditionally moves the head.
 4. A crash after rename can be recovered by checking the candidate's exact list and media. A lost response after commit returns the existing receipt. Reusing an ID with different bytes fails. Corrupt bytes fail verification.
 5. Backups contain committed revisions and completed receipts. Open leases, pending packages, live accounts, sessions and grants stay out of a restore. Back up working files independently. Protect staging, failed or revoked candidates and backups as private media.
@@ -83,4 +83,4 @@ The single synthetic run took 45.551 ms to back up and 9.652 ms to copy, reopen 
 python3 -m unittest discover -s services/studio -p test_edits.py -v
 ```
 
-Tests terminated writer processes after preparation, after rename and after commit. They injected disk-full errors and exercised competing submissions, stale ownership, account withdrawal, corrupted staging and standalone verification. Physical power loss, real disk exhaustion, long-running editor sessions, multi-host locks, remote writeback, production retention and independent assessment remain open.
+Tests terminated writer processes after preparation, after rename and after commit. They injected disk-full errors and exercised competing submissions, stale ownership, account withdrawal, corrupted staging and standalone verification. The [two-guest recovery drill](OML-RECOVERY.md) additionally filled an ext4 test disk and cut both virtual machines at four points during media publication. Physical power loss, long-running editor sessions, multi-host locks, remote writeback, production retention and independent assessment remain open.

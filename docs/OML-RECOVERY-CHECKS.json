@@ -1,0 +1,89 @@
+{
+  "kernel": "vmlinuz-6.12.117+deb13-cloud-amd64",
+  "emulator": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "scope": "Two TCG guests on one host, private virtual Ethernet and separate 64 MiB ext4 images. QEMU process termination leaves host caches intact.",
+  "events": [
+    {
+      "event": "restart",
+      "phase": 0,
+      "state": "open",
+      "revisions": 1,
+      "stagedBlocks": 0
+    },
+    {
+      "event": "disk-full",
+      "errno": 28,
+      "revisions": 1
+    },
+    {
+      "event": "refused",
+      "http": 507,
+      "downloaded": 8388652,
+      "uploaded": 4194304,
+      "digest": "2b2d8cb02ed58d231bac71f42e7791dbd93ace2f1025d30ad6fcf6b8d95537b9"
+    },
+    {
+      "event": "cut",
+      "at": "before-journal-commit"
+    },
+    {
+      "event": "restart",
+      "phase": 1,
+      "state": "open",
+      "revisions": 1,
+      "stagedBlocks": 1
+    },
+    {
+      "event": "cut",
+      "at": "after-package-rename"
+    },
+    {
+      "event": "restart",
+      "phase": 2,
+      "state": "ready",
+      "revisions": 1,
+      "stagedBlocks": 1
+    },
+    {
+      "event": "cut",
+      "at": "after-commit-before-reply"
+    },
+    {
+      "event": "restart",
+      "phase": 3,
+      "state": "current",
+      "revisions": 2,
+      "stagedBlocks": 1
+    },
+    {
+      "event": "verified",
+      "packages": 2,
+      "pruned": 1,
+      "digest": "2b2d8cb02ed58d231bac71f42e7791dbd93ace2f1025d30ad6fcf6b8d95537b9"
+    },
+    {
+      "event": "cut",
+      "at": "after-client-receipt"
+    },
+    {
+      "event": "restart",
+      "phase": 4,
+      "state": "current",
+      "revisions": 2,
+      "stagedBlocks": 0
+    },
+    {
+      "event": "verified",
+      "packages": 2,
+      "pruned": 0,
+      "digest": "2b2d8cb02ed58d231bac71f42e7791dbd93ace2f1025d30ad6fcf6b8d95537b9"
+    },
+    {
+      "event": "complete",
+      "uploadedOnRetries": 0,
+      "digest": "2b2d8cb02ed58d231bac71f42e7791dbd93ace2f1025d30ad6fcf6b8d95537b9",
+      "offlineExport": true,
+      "receiptSurvived": true
+    }
+  ]
+}

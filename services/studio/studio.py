@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sqlite3
 import sys
 from getpass import getpass
 from pathlib import Path
@@ -17,7 +18,7 @@ import review
 import sync_client
 import tagging
 import timing
-from store import Vault
+from store import Vault, storage_full
 
 
 def main():
@@ -294,5 +295,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, OSError) as exc:
+    except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
+        if storage_full(exc):
+            sys.exit(
+                "Local storage full. Keep the input, free space and check status before retrying."
+            )
         sys.exit(str(exc))

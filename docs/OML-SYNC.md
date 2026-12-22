@@ -65,7 +65,7 @@ For a separate machine, use an existing, authenticated private channel to delive
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8766:127.0.0.1:8766 user@coordinator
 ```
 
-Use the correct host and verify the server identity through your usual SSH procedure. The client vault and ticket path belong on the editor's computer. Never share a SQLite vault over a network filesystem. No separate-host or SSH trial has been performed.
+Use the correct host and verify the server identity through your usual SSH procedure. The client vault and ticket path belong on the editor's computer. Never share a SQLite vault over a network filesystem. The [two-guest recovery drill](OML-RECOVERY.md) used isolated virtual Ethernet on a single host. Independent hardware and SSH remain untested.
 
 ## Decide what to do after a push
 
@@ -74,6 +74,7 @@ Use the correct host and verify the server identity through your usual SSH proce
 | `current`, exit 0 | The coordinator accepted the edit as current at commit time. Later changes may have advanced the project. |
 | `conflict`, exit 3 | The coordinator stored the candidate separately. Keep the receipt. Compare both versions before selecting or combining them. |
 | Connection interrupted | Run the same push again. It first asks for a receipt. A matching committed digest avoids another upload. A prepared save retries from its journal. |
+| HTTP 507 | Retain the local file and [check the save status](OML-RECOVERY.md) after the coordinator has working space. |
 | HTTP 403 | Check expiry, account status, restrictions and revocation. Export the local draft if needed. A new assignment should be based on the current file. |
 | HTTP 409 or a digest mismatch | Check local and coordinator records. Do not assume that a different submission was saved. Preserve the local draft. |
 

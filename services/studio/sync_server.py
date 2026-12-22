@@ -3,6 +3,7 @@
 import json
 import os
 import secrets
+import sqlite3
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -13,18 +14,17 @@ import sync_blocks as blocks
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from store import audit, oml, require, sha, syncdir, write
+from store import audit, oml, require, sha, storage_full, syncdir, write
 from sync_access import LIMIT, Denied
 
 
 def private_file(path, content):
     path = Path(path).absolute()
-    with os.fdopen(
-        os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
-    ) as dst:
+    with tempfile.NamedTemporaryFile(dir=path.parent) as dst:
         dst.write(content)
         dst.flush()
         os.fsync(dst.fileno())
+        os.link(dst.name, path)
     syncdir(path.parent)
 
 
@@ -160,6 +160,20 @@ def app(vault):
         docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False
     )
 
+    @api.exception_handler(sqlite3.Error)
+    @api.exception_handler(OSError)
+    async def storage_error(_request, exc):
+        if storage_full(exc):
+            return JSONResponse(
+                {
+                    "detail": "Coordinator storage full. Check the receipt and retry after freeing space."
+                },
+                status_code=507,
+            )
+        return JSONResponse(
+            {"detail": "Coordinator storage unavailable"}, status_code=503
+        )
+
     @api.exception_handler(Denied)
     async def denied(_request, _exc):
         return JSONResponse({"detail": "Sync ticket unavailable"}, status_code=403)
@@ -186,6 +200,8 @@ def app(vault):
                 "Source changed",
             )
         except (ValueError, OSError) as exc:
+            if storage_full(exc):
+                raise
             raise HTTPException(409, "Base file unavailable") from exc
         authenticate(vault, request)
         return Response(
@@ -207,6 +223,8 @@ def app(vault):
         except Denied:
             raise
         except (ValueError, OSError) as exc:
+            if storage_full(exc):
+                raise
             raise HTTPException(
                 409, "Save rejected. Check the ticket and queued file."
             ) from exc
@@ -301,7 +319,12 @@ def app(vault):
                     blocks.Upload(vault, identifier, plan["digest"]),
                     remote=True,
                 )
-                prune(vault, identifier)
+                try:
+                    prune(vault, identifier)
+                except (sqlite3.Error, OSError) as exc:
+                    # Cleanup is retryable with sync prune. Return the committed receipt.
+                    if not storage_full(exc):
+                        raise
                 return status(request)
             result = {}
             if action == "plan":
@@ -314,6 +337,8 @@ def app(vault):
         except Denied:
             raise
         except (ValueError, OSError, RecursionError) as exc:
+            if storage_full(exc):
+                raise
             raise HTTPException(409, "Media transfer rejected") from exc
 
     async def media_request(request, action, cap, index=None):

@@ -79,4 +79,4 @@ The two transfer modes share receipt reads. Whole-file submission and source rea
 
 ## Remaining release checks
 
-Test independently administered machines over an authenticated private connection, realistic camera originals, sustained network loss, disk exhaustion and power interruption. Verify queued recovery after offboarding and record disk growth for full revisions. The loopback pilot has no public listener, hosted identity boundary or distributed filesystem lock.
+A [separate fault drill](OML-RECOVERY.md) exercised an actual full ext4 guest disk, four abrupt VM stops and receipt recovery. Test independently administered physical machines over an authenticated private connection, realistic camera originals, sustained network loss and hardware power interruption. Verify queued recovery after offboarding and record disk growth for full revisions. The loopback pilot has no public listener, hosted identity boundary or distributed filesystem lock.

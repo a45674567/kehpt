@@ -58,6 +58,8 @@ Use the [offline exchange guide](../../docs/OML-SYNC.md) for one-file tickets an
 
 For a larger file or an original, [enable resumable media transfers](../../docs/OML-MEDIA-SYNC.md) with `--media-limit BYTES`. Run `python3 services/studio/rehearse_media.py` to interrupt a WAV download and upload, recover the queued edit and verify both packages without Git. The editor cache and coordinator can reuse unchanged blocks. Published revisions remain complete independent copies.
 
+For HTTP 507, a lost response or an interrupted publication, follow the [recovery checklist](../../docs/OML-RECOVERY.md). It includes a reproducible two-guest fault drill using isolated virtual disks.
+
 ## Storage and recovery
 
 ```sh

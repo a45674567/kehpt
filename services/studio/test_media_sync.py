@@ -1,8 +1,11 @@
 """Media scope, durability and recovery tests with disposable Linux vaults."""
 
+import errno
 import json
+import sqlite3
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +18,7 @@ import sync_server as server
 from fastapi.testclient import TestClient
 from rehearse_media import run
 from rehearse_sync import KEY, SAMPLE
-from store import Vault, sha
+from store import Vault, sha, storage_full
 
 MOVIE = "data/Sequence.mp4"
 DATA = b"version two"
@@ -23,6 +26,21 @@ DATA = b"version two"
 
 def plan(data):
     return {"size": len(data), "digest": sha(data), "blocks": [sha(data)]}
+
+
+@contextmanager
+def limited_database(vault):
+    connect = vault.connect
+
+    @contextmanager
+    def capped():
+        with connect() as db:
+            pages = db.execute("PRAGMA page_count").fetchone()[0]
+            db.execute(f"PRAGMA max_page_count={pages}")
+            yield db
+
+    with patch.object(vault, "connect", capped):
+        yield
 
 
 class MediaSync(unittest.TestCase):
@@ -69,6 +87,62 @@ class MediaSync(unittest.TestCase):
             self.request("plan", plan(data), ticket=ticket).json(), {"missing": [0]}
         )
         self.request("blocks/0", data, ticket=ticket)
+
+    def test_sqlite_limit_during_local_queue(self):
+        data = b"q" * 1024**2
+        self.draft.write_bytes(data)
+        ticket = self.issue("quota", limit=len(data))
+        with limited_database(self.local), self.assertRaises(sqlite3.Error) as caught:
+            client.queue(self.local, ticket, self.draft)
+        self.assertTrue(storage_full(caught.exception))
+        self.assertEqual(client.listing(self.local), [])
+        self.assertIsNone(blocks.local_get(self.local, sha(data)))
+        self.assertEqual(
+            client.queue(self.local, ticket, self.draft)["newBytes"], len(data)
+        )
+
+    def test_database_full_on_upload(self):
+        data = b"u" * 1024**2
+        ticket = self.issue("quota", limit=len(data))
+        self.request("plan", plan(data), ticket=ticket)
+        with limited_database(self.hub):
+            self.request("blocks/0", data, ticket=ticket, code=507)
+        self.assertEqual(
+            self.request("plan", plan(data), ticket=ticket).json()["missing"], [0]
+        )
+        self.assertEqual(len(self.hub.revisions()), 1)
+        self.request("blocks/0", data, ticket=ticket)
+        self.assertEqual(
+            self.request("complete", sha(data).encode(), ticket=ticket).json()["state"],
+            "current",
+        )
+
+    def test_disk_full_during_registration_and_cleanup(self):
+        self.stage(self.ticket)
+        digest = sha(DATA).encode()
+        with patch("store.audit", side_effect=OSError(errno.ENOSPC, "disk full")):
+            self.request("complete", digest, code=507)
+        self.assertEqual(len(self.hub.revisions()), 1)
+        self.assertEqual(self.request("submission").json()["state"], "ready")
+        with patch("sync_server.prune", side_effect=OSError(errno.EDQUOT, "quota")):
+            receipt = self.request("complete", digest).json()
+        self.assertEqual(receipt["state"], "current")
+        self.assertEqual(receipt, self.request("submission").json())
+        self.assertEqual(len(self.hub.revisions()), 2)
+        self.assertEqual(server.prune(self.hub)["removedBlocks"], 1)
+
+    def test_partial_private_output_never_installed(self):
+        dest = self.root / "downloaded"
+        with (
+            patch("sync_server.os.fsync", side_effect=OSError(errno.ENOSPC, "full")),
+            self.assertRaises(OSError),
+        ):
+            server.private_file(dest, DATA)
+        self.assertFalse(dest.exists())
+        server.private_file(dest, DATA)
+        with self.assertRaises(FileExistsError):
+            server.private_file(dest, b"no overwrite")
+        self.assertEqual(dest.read_bytes(), DATA)
 
     def test_scope_and_modes(self):
         with self.assertRaises(ValueError):

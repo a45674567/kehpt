@@ -26,7 +26,9 @@ v=store.Vault(sys.argv[1])
 stage=sys.argv[4]
 def stop(*args,**kwargs):
     os._exit(71)
-if stage=='ready':
+if stage=='precommit':
+    edits.audit=stop
+elif stage=='ready':
     v._publish=stop
 elif stage=='renamed':
     edits.finish=stop
@@ -205,6 +207,36 @@ class Saves(unittest.TestCase):
         self.assertEqual(saved["fence"], "head changed")
         self.assertEqual(self.head(), self.rev)
         self.assertEqual(len(self.v.revisions()), 3)
+
+    def test_retry_reclaims_uncommitted_candidate_only(self):
+        identifier = self.begin()
+        unrelated = self.v.root / "staging" / "other"
+        unrelated.write_bytes(b"keep")
+        self.crash(identifier, "precommit")
+        self.assertEqual(edits.status(self.v, identifier)["state"], "open")
+        stage = edits.pending_path(self.v, identifier)
+        self.assertTrue((stage / "Project.ml").exists())
+        with self.assertRaisesRegex(ValueError, "outside staging"):
+            edits.save(self.v, identifier, stage / KEY)
+        self.assertEqual((stage / KEY).read_bytes(), self.first.read_bytes())
+        result = edits.save(self.v, identifier, self.first)
+        self.assertEqual(result["state"], "current")
+        self.assertFalse(stage.exists())
+        self.assertEqual(unrelated.read_bytes(), b"keep")
+        self.assertEqual(len(self.v.revisions()), 2)
+
+    def test_legacy_prepared_revision_survives_upgrade(self):
+        identifier = self.begin()
+        self.crash(identifier, "ready")
+        with self.v.connect() as db:
+            seal = edits.job(db, identifier)["seal"]
+        edits.pending_path(self.v, identifier).rename(self.v.root / "staging" / seal)
+        result = edits.save(self.v, identifier)
+        self.assertEqual(result["state"], "current")
+        self.assertEqual(
+            (self.v.folder(result["revision"]) / KEY).read_bytes(),
+            self.first.read_bytes(),
+        )
 
     def test_crash_after_prepare(self):
         identifier = self.begin()

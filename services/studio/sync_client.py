@@ -219,6 +219,10 @@ class Client:
                     headers=headers,
                 ) as response,
             ):
+                if response.status_code == 507:
+                    raise ValueError(
+                        "Coordinator storage full (HTTP 507). Keep the draft, check status and retry after freeing space."
+                    )
                 require(
                     response.status_code == 200,
                     f"Sync request rejected (HTTP {response.status_code})",
