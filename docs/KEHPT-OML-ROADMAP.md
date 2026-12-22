@@ -1,31 +1,31 @@
 # Kehpt and Open Media List
 ## A roadmap for portable media, review and shared storage
 
-**Decision proposed** · Use the existing Kehpt repository. Keep Open Media List (OML) independently releasable. Build the product around one promise.
+**Architecture** · Use the existing Kehpt repository. Keep Open Media List (OML) independently releasable. Build the product around one promise.
 
 > A photographer can send a verified selection to an editor. The editor can find a moment, get feedback and hand the project to an archive. Every recipient can check what they have, even if the original service disappears.
 
-[Engineering backlog](KEHPT-OML-BACKLOG.csv) · [Try the prototype](../integrations/oml/README.md) · [Read the standard](../standards/open-media-list/SPECIFICATION.md) · [Existing photography roadmap](../ROADMAP.md)
+[Engineering backlog](KEHPT-OML-BACKLOG.csv) · [Implementation status](IMPLEMENTATION-STATUS.md) · [Try the handover](OML-HANDOVER.md) · [Run the review demo](../services/studio/README.md) · [Read the standard](../standards/open-media-list/SPECIFICATION.md) · [Existing photography roadmap](../ROADMAP.md)
 
 **Start with the handover.** Kehpt already knows which bytes an album owner chose. Let a recipient check those bytes, then build search and review on the same identities. Defer the writable virtual drive until real editing sessions prove the need and the implementation survives disconnections. A damaged project is much more expensive than a slow download.
 
 ## 1. What fits in one repository
 
-Base reviewed at [Kehpt e70e409](https://github.com/a45674567/kehpt/tree/e70e409f0613850861dc7ec21a3e596b7defa6f8), after the Desktop RC 8 release. The local proposal keeps the existing application paths, history base and packaging. The OML import combines the 0.5 format and 0.5.1 optional tooling. These numbers have separate release schedules.
+Base reviewed at [Kehpt e70e409](https://github.com/a45674567/kehpt/tree/e70e409f0613850861dc7ec21a3e596b7defa6f8), after the Desktop RC 8 release. This branch keeps the application paths and Git ancestry. Packaging now references the OML Rust library. The OML import combines the 0.5 format and 0.5.1 optional tooling. These numbers have separate release schedules.
 
-| Location | Responsibility | State in this proposal |
+| Location | Responsibility | Implementation state |
 |---|---|---|
-| `kehpt`, `kehpt-desktop`, `kehpt-render` under `crates/` | Native engine, desktop and rendering | Existing, unchanged |
+| `kehpt`, `kehpt-desktop`, `kehpt-render` under `crates/` | Native engine, desktop and rendering | OML command and Library controls added |
 | `kehpt/` | Python reference application | Existing, unchanged |
 | `standards/open-media-list/` | Rules, examples, conformance, reference readers, converters, governance and optional adapters | Imported. Can be extracted and tested in isolation |
 | `integrations/oml/` | Translate a completed native gather receipt into a detached list | Working Python prototype, local tests |
-| `standards/open-media-list/rust/src/lib.rs` | Extract parse, validate, plan and write operations from the standalone Rust CLI | Proposed. Preserve independent build and lockfile |
-| `crates/kehpt-oml/` | Map album, sidecar and proof relationships, approved locations and application diagnostics | Proposed Rust adapter for both desktop and CLI |
+| `standards/open-media-list/rust/src/lib.rs` | Extract parse, validate, plan and write operations from the standalone Rust CLI | Implemented with independent build and lockfile |
+| `crates/kehpt-oml/` | Map album, sidecar and proof relationships, approved locations and application diagnostics | Implemented in `crates/kehpt/src/oml.rs`. A separate crate is optional |
 | `crates/kehpt-index/`, `crates/kehpt-transfer/` | Share indexing and recovery logic when two consumers need it | Proposed extractions from existing code |
-| `apps/review/`, `services/workspace/`, `services/worker/` | Optional browser review, authorization, synchronization and media jobs | Proposed after local workflow validation |
-| `integrations/editors/`, `apps/mount/` | Editor connectors and separately installed drive client | Proposed, capability-gated |
+| `apps/review/`, `services/workspace/`, `services/worker/` | Optional browser review, authorization, synchronization and media jobs | Local browser, indexing and storage pilot in `services/studio/`. Hosted services outstanding |
+| `integrations/editors/`, `apps/mount/` | Editor connectors and separately installed drive client | Read-only rclone mounting and marker CSV in the pilot. OS and editor tests outstanding |
 
-**One-way dependency.** The desktop and CLI call the Kehpt adapter. The adapter calls the OML library. The library imports no Kehpt, Git, cloud or account code. The product may cache any parsed list, and must retain the exact input snapshot. Validate and plan locally with no device scan or network requests. Resolve store aliases only from operator-approved mappings.
+**One-way dependency.** The desktop launches the CLI, which calls the Kehpt adapter. The adapter calls the OML library. The library imports no Kehpt, Git, cloud or account code. The product may cache any parsed list, and must retain the exact input snapshot. Validate and plan locally with no device scan or network requests. Resolve store aliases only from operator-approved mappings.
 
 **Technology choice.** Reuse Rust for the native path and expose a small library before considering a C ABI. Retain C++ as an independent interoperability check. Use Python as a reference and for the current bridge. Stay with SQLite locally. Start a team pilot with one service, PostgreSQL, an object store and a worker. Split services when utilization or security boundaries justify it. Keep plain folders first-class. Offer git-annex for content availability and DataLad for trusted dataset operations when requested. Keep branch history, annex keys, object-store credentials and provider protocols outside the wire grammar.
 
@@ -45,9 +45,7 @@ A recipient must be able to leave with all authorized bytes, the list, original 
 
 Kehpt has [verified import and album pinning](studio.md), local search of disconnected drives, optional visual search, speech and People tools, read-only remote browsing, non-destructive development and [offline proof galleries](../NATIVE.md). Its [gather](../crates/kehpt/src/library.rs) writes a [transfer report](../crates/kehpt/src/transfer.rs). The prototype checks that report and re-reads only its destinations. It emits a fresh list referring to a movable folder called `gathered`. It never copies the transfer log into the list.
 
-**Local Linux test here.** Built the native CLI and passed all 35 existing tests in its workflows suite. Four new integration tests passed on temporary synthetic PNGs. Two selected photos survived an unplugged source, a moved destination, an independent Node plan and a Python restore. The verifier rejected a same-size substitution. Tests also covered unsafe receipts, links, missing files, repeat gathering and overwrites. The standalone suite passed 106 Python checks, 85 Node cases, 85 C++ cases and three Rust tests. Four readers agreed on 95 exchange inputs and 40 rewrite routes. Counts overlap. These are internal checks.
-
-**Limits.** The bridge is a separate command, supports portable names only, assigns fresh IDs and records a flat inventory. A native button, persistent mapping, edit discovery, remote service and mounted drive are future work. No production footage, commercial product performance, macOS, Windows or hosted permissions were tested in this review.
+The [native workflow](OML-HANDOVER.md) also builds an embedded package, reuses identities from the parent revision, verifies briefs and restores a selection. The [local review service](../services/studio/README.md) adds offline project pins, shot and caption search, browser approvals, read-only storage access and conflict handling. See the [test results and remaining gates](IMPLEMENTATION-STATUS.md). The schedule below is the original planning estimate. Delivery state is recorded per backlog item.
 
 **Why this matters.** In [three earlier synthetic handovers](../integrations/oml/field-guide-results.json), an unavailable declared dependency blocked each job. When a required edge was omitted, all three inventories could pass while losing an XMP, caption or archive note. The product must compare a plan with a separately agreed job brief and inspect the actual edit where supported. Display separate results for list validity, declared coverage, bytes verified, references checked and application playback. An unperformed check stays unknown.
 
@@ -111,11 +109,11 @@ The earlier v1 plan predated native `.ml`. Keep its field tests and governance b
 - **0.9 freeze.** Require an outside reader and exporter exchanging both ways, three independent authorized handovers in photography, editorial and preservation, a real 50–100 GB mixed project and two operating systems including one outside Linux. Resolve identifiers, compatibility, governance and rights. Track these in the [pilot records](../standards/open-media-list/governance/PILOT.md).
 - **1.0 candidate and release.** Freeze examples, compatibility matrix and signed-off release inventory. Allow at least 30 days for public review. Restart on behavioral change. Require both maintainers to approve the same digest, then release a standalone kit with known limits and a maintenance policy. Hosted features never gate the format.
 
-## 6. How to land the proposal
+## 6. How to review and release the branch
 
 1. Review the local branch against `e70e409f0613850861dc7ec21a3e596b7defa6f8`. The import is a snapshot of both supplied kits. Original archives remain intact. Preserve any independent upstream history if a canonical OML Git repository is later designated.
 2. Keep OML's Rust directory excluded from the root Cargo workspace so that both lockfiles remain usable. Run the [separate CI checks](../.github/workflows/oml.yml) alongside existing app tests. Verify a fresh extraction with Git and networking absent at runtime.
 3. Resolve [publication rights](../standards/open-media-list/governance/CHARTER.md#rights-review-before-distribution) before pushing to the public repository. Review the app package contents. Keep desktop tags under `desktop-v*`, existing Python releases under `v*` and future standard releases under `oml-v*`. A standard tag must never trigger an app publication.
-4. Land the self-contained standard, bridge and product work as independently reviewable changes. The first two can be removed without migrating any Kehpt databases or changing media. For later schema changes, back up before migration, rehearse rollback and retain the previous exporter until round trips pass.
+4. Land the self-contained standard, bridge and product work as independently reviewable changes. The workspace uses a separate database. Revert the native adapter and its Cargo path dependency before removing the library. For later schema changes, back up before migration, rehearse rollback and retain the previous exporter until round trips pass.
 
 **Success measure** · Count accepted handovers that a second operator can verify and reopen using an agreed checklist without needing the sender's database or service. Record failures and time spent alongside the success rate.

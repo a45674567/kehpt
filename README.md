@@ -8,7 +8,9 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 ## Development preview
 
-[Open Media List](standards/open-media-list/README.md) · [Album handover prototype](integrations/oml/README.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
+[Open Media List](standards/open-media-list/README.md) · [Native handover](docs/OML-HANDOVER.md) · [Run the review demo](services/studio/README.md) · [Implementation status](docs/IMPLEMENTATION-STATUS.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
+
+These development features require this branch. The release downloads below predate the OML integration.
 
 ## Install Kehpt
 

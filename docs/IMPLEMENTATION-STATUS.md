@@ -1,0 +1,69 @@
+# Kehpt and Open Media List implementation review
+
+**Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. No GitHub push, deployment, outgoing invitation, Slack message or provider write was performed.
+
+[Try the native workflow](OML-HANDOVER.md) · [Run the browser demo](../services/studio/README.md) · [Inspect 39 work items](KEHPT-OML-BACKLOG.csv) · [Original release sequence](KEHPT-OML-ROADMAP.md)
+
+## What can be used now
+
+1. **Send.** Gather a pinned album or write a local job brief specifying originals and companions. Export a standalone package with Kehpt. Reuse a previous revision to retain stable IDs. A receipt alone creates a flat inventory.
+2. **Receive.** Inspect the graph, compare an independent brief, verify the copies, find moved media by digest and recover to a new directory. The standard and readers work without Git, Kehpt or a service.
+3. **Review.** Pin an authorized package in a private workspace. Generate proxies and waveforms, search cuts and timed text, compare shot colors, issue a scoped local invitation, leave comments and approve a specific version.
+4. **Leave.** Export the whole approved package and non-internal feedback, restore a prior version, or copy the workspace for recovery. Local decisions remain tied to the original revision. New revisions do not inherit approvals.
+
+The [sample clip and captions](../examples/oml-review/Project.ml) demonstrate the complete two-file package. The fixture was produced by FFmpeg and contains synthetic material only.
+
+## Evidence by milestone
+
+The [backlog](KEHPT-OML-BACKLOG.csv) records 7 locally verified items, 19 partial implementations, 10 external gates, 2 open items and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
+
+| Milestone | Evidence obtained | Main remaining release condition |
+|---|---|---|
+| M0 · Repository | Separate Cargo lockfiles, independent kit extraction, native build and local Python source/wheel builds | Rights review, hosted CI and rollback on supported hardware |
+| M1 · Handover | Rust library, CLI and desktop integration. Two synthetic photos, resealed omissions, moved media, relink, renamed Unicode, conflict and resume cases | Automatic persistent catalogue mapping, removable-drive fault trials and desktop usability |
+| M2 · Find and deliver | Two-shot caption search, waveform, proxy, color matching, metadata and CSV view. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, VFR, consented video identity work, Resolve and Lightroom reopening |
+| M3 · Review | Browser comments, marked regions, public and staff scope, password, approval, sign-out, revocation, range requests, offline exit and mock notification | External hosting, policy inheritance, attachments, live provider integration and independent security assessment |
+| M4 · Storage | Verified local and rclone-alias pulls, byte budget, partial-download retry, isolated backup recovery, generic marker CSV | Live NAS and S3, managed billing, provider multipart faults and editor exchange |
+| M5 · Drive | Read-only mount command planning, isolated cache configuration, HTTP byte ranges and FFmpeg playback | No FUSE device available. Actual mounts, eviction, simultaneous drives, dropped frames and OS tests remain |
+| M6 · Writes and identity | Snapshot conflict retention, stale-head refusal, recovery after interrupted database commit, simulated bearer validation and SCIM account disable | Shared filesystem writes, lock and power-loss trials, live SSO, full SCIM, SAML and operational audits |
+| OML · Standards | Existing 0.5 grammar retained. Optional 0.5.1 repository tooling still runs. Candidate companion guidance and a public Rust library interface added | Independent implementation, stewardship, publication rights, pilots, freeze and review |
+
+## Local test record
+
+Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
+
+| Check | Observed result |
+|---|---|
+| Rust workspace including native CLI and desktop | 208 passed, 19 ignored by the existing configuration. Native build, desktop engine pairing and Clippy with warnings denied passed |
+| Native gather and job integration | 5 gather and 5 native tests passed. Cases include unsafe paths, reuse, omitted edges, content mismatch and unsupported filenames |
+| Optional service | 7 tests passed. Includes isolated issuer and provisioning, changed parent, interrupted publish, backup, revocation, sharing scope, saved search, read ranges and rclone alias |
+| Browser | Chromium at 390 and 1,280 pixels tested media loading, comment, approval and sign-out with light/high-contrast and dark profiles |
+| Standalone OML | Python conformance 106/106. Node and C++ 85/85 each. Rust 3/3. Four readers agreed across 95 exchange fixtures and 40 rewrite routes |
+| Additional OML checks | 46 Python tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
+| Packaging | The Python wheel omits OML and the workspace. The source distribution includes the required Rust dependency. The app links that library. All publication rights remain subject to review |
+
+The review website uses FastAPI and a loopback listener. Its HTTPX test client emitted a deprecation warning. The cases completed successfully. This is a local tool for trusted operators. It has no hardened Internet ingress. Do not present it as a production sharing service.
+
+## Reproduce the main checks
+
+Use Python 3.11 or newer on Linux, a stable Rust toolchain with Clippy, Node, FFmpeg, rclone and an isolated virtual environment. The optional browser script also requires Playwright and Chromium. Set `KEHPT_BIN` when using a custom Cargo target directory.
+
+```sh
+cargo build --locked -p kehpt -p kehpt-desktop
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --manifest-path standards/open-media-list/rust/Cargo.toml
+python3 -B -S integrations/oml/test_gather.py -v
+python3 -B -S integrations/oml/test_native.py -v
+python3 -m pip install -r services/studio/identity-requirements.txt
+python3 -m unittest discover -s services/studio -v
+python3 services/studio/demo.py --check
+python3 -m pip install playwright
+python3 services/studio/test_browser.py
+```
+
+For independent reader testing see the [exchange harness](../standards/open-media-list/exchange/README.md). The [pilot protocol](../standards/open-media-list/governance/PILOT.md) still needs an outside reader/exporter, three authorized teams, a real 50–100 GB project and at least two operating systems including one outside Linux. The candidate then needs a minimum 30-day review and approval by both maintainers on the same digest. The current implementation does not satisfy these external conditions.
+
+## Next decision
+
+Test the native handover in the three real workflows before taking on hosted storage commitments. A required file silently omitted from any accepted job blocks promotion. Compare active preparation time, bytes transferred, interventions and verified editor reopen results against existing practice. Keep writable mounts disabled until acknowledged saves survive disconnect, stale-writer, power-loss and full-disk trials.
