@@ -7,8 +7,10 @@ import sys
 from getpass import getpass
 from pathlib import Path
 
+import catalogue
 import media
 import review
+import timing
 from store import Vault
 
 
@@ -49,6 +51,12 @@ def main():
     command(
         "checkout", "Restore an immutable revision to a new folder", "rev", "output"
     )
+    p = command(
+        "locate", "Map a proxy millisecond to its original frame", "rev", "file", "ms"
+    )
+    p.add_argument(
+        "--png", type=Path, help="Decode the verified original frame into a new PNG"
+    )
     command("index", "Render web previews, waveform and shot times", "rev")
     command(
         "annotate", "Load approved metadata and timed segments", "rev", "file", "json"
@@ -64,12 +72,28 @@ def main():
         "left",
         "right",
     )
+    command("metadata", "Inspect local metadata sources and conflicts", "rev", "file")
+    p = command(
+        "share-fields",
+        "Preview, approve or revoke fields for local shared views",
+        "rev",
+        "file",
+    )
+    selection = p.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--fields", nargs="+")
+    selection.add_argument("--clear", action="store_true")
+    p.add_argument("--expect", help="Approve the exact values in this preview token")
     p = command("search", "Local search across text, tags, metadata and shots", "rev")
     p.add_argument("--query", default="")
     p.add_argument("--fields", nargs="+")
     p.add_argument("--view")
     p.add_argument("--save")
-    p.add_argument("--csv")
+    p.add_argument(
+        "--csv", help="New output file. Local views can include private data"
+    )
+    p.add_argument(
+        "--shared", action="store_true", help="Search only fields approved for sharing"
+    )
     p = command("invite", "Create a scoped review invitation", "rev")
     p.add_argument("--files", nargs="+", required=True)
     p.add_argument(
@@ -122,12 +146,23 @@ def main():
             result = v.check(a.rev)
         case "checkout":
             result = v.checkout(a.rev, a.output)
+        case "locate":
+            result = timing.locate(v, a.rev, a.file, int(a.ms))
+            if a.png:
+                timing.save_frame(v, result, a.png)
+                result["png"] = str(a.png)
         case "index":
             result = media.index(v, a.rev)
         case "annotate":
             result = media.annotate(v, a.rev, a.file, a.json)
+        case "metadata":
+            result = catalogue.metadata(v, a.rev, a.file)
+        case "share-fields":
+            result = catalogue.share(v, a.rev, a.file, a.fields, a.expect, a.clear)
         case "search":
-            result = media.search(v, a.rev, a.query, a.save, a.view, a.fields, a.csv)
+            result = media.search(
+                v, a.rev, a.query, a.save, a.view, a.fields, a.csv, shared=a.shared
+            )
         case "invite":
             result = review.invite(
                 v,
@@ -171,6 +206,8 @@ def main():
             )
             return
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if a.cmd == "index" and result["failed"]:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

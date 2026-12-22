@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import identity
+import timing
 from media import write_csv
 from store import HERE, audit, require, sha, write
 
@@ -48,7 +49,7 @@ def invite(
                 "SELECT info FROM assets WHERE rev=? AND fid=?", (rev, fid)
             ).fetchone()
             require(
-                r and "render" in json.loads(r[0]),
+                r and "render" in json.loads(r[0]) and "artifacts" in json.loads(r[0]),
                 "Index each selected file before inviting",
             )
         if subject:
@@ -403,7 +404,7 @@ def app(vault):
             if not name:
                 deny()
             path = vault.root / "renders" / info["render"] / name
-            if not path.is_file():
+            if not timing.verified(path, info.get("artifacts", {}).get(name)):
                 deny()
             if kind == "download":
                 audit(db, g["id"], "proxy", fid)

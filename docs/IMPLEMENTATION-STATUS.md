@@ -2,7 +2,7 @@
 
 **Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. No GitHub push, deployment, outgoing invitation, Slack message or provider write was performed.
 
-[Try the native workflow](OML-HANDOVER.md) · [Run the browser demo](../services/studio/README.md) · [Inspect 39 work items](KEHPT-OML-BACKLOG.csv) · [Original release sequence](KEHPT-OML-ROADMAP.md)
+[Try the native workflow](OML-HANDOVER.md) · [Check metadata and frame timing](OML-MEDIA.md) · [Run the browser demo](../services/studio/README.md) · [Inspect 39 work items](KEHPT-OML-BACKLOG.csv) · [Original release sequence](KEHPT-OML-ROADMAP.md)
 
 ## What can be used now
 
@@ -15,13 +15,13 @@ The [sample clip and captions](../examples/oml-review/Project.ml) demonstrate th
 
 ## Evidence by milestone
 
-The [backlog](KEHPT-OML-BACKLOG.csv) records 8 locally verified items, 18 partial implementations, 10 external gates, 2 open items and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
+The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 16 partial implementations, 10 external gates, 2 open items and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
 
 | Milestone | Evidence obtained | Main remaining release condition |
 |---|---|---|
 | M0 · Repository | Separate Cargo lockfiles, independent kit extraction, native build and local Python source/wheel builds | Rights review, hosted CI and rollback on supported hardware |
 | M1 · Handover | Catalogue identities, concurrent export checks, desktop confirmation, moved media, Unicode mapping and verified resume with missing originals | Removable-drive fault trials, power loss, desktop usability and accessibility |
-| M2 · Find and deliver | Two-shot caption search, waveform, proxy, color matching, metadata and CSV view. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, VFR, consented video identity work, Resolve and Lightroom reopening |
+| M2 · Find and deliver | Conflicting metadata, approved CSV fields, interrupted encoding, frame maps and an eight-clip retrieval check. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, camera codec trials, consented video identity work, Resolve and Lightroom reopening |
 | M3 · Review | Browser comments, marked regions, public and staff scope, password, approval, sign-out, revocation, range requests, offline exit and mock notification | External hosting, policy inheritance, attachments, live provider integration and independent security assessment |
 | M4 · Storage | Verified local and rclone-alias pulls, byte budget, partial-download retry, isolated backup recovery, generic marker CSV | Live NAS and S3, managed billing, provider multipart faults and editor exchange |
 | M5 · Drive | Read-only mount command planning, isolated cache configuration, HTTP byte ranges and FFmpeg playback | No FUSE device available. Actual mounts, eviction, simultaneous drives, dropped frames and OS tests remain |
@@ -30,13 +30,14 @@ The [backlog](KEHPT-OML-BACKLOG.csv) records 8 locally verified items, 18 partia
 
 ## Local test record
 
-The latest pass rebuilt the native binaries and reran the Rust workspace, Clippy and 17 handover tests. The desktop checks exercised the preview and keyboard focus at 360 and 1,180 logical pixels in light and dark themes with increased text contrast. Browser, optional services, packaging and standalone suite results below are from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
+The latest Linux pass ran Studio with ExifTool 13.25 and FFmpeg 7.1.5, the loopback browser review, 17 native integration tests and 106 Python conformance cases. The Rust workspace build, desktop tests, packaging and additional independent reader checks are recorded from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
 
 | Check | Observed result |
 |---|---|
 | Rust workspace including native CLI and desktop | 211 passed, 19 ignored by the existing configuration. Native build, desktop engine pairing and Clippy with warnings denied passed |
 | Native gather and job integration | 5 gather, 5 direct album and 7 native tests passed. Coverage includes old catalogue upgrades, rescans, wrong bytes with matching size and time, concurrent exports, stale approvals, recovery and missing dependencies |
-| Optional service | 7 tests passed. Includes isolated issuer and provisioning, changed parent, interrupted publish, backup, revocation, sharing scope, saved search, read ranges and rclone alias |
+| Optional service | 19 tests passed. Includes embedded metadata conflicts, field approval, variable-rate frame lookup, interrupted encoding, cache integrity, search ranking, identity, backup, revocation and rclone alias |
+| Search evaluation | [Four queries on eight synthetic clips](OML-MEDIA.md) with 20 repetitions per query. Mean precision at five was 1.00 after the text ranking fix. See [raw counts and latencies](OML-SEARCH-CHECKS.json) |
 | Browser | Chromium at 390 and 1,280 pixels tested media loading, comment, approval and sign-out with light/high-contrast and dark profiles |
 | Standalone OML | Python conformance 106/106. Node and C++ 85/85 each. Rust 3/3. Four readers agreed across 95 exchange fixtures and 40 rewrite routes |
 | Additional OML checks | 46 Python tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
@@ -46,7 +47,7 @@ The review website uses FastAPI and a loopback listener. Its HTTPX test client e
 
 ## Reproduce the main checks
 
-Use Python 3.11 or newer on Linux, a stable Rust toolchain with Clippy, Node, FFmpeg, rclone and an isolated virtual environment. The optional browser script also requires Playwright and Chromium. Set `KEHPT_BIN` when using a custom Cargo target directory.
+Use Python 3.11 or newer on Linux, a stable Rust toolchain with Clippy, Node, FFmpeg, FFprobe, ExifTool, rclone and an isolated virtual environment. The optional browser script also requires Playwright and Chromium. Set `KEHPT_BIN` when using a custom Cargo target directory.
 
 ```sh
 cargo build --locked -p kehpt -p kehpt-desktop
@@ -59,6 +60,7 @@ python3 -B -S integrations/oml/test_native.py -v
 python3 -m pip install -r services/studio/identity-requirements.txt
 python3 -m unittest discover -s services/studio -v
 python3 services/studio/demo.py --check
+python3 services/studio/evaluate.py --synthetic --runs 20
 python3 -m pip install playwright
 python3 services/studio/test_browser.py
 ```

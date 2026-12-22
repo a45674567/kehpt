@@ -43,8 +43,9 @@ jobs:
       - name: Test the optional local workspace
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg rclone
+          sudo apt-get install -y ffmpeg rclone libimage-exiftool-perl
           python3 -m venv "$RUNNER_TEMP/oml-env"
           "$RUNNER_TEMP/oml-env/bin/python" -m pip install -r services/studio/identity-requirements.txt
           "$RUNNER_TEMP/oml-env/bin/python" -m unittest discover -s services/studio -v
           "$RUNNER_TEMP/oml-env/bin/python" services/studio/demo.py --check
+          "$RUNNER_TEMP/oml-env/bin/python" services/studio/evaluate.py --synthetic --runs 2

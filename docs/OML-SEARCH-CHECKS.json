@@ -1,0 +1,145 @@
+{
+  "scope": "Synthetic regression fixture on Linux. Four unique queries, 20 measured repetitions each, one warm-up per query. No production extrapolation.",
+  "before": {
+    "videos": 8,
+    "repetitions": 20,
+    "methods": {
+      "text": {
+        "queries": 2,
+        "samples": 40,
+        "meanPrecisionAt5": 0.9,
+        "p50Ms": 0.399,
+        "p95Ms": 0.707
+      },
+      "visual": {
+        "queries": 2,
+        "samples": 40,
+        "meanPrecisionAt5": 1.0,
+        "p50Ms": 65.027,
+        "p95Ms": 94.998
+      }
+    },
+    "cases": [
+      {
+        "case": 1,
+        "method": "text",
+        "returned": 5,
+        "relevant": 6,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 0.8333333333333334,
+        "firstRelevantRank": 1,
+        "p95Ms": 0.707,
+        "mappedMoments": 5
+      },
+      {
+        "case": 2,
+        "method": "text",
+        "returned": 5,
+        "relevant": 5,
+        "matches": 4,
+        "precisionAt5": 0.8,
+        "recallAt5": 0.8,
+        "firstRelevantRank": 1,
+        "p95Ms": 0.577,
+        "mappedMoments": 5
+      },
+      {
+        "case": 3,
+        "method": "visual",
+        "returned": 5,
+        "relevant": 6,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 0.8333333333333334,
+        "firstRelevantRank": 1,
+        "p95Ms": 75.691,
+        "mappedMoments": 5
+      },
+      {
+        "case": 4,
+        "method": "visual",
+        "returned": 5,
+        "relevant": 5,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 1.0,
+        "firstRelevantRank": 1,
+        "p95Ms": 94.998,
+        "mappedMoments": 5
+      }
+    ],
+    "dataset": "Synthetic two-shot clips, controlled CPU test"
+  },
+  "after": {
+    "videos": 8,
+    "repetitions": 20,
+    "methods": {
+      "text": {
+        "queries": 2,
+        "samples": 40,
+        "meanPrecisionAt5": 1.0,
+        "p50Ms": 0.434,
+        "p95Ms": 1.551
+      },
+      "visual": {
+        "queries": 2,
+        "samples": 40,
+        "meanPrecisionAt5": 1.0,
+        "p50Ms": 59.361,
+        "p95Ms": 75.057
+      }
+    },
+    "cases": [
+      {
+        "case": 1,
+        "method": "text",
+        "returned": 5,
+        "relevant": 6,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 0.8333333333333334,
+        "firstRelevantRank": 1,
+        "mappedMoments": 5,
+        "p95Ms": 0.484
+      },
+      {
+        "case": 2,
+        "method": "text",
+        "returned": 5,
+        "relevant": 5,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 1.0,
+        "firstRelevantRank": 1,
+        "mappedMoments": 5,
+        "p95Ms": 1.621
+      },
+      {
+        "case": 3,
+        "method": "visual",
+        "returned": 5,
+        "relevant": 6,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 0.8333333333333334,
+        "firstRelevantRank": 1,
+        "mappedMoments": 5,
+        "p95Ms": 71.932
+      },
+      {
+        "case": 4,
+        "method": "visual",
+        "returned": 5,
+        "relevant": 5,
+        "matches": 5,
+        "precisionAt5": 1.0,
+        "recallAt5": 1.0,
+        "firstRelevantRank": 1,
+        "mappedMoments": 5,
+        "p95Ms": 75.874
+      }
+    ],
+    "dataset": "Synthetic two-shot clips, controlled CPU test"
+  }
+}

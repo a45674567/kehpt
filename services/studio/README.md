@@ -10,6 +10,10 @@ python3 -m venv .venv
 
 Open the temporary loopback invitation printed by the command. Choose **Open review**, play the clip, mark an area, add a time-range comment and approve. Demo data is temporary. `--check` exercises indexing and verification without starting the server. The checked-in example has no real client information.
 
+## Find and deliver media
+
+See the [media guide and measured results](../../docs/OML-MEDIA.md) for reviewed CSV export, metadata precedence, reindexing older workspaces, variable-rate lookup and the search evaluation. Existing saved views remain operator-only unless created with `--shared`. Reindex old workspaces before reviewing media. The new preview checks require integrity records.
+
 ## Keep a project
 
 Use a private directory outside the checkout. The following examples assume an activated virtual environment. The local `publish` operation stores a verified snapshot without uploading it.
@@ -23,7 +27,8 @@ FILE=urn:uuid:16c27a45-bb89-48f0-8e4c-3efb8b2bb55b
 studio index "$REV"
 studio annotate "$REV" "$FILE" examples/oml-source/metadata.json
 studio search "$REV" --query timing --save Captions --fields fid start_ms end_ms body
-studio search "$REV" --view Captions --csv results.csv
+studio search "$REV" --view Captions --csv local-results.csv
+studio locate "$REV" "$FILE" 3200 --png Timing.png
 studio similar "$REV" examples/oml-source/Sequence.mp4 --at 4
 studio invite "$REV" --files "$FILE" --role approver --hours 2 --password --title "Timing review"
 studio serve
@@ -32,7 +37,7 @@ studio serve
 The invitation returns an ID and a secret fragment. Append the fragment, including its hash sign, to `http://127.0.0.1:8765/` on this computer. Use separate browser profiles for simultaneous reviewers. Keep passwords and invitations private. The server accepts loopback only. No public access, remote identity provider or cloud subscription is configured.
 
 - **Index** derives posters, streaming proxies, waveform images for clips with audio, shot times, and technical tags. ExifTool adds local EXIF/IPTC/XMP when installed. Similarity compares 8×8 RGB samples from up to 120 shot starts. Color resemblance is a rough ranking. This pilot does not identify people. Caption and speech spans come from an approved JSON file. The desktop's existing speech and visual model features remain separate.
-- **Annotate** replaces local non-shot spans and typed custom fields for that version. Input times are seconds. Review events use milliseconds. No claim of frame-accurate variable-rate conform is made. Proxies and renders are local derivations. The review page does not display private catalogue fields.
+- **Annotate** replaces local metadata overrides, non-shot spans and typed custom fields for that version. Input times are seconds. Review events use milliseconds. No claim of frame-accurate variable-rate conform is made. Proxies and renders are local derivations. The review page does not display private catalogue fields.
 - **Permissions** apply to the exact selected IDs and one revision. A viewer plays previews. Reviewers can reply and mark regions. Approvers record decisions. Staff can post internal notes. Original access and an explicit proxy download button require separate options. Anything a recipient can play can also be recorded. Revocation blocks subsequent server requests, with no recall of previously delivered bytes.
 - **Review** keeps decision history by revision, file, checksum and invitation. Select **Refresh** to load other comments. `studio access grant ID disable` revokes sessions. Re-enable with `enable`. `studio feedback "$REV" events.json` omits internal conversations. Add `--internal` only for trusted operators or `--markers` for generic CSV timing exchange. Keep the JSON to retain annotations and links. No native Premiere plug-in is bundled.
 - **Automation** keeps a private audit history and queues non-internal event references. `studio notify` sends to one operator-configured HTTPS endpoint using `KEHPT_WEBHOOK_URL` and a secret of at least 32 characters in `KEHPT_SIGNING_KEY`. Optional `--slack` changes the payload format. The receiver must check the SHA-256 HMAC of the exact body and deduplicate the event ID. There is one shared queue and delivery is at least once. Do not use this command without permission to send. The automated tests do not send messages.
