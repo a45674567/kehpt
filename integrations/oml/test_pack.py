@@ -139,6 +139,25 @@ class Exchange(unittest.TestCase):
                 if path.is_file():
                     self.assertEqual(path.read_bytes(), (rebuilt / "data" / path.relative_to(DATA)).read_bytes())
 
+    def test_three_readers_select_the_same_photo_and_companions(self):
+        shoot, target = self.work / "shoot", self.work / "pkg"
+        (shoot / ".greycard").mkdir(parents=True)
+        for name in ("a.CR3", "a.jpg", "a.xmp", ".greycard/a.CR3.gcd",
+                     "a.CR3.gcd.other", "a.jpg.gcd", "orphan.gcd"):
+            (shoot / name).write_bytes(name.encode())
+        cli("pack", "inventory", shoot, target, "--photo-sidecars", integrated=True)
+        manifest = target / "Project.ml"
+        graph = oml.load(manifest)
+        for photo, count in (("data/a.CR3", 4), ("data/a.jpg", 3)):
+            with self.subTest(photo=photo):
+                rust = cli("plan", manifest, "--select", photo)
+                self.assertEqual(rust.pop("formatVersion"), "0.5")
+                self.assertEqual(len(rust["selected"]), count)
+                self.assertEqual(rust, oml.inventory(graph, photo))
+                node = json.loads(subprocess.check_output(
+                    ["node", KIT / "node/read.mjs", manifest, photo], timeout=30))
+                self.assertEqual(node, {k: rust[k] for k in node})
+
     def test_remaps_match_python_for_case_and_prefix_conflicts(self):
         folder = self.work / "input"
         paths = ["A", "a/image.jpg", "CARD/source.tif", "card", "c.mov", "C.mov",

@@ -21,7 +21,7 @@ use std::{
 
 #[derive(Subcommand)]
 pub enum Pack {
-    /// Copy every regular file in a trusted folder as a generic document.
+    /// Copy every regular file in a trusted folder. Defaults to generic documents.
     Inventory {
         source: PathBuf,
         output: PathBuf,
@@ -30,6 +30,12 @@ pub enum Pack {
             default_value = "Rights unspecified. Obtain permission from the rights holder."
         )]
         terms: String,
+        /// Designate supported photos as originals and require matching Greycard and XMP files.
+        #[arg(long)]
+        photo_sidecars: bool,
+        /// Preview names, roles and byte counts without copying or hashing media.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Check all embedded bytes and write a child list pointing at the original data directory.
     Detach { list: PathBuf, output: PathBuf },
@@ -42,7 +48,17 @@ pub enum Pack {
     },
 }
 
-fn names(source: &Path) -> Result<Vec<String>> {
+pub(super) struct Entry {
+    pub name: String,
+    pub path: String,
+    size: u64,
+    fid: String,
+    pub asset: String,
+    pub role: &'static str,
+    pub requires: Vec<usize>,
+}
+
+fn names(source: &Path) -> Result<Vec<(String, u64)>> {
     let mut pending = vec![PathBuf::new()];
     let mut files = Vec::new();
     let mut count = 0;
@@ -69,11 +85,12 @@ fn names(source: &Path) -> Result<Vec<String>> {
                 FileType::Directory => pending.push(name),
                 FileType::RegularFile if meta.st_nlink == 1 => {
                     ensure!(files.len() < 10_000, "Too many inventory files");
-                    files.push(
+                    files.push((
                         name.into_os_string()
                             .into_string()
                             .map_err(|_| anyhow::anyhow!("Expected UTF-8 names"))?,
-                    );
+                        u64::try_from(meta.st_size)?,
+                    ));
                 }
                 _ => anyhow::bail!("Inventory requires regular, unlinked inputs"),
             }
@@ -144,39 +161,87 @@ fn verified(rows: &mut Vec<Row>, fid: &str, path: &str, detach: bool) -> Value {
     json!({"copy":copy,"path":path,"store":store,"checkedAt":at})
 }
 
-fn inventory(root: &Path, stage: &Path, terms: &str, log: &mut Value) -> Result<()> {
-    let mut rows = Vec::new();
+fn prepare(root: &Path, photos: bool, dry_run: bool, log: &mut Value) -> Result<Vec<Entry>> {
     let mut used = BTreeSet::new();
-    let mut mapped_count = 0;
+    let mut entries = Vec::new();
+    let mut total = 0_u64;
+    for (name, size) in names(root)? {
+        total = total.checked_add(size).context("Inventory size overflow")?;
+        entries.push(Entry {
+            path: mapped(&name, &mut used)?,
+            name,
+            size,
+            fid: id(),
+            asset: id(),
+            role: "document",
+            requires: Vec::new(),
+        });
+    }
+    if photos {
+        super::photos::link(&mut entries, log);
+    }
+    log["mappedNames"] = json!(entries.iter().filter(|e| e.path[5..] != e.name).count());
+    if dry_run || photos {
+        log["bytes"] = json!(total);
+        log["inventory"] = Value::Array(
+            entries
+                .iter()
+                .map(|e| json!({"name":e.name,"path":e.path,"size":e.size,"role":e.role}))
+                .collect(),
+        );
+    }
+    Ok(entries)
+}
+
+fn inventory(
+    root: &Path,
+    stage: &Path,
+    terms: &str,
+    entries: &[Entry],
+    log: &mut Value,
+) -> Result<()> {
+    let mut rows = Vec::new();
     let mut checks = Vec::new();
-    for name in names(root)? {
-        let path = mapped(&name, &mut used)?;
-        let source = files::open(root, Path::new(&name))?;
-        let size = source.metadata()?.len();
-        let hashes = files::copy_open(source, stage, Path::new(&path), size, false)?;
-        let owner = id();
-        let fid = id();
-        rows.push(Row::new("asset", &owner, &[("name", &name)]));
+    let mut assets = BTreeSet::new();
+    for e in entries
+        .iter()
+        .filter(|e| e.role != "sidecar")
+        .chain(entries.iter().filter(|e| e.role == "sidecar"))
+    {
+        if assets.insert(&e.asset) {
+            rows.push(Row::new("asset", &e.asset, &[("name", &e.name)]));
+        }
+    }
+    for e in entries {
+        let source = files::open(root, Path::new(&e.name))?;
+        let hashes = files::copy_open(source, stage, Path::new(&e.path), e.size, false)?;
         let mut file = Row::new(
             "file",
-            &fid,
+            &e.fid,
             &[
-                ("asset", &owner),
-                ("name", &name),
-                ("path", &path),
-                ("size", &size.to_string()),
+                ("asset", &e.asset),
+                ("name", &e.name),
+                ("path", &e.path),
+                ("size", &e.size.to_string()),
                 ("sha256", &hashes.sha256),
-                ("role", "document"),
+                ("role", e.role),
                 ("mime", "application/octet-stream"),
             ],
         );
-        if path[5..] != name {
-            file.add("sourcePath", &name);
-            mapped_count += 1;
+        if e.path[5..] != e.name {
+            file.add("sourcePath", &e.name);
+        }
+        for &j in &e.requires {
+            file.add("requires", &entries[j].fid);
         }
         rows.push(file);
-        checks.push(verified(&mut rows, &fid, &path, false));
+        checks.push(verified(&mut rows, &e.fid, &e.path, false));
     }
+    let description = if log.get("photos").is_some() {
+        "Photo inventory with matched Greycard and XMP companions. Other dependencies have not been assessed."
+    } else {
+        "Flat inventory. Edit dependencies have not been assessed."
+    };
     rows.insert(
         0,
         Row::new(
@@ -184,10 +249,7 @@ fn inventory(root: &Path, stage: &Path, terms: &str, log: &mut Value) -> Result<
             &id(),
             &[
                 ("name", "Local inventory"),
-                (
-                    "description",
-                    "Flat inventory. Edit dependencies have not been assessed.",
-                ),
+                ("description", description),
                 ("license", terms),
                 ("published", &now()),
                 ("revision", &id()),
@@ -197,7 +259,6 @@ fn inventory(root: &Path, stage: &Path, terms: &str, log: &mut Value) -> Result<
     );
     files::write(stage, "Project.ml", &model::encode_rows(&rows)?)?;
     log["storedChecks"] = Value::Array(checks);
-    log["mappedNames"] = json!(mapped_count);
     Ok(())
 }
 
@@ -277,7 +338,7 @@ fn repack(
             );
             files::transfer(root, None, &list)?;
         } else {
-            transfer::process(&list, &raw, None, &stores, Some(stage), log)?;
+            transfer::process(&list, &raw, None, &stores, Some(stage), false, log)?;
         }
         derive(&raw, &list, stage, detach, log)?;
         ensure!(read(path)? == raw, "Source list changed during repack");
@@ -293,12 +354,23 @@ impl Pack {
             | Self::Embed { output, .. } => std::path::absolute(output)?,
         };
         let result = match self {
-            Self::Inventory { source, terms, .. } => {
+            Self::Inventory {
+                source,
+                terms,
+                photo_sidecars,
+                dry_run,
+                ..
+            } => {
                 let root = std::path::absolute(source)?
                     .components()
                     .collect::<PathBuf>();
+                let entries = prepare(&root, *photo_sidecars, *dry_run, &mut log)?;
+                if *dry_run {
+                    log["dryRun"] = json!(true);
+                    return Ok(log);
+                }
                 files::publish(&root, &output, |stage| {
-                    inventory(&root, stage, terms, &mut log)
+                    inventory(&root, stage, terms, &entries, &mut log)
                 })
             }
             Self::Detach { list, .. } => repack(list, &output, &[], true, &mut log),

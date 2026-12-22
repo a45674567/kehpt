@@ -139,10 +139,12 @@ fn check_one(
     choice: &Choice,
     stores: &Stores,
     stage: Option<&Path>,
+    layout: &BTreeMap<String, String>,
     log: &mut Value,
 ) -> Result<()> {
     let f = choice.record;
     let path = f.get("path");
+    let target = Path::new(layout.get(path).map_or(path, String::as_str));
     let alias = choice.copy.get("store");
     let key = choice.copy.get("key");
     let source = files::open(&stores.roots[alias], Path::new(key));
@@ -164,7 +166,7 @@ fn check_one(
     let extra = !f.get("sha512").is_empty();
     let size = f.get("size").parse()?;
     let result = if let Some(root) = stage {
-        files::stage_open(root, Path::new(path), |sink| {
+        files::stage_open(root, target, |sink| {
             (stores.stream)(path, file, size, extra, sink)
         })
     } else {
@@ -198,7 +200,7 @@ fn check_one(
         .context("Missing observations")?
         .push(checked);
     if let Some(root) = stage {
-        if let Err(error) = files::open(root, Path::new(path))
+        if let Err(error) = files::open(root, target)
             .and_then(|staged| files::digest(staged, size, extra, std::io::sink()))
             .and_then(|saved| saved.check(f))
         {
@@ -219,10 +221,16 @@ pub(super) fn process(
     selection: Option<&str>,
     stores: &Stores,
     stage: Option<&Path>,
+    photo_layout: bool,
     log: &mut Value,
 ) -> Result<()> {
     let rows = model::ordered_rows(raw)?;
     let items = selected(list, &rows, &list.plan(selection)?)?;
+    let layout = if photo_layout {
+        super::photos::layout(&items, selection.context("Select a photo")?, log)?
+    } else {
+        BTreeMap::new()
+    };
     let choices = choose(&items, stores, log);
     if stage.is_some() {
         ensure!(
@@ -231,7 +239,7 @@ pub(super) fn process(
         );
     }
     for choice in choices {
-        check_one(&choice, stores, stage, log)?;
+        check_one(&choice, stores, stage, &layout, log)?;
     }
     Ok(())
 }
@@ -261,7 +269,15 @@ impl Sources {
             let out = std::path::absolute(&opts.out)?;
             stores
                 .publish(&out, |stage| {
-                    process(&list, &raw, selection, &stores, Some(stage), &mut report)?;
+                    process(
+                        &list,
+                        &raw,
+                        selection,
+                        &stores,
+                        Some(stage),
+                        opts.photo_layout,
+                        &mut report,
+                    )?;
                     if let Some((edit, record)) = audit_edit {
                         let files = crate::files_in(&list);
                         let sizes = report["selected"]
@@ -296,7 +312,7 @@ impl Sources {
                     });
                 })
         } else {
-            process(&list, &raw, selection, &stores, None, &mut report)
+            process(&list, &raw, selection, &stores, None, false, &mut report)
         };
         finish(report, result)
     }
@@ -381,6 +397,7 @@ mod tests {
                 cases["selection"].as_str(),
                 &stores,
                 Some(stage),
+                false,
                 &mut report,
             )
         });

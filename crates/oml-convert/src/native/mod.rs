@@ -1,6 +1,7 @@
 //! Offline native package lifecycle. The reader validates framing, identities
 //! and dependency edges before any media location is opened.
 mod pack;
+mod photos;
 mod transfer;
 use crate::{
     files, files_in,
@@ -49,6 +50,9 @@ pub struct Recover {
     /// New directory under a trusted parent, outside every media tree.
     #[arg(long)]
     out: PathBuf,
+    /// Group one photo with its declared XMP and Greycard edits, including hidden copies.
+    #[arg(long, requires = "select", conflicts_with = "audit")]
+    photo_layout: bool,
     /// Audit required paths for a selected OTIO edit before publication.
     #[arg(long, requires = "select")]
     audit: bool,

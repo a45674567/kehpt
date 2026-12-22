@@ -235,3 +235,199 @@ fn partial_inputs_and_store_collisions_fail_before_publication() -> Result<()> {
     assert_eq!(fs::read_dir(temp.path())?.count(), 0);
     Ok(())
 }
+
+#[test]
+fn photo_preflight_and_selective_recovery_preserve_competing_edits() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let shoot = root.join("shoot");
+    fs::create_dir_all(shoot.join("A/.greycard"))?;
+    fs::create_dir_all(shoot.join("B"))?;
+    let wanted = [
+        "A/f.CR3",
+        "A/f.CR3.gcd",
+        "A/.greycard/f.CR3.gcd",
+        "A/.greycard/f.CR3.gcd.other",
+        "A/f.XMP",
+        "A/f.CR3.xmp",
+    ];
+    let others = [
+        "A/f.jpg",
+        "A/f.jpg.gcd",
+        "B/f.CR3",
+        "B/f.CR3.gcd",
+        "A/alone.gcd",
+    ];
+    for name in wanted.into_iter().chain(others) {
+        fs::write(shoot.join(name), name)?;
+    }
+    let package = root.join("package");
+    let mut cmd = cli();
+    cmd.args(["pack", "inventory"])
+        .arg(&shoot)
+        .arg(&package)
+        .arg("--photo-sidecars");
+    let preview = run(cmd.arg("--dry-run"), 0)?;
+    assert!(!package.exists());
+    assert_eq!(preview["photos"]["unmatched"], json!(["data/A/alone.gcd"]));
+    assert_eq!(preview["photos"]["shared"], json!(["data/A/f.XMP"]));
+    let notes = json!(["two-greycard-locations", "greycard-other", "multiple-xmp"]);
+    assert_eq!(preview["photos"]["groups"][0]["review"], notes);
+    let receipt = run(
+        cli()
+            .args(["pack", "inventory"])
+            .arg(&shoot)
+            .arg(&package)
+            .arg("--photo-sidecars"),
+        0,
+    )?;
+    assert_eq!(preview["inventory"], receipt["inventory"]);
+    assert_eq!(preview["photos"], receipt["photos"]);
+    let detached = root.join("detached");
+    run(
+        cli()
+            .args(["pack", "detach"])
+            .arg(package.join("Project.ml"))
+            .arg(&detached),
+        0,
+    )?;
+    let out = root.join("one");
+    let result = run(
+        cli()
+            .arg("recover")
+            .arg(detached.join("Project.ml"))
+            .args(["--select", "data/A/f.CR3", "--photo-layout", "--store"])
+            .arg(format!("media={}", package.join("data").display()))
+            .arg("--out")
+            .arg(&out),
+        0,
+    )?;
+    assert_eq!(result["photoLayout"]["review"], notes);
+    assert_eq!(result["verified"].as_array().unwrap().len(), wanted.len());
+    for name in wanted {
+        assert_eq!(fs::read_to_string(out.join("data").join(name))?, name);
+    }
+    for name in others {
+        assert!(!out.join("data").join(name).exists());
+    }
+    let flat = root.join("flat");
+    run(cli().args(["pack", "inventory"]).arg(&shoot).arg(&flat), 0)?;
+    let plan = run(
+        cli()
+            .arg("plan")
+            .arg(flat.join("Project.ml"))
+            .args(["--select", "data/A/f.CR3"]),
+        0,
+    )?;
+    assert_eq!(plan["files"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["files"][0]["role"], "document");
+    Ok(())
+}
+
+#[test]
+fn photo_layout_never_uses_a_source_label_as_an_output_location() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    fs::create_dir_all(root.join("shoot/.greycard"))?;
+    fs::write(root.join("shoot/my cat.NEF"), b"cat")?;
+    fs::write(root.join("shoot/.greycard/my cat.NEF.gcd"), b"\0\xffedits")?;
+    let summary = run(
+        cli()
+            .current_dir(root)
+            .args(["pack", "inventory", "shoot", "pkg", "--photo-sidecars"]),
+        0,
+    )?;
+    let path = summary["photos"]["groups"][0]["photo"].as_str().unwrap();
+    let side = summary["photos"]["groups"][0]["companions"][0]
+        .as_str()
+        .unwrap();
+    let mut recover = cli();
+    recover.current_dir(root).args([
+        "recover",
+        "pkg/Project.ml",
+        "--select",
+        path,
+        "--photo-layout",
+        "--out",
+    ]);
+    run(recover.arg("back"), 0)?;
+    let name = path.strip_prefix("data/_mapped/").unwrap();
+    assert_eq!(
+        fs::read(root.join(format!("back/data/_mapped/.greycard/{name}.gcd")))?,
+        b"\0\xffedits"
+    );
+    let list = root.join("pkg/Project.ml");
+    let raw = fs::read_to_string(&list)?;
+    let body = raw.rsplit_once("seal\t").unwrap().0.replace(
+        "sourcePath\t.greycard/my cat.NEF.gcd",
+        "sourcePath\t../../elsewhere.gcd",
+    );
+    fs::write(
+        &list,
+        format!("{body}seal\t{:x}\n", Sha256::digest(body.as_bytes())),
+    )?;
+    let mut attempt = cli();
+    attempt.current_dir(root).args([
+        "recover",
+        "pkg/Project.ml",
+        "--select",
+        path,
+        "--photo-layout",
+        "--out",
+        "failed",
+    ]);
+    let error = run(&mut attempt, 1)?;
+    assert!(
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("unrelated sidecar")
+    );
+    assert!(!root.join("failed").exists());
+    fs::write(&list, raw)?;
+    fs::write(root.join("pkg").join(side), b"broken!")?;
+    let error = run(&mut attempt, 1)?;
+    assert!(error["error"].as_str().unwrap().contains("MISMATCH"));
+    assert!(!root.join("failed").exists());
+    Ok(())
+}
+
+#[test]
+fn photo_layout_refuses_colliding_xmp_names() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    fs::create_dir(root.join("src"))?;
+    for name in ["A.jpg", "A.xmp", "A.XMP"] {
+        fs::write(root.join("src").join(name), name)?;
+    }
+    if fs::read_dir(root.join("src"))?.count() != 3 {
+        return Ok(());
+    }
+    run(
+        cli()
+            .current_dir(root)
+            .args(["pack", "inventory", "src", "pkg", "--photo-sidecars"]),
+        0,
+    )?;
+    let error = run(
+        cli().current_dir(root).args([
+            "recover",
+            "pkg/Project.ml",
+            "--select",
+            "data/A.jpg",
+            "--photo-layout",
+            "--out",
+            "fail",
+        ]),
+        1,
+    )?;
+    assert!(
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting sidecar")
+    );
+    assert!(!root.join("fail").exists());
+    Ok(())
+}
