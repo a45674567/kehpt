@@ -13,7 +13,7 @@ use std::{
 
 pub const LIMIT: u64 = 16 * 1024 * 1024;
 
-fn open(root: &Path, path: &Path) -> Result<File> {
+pub fn open(root: &Path, path: &Path) -> Result<File> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
     let mut fd = at::open(root, flags | OFlags::DIRECTORY, Mode::empty())?;
     let mut parts = path.components().peekable();
@@ -115,6 +115,16 @@ fn digest(mut source: File, size: u64, sha512: bool, mut sink: impl Write) -> Re
 pub fn copy(root: &Path, stage: &Path, key: &str, size: u64, extra: bool) -> Result<Hashes> {
     let path = Path::new(key);
     let source = open(root, path)?;
+    copy_open(source, stage, path, size, extra)
+}
+
+pub fn copy_open(
+    source: File,
+    stage: &Path,
+    path: &Path,
+    size: u64,
+    extra: bool,
+) -> Result<Hashes> {
     let output = stage.join(path);
     fs::create_dir_all(output.parent().context("No data parent")?)?;
     let mut sink = File::create_new(output)?;

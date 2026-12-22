@@ -1,7 +1,10 @@
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() -> std::process::ExitCode {
     use clap::Parser;
-    use std::process::ExitCode;
+    use std::{
+        io::{self, Write},
+        process::ExitCode,
+    };
     #[derive(Parser)]
     #[command(about = "Convert Open Media List versions and exchange local archives")]
     struct Cli {
@@ -10,8 +13,12 @@ fn main() -> std::process::ExitCode {
     }
     match Cli::parse().options.run() {
         Ok(report) => {
-            println!("{report:#}");
-            ExitCode::SUCCESS
+            if let Err(e) = writeln!(io::stdout().lock(), "{report:#}")
+                && e.kind() != io::ErrorKind::BrokenPipe
+            {
+                return ExitCode::FAILURE;
+            }
+            ExitCode::from(oml_convert::status(&report))
         }
         Err(error) => {
             eprintln!("{}", serde_json::json!({"error":format!("{error:#}")}));

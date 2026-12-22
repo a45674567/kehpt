@@ -11,6 +11,7 @@ pub fn id() -> String {
 pub fn now() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
+#[derive(Clone)]
 pub struct Row {
     kind: String,
     id: String,

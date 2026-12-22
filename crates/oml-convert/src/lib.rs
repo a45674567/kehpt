@@ -9,6 +9,8 @@ mod model;
 mod reframe;
 mod report;
 mod rocrate;
+mod timeline;
+pub use timeline::audit::audit_selection;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
@@ -44,6 +46,12 @@ pub struct Options {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Inspect raw references without resolving them. Output can include private URLs.
+    Scan(timeline::Scan),
+    /// Create a complete and an offline package from a trusted local timeline.
+    Discover(timeline::Discover),
+    /// Independently check the active media for a local OTIO edit.
+    Audit(timeline::Audit),
     /// SHA-256 `BagIt` 1.0 with an exact Source.ml tag on export.
     Bagit(Archive),
     /// Flat RO-Crate 1.3 inventory. Drops editing and recovery relationships.
@@ -147,6 +155,9 @@ impl Options {
     /// I/O failure or a verification mismatch. Never replaces a destination.
     pub fn run(&self) -> Result<Value> {
         match &self.operation {
+            Operation::Scan(args) => args.run(),
+            Operation::Discover(args) => args.run(),
+            Operation::Audit(args) => args.run(),
             Operation::Bagit(args) => args.run(Format::Bagit),
             Operation::Rocrate(args) => args.run(Format::Rocrate),
             Operation::Mhl(args) => args.run(Format::Mhl),
@@ -227,5 +238,19 @@ impl Archive {
         let result = report::compare(kind, &before, &after, &sha(&raw))?;
         scratch.close()?;
         Ok(result)
+    }
+}
+
+/// Exit status for commands which can return an actionable issue report.
+#[must_use]
+pub fn status(report: &Value) -> u8 {
+    if report["ok"] == false {
+        1
+    } else if report["coverage"].as_str().is_some_and(|c| c != "complete")
+        || report["issues"].as_array().is_some_and(|a| !a.is_empty())
+    {
+        2
+    } else {
+        0
     }
 }

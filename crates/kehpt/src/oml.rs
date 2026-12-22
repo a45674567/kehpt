@@ -24,7 +24,7 @@ pub struct Options {
 }
 #[derive(clap::Subcommand)]
 enum Action {
-    /// Convert native list versions or exchange BagIt, RO-Crate and ASC MHL inventories.
+    /// Discover timeline media, audit edits, convert list versions or exchange archives.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Convert(oml_convert::Options),
     /// Make a portable package from your local job brief or completed gather receipt.
@@ -51,6 +51,14 @@ enum Action {
 #[derive(clap::Args)]
 struct RestoreOptions {
     output: PathBuf,
+    /// Independently check the selected OTIO edit before publishing the restore.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[arg(long, requires = "select")]
+    audit: bool,
+    /// Also require a same-stem .XML file for each active video.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[arg(long, requires = "audit")]
+    paired_xml: bool,
     /// Recheck and reuse identical files in an interrupted restore.
     #[arg(long)]
     resume: bool,
@@ -810,7 +818,37 @@ fn inspect(args: Input, verify: bool, restore: Option<RestoreOptions>) -> Result
             &report["purpose"],
             selected.iter().map(|(p, _)| p).collect::<Vec<_>>(),
         ))?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let token = if opts.audit {
+            plan_token((&token, "otio", &args.select, opts.paired_xml))?
+        } else {
+            token
+        };
         opts.approval.check(&token)?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if opts.audit {
+            let edit = args.select.as_deref().context("Select an OTIO edit")?;
+            let (source, record) = selected
+                .iter()
+                .find(|(_, f)| f.get("path") == edit && f.get("role") == "edit")
+                .context("Expected an edit record for the selected OTIO file")?;
+            let sizes = selected
+                .iter()
+                .map(|(_, f)| Ok((f.get("path"), f.get("size").parse::<u64>()?)))
+                .collect::<Result<BTreeMap<_, _>>>()?;
+            let audit = oml_convert::audit_selection(
+                edit,
+                source,
+                record.get("sha256"),
+                &sizes,
+                opts.paired_xml,
+            )?;
+            ensure!(
+                audit["ok"] == true,
+                "OTIO audit blocked publication. {audit}"
+            );
+            report["audit"] = audit;
+        }
         if opts.approval.dry_run {
             report["planToken"] = json!(token);
             report["oml"] = json!("Restore checked");
@@ -843,6 +881,12 @@ fn inspect(args: Input, verify: bool, restore: Option<RestoreOptions>) -> Result
         report["oml"] = json!("Selection restored");
     }
     Ok(report)
+}
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Options {
+    pub(crate) fn is_converter(&self) -> bool {
+        matches!(&self.action, Action::Convert(_))
+    }
 }
 pub fn run(args: Options) -> Result<Value> {
     match args.action {

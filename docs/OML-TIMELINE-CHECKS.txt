@@ -1,0 +1,44 @@
+OpenTimelineIO 0.18.1
+PASS OTIO both active keys, 24 frames at 24 fps
+PASS original: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second
+PASS restored: 24 frames at 24 fps, 320x180, 48000 mono samples, 1 second
+PASS identical decoded YUV420p SHA-256 853782e6a004143e54b3b15f23f3ed693e27419dfb2cdb54a1ac31a9fa1cd08c
+PASS identical decoded PCM16LE SHA-256 4dd168ab920c0a47ddae5175084b83b13c4a0f47bce3d754e523297c51ce9231
+PASS per-frame mean absolute error: B max 0.0830, A min 74.2290
+PASS exact WAV samples, 220 rising zero crossings versus 879 on camera B
+{
+  "status": "pass",
+  "blender": "4.3.2",
+  "video": "//B/C0001.MP4",
+  "audio": "//sound/tone.wav",
+  "mixSamples": 48896,
+  "mixSha256": "c8973cb553a6d2d11fd57beff66e8c29acc3e66ba6d9152034d5c379b7761359",
+  "refs": [
+    "B/C0001.MP4",
+    "sound/tone.wav"
+  ],
+  "issues": [],
+  "discovery": {
+    "path": "data/cut.blend",
+    "coverage": "complete",
+    "discovery": "scan",
+    "method": "Blender 4.3 VSE movie and sound strips plus required same-stem uppercase XML for video",
+    "alternatives": []
+  },
+  "gapIssues": [
+    "Unsupported strip COLOR on channel 3"
+  ],
+  "partialRecoveryRejected": true,
+  "staleReportRejected": true,
+  "recovered": {
+    "data/B/C0001.MP4": "shelf",
+    "data/B/C0001.XML": "shelf",
+    "data/cut.blend": "package",
+    "data/sound/tone.wav": "shelf"
+  },
+  "framesCompared": 24,
+  "frameSequenceSha256": "e85f3656db37f104e4aecf14e95bb3119cb86d24b64c687b3232ade1c2f58828",
+  "sourcePcmSamplesMatched": 48000,
+  "unusedCardExcluded": true,
+  "wrongCardRejected": true
+}

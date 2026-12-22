@@ -1,5 +1,7 @@
 # Reading dependencies and checking a restored edit
 
+The combined Kehpt repository also offers Rust commands for scanning, package creation and OTIO audits in `docs/OML-TIMELINES.md`.
+
 The Python scanners in this folder identify a limited set of direct references. Both `adapters.otio.scan` and `adapters.mlt.scan` accept bytes and return a dictionary with `refs` and `issues`. An optional `alternatives` list carries distinct unselected OTIO candidates. The scanners do not open the referenced files. Treat reference strings as private, untrusted candidates until the caller verifies the paths. A malformed or oversized document can raise `ValueError`. A nonempty issue list means discovery needs review. An empty list concerns only the supported structures.
 
 | Input | What this scanner reads | Important limits |

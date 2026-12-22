@@ -496,12 +496,21 @@ fn main() -> Result<()> {
     }
     let cli = Cli::parse_from(args);
     let checking = matches!(&cli.command, Some(Command::Oml(_)));
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let converting = matches!(&cli.command, Some(Command::Oml(args)) if args.is_converter());
     let value = match cli.command {
         Some(c) => run(c)?,
         None => guided()?,
     };
     if !value.is_null() {
         println!("{}", serde_json::to_string_pretty(&value)?);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if converting {
+            let status = oml_convert::status(&value);
+            if status != 0 {
+                std::process::exit(i32::from(status));
+            }
+        }
         if checking && value["readyForCopy"] == false {
             std::process::exit(2);
         }
