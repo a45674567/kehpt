@@ -10,7 +10,7 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 [Open Media List](standards/open-media-list/README.md) · [Native handover](docs/OML-HANDOVER.md) · [Find a frame and export metadata](docs/OML-MEDIA.md) · [Run the review demo](services/studio/README.md) · [Implementation status](docs/IMPLEMENTATION-STATUS.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
 
-This branch lets you export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can verify the result offline with the standalone reader. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Developers can try the [offline SDK and conversion reports](standards/open-media-list/SDK.md). The release downloads below predate the OML integration.
+This branch lets you export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can verify the result offline with the standalone reader. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit and restore packages on Linux. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Developers can try the [offline SDK and conversion reports](standards/open-media-list/SDK.md). The release downloads below predate the OML integration.
 
 ## Install Kehpt
 

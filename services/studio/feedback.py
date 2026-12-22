@@ -10,19 +10,6 @@ MAX_FILE = 2 * 1024 * 1024
 MAX_PER_GRANT = 32 * 1024 * 1024
 MAX_NOTE_REQUEST = ((MAX_FILE + 2) // 3) * 4 + 32768
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS attachments(
- note TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
- name TEXT NOT NULL, digest TEXT NOT NULL, data BLOB NOT NULL);
-CREATE TABLE IF NOT EXISTS review_handles(
- grant_id TEXT PRIMARY KEY REFERENCES grants(id) ON DELETE CASCADE,
- rev TEXT NOT NULL, handle TEXT NOT NULL, UNIQUE(rev,handle));
-CREATE TABLE IF NOT EXISTS mentions(
- note TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
- recipient TEXT NOT NULL REFERENCES review_handles(grant_id) ON DELETE CASCADE);
-CREATE INDEX IF NOT EXISTS mention_recipient ON mentions(recipient);
-"""
-
 
 def handle(value):
     if not re.fullmatch(r"@?[a-zA-Z][a-zA-Z0-9_-]{0,31}", value):

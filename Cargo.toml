@@ -1,7 +1,7 @@
 [workspace]
 # OML has its own lockfile and must build from a standalone export.
 exclude = ["standards/open-media-list/rust"]
-members = ["crates/kehpt-render", "crates/kehpt", "crates/kehpt-desktop"]
+members = ["crates/kehpt-render", "crates/kehpt", "crates/kehpt-desktop", "services/studio"]
 resolver = "2"
 
 [profile.dev]

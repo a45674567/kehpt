@@ -56,6 +56,7 @@ def build(work, modules):
     ):
         (root / d).mkdir(parents=True)
     shutil.copyfile(HERE / "guest.py", root / "guest.py")
+    shutil.copy(HERE.parent / "schema.sql", root / "app/services/studio")
     shutil.copy(shutil.which("busybox"), root / "bin/busybox")
     for name in ("failover", "net_failover", "virtio_net", "virtio_blk"):
         path = next(modules.rglob(name + ".ko*"), None)
