@@ -52,5 +52,14 @@ jobs:
           "$RUNNER_TEMP/oml-env/bin/python" -m pip install -r services/studio/identity-requirements.txt
           PATH="$RUNNER_TEMP/oml-env/bin:$PATH" cargo test --locked -p kehpt-studio -- --ignored
           "$RUNNER_TEMP/oml-env/bin/python" -m unittest discover -s services/studio -v
+          (
+            export KEHPT_REVIEW_BIN="$PWD/target/debug/kehpt-studio"
+            cd services/studio
+            "$RUNNER_TEMP/oml-env/bin/python" -m unittest -v \
+              test_compare test_delivery test_feedback test_identity \
+              test_studio.Studio.test_scoped_review test_studio.Studio.test_offboarding \
+              test_timing.Timeline.test_corruption_repair_and_no_unverified_playback \
+              test_tagging.VideoReview.test_no_identity_in_views_grants_delivery_or_backup
+          )
           "$RUNNER_TEMP/oml-env/bin/python" services/studio/demo.py --check
           "$RUNNER_TEMP/oml-env/bin/python" services/studio/evaluate.py --synthetic --runs 2

@@ -50,20 +50,51 @@ pub fn rows(db: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<V
     Ok(Value::Array(result))
 }
 
+// Apply operator and SCIM changes identically, including the schema triggers
+// for active edit leases and sync tickets. Re-enabling never restores grants.
+pub fn set_person(db: &Transaction<'_>, id: &str, enabled: bool) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO people VALUES(?,?)",
+        params![id, enabled],
+    )?;
+    if !enabled {
+        db.execute("UPDATE grants SET enabled=0 WHERE subject=?", [id])?;
+        db.execute(
+            "DELETE FROM sessions WHERE grant_id IN (SELECT id FROM grants WHERE subject=?)",
+            [id],
+        )?;
+    }
+    Ok(())
+}
+
 impl Vault {
     pub fn open(path: &Path) -> Result<Self> {
         let root = files::private_root(path)?;
         for name in ["staging", "packages", "renders"] {
             files::mkdir(&root.join(name))?;
         }
+        let v = Self::connect_with(&root, OpenFlags::default())?;
+        v.db.execute_batch(include_str!("../schema.sql"))?;
+        Ok(v)
+    }
+
+    // Requests use the already initialized private vault. Never recreate a
+    // missing database or repeat schema changes while serving a request.
+    pub fn reopen(root: &Path) -> Result<Self> {
+        Self::connect_with(root, OpenFlags::default() & !OpenFlags::SQLITE_OPEN_CREATE)
+    }
+
+    fn connect_with(root: &Path, flags: OpenFlags) -> Result<Self> {
         let db = Connection::open_with_flags(
             root.join("workspace.sqlite3"),
-            OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            flags | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         db.busy_timeout(Duration::from_secs(10))?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
-        db.execute_batch(include_str!("../schema.sql"))?;
-        Ok(Self { root, db })
+        Ok(Self {
+            root: root.to_owned(),
+            db,
+        })
     }
 
     pub fn exclusive(&self) -> Result<File> {
@@ -165,16 +196,7 @@ impl Vault {
     pub fn access(&self, table: &str, id: &str, enabled: bool) -> Result<Value> {
         let db = self.transaction()?;
         match table {
-            "person" if !id.is_empty() => {
-                db.execute(
-                    "INSERT OR REPLACE INTO people VALUES(?,?)",
-                    params![id, enabled],
-                )?;
-                if !enabled {
-                    db.execute("UPDATE grants SET enabled=0 WHERE subject=?", [id])?;
-                    db.execute("DELETE FROM sessions WHERE grant_id IN (SELECT id FROM grants WHERE subject=?)",[id])?;
-                }
-            }
+            "person" if !id.is_empty() => set_person(&db, id, enabled)?,
             "grant" => {
                 ensure!(
                     db.execute(

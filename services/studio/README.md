@@ -1,8 +1,8 @@
 # Local review and storage pilot
 
-For local vaults, edits, indexing, search, metadata, tag review, policy, streaming, invitations, feedback, notifications and handover, try the [Rust operator CLI](../../docs/RUST-PORT.md). The browser demo and sync service below still use the Python implementation.
+For local vaults, edits, indexing, search, metadata, tag review, policy, streaming, browser review, invitations, feedback, notifications and handover, try the [Rust operator CLI](../../docs/RUST-PORT.md). The synthetic demo script and sync service below still use the Python implementation.
 
-Use one private workspace per trusted team on Linux. This optional service uses Python 3.11+, SQLite, FFmpeg and FFprobe. Install rclone for remote operations, ExifTool for additional tags, and a compatible FFmpeg encoder for H.264 previews. Build the Rust CLI for the end-to-end tests. From the repository root, start the synthetic demo as follows.
+Use one private workspace per trusted team on Linux. The reference environment uses Python 3.11+, SQLite, FFmpeg and FFprobe. Install rclone for remote operations, ExifTool for additional tags, and a compatible FFmpeg encoder for H.264 previews. Build the Rust CLI for the end-to-end tests. From the repository root, start the synthetic demo as follows.
 
 ```sh
 python3 -m venv .venv
@@ -22,10 +22,11 @@ The [video tagging guide](../../docs/OML-VIDEO-TAGS.md) uses the same sample and
 
 ## Keep a project
 
-Use a private directory outside the checkout. The following examples assume an activated virtual environment. The local `publish` operation stores a verified snapshot without uploading it.
+Use a private directory outside the checkout. Run the following example from the repository root with the Rust binary. To run the reference instead, activate its virtual environment and replace `target/release/kehpt-studio` with `python services/studio/studio.py` in the helper. The local `publish` operation stores a verified snapshot without uploading it.
 
 ```sh
-studio() { python services/studio/studio.py --vault "$HOME/.kehpt-pilot" "$@"; }
+cargo build --release --locked -p kehpt-studio
+studio() { target/release/kehpt-studio --vault "$HOME/.kehpt-pilot" "$@"; }
 studio publish examples/oml-review/Project.ml --dry-run
 studio publish examples/oml-review/Project.ml --budget 1000000
 REV=urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3
@@ -48,7 +49,7 @@ The invitation returns an ID and a secret fragment. Append the fragment, includi
 - **Permissions** cover the selected IDs on one review revision. Each optional `--compare FILE REFERENCE_REV REFERENCE_FILE` adds one read-only preview to that invitation. A viewer plays previews. Reviewers can reply and mark regions. Approvers record decisions. Staff can post internal notes. Original access and an explicit proxy download button require separate options. Anything a recipient can play can also be recorded. Revocation blocks subsequent server requests, with no recall of previously delivered bytes.
 - **Review** keeps decision history by revision, file, checksum and invitation. Select **Refresh** to load other comments. `studio access grant ID disable` revokes sessions. Re-enable with `enable`. `studio feedback "$REV" events.json` omits internal conversations. Add `--internal` only for trusted operators or `--markers` for generic CSV timing exchange. Keep the JSON to retain annotations and links. No native Premiere plug-in is bundled.
 - **Automation** keeps a private audit history and queues non-internal event references. `studio notify` sends to one operator-configured HTTPS endpoint using `KEHPT_WEBHOOK_URL` and a secret of at least 32 characters in `KEHPT_SIGNING_KEY`. Optional `--slack` changes the payload format. The receiver must check the SHA-256 HMAC of the exact body and deduplicate the event ID. There is one shared queue and delivery is at least once. Do not use this command without permission to send. The automated tests do not send messages.
-- **Identity** supports optional signed bearer validation for named accounts and a limited SCIM User interface. Install `identity-requirements.txt`. Configure the same HTTPS issuer, audience and pinned RSA public key file in `KEHPT_OIDC_ISSUER`, `KEHPT_OIDC_AUDIENCE` and `KEHPT_OIDC_PUBLIC_KEY` for invite and serve. Use `studio access person SUBJECT enable` before `invite --account SUBJECT`. With identity configured, an API client must supply the matching bearer token at session creation. The demo page supports invitation-only sessions. A separate high-entropy `KEHPT_SCIM_SECRET` enables bearer-authenticated POST, GET and PUT under `/scim/v2/Users`. Deactivating a subject disables their invitations. No SAML login, browser redirect flow, key discovery or complete SCIM implementation is claimed.
+- **Identity** supports optional signed bearer validation for named accounts and a limited SCIM User interface. Only the Python implementation and the comparison tests need `identity-requirements.txt`. Configure the same HTTPS issuer, audience and pinned RSA public key file in `KEHPT_OIDC_ISSUER`, `KEHPT_OIDC_AUDIENCE` and `KEHPT_OIDC_PUBLIC_KEY` for invite and serve. Use `studio access person SUBJECT enable` before `invite --account SUBJECT`. With identity configured, an API client must supply the matching bearer token at session creation. The demo page supports invitation-only sessions. A separate high-entropy `KEHPT_SCIM_SECRET` enables bearer-authenticated POST, GET and PUT under `/scim/v2/Users`. Deactivating a subject disables their invitations. No SAML login, browser redirect flow, key discovery or complete SCIM implementation is claimed.
 
 ## Save a working file
 

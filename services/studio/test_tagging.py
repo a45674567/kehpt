@@ -11,8 +11,8 @@ from unittest.mock import patch
 import catalogue
 import media
 import review
+import review_fixture
 import tagging
-from fastapi.testclient import TestClient
 from store import HERE, Vault
 from test_studio import BIN
 
@@ -144,7 +144,9 @@ class VideoReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             media.search(self.v, self.rev, fields=["people"], shared=True)
         grant = review.invite(self.v, self.rev, [self.fid], role="staff")
-        with TestClient(review.app(self.v), headers={"x-kehpt": "1"}) as client:
+        with review_fixture.client(
+            review_fixture.application(self, self.v), headers={"x-kehpt": "1"}
+        ) as client:
             self.assertEqual(
                 client.post(
                     "/session", json={"token": grant["fragment"][1:]}

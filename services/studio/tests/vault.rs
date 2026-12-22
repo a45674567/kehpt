@@ -5,6 +5,8 @@ mod drive;
 mod media;
 #[path = "workflows/review.rs"]
 mod review;
+#[path = "workflows/web.rs"]
+mod web;
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde_json::{Value, json};

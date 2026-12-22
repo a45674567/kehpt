@@ -121,7 +121,12 @@ fn add(db: &Connection, r: &Rule) -> Result<Value> {
     Ok(rule)
 }
 
-fn explain(db: &Connection, rev: &str, file: &str, account: Option<&str>) -> Result<Value> {
+pub(crate) fn explain(
+    db: &Connection,
+    rev: &str,
+    file: &str,
+    account: Option<&str>,
+) -> Result<Value> {
     check_account(db, account)?;
     let (drive, project, path): (Option<String>, String, String) = db
         .query_row(

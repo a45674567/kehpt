@@ -2,20 +2,20 @@
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 from uuid import uuid4
 
 import demo
 import feedback
 import media
 import review
+import review_fixture
 import verify_delivery
-from fastapi.testclient import TestClient
 from store import HERE, Vault, sha
 
 
@@ -48,10 +48,10 @@ class Feedback(unittest.TestCase):
         media.index(self.v, self.rev)
         self.fid = media.search(self.v, self.rev, "Sequence.mp4")[0]["fid"]
         self.url = "/notes/" + self.fid
-        self.api = review.app(self.v)
+        self.api = review_fixture.application(self, self.v)
 
     def login(self, grant):
-        c = TestClient(self.api, headers={"x-kehpt": "1"})
+        c = review_fixture.client(self.api, headers={"x-kehpt": "1"})
         self.addCleanup(c.close)
         self.assertEqual(
             c.post("/session", json={"token": grant["fragment"][1:]}).status_code, 200
@@ -70,6 +70,41 @@ class Feedback(unittest.TestCase):
                 [sys.executable, HERE / "studio.py", "--vault", self.v.root, *args]
             )
         )
+
+    @unittest.skipUnless(os.getenv("KEHPT_REVIEW_BIN"), "needs both servers")
+    def test_session_and_retry_across_servers(self):
+        # Present each server with a session and note issued by the other.
+        other = review.app(self.v)
+        grant = review.invite(
+            self.v, self.rev, [self.fid], "reviewer", attachments=True, handle="editor"
+        )
+        with (
+            review_fixture.client(other, headers={"x-kehpt": "1"}) as ref,
+            review_fixture.client(self.api, headers={"x-kehpt": "1"}) as native,
+        ):
+            for sender, receiver in ((ref, native), (native, ref)):
+                result = sender.post("/session", json={"token": grant["fragment"][1:]})
+                self.assertEqual(result.status_code, 200)
+                cookie = result.cookies["kehpt_session"]
+                receiver.cookies.clear()
+                receiver.cookies.set("kehpt_session", cookie)
+                event = comment(
+                    attachment=upload(), mention="editor", region=[0, 1e-5, 0.2, 0.3]
+                )
+                for client in (sender, receiver):
+                    self.assertEqual(client.post(self.url, json=event).status_code, 200)
+                    self.assertEqual(
+                        client.get(self.link(event)).content, b"Colour note"
+                    )
+                self.assertEqual(receiver.post("/logout", json={}).status_code, 200)
+                self.assertEqual(sender.get("/collection").status_code, 403)
+                sender.cookies.clear()
+                receiver.cookies.clear()
+        with self.v.connect() as db:
+            for table in ("notes", "attachments", "mentions", "outbox"):
+                self.assertEqual(
+                    db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 2
+                )
 
     def test_access_delivery_and_event_retries(self):
         editor = self.cli(
@@ -167,7 +202,7 @@ class Feedback(unittest.TestCase):
                     db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0
                 )
         media.index(restored, self.rev)
-        self.api = review.app(restored)
+        self.api = review_fixture.application(self, restored)
         reissued = self.login(
             review.invite(
                 restored, self.rev, [self.fid], "staff", attachments=True, handle="team"
@@ -281,10 +316,24 @@ class Feedback(unittest.TestCase):
             ).status_code,
             413,
         )
-        with patch("feedback.MAX_PER_GRANT", 4):
-            self.assertEqual(
-                a.post(self.url, json=comment(attachment=upload())).status_code, 413
+        # Exercise the real quota in either implementation. Seed the existing
+        # bytes without sending sixteen large requests over the test connection.
+        with self.v.connect() as db:
+            db.execute(
+                """INSERT INTO notes SELECT 'seed',rev,?,'digest',id,'comment','seed',
+                0,0,'null',NULL,0,0 FROM grants""",
+                (self.fid,),
             )
+            db.execute(
+                "INSERT INTO attachments VALUES('seed','seed.txt','digest',zeroblob(?))",
+                (feedback.MAX_PER_GRANT - 4,),
+            )
+        self.assertEqual(
+            a.post(self.url, json=comment(attachment=upload())).status_code, 413
+        )
+        with self.v.connect() as db:
+            db.execute("DELETE FROM attachments WHERE note='seed'")
+            db.execute("DELETE FROM notes WHERE id='seed'")
         with self.v.connect() as db:
             for table in ("notes", "attachments", "mentions", "outbox"):
                 self.assertEqual(
@@ -313,13 +362,14 @@ class Feedback(unittest.TestCase):
         sender = self.client(attachments=True)
         n = comment(attachment=upload(), mention="assistant")
         self.assertEqual(sender.post(self.url, json=n).status_code, 200)
-        with patch("review.time.time", return_value=grant["expires"]):
-            self.assertEqual(target.get("/mentions").status_code, 403)
-            self.assertEqual(target.get(self.link(n)).status_code, 403)
-            self.assertEqual(
-                sender.post(self.url, json=comment(mention="assistant")).status_code,
-                422,
-            )
+        with self.v.connect() as db:
+            db.execute("UPDATE grants SET expires=0 WHERE id=?", (grant["id"],))
+        self.assertEqual(target.get("/mentions").status_code, 403)
+        self.assertEqual(target.get(self.link(n)).status_code, 403)
+        self.assertEqual(
+            sender.post(self.url, json=comment(mention="assistant")).status_code,
+            422,
+        )
         self.assertEqual(len(sender.get(self.url).json()), 1)
 
     def test_cross_revision_and_offboarding(self):

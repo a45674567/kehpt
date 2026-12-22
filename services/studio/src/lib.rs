@@ -6,6 +6,7 @@ mod costs;
 mod drive;
 mod edits;
 mod files;
+mod loopback;
 mod manifest;
 mod media;
 mod policy;

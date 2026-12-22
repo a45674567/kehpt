@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import media
 import review
-from fastapi.testclient import TestClient
+import review_fixture
 from store import HERE, Vault
 
 BIN = Path(
@@ -80,7 +80,7 @@ class Studio(unittest.TestCase):
         sample(self.root)
         self.rev = self.publish("one")["revision"]
         self.fid = next(r["fid"] for r in media.search(self.v, self.rev, "private.mov"))
-        self.api = review.app(self.v)
+        self.api = review_fixture.application(self, self.v)
 
     def package(self, name, parent=None):
         args = [BIN, "oml", "export", "job.json", name]
@@ -94,7 +94,7 @@ class Studio(unittest.TestCase):
 
     def client(self, role, **options):
         invitation = review.invite(self.v, self.rev, [self.fid], role, **options)
-        client = TestClient(self.api, headers={"x-kehpt": "1"})
+        client = review_fixture.client(self.api, headers={"x-kehpt": "1"})
         self.addCleanup(client.close)
         req = {
             "token": invitation["fragment"][1:],

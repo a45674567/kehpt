@@ -371,7 +371,7 @@ fn render(v: &Vault, source: &Path, hash: &str, suffix: &str, video: bool) -> Re
     if video {
         info["timeline"] = receipt["timeline"].take();
         info["duration"] = info["timeline"]["duration"].clone();
-        let end = catalogue::millis(&json!(text(&info, "duration")?.parse::<f64>()?))?;
+        let end = catalogue::duration(&info)?;
         points = serde_json::from_value(load(&dest, "cuts.json")?)?;
         ensure!(
             points.first() == Some(&0) && points.windows(2).all(|p| p[0] < p[1]),

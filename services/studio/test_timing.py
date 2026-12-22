@@ -12,8 +12,8 @@ from unittest.mock import patch
 import catalogue
 import media
 import review
+import review_fixture
 import timing
-from fastapi.testclient import TestClient
 from store import HERE, Vault
 from test_studio import BIN
 
@@ -185,7 +185,9 @@ class Timeline(unittest.TestCase):
         info = self.info(rev, fid)
         folder = self.v.root / "renders" / info["render"]
         ticket = review.invite(self.v, rev, [fid])
-        with TestClient(review.app(self.v), headers={"x-kehpt": "1"}) as client:
+        with review_fixture.client(
+            review_fixture.application(self, self.v), headers={"x-kehpt": "1"}
+        ) as client:
             self.assertEqual(
                 client.post(
                     "/session", json={"token": ticket["fragment"][1:]}

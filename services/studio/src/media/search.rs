@@ -34,10 +34,10 @@ pub struct SearchOptions {
     #[arg(long)]
     shared: bool,
 }
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     s.chars().default_case_fold().collect()
 }
-fn display(value: &Value) -> String {
+pub(crate) fn display(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),

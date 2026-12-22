@@ -5,12 +5,15 @@ import socket
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+import uvicorn
 
 import demo
 import policy
 import review
-import uvicorn
+import review_fixture
 from store import Vault
 
 
@@ -23,9 +26,36 @@ def until(page, predicate):
     raise AssertionError((predicate, page.locator("#help").text_content()))
 
 
-def test():
-    from playwright.sync_api import expect, sync_playwright
+@contextmanager
+def server_address(v):
+    if os.getenv("KEHPT_REVIEW_BIN"):
+        with review_fixture.native(v) as address:
+            yield address
+        return
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    address = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+    server = uvicorn.Server(
+        uvicorn.Config(review.app(v), log_level="error", access_log=False)
+    )
+    thread = threading.Thread(
+        target=server.run, kwargs={"sockets": [sock]}, daemon=True
+    )
+    thread.start()
+    try:
+        for _ in range(200):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        yield address
+    finally:
+        server.should_exit = True
+        thread.join(10)
+        sock.close()
 
+
+def test():
     with tempfile.TemporaryDirectory() as root:
         parent = Path(root)
         v = Vault(parent / "vault")
@@ -52,22 +82,9 @@ def test():
         project, proof_rev, files = demo.collection(v, parent)
         client_invitation = demo.client_invite(v, proof_rev, files)
         single = review.invite(v, rev, [fid], "viewer")
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        address = f"http://127.0.0.1:{sock.getsockname()[1]}/"
-        server = uvicorn.Server(
-            uvicorn.Config(review.app(v), log_level="error", access_log=False)
-        )
-        thread = threading.Thread(
-            target=server.run, kwargs={"sockets": [sock]}, daemon=True
-        )
-        thread.start()
-        try:
-            for _ in range(200):
-                if server.started:
-                    break
-                time.sleep(0.05)
-            assert server.started
+        with server_address(v) as address:
+            from playwright.sync_api import expect, sync_playwright
+
             with sync_playwright() as p:
                 browser = p.chromium.launch(
                     executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium")
@@ -336,10 +353,6 @@ def test():
                     assert not errors, errors
                     context.close()
                 browser.close()
-        finally:
-            server.should_exit = True
-            thread.join(10)
-            sock.close()
     print(
         "Delivery, policy refresh, comparison, mentions, file transfer, threads, approval and sign-out passed at 390, 800 and 1280px."
     )

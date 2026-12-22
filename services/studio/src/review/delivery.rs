@@ -16,10 +16,10 @@ use std::{
     path::Path,
 };
 
-const MAX_FILE: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_FILE: u64 = 2 * 1024 * 1024;
 const MAX_FEEDBACK: u64 = 64 * 1024 * 1024;
 
-fn name(id: &str, title: &str) -> Result<String> {
+pub(super) fn name(id: &str, title: &str) -> Result<String> {
     ensure!(
         id.len() == 32
             && id

@@ -39,7 +39,7 @@ pub fn number(value: &serde_json::Number) -> String {
     value.to_string()
 }
 
-fn encode(value: &Value, compact: bool, out: &mut String) {
+pub(crate) fn encode(value: &Value, compact: bool, out: &mut String) {
     let sep = if compact { "," } else { ", " };
     match value {
         Value::String(s) => quoted(s, out),

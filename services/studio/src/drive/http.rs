@@ -1,25 +1,25 @@
 //! Private HTTP/1 range bridge. Never log the capability URL or send an
 //! unchecked byte. After a late block failure the short body signals failure.
 use super::Drive;
-use crate::files;
+use crate::{
+    files,
+    loopback::{accept, interval},
+};
 use anyhow::{Context, Result, ensure};
 use axum::{
     body::{Body, Bytes},
     http::{Method, Request, Response, header},
 };
 use futures_util::stream;
-use hyper::{body::Incoming, server::conn::http1, service::service_fn};
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper::body::Incoming;
+
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    convert::Infallible,
     io::Write,
     sync::Arc,
-    time::Duration,
 };
-use tokio::{net::TcpListener, process::Command, sync::Semaphore, task::spawn_blocking};
-use tokio_io_timeout::TimeoutStream;
+use tokio::{net::TcpListener, process::Command, task::spawn_blocking};
 
 struct Site {
     drive: Arc<Drive>,
@@ -64,30 +64,6 @@ impl Site {
             manifest,
         })
     }
-}
-
-fn bound(s: &str) -> Option<u64> {
-    if s.is_empty() || s.len() > 20 || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    Some(u64::try_from(s.parse::<u128>().ok()?).unwrap_or(u64::MAX))
-}
-
-fn interval(range: &str, size: u64) -> Option<(u64, u64)> {
-    let (lo, hi) = range.strip_prefix("bytes=")?.split_once('-')?;
-    let (start, stop) = if lo.is_empty() {
-        (size.saturating_sub(bound(hi)?), size)
-    } else {
-        (
-            bound(lo)?,
-            if hi.is_empty() {
-                size
-            } else {
-                bound(hi)?.saturating_add(1).min(size)
-            },
-        )
-    };
-    (start < stop).then_some((start, stop))
 }
 
 struct Reader {
@@ -243,41 +219,15 @@ async fn handle(bridge: &Site, request: Request<Incoming>) -> Response<Body> {
     response.body(body).unwrap_or_else(|_| empty(500))
 }
 
-async fn accept(listener: TcpListener, site: Arc<Site>) -> Result<()> {
-    // Bound in-flight payloads for large blocks. All backend work runs off the
-    // async executor, so an origin timeout cannot stall unrelated cache hits.
-    let limit = (256 * 1024 * 1024 / site.drive.map.block_bytes).clamp(4, 32);
-    let slots = Arc::new(Semaphore::new(usize::try_from(limit)?));
-    loop {
-        let permit = Arc::clone(&slots).acquire_owned().await?;
-        let (socket, _) = listener.accept().await?;
-        let site = Arc::clone(&site);
-        tokio::spawn(async move {
-            let _permit = permit;
-            let timeout = Duration::from_secs(20);
-            let mut socket = TimeoutStream::new(socket);
-            socket.set_read_timeout(Some(timeout));
-            socket.set_write_timeout(Some(timeout));
-            let io = TokioIo::new(Box::pin(socket));
-            let service = service_fn(move |req| {
-                let site = Arc::clone(&site);
-                async move { Ok::<_, Infallible>(handle(&site, req).await) }
-            });
-            let _ = http1::Builder::new()
-                .keep_alive(false)
-                .timer(TokioTimer::new())
-                .header_read_timeout(timeout)
-                .serve_connection(io, service)
-                .await;
-        });
-    }
-}
-
 pub async fn serve(drive: Arc<Drive>, args: Option<Vec<String>>) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let site = Arc::new(Site::new(Arc::clone(&drive))?);
     let url = format!("http://{}{}", listener.local_addr()?, site.base);
-    let server = accept(listener, site);
+    let limit = (256 * 1024 * 1024 / site.drive.map.block_bytes).clamp(4, 32);
+    let server = accept(listener, usize::try_from(limit)?, move |req| {
+        let site = Arc::clone(&site);
+        async move { handle(&site, req).await }
+    });
     if let Some(args) = args {
         let mut child = Command::new(&args[0])
             .args(&args[1..])

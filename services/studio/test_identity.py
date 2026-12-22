@@ -10,11 +10,12 @@ from unittest import TestCase, main
 from unittest.mock import patch
 
 import jwt
-import media
-import review
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from fastapi.testclient import TestClient
+
+import media
+import review
+import review_fixture
 from store import Vault
 from test_studio import BIN, sample
 
@@ -52,8 +53,8 @@ class Workforce(TestCase):
                     "KEHPT_OIDC_PUBLIC_KEY": str(pub),
                 },
             ):
-                app = review.app(vault)
-            with TestClient(app) as client:
+                app = review_fixture.application(self, vault)
+            with review_fixture.client(app) as client:
                 headers = {"Authorization": "Bearer " + secret}
                 url = "/scim/v2/Users"
                 account = {"userName": "editor"}
@@ -74,6 +75,9 @@ class Workforce(TestCase):
                     ({"sub": "other"}, 403),
                     ({"aud": "wrong"}, 403),
                     ({"exp": 1}, 403),
+                    ({"iss": "https://other.example.org"}, 403),
+                    ({"iat": claims["iat"] + 60}, 403),
+                    ({"nbf": claims["iat"] + 60}, 403),
                     ({}, 200),
                 ]:
                     signed = jwt.encode(claims | changes, key, algorithm="RS256")

@@ -1,6 +1,6 @@
 # Kehpt and Open Media List implementation review
 
-**Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. The [Linux Studio CLI](RUST-PORT.md) now implements 53 of 65 operator commands in Rust. It also ships an offline delivery verifier. Browser review and network sync still use the Python service.
+**Release decision · Local engineering pilot only.** The combined source runs an end-to-end media handover and browser review on Linux. The public desktop release, hosted service and OML v1 remain unreleased. The [Linux Studio CLI](RUST-PORT.md) now implements 54 of 65 operator commands in Rust. It also ships an offline delivery verifier. Browser review runs in the same Rust binary with an embedded HTML and JavaScript client. Network sync still uses Python.
 
 [Try the native workflow](OML-HANDOVER.md) · [Check metadata and frame timing](OML-MEDIA.md) · [Run the browser demo](../services/studio/README.md) · [Inspect 39 work items](KEHPT-OML-BACKLOG.csv) · [Original release sequence](KEHPT-OML-ROADMAP.md)
 
@@ -50,7 +50,7 @@ The drive pass tested rclone HTTP, FFmpeg and MLT with a local alias. The storag
 | Additional OML checks | 51 Python tests including five SDK tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
 | Packaging | The Python wheel omits OML and the workspace. The source distribution includes the required Rust dependency. The app links that library. All publication rights remain subject to review |
 
-The review website uses FastAPI and a loopback listener. Its HTTPX test client emitted a deprecation warning. The cases completed successfully. This is a local tool for trusted operators. It has no hardened Internet ingress. Do not present it as a production sharing service.
+The [Rust review server](RUST-PORT.md#review-a-clip-in-a-browser) ran the Chromium workflow at all three widths and accepted a session and attachment retry from the Python reference. The reverse exchange passed too. The reference server uses FastAPI. Its HTTPX test client emitted a deprecation warning. The cases completed successfully. This is a local tool for trusted operators. It has no hardened Internet ingress. Do not present it as a production sharing service.
 
 ## Reproduce the main checks
 

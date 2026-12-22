@@ -6,14 +6,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import catalogue
 import demo
 import media
 import policy
 import review
-from fastapi.testclient import TestClient
+import review_fixture
 from store import HERE, Vault
 from test_feedback import comment, upload
 
@@ -26,7 +25,7 @@ class Delivery(unittest.TestCase):
         self.v = Vault(self.root / "vault")
         self.project, self.rev, self.files = demo.collection(self.v, self.root)
         self.video, self.opening, self.closing = self.files
-        self.api = review.app(self.v)
+        self.api = review_fixture.application(self, self.v)
 
     def cli(self, *args):
         return json.loads(
@@ -36,7 +35,7 @@ class Delivery(unittest.TestCase):
         )
 
     def login(self, grant):
-        client = TestClient(self.api, headers={"x-kehpt": "1"})
+        client = review_fixture.client(self.api, headers={"x-kehpt": "1"})
         self.addCleanup(client.close)
         response = client.post("/session", json={"token": grant["fragment"][1:]})
         self.assertEqual(response.status_code, 200)
@@ -254,7 +253,7 @@ class Delivery(unittest.TestCase):
             theme="indigo",
         )
         req = {"token": grant["fragment"][1:], "password": "sample-only"}
-        with TestClient(self.api, headers={"x-kehpt": "1"}) as client:
+        with review_fixture.client(self.api, headers={"x-kehpt": "1"}) as client:
 
             def login():
                 return client.post("/session", json=req).status_code
@@ -272,9 +271,10 @@ class Delivery(unittest.TestCase):
             self.assertEqual(login(), 403)
             policy.remove(self.v, rule["id"])
             self.assertEqual(login(), 200)
-            with patch("review.time.time", return_value=grant["expires"]):
-                self.assertEqual(client.get("/collection").status_code, 403)
-                self.assertEqual(login(), 403)
+            with self.v.connect() as db:
+                db.execute("UPDATE grants SET expires=0 WHERE id=?", (grant["id"],))
+            self.assertEqual(client.get("/collection").status_code, 403)
+            self.assertEqual(login(), 403)
         log = json.dumps(self.cli("audit"))
         self.assertIn("policy-deny", log)
         self.assertNotIn(req["password"], log)

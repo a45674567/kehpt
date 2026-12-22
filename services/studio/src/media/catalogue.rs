@@ -287,6 +287,13 @@ pub fn share(v: &Vault, options: &Share) -> Result<Value> {
     Ok(result)
 }
 
+// FFprobe stores decimal seconds as text in both versions of the catalogue.
+pub fn duration(info: &Value) -> Result<i64> {
+    match &info["duration"] {
+        Value::String(raw) => millis(&json!(raw.parse::<f64>()?)),
+        n => millis(n),
+    }
+}
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn millis(seconds: &Value) -> Result<i64> {
     if let Some(n) = seconds.as_i64() {

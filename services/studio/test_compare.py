@@ -12,7 +12,7 @@ import demo
 import media
 import policy
 import review
-from fastapi.testclient import TestClient
+import review_fixture
 from store import HERE, Vault, sha
 from test_studio import BIN
 
@@ -27,10 +27,10 @@ class Comparison(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.v = Vault(self.root / "vault")
-        self.api = review.app(self.v)
+        self.api = review_fixture.application(self, self.v)
 
     def login(self, grant):
-        client = TestClient(self.api, headers={"x-kehpt": "1"})
+        client = review_fixture.client(self.api, headers={"x-kehpt": "1"})
         self.addCleanup(client.close)
         res = client.post("/session", json={"token": grant["fragment"][1:]})
         self.assertEqual(res.json()["review"], grant["id"])

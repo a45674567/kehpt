@@ -2,6 +2,7 @@
 mod delivery;
 mod invite;
 mod notify;
+mod web;
 use crate::vault::Vault;
 use anyhow::Result;
 use clap::Subcommand;
@@ -11,6 +12,11 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum Review {
+    /// Host the browser review interface on 127.0.0.1 (zero chooses a free port).
+    Serve {
+        #[arg(long, default_value_t = 8765)]
+        port: u16,
+    },
     /// Create a scoped local review invitation.
     Invite(Box<invite::Options>),
     /// Export review history or marker CSV to a new file.
@@ -37,6 +43,7 @@ pub enum Review {
 }
 pub fn run(v: &Vault, action: &Review) -> Result<Value> {
     match action {
+        Review::Serve { port } => web::serve(v, *port),
         Review::Invite(options) => invite::create(v, options),
         Review::Feedback {
             rev,

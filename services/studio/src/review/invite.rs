@@ -68,7 +68,7 @@ pub(super) fn password_hash(password: &str, id: &str) -> Result<String> {
     Ok(hash)
 }
 
-fn issuer(scope: &mut Value) -> Result<()> {
+pub(super) fn issuer() -> Result<Option<(String, String, Vec<u8>)>> {
     let value = |key: &str| -> Result<String> {
         match env::var(key) {
             Ok(s) => Ok(s),
@@ -80,16 +80,15 @@ fn issuer(scope: &mut Value) -> Result<()> {
     let audience = value("KEHPT_OIDC_AUDIENCE")?;
     let path = value("KEHPT_OIDC_PUBLIC_KEY")?;
     if issuer.is_empty() && audience.is_empty() && path.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     ensure!(
         issuer.starts_with("https://") && !audience.is_empty() && !path.is_empty(),
         "Configure the entire issuer profile"
     );
-    ensure!(!fs::read(path)?.is_empty(), "Empty issuer key");
-    scope["issuer"] = json!(issuer);
-    scope["audience"] = json!(audience);
-    Ok(())
+    let key = fs::read(path)?;
+    ensure!(!key.is_empty(), "Empty issuer key");
+    Ok(Some((issuer, audience, key)))
 }
 
 fn indexed(db: &Connection, rev: &str, fid: &str) -> Result<(String, Value)> {
@@ -125,7 +124,10 @@ fn scope(db: &Connection, o: &Options) -> Result<Value> {
                     .exists([user])?,
             "Inactive account"
         );
-        issuer(&mut result)?;
+        if let Some((issuer, audience, _)) = issuer()? {
+            result["issuer"] = json!(issuer);
+            result["audience"] = json!(audience);
+        }
     }
     let mut targets = BTreeMap::new();
     let mut approvals = json!({});
@@ -172,6 +174,22 @@ fn scope(db: &Connection, o: &Options) -> Result<Value> {
     Ok(result)
 }
 
+pub(super) fn normalize_handle(handle: &str) -> Result<String> {
+    let name = handle
+        .strip_prefix('@')
+        .unwrap_or(handle)
+        .to_ascii_lowercase();
+    ensure!(
+        name.len() <= 32
+            && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
+        "Invalid review handle"
+    );
+    Ok(name)
+}
+
 pub fn create(v: &Vault, o: &Options) -> Result<Value> {
     ensure!(
         (1..=100).contains(&o.title.chars().count()) && o.message.chars().count() <= 400,
@@ -213,18 +231,7 @@ pub fn create(v: &Vault, o: &Options) -> Result<Value> {
         ],
     )?;
     if let Some(handle) = &o.handle {
-        let name = handle
-            .strip_prefix('@')
-            .unwrap_or(handle)
-            .to_ascii_lowercase();
-        ensure!(
-            name.len() <= 32
-                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
-            "Invalid review handle"
-        );
+        let name = normalize_handle(handle)?;
         ensure!(
             db.execute(
                 "INSERT OR IGNORE INTO review_handles VALUES(?,?,?)",

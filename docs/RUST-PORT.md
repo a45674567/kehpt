@@ -1,6 +1,6 @@
 # Studio in Rust
 
-The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **53 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The remaining twelve are the browser review server and eleven sync commands. A second binary, `kehpt-verify-delivery`, checks an exported package without a vault.
+The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **54 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The eleven remaining commands handle synchronization. A second binary, `kehpt-verify-delivery`, checks an exported package without a vault.
 
 ## Try a round trip
 
@@ -63,6 +63,23 @@ The last command previews the exact fields that a shared view could show. Inspec
 - Appearance search requires documented permission for a specific revision, clip and pseudonym, followed by manual review of each interval. It stores no biometric template. Withdrawal removes the dependent marks. Expiry is enforced on the next appearance command. See [video permissions](OML-VIDEO-TAGS.md).
 - Work on trusted media in this pilot. External codecs run with the operator's local privileges. Long recordings need temporary disk space for timestamp streams. Extracted metadata depends on the installed version of ExifTool.
 
+## Review a clip in a browser
+
+Continue with the indexed clip above. These commands create a local invitation for one file and start the Rust review server. They do not send the invitation anywhere.
+
+```sh
+studio invite "$rev" --files "$clip" --role approver --hours 2 --title "Timing review"
+studio serve --port 0
+```
+
+The first command prints a secret `fragment` beginning with `#`. Append that whole value to the local `url` printed by the second command. Open the combined address on the same computer and choose **Open review**. To try approval, pause on a frame, post a comment, then approve the cut. Press Ctrl+C in the terminal to stop serving. Port zero selects an available port. The default is 8765.
+
+The executable includes the current HTML and JavaScript client. The server runs without Python or a separate web directory. It binds to IPv4 loopback only. Keep the fragment private and use separate browser profiles for separate reviewers. To invalidate the link and its sessions, run `studio access grant INVITATION_ID disable` with the ID returned by `invite`. Stopping the server alone preserves unexpired sessions.
+
+- Browser access is tied to a revision. The server checks the account, session, current policy and requested file. Denying one reference leaves the remaining comparison slots in place. Metadata changes require renewed approval for sharing.
+- Each event ID can be submitted repeatedly with the same content. A changed retry returns HTTP 409. Approval checks both the current preview and original. A damaged file blocks new approval with HTTP 412. Internal threads stay out of public exports and notification queues.
+- Invitations support a password prompt and optional named accounts. The [identity guide](../services/studio/README.md) describes the pinned issuer key and SCIM user subset. Keep the service local to a trusted workstation. No public hosting or single sign-on redirect is included.
+
 ## Read media and verify a handover
 
 The [drive guide](OML-DRIVE.md) shows how to read part of a remote clip. To try the same commands offline, use the pinned example from the first section. The map stores a copy of the list and hashes of the media blocks. Keep it separate from the package. The `.ml` bytes stay unchanged.
@@ -97,7 +114,8 @@ This checks internal consistency. For a delivery you receive, pass `--receipt-sh
 | Catalogue | annotate, metadata, share-fields, search | Local SQLite, scoped approvals and CSV export. |
 | Tag review | tags suggest, list, decide | Uses operator-provided speech and captions. |
 | Private appearances | people grant, list, mark, find, unmark, withdraw, forget | Uses consent records and manually reviewed intervals. |
-| Review restrictions | policy list, drives, assign, unassign, deny, remove, explain | Rules narrow invitations. The existing Python review service enforces them when serving browser requests. |
+| Review restrictions | policy list, drives, assign, unassign, deny, remove, explain | Rules narrow invitations. The review server reapplies them on each request. |
+| Browser review | serve | Loopback only. Includes the browser client, verification of signed account tokens and optional SCIM user provisioning. |
 | Drive | drive-map, drive-warm, drive | Private loopback streaming with verified blocks. Requires rclone for origin reads and FUSE for an actual filesystem mount. |
 | Review operations | invite, feedback, handover, notify | Creating an invitation is local. Keep the returned token private. Only an explicit notify command posts queued events to an operator-configured HTTPS endpoint. |
 | Storage costs | costs set, status, forecast | USD decimal strings, integer accounting and a UTC monthly ceiling for modeled pull charges. |
@@ -132,11 +150,31 @@ cargo test --locked -p kehpt-studio -- --include-ignored
 
 Drive tests use a temporary rclone alias. They cover concurrent reads, truncation, eviction, corrupt blocks, an offline restart and an MLT render compared with local video and audio. Each delivery verifier reads the other implementation's output. Notification tests use a simulated receiver and check signatures and retries. Reference tests compare JSON results, switch writers after a failed publish in both directions and check shared policy, rates, media caches and review records. Media tests cover 82 boundaries on a 41-frame variable-rate clip, delayed audio, frame export, a damaged sibling, Unicode approval tokens, private photo tags and permission expiry. These checks simulate transaction failure. They do not establish physical power-loss safety, real provider behavior, FUSE operation or performance parity.
 
+### Compare browser implementations
+
+The same scenarios can exercise the Rust process or the Python reference. Install the identity requirements for the synthetic issuer test. The last command also requires Playwright and Chromium. Set `KEHPT_BIN` and `KEHPT_REVIEW_BIN` to absolute paths if your Cargo target directory differs.
+
+```sh
+python3 -m pip install -r services/studio/identity-requirements.txt
+cargo build --locked -p kehpt-studio
+export KEHPT_REVIEW_BIN="$PWD/target/debug/kehpt-studio"
+(
+  cd services/studio
+  python3 -m unittest -v test_compare test_delivery test_feedback test_identity \
+    test_studio.Studio.test_scoped_review test_studio.Studio.test_offboarding \
+    test_timing.Timeline.test_corruption_repair_and_no_unverified_playback \
+    test_tagging.VideoReview.test_no_identity_in_views_grants_delivery_or_backup
+  python3 test_browser.py
+)
+unset KEHPT_REVIEW_BIN
+```
+
+The fixture starts the Rust server with an empty executable search path. The test driver generates disposable packages and accounts. One test switches servers in both directions between signing in, posting a comment with an attachment, retrying and signing out. Without `KEHPT_REVIEW_BIN`, the scenarios use the reference server and skip the two-server exchange.
+
 ## Remaining migration
 
 | Work | Current owner | Acceptance check |
 | --- | --- | --- |
 | Eleven sync commands | Python sync client and server | Cross-connect each client and server, verify ticket revocation and certificate checks, then repeat the network and storage failure drills. |
-| Browser review (`serve`) | Python web service and browser client | Verify identity, scoped access, private feedback and exported files with existing browser tests. |
 
 After Studio reaches parity, check the remaining application entry points, packaging and conversion tools for runtime dependencies. Keep the independent format implementations as interoperability checks. Follow the [release gates](../GOALS.md) before retiring reference code or declaring a full Rust release.
