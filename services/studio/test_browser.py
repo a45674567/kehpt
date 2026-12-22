@@ -36,6 +36,17 @@ def test():
             "approver",
             brand="Kehpt · Colour review",
             comparisons=[(fid, old, ref)],
+            attachments=True,
+            handle="director",
+        )
+        editor = review.invite(
+            v,
+            rev,
+            [fid],
+            "reviewer",
+            brand="Kehpt · Colour review",
+            attachments=True,
+            handle="editor",
         )
         single = review.invite(v, rev, [fid], "viewer")
         sock = socket.socket()
@@ -125,6 +136,21 @@ def test():
                         assert reference["x"] >= current["x"] + current["width"]
                     page.click("#now")
                     page.locator("#body").fill(message)
+                    page.focus("#extrasLabel")
+                    page.keyboard.press("Enter")
+                    page.fill("#mention", "@editor")
+                    payload = ("Colour notes · " + message).encode()
+                    page.set_input_files(
+                        "#file",
+                        {
+                            "name": "colour-notes.txt",
+                            "mimeType": "text/plain",
+                            "buffer": payload,
+                        },
+                    )
+                    assert (
+                        page.evaluate("document.documentElement.scrollWidth") <= width
+                    )
                     page.click("button[value=comment]")
                     note = page.locator("article").filter(has_text=message)
                     note.wait_for()
@@ -137,6 +163,61 @@ def test():
                     page.reload()
                     note.get_by_role("button", name="Reopen on comment").click()
                     note.get_by_role("button", name="Resolve on comment").wait_for()
+                    note.locator("a").wait_for()
+                    # Use a separate cookie jar to check the actual receiver experience.
+                    reader = browser.new_context(
+                        viewport={"width": width, "height": 890},
+                        color_scheme=mode,
+                        contrast="more" if width < 500 else "no-preference",
+                    )
+                    recipient = reader.new_page()
+                    recipient.set_default_timeout(5000)
+                    recipient.on(
+                        "pageerror",
+                        lambda error, bound=errors: bound.append(str(error)),
+                    )
+                    recipient.goto(address + editor["fragment"])
+                    recipient.click("#login button")
+                    recipient.wait_for_selector("#layout")
+                    recipient.reload()
+                    expect(recipient.locator("#inboxTitle")).to_have_text(
+                        f"@editor · Mentions ({n})"
+                    )
+                    recipient.click("#inboxTitle")
+                    recipient.locator("#mentionList button").first.click()
+                    received = recipient.locator("article.mentioned").filter(
+                        has_text=message
+                    )
+                    expect(received.locator("button").first).to_be_focused()
+                    until(recipient, "movie.currentTime>1")
+                    assert (
+                        recipient.evaluate("document.documentElement.scrollWidth")
+                        <= width
+                    )
+                    with recipient.expect_download() as saved:
+                        received.locator("a").click()
+                    assert saved.value.path().read_bytes() == payload
+                    if width == 1280:
+                        received.get_by_role("button", name="Reply").click()
+                        recipient.fill(
+                            "#body", "I’ll keep the colour and check the next cut."
+                        )
+                        recipient.click("#extrasLabel")
+                        recipient.fill("#mention", "@director")
+                        recipient.click("button[value=comment]")
+                        recipient.get_by_text(
+                            "I’ll keep the colour", exact=False
+                        ).wait_for()
+                        page.click("#refresh")
+                        page.locator("article.mentioned.reply").wait_for()
+                        if output := os.getenv("KEHPT_TEST_SCREENSHOTS"):
+                            recipient.click("#inboxTitle")
+                            recipient.mouse.move(1, 1)
+                            recipient.wait_for_timeout(1650)
+                            recipient.screenshot(
+                                path=Path(output) / "editor.png", full_page=True
+                            )
+                    reader.close()
                     page.select_option("#reference", "0")
                     until(page, "referenceMovie.readyState>=2")
                     note.locator("button").first.click()
@@ -173,6 +254,9 @@ def test():
                         other.wait_for_selector("#layout")
                         assert other.locator("#compare").is_hidden()
                         assert other.locator("#compose").is_hidden()
+                        other.locator("article").first.wait_for()
+                        assert other.locator("article a").count() == 0
+                        assert other.locator("#inbox").is_hidden()
                         page.click("#refresh")
                         page.wait_for_selector("#login")
                         assert page.locator("#layout").is_hidden()
@@ -192,7 +276,9 @@ def test():
             server.should_exit = True
             thread.join(10)
             sock.close()
-    print("Comparison, threads, approval and sign-out passed at 390, 800 and 1280px.")
+    print(
+        "Comparison, mentions, file transfer, threads, approval and sign-out passed at 390, 800 and 1280px."
+    )
 
 
 if __name__ == "__main__":

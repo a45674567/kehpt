@@ -14,6 +14,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import feedback
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "standards/open-media-list/tools"))
 import oml
@@ -133,7 +135,7 @@ class Vault:
             folder.mkdir(exist_ok=True, mode=0o700)
             require(not folder.is_symlink(), "Unsafe workspace root")
         with self.connect() as db:
-            db.executescript(SCHEMA)
+            db.executescript(SCHEMA + feedback.SCHEMA)
 
     @contextmanager
     def connect(self):
@@ -378,10 +380,13 @@ class Vault:
                 "tag_reviews",
                 "views",
                 "notes",
+                "attachments",
                 "audit",
             ):
                 dest.execute(f"DELETE FROM {table}")
                 for row in source.execute(f"SELECT * FROM {table}"):
+                    if table == "attachments":
+                        feedback.checked(row["data"], row["digest"])
                     marks = ",".join("?" for _ in row)
                     dest.execute(f"INSERT INTO {table} VALUES({marks})", tuple(row))
             for row in dest.execute("SELECT rev,fid,info FROM assets").fetchall():

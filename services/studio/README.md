@@ -8,7 +8,7 @@ python3 -m venv .venv
 .venv/bin/python services/studio/demo.py
 ```
 
-Open the temporary loopback invitation printed by the command. Choose **Open review** and use **Compare** to see the current monochrome cut beside its colour reference. Play, mark an area, add a time-range comment and approve. The [comparison guide](../../docs/OML-COMPARISON.md) covers invitations, sync limits and restoring an earlier version. Demo data is temporary. `--check` exercises indexing and verification without starting the server. The checked-in example has no real client information.
+Open the temporary @director link printed by the command. Use the @editor link in another profile to [try local mentions and attachments](../../docs/OML-FEEDBACK.md). Choose **Open review** and use **Compare** to see the current monochrome cut beside its colour reference. Play, mark an area, add a time-range comment and approve. The [comparison guide](../../docs/OML-COMPARISON.md) covers invitations, sync limits and restoring an earlier version. Demo data is temporary. `--check` exercises indexing and verification without starting the server. The checked-in example has no real client information.
 
 ## Find and deliver media
 
@@ -63,7 +63,7 @@ studio mount "$REV" EMPTY_FOLDER --cache-bytes 1000000000
 studio remote-mount REMOTE PROJECT_PREFIX EMPTY_FOLDER --cache-bytes 1000000000
 ```
 
-An authorized operator can use `handover` to create a full offline delivery, including the exact snapshot under `Package/`, non-internal review history in `Feedback.json` and checksums in `Receipt.json`. Verify the receipt through a trusted channel. It is a full revision export. Never give it to a preview-only guest. The service database and grant tokens stay local.
+An authorized operator can use `handover` to create a full offline delivery, including the exact snapshot under `Package/`, non-internal review history in `Feedback.json` and checksums in `Receipt.json`. Verify the receipt through a trusted channel. It is a full revision export. Never give it to a preview-only guest. The service database and grant tokens stay local. Add `--attachments` to the handover command to include public comment files. Follow the [offline verification guide](../../docs/OML-FEEDBACK.md#deliver-and-verify-offline) to check the delivery against a trusted receipt hash.
 
 The workspace accepts complete packages. Use only authorized and trusted content with local media decoders. Indexed packages use immutable directories and a transactional head pointer. Parallel edits retain both child snapshots and require explicit resolution. Retrying a publication rechecks existing data. Backup writes a separate verified workspace, including private notes and indexes. Wait for `backup.complete`, keep the backup private and rerun `index` after recovery. Reissue access grants. The backup is unencrypted and requires protected storage.
 

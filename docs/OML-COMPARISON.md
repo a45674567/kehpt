@@ -10,11 +10,11 @@ Follow the [Studio installation instructions](../services/studio/README.md). Fro
 python services/studio/demo.py
 ```
 
-1. Open the temporary local link and choose **Open review**. Keep the invitation private.
+1. Open the temporary @director link and choose **Open review**. Keep the invitation private.
 2. Choose the numbered entry in **Compare**. The monochrome clip is current. The colour clip is the reference. On a narrow screen the reference appears below the current clip.
 3. Play, change speed or seek on the current clip. Pause, choose **Use playhead** and post a comment. Select the timestamp on the comment to revisit that moment on both clips.
 4. Choose **Agree** to record a reaction. An approver or staff member can **Resolve** and **Reopen** a top-level comment. Refresh to see other reviewers’ changes. The event history survives a reload.
-5. Choose **Approve** or **Request changes** for the current item. Resolving a thread leaves the decision unchanged. A replacement starts without a decision. Stop the demo to discard its temporary workspace.
+5. Choose **Approve** or **Request changes** for the current item. Resolving a thread leaves the decision unchanged. A replacement starts without a decision. The @editor link in a separate browser profile lets you [test mentions and file exchange](OML-FEEDBACK.md). Stop the demo to discard its temporary workspace.
 
 The demo creates a second sealed list and a new file ID from the included synthetic clip. Both revisions retain their own bytes. The demo needs FFmpeg with H.264 encoding, Python and the local Studio dependencies. It works without the native CLI or Git.
 

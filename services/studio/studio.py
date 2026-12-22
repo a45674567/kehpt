@@ -43,11 +43,16 @@ def main():
     )
     p.add_argument("--cache-bytes", type=int, required=True)
     p.add_argument("--execute", action="store_true")
-    command(
+    p = command(
         "handover",
         "Export a whole authorized revision with public feedback",
         "rev",
         "output",
+    )
+    p.add_argument(
+        "--attachments",
+        action="store_true",
+        help="Include verified public feedback files",
     )
     command("history", "Show stored revisions and current heads")
     command("verify", "Read back all media", "rev")
@@ -113,6 +118,12 @@ def main():
     p.add_argument("--title", default="Kehpt")
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--account")
+    p.add_argument("--handle", help="Unique local mention handle on this revision")
+    p.add_argument(
+        "--attachments",
+        action="store_true",
+        help="Allow reading attachments and adding them to comments",
+    )
     for flag in ("original", "proxy", "password"):
         p.add_argument("--" + flag, action="store_true")
     p = command(
@@ -152,7 +163,7 @@ def main():
         case "compare":
             result = v.compare(a.left, a.right)
         case "handover":
-            result = review.handover(v, a.rev, a.output)
+            result = review.handover(v, a.rev, a.output, attachments=a.attachments)
         case "history":
             result = v.revisions()
         case "verify":
@@ -189,6 +200,8 @@ def main():
                 a.original,
                 a.proxy,
                 a.compare,
+                handle=a.handle,
+                attachments=a.attachments,
             )
         case "access":
             result = review.change(v, a.table, a.identifier, a.state == "enable")

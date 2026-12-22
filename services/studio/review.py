@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+import feedback
 import identity
 import timing
 from media import write_csv
@@ -47,6 +48,9 @@ def invite(
     original=False,
     proxy=False,
     comparisons=(),
+    *,
+    handle=None,
+    attachments=False,
 ):
     require(role in ("viewer", "reviewer", "approver", "staff"), "Invalid role")
     require(0 < hours <= 24 * 90 and 0 < len(brand) <= 100, "Invalid expiry or title")
@@ -55,10 +59,15 @@ def invite(
     gid, token = uuid4().hex, secrets.token_urlsafe(32)
     expires = int(time.time()) + hours * 3600
     scope = {"files": files, "original": original, "proxy": proxy}
+    if attachments:
+        scope["attachments"] = True
+    if handle is not None:
+        handle = feedback.handle(handle)
     if subject and (config := identity.Issuer.configured()):
         scope["issuer"] = config.issuer
         scope["audience"] = config.audience
     with vault.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         targets = {fid: indexed(db, rev, fid) for fid in files}
         for fid, other_rev, other_fid in comparisons:
             require(
@@ -95,6 +104,8 @@ def invite(
                 subject,
             ),
         )
+        if handle:
+            feedback.register(db, gid, rev, handle)
         audit(
             db,
             "operator",
@@ -136,15 +147,39 @@ def change(vault, table, identifier, enabled):
     return {"id": identifier, "enabled": enabled}
 
 
-def export(vault, rev, path, internal=False, markers=False):
+def export(vault, rev, path, internal=False, markers=False, *, attachment_dir=None):
+    total = 0
+    rows = []
     with vault.connect() as db:
-        rows = [
-            dict(r)
-            for r in db.execute(
-                "SELECT * FROM notes WHERE rev=? AND internal<=? ORDER BY start_ms,created",
-                (rev, int(internal)),
-            )
-        ]
+        db.execute("BEGIN")
+        for row in db.execute(
+            """SELECT n.*, a.note AS attached FROM notes n LEFT JOIN attachments a ON n.id=a.note
+               WHERE n.rev=? AND n.internal<=? ORDER BY n.start_ms,n.created,n.rowid""",
+            (rev, int(internal)),
+        ):
+            entry = dict(row)
+            if entry.pop("attached"):
+                total += 1
+                if attachment_dir is not None:
+                    file = db.execute(
+                        "SELECT * FROM attachments WHERE note=?", (row["id"],)
+                    ).fetchone()
+                    require(
+                        len(row["id"]) == 32
+                        and all(c in "0123456789abcdef" for c in row["id"]),
+                        "Invalid event ID",
+                    )
+                    name = row["id"] + "." + feedback.extension(file["name"])
+                    data = feedback.checked(file["data"], file["digest"])
+                    attachment_dir.mkdir(mode=0o700, exist_ok=True)
+                    write(attachment_dir / name, data)
+                    entry["attachment"] = {
+                        "path": "Attachments/" + name,
+                        "name": file["name"],
+                        "sha256": file["digest"],
+                        "bytes": len(data),
+                    }
+            rows.append(entry)
     if markers:
         data = [
             {
@@ -176,7 +211,11 @@ def export(vault, rev, path, internal=False, markers=False):
                 {"revision": rev, "timebase": "1/1000", "events": rows}, indent=2
             ).encode(),
         )
-    return {"events": len(rows)}
+    return {
+        "events": len(rows),
+        "attachments": total if attachment_dir else 0,
+        "attachmentsOmitted": 0 if attachment_dir else total,
+    }
 
 
 def deliver(vault, url, key, slack=False):
@@ -234,6 +273,11 @@ def app(vault):
         token: str = Field(min_length=32, max_length=80)
         password: str = Field(default="", max_length=256)
 
+    class Upload(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        name: str = Field(max_length=96)
+        data: str = Field(max_length=feedback.MAX_NOTE_REQUEST)
+
     class Note(BaseModel):
         model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
         id: str = Field(pattern="^[0-9a-f]{32}$")
@@ -244,6 +288,8 @@ def app(vault):
         region: list[float] | None = None
         parent: str | None = None
         internal: bool = False
+        attachment: Upload | None = None
+        mention: str | None = Field(default=None, max_length=33)
 
     def deny():
         raise HTTPException(403, "Unavailable or access expired")
@@ -251,7 +297,8 @@ def app(vault):
     def access(db, req, fid=None):
         sid = sha(req.cookies.get("kehpt_session", "").encode())
         row = db.execute(
-            """SELECT g.* FROM sessions s JOIN grants g ON g.id=s.grant_id
+            """SELECT g.*,h.handle FROM sessions s JOIN grants g ON g.id=s.grant_id
+            LEFT JOIN review_handles h ON h.grant_id=g.id
             LEFT JOIN people p ON p.subject=g.subject WHERE s.token=? AND s.expires>?
             AND g.enabled=1 AND g.expires>? AND (g.subject IS NULL OR p.active=1)""",
             (sid, int(time.time()), int(time.time())),
@@ -293,9 +340,12 @@ def app(vault):
             )
         ):
             return Response(status_code=403)
+        limit = (
+            feedback.MAX_NOTE_REQUEST if req.url.path.startswith("/notes/") else 32768
+        )
         if req.method in ("POST", "PUT") and (
             not req.headers.get("content-length", "").isdigit()
-            or int(req.headers["content-length"]) > 32768
+            or int(req.headers["content-length"]) > limit
         ):
             return Response(status_code=413)
         response = await next_call(req)
@@ -401,6 +451,8 @@ def app(vault):
                 "items": items,
                 "original": g["original"],
                 "proxy": g["proxy"],
+                "attachments": bool(g.get("attachments")),
+                "handle": g["handle"],
             }
 
     def preview(info, name, *, signing=False):
@@ -463,18 +515,42 @@ def app(vault):
                 audit(db, g["id"], "proxy", fid)
             return FileResponse(path, filename=name if kind == "download" else None)
 
+    @api.get("/mentions")
+    def mentions(request: Request):
+        with vault.connect() as db:
+            return feedback.inbox(db, access(db, request))
+
+    @api.get("/attachments/{fid}/{note_id}")
+    def download(request: Request, fid: str, note_id: str):
+        with vault.connect() as db:
+            g = access(db, request, fid)
+            if not g.get("attachments"):
+                deny()
+            row = db.execute(
+                """SELECT a.* FROM notes n JOIN attachments a ON a.note=n.id
+                WHERE n.id=? AND n.rev=? AND n.fid=? AND n.internal<=?""",
+                (note_id, g["rev"], fid, int(g["role"] == "staff")),
+            ).fetchone()
+            if not row:
+                deny()
+            try:
+                data = feedback.checked(row["data"], row["digest"])
+                ext = feedback.extension(row["name"])
+            except ValueError:
+                deny()
+            audit(db, g["id"], "attachment", {"event": note_id})
+            return Response(
+                data,
+                media_type="application/octet-stream",
+                headers={
+                    "Content-Disposition": f'attachment; filename="review-{note_id}.{ext}"'
+                },
+            )
+
     @api.get("/notes/{fid}")
     def notes(request: Request, fid: str):
         with vault.connect() as db:
-            g = access(db, request, fid)
-            return [
-                dict(r)
-                for r in db.execute(
-                    """SELECT id,kind,body,start_ms,end_ms,region,parent,internal,created
-                FROM notes WHERE rev=? AND fid=? AND internal<=? ORDER BY rowid""",
-                    (g["rev"], fid, int(g["role"] == "staff")),
-                )
-            ]
+            return feedback.entries(db, access(db, request, fid), fid)
 
     @api.post("/notes/{fid}")
     def comment(request: Request, fid: str, note: Note):
@@ -492,6 +568,17 @@ def app(vault):
                 )
             ):
                 deny()
+            if note.attachment and not g.get("attachments"):
+                deny()
+            if (note.attachment or note.mention is not None) and note.kind != "comment":
+                raise HTTPException(422, "Use a comment for files and mentions")
+            try:
+                upload = feedback.decode(note.attachment) if note.attachment else None
+                name = (
+                    feedback.handle(note.mention) if note.mention is not None else None
+                )
+            except ValueError as exc:
+                raise HTTPException(422, "Invalid attachment or mention") from exc
             if note.kind == "comment" and not note.body.strip():
                 raise HTTPException(422, "Enter a comment")
             duration = (
@@ -544,9 +631,22 @@ def app(vault):
             )
             prev = db.execute("SELECT * FROM notes WHERE id=?", (note.id,)).fetchone()
             if prev:
-                if tuple(prev)[:-1] != payload:
+                if tuple(prev)[:-1] != payload or not feedback.matches(
+                    db, note.id, upload, name
+                ):
                     raise HTTPException(409, "Event ID already used")
                 return {"id": note.id}
+            if upload and not feedback.has_space(db, g["id"], len(upload[2])):
+                raise HTTPException(413, "Attachment budget exceeded")
+            if name:
+                try:
+                    recipient = feedback.recipient(
+                        db, g["rev"], fid, note.internal, name, issuer
+                    )
+                except ValueError as exc:
+                    raise HTTPException(
+                        422, "Mention unavailable for this comment"
+                    ) from exc
             if note.kind == "approve":
                 # A cached stream must not let a missing or altered master pass.
                 playable(info, signing=True)
@@ -566,6 +666,12 @@ def app(vault):
                 "INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (*payload, int(time.time())),
             )
+            if upload:
+                db.execute(
+                    "INSERT INTO attachments VALUES(?,?,?,?)", (note.id, *upload)
+                )
+            if name:
+                db.execute("INSERT INTO mentions VALUES(?,?)", (note.id, recipient))
             audit(
                 db, g["id"], note.kind, {"event": note.id, "fid": fid, "rev": g["rev"]}
             )
@@ -586,7 +692,7 @@ def app(vault):
     return api
 
 
-def handover(vault, rev, output):
+def handover(vault, rev, output, *, attachments=False):
     """Authorized operator export of one whole revision plus its non-internal comments."""
     import tempfile
 
@@ -602,7 +708,14 @@ def handover(vault, rev, output):
     with tempfile.TemporaryDirectory(dir=dest) as folder:
         stage = Path(folder)
         result = vault.checkout(rev, stage / "Package")
-        events = export(vault, rev, stage / "Feedback.json")
+        events = export(
+            vault,
+            rev,
+            stage / "Feedback.json",
+            attachment_dir=stage / "Attachments" if attachments else None,
+        )
+        if events["attachments"]:
+            syncdir(stage / "Attachments")
         receipt = {
             **result,
             **events,
@@ -611,6 +724,8 @@ def handover(vault, rev, output):
             "scope": "Entire approved package and non-internal review history",
         }
         write(stage / "Receipt.json", json.dumps(receipt, indent=2).encode())
+        if events["attachments"]:
+            (stage / "Attachments").rename(dest / "Attachments")
         for name in ("Package", "Feedback.json", "Receipt.json"):
             (stage / name).rename(dest / name)
         syncdir(dest)

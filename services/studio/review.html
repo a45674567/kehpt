@@ -48,6 +48,23 @@ article.reply{margin-left:18px}article.private{border-left:4px solid #d6972b;pad
 input[type=number]{width:105px}#drawing{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 [hidden]{display:none!important}@media(max-width:850px){#layout{grid-template-columns:1fr}.screen{min-height:130px}aside{padding:14px}}
 @media(prefers-contrast:more){:root{--muted:var(--fg);--line:var(--fg)}button,textarea{border-width:2px}}
+details{margin:10px 0 16px;min-width:0;border-radius:10px;background:var(--bg);padding:0 12px;overflow-wrap:anywhere}
+summary{cursor:pointer;padding:10px 0;font-size:.9375rem;font-weight:550}
+summary:focus-visible{outline:3px solid #c47419;outline-offset:1px}
+details[open]{padding-bottom:10px}
+#inbox{background:var(--tint)}
+#mentionList{display:grid;gap:6px;max-height:12rem;overflow:auto}
+#mentionList button{text-align:left;min-width:0}
+#extras small,#extras label{display:block;margin-bottom:8px}
+#extras input{padding:7px;min-width:0;background:var(--card)}
+#extras input::file-selector-button{font:inherit;color:inherit;background:var(--tint);border:1px solid var(--line);border-radius:6px;padding:6px}
+#extras #file{font-size:.875rem}
+#extras #removeFile{font-size:.875rem;padding:6px 10px}
+article a{display:inline-block;padding:5px 9px;margin:4px 0;font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
+article.mentioned{padding-left:10px;border-left:4px solid var(--accent)}
+article.mentioned.private{border-color:#d6972b}
+article.mentioned>strong{display:block;font-size:.875rem;margin-bottom:5px}
+#extrasHint{font-size:.875rem}
 </style>
 <main>
 <header><div><h1 id="brand">Kehpt</h1><small id="version">Private review</small></div><button hidden id="leave">Sign out</button></header>
@@ -71,10 +88,21 @@ input[type=number]{width:105px}#drawing{position:absolute;inset:0;cursor:crossha
 <aside>
 <header><h2>Feedback</h2><button id="refresh">Refresh</button></header>
 <small id="decision"></small>
+<details id="inbox" hidden><summary id="inboxTitle"></summary><div id="mentionList"></div></details>
 <div id="notes" role="region" aria-label="Feedback history" tabindex="0"></div>
 <form id="compose">
 <p id="replying"></p>
 <label>Comment<textarea id="body" rows="3" maxlength="4000" placeholder="Describe the change"></textarea></label>
+<details id="extras"><summary id="extrasLabel">Mention someone</summary>
+<label>Mention by handle<input type="text" id="mention" maxlength="33" autocapitalize="none" autocomplete="off" placeholder="@editor"></label>
+<small>The mention alerts one reviewer. Everyone with access to the thread can still read your comment.</small>
+<div id="attach" hidden>
+<label>Attach one file<input id="file" type="file" accept=".png,.jpg,.jpeg,.txt"></label>
+<small>PNG, JPEG or TXT up to 2 MiB. The original file may include private metadata.</small>
+<button id="removeFile" hidden type="button">Remove file</button>
+</div>
+<small id="extrasHint">Use Post for mentions and attachments.</small>
+</details>
 <div id="times" class="controls"><label>Start (s)<input id="start" type="number" min="0" step=".001" value="0"></label><label>End (s)<input id="end" type="number" min="0" step=".001" value="0"></label><button type="button" id="now">Use playhead</button></div>
 <label hidden id="internalLabel"><input type="checkbox" id="internal"> Internal team only</label>
 <div class="controls"><button class="primary" value="comment">Post</button><button id="approve" value="approve">Approve</button><button id="changes" value="changes">Request changes</button><button value="cancel" type="button" id="cancel">Reset</button></div></form>

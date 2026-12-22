@@ -8,6 +8,12 @@ async function api(path, data) {
   const res = await fetch(scoped(path), data === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json','X-Kehpt':'1'}, body:JSON.stringify(data)
   });
+  if (res.status===413) throw new Error('File or invitation size limit reached. Remove the file or ask the sender.');
+  if (res.status===422 && (data?.mention || data?.attachment)) {
+    const detail=(await res.json()).detail;
+    if (detail==='Mention unavailable for this comment') throw new Error('That handle cannot receive this comment. Check the handle and access.');
+    throw new Error('Check the comment, time range, handle and file. Use a simple filename with one extension.');
+  }
   if (res.status===412) throw new Error('Approval blocked. Ask the sender to verify the original and preview.');
   if (res.status===409) throw new Error('Feedback changed. Refresh and try again.');
   if (res.status===403) {
@@ -20,6 +26,9 @@ async function api(path, data) {
     $('brand').textContent='Kehpt';
     $('notes').replaceChildren();
     $('decision').textContent='';
+    $('inboxTitle').textContent='';
+    $('mentionList').replaceChildren();
+    $('inbox').open=false;
     $('reference').replaceChildren();
     $('asset').replaceChildren();
     for (const link of ['original','download']) $(link).removeAttribute('href');
@@ -105,6 +114,8 @@ function reset() {
   $('replying').textContent='';
   $('internal').disabled=false;
   $('compose').reset();
+  $('extras').open=false;
+  updateExtras();
   $('drawing').hidden=true;
   $('mark').textContent='Mark an area';
   area(null);
@@ -115,10 +126,57 @@ function seek(note) {
   $('end').value=note.end_ms/1000;
   area(JSON.parse(note.region));
 }
+function updateExtras() {
+  const name=$('mention').value.trim(), file=$('file').files[0];
+  $('removeFile').hidden=!file;
+  const choices=[name,file?.name].filter(Boolean);
+  $('extrasLabel').textContent=choices.length?choices.join(' · '):
+    collection?.attachments?'Mention or attach a file':'Mention someone';
+}
+$('mention').oninput=$('file').onchange=updateExtras;
+$('removeFile').onclick=()=>{$('file').value='';updateExtras();$('file').focus();};
+function encodeFile(file) {
+  if (!file.size || file.size>2*1024*1024) throw new Error('Choose a non-empty file up to 2 MiB.');
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve({name:file.name,data:reader.result.split(',')[1]});
+    reader.onerror=()=>reject(new Error('Could not read that file. Choose it again.'));
+    reader.readAsDataURL(file);
+  });
+}
+function inbox(messages) {
+  $('inbox').hidden=!collection.handle;
+  $('mentionList').replaceChildren();
+  if (!collection.handle) return;
+  $('inboxTitle').textContent='@'+collection.handle+' · Mentions ('+messages.length+')';
+  if (!messages.length) $('mentionList').textContent='No mentions yet. Choose Refresh to check.';
+  for (const m of messages) {
+    const index=collection.items.findIndex(i=>i.id===m.fid);
+    if (index<0) continue;
+    const jump=document.createElement('button');
+    jump.textContent=collection.items[index].name+' · '+(m.start_ms/1000).toFixed(3)+' s';
+    jump.onclick=run(async()=>{
+      if ($('body').value || $('file').files.length || $('mention').value || parentNote) {
+        throw new Error('Post or reset your draft before jumping to a mention.');
+      }
+      $('inbox').open=false;
+      if (item.id!==m.fid) {
+        $('asset').selectedIndex=index;
+        await show();
+      } else await refresh();
+      const target=$('event-'+m.id);
+      if (target) {target.click();target.focus();}
+    });
+    $('mentionList').append(jump);
+  }
+}
 async function refresh() {
   const target=item;
-  const entries=await api('/notes/'+target.id);
+  const [entries,messages]=await Promise.all([
+    api('/notes/'+target.id),collection.handle?api('/mentions'):[]
+  ]);
   if (target!==item) return;
+  inbox(messages);
   $('notes').replaceChildren();
   if (!entries.length) $('notes').textContent='No feedback on this revision yet.';
   const latest=entries.filter(n=>!n.internal && ['approve','changes'].includes(n.kind)).at(-1);
@@ -137,7 +195,14 @@ async function refresh() {
     article.classList.toggle('resolved',closed.has(entry.id));
     const button=document.createElement('button');
     button.textContent='#'+(i+1)+' · '+(entry.start_ms/1000).toFixed(3)+' s · '+entry.kind+(entry.internal?' · internal':'')+(closed.has(entry.id)?' · resolved':'');
+    button.id='event-'+entry.id;
     button.onclick=()=>seek(entry);
+    if (entry.mentioned) {
+      article.classList.add('mentioned');
+      const tag=document.createElement('strong');
+      tag.textContent='Mentioned you';
+      article.append(tag);
+    }
     const activity=['resolve','reopen','reaction'].includes(entry.kind);
     if (activity) {
       article.classList.add('activity');
@@ -147,6 +212,13 @@ async function refresh() {
     p.textContent=(entry.parent?'Reply to #'+numbers.get(entry.parent)+' · ':'')+entry.body;
     article.append(button);
     if (!activity && p.textContent) article.append(p);
+    if (entry.attachment) {
+      const link=document.createElement('a');
+      link.href=scoped('/attachments/'+target.id+'/'+entry.id);
+      link.textContent='Download '+entry.attachment.name+' · '+Math.ceil(entry.attachment.bytes/1024)+' KiB';
+      link.title='SHA-256 '+entry.attachment.sha256;
+      article.append(link);
+    }
     if (collection.role!=='viewer' && !activity) {
       const controls=document.createElement('div');
       controls.className='controls';
@@ -228,6 +300,7 @@ async function enter() {
   $('compose').hidden=collection.role==='viewer';
   $('approve').hidden=$('changes').hidden=!['approver','staff'].includes(collection.role);
   $('internalLabel').hidden=collection.role!=='staff';
+  $('attach').hidden=!collection.attachments;
   $('login').reset();
   $('login').hidden=true;
   $('layout').hidden=$('leave').hidden=false;
@@ -248,12 +321,21 @@ $('compose').onsubmit=run(async e=>{
   if (active) return;
   const target=item;
   active=true;
-  const approving=e.submitter?.value==='approve';
-  if (approving) statusText('Checking the original and preview…');
+  const file=$('file').files[0], mention=$('mention').value.trim() || null;
+  const kind=e.submitter?.value||'comment';
+  const event={id:crypto.randomUUID().replaceAll('-',''),kind,mention,
+    body:$('body').value,region:region||null,internal:$('internal').checked,parent:parentNote,
+    start_ms:Math.round(1000*Number($('start').value)),end_ms:Math.round(1000*Number($('end').value))};
   try {
-    await api('/notes/'+target.id,{id:crypto.randomUUID().replaceAll('-',''),kind:e.submitter?.value||'comment',
-      body:$('body').value,region:region||null,internal:$('internal').checked,parent:parentNote,
-      start_ms:Math.round(1000*Number($('start').value)),end_ms:Math.round(1000*Number($('end').value))});
+    if (kind!=='comment' && (file || mention)) throw new Error('Post the comment with its mention or file before recording a decision.');
+    if (kind==='comment' && !event.body.trim()) throw new Error('Enter a comment.');
+    if (kind==='approve') statusText('Checking the original and preview…');
+    if (file) {
+      statusText('Attaching file…');
+      event.attachment=await encodeFile(file);
+      if (item!==target || $('file').files[0]!==file) return;
+    }
+    await api('/notes/'+target.id,event);
     if (target===item){reset();await refresh();statusText('Saved to this revision.');}
   } finally {active=false;}
 });

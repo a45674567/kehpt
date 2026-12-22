@@ -79,13 +79,28 @@ def main():
             "approver",
             brand="Kehpt · Colour review",
             proxy=True,
+            handle="director",
+            attachments=True,
             comparisons=[(fid, original, old_fid)],
+        )
+        editor = review.invite(
+            v,
+            rev,
+            [fid],
+            "reviewer",
+            brand="Kehpt · Colour review",
+            handle="editor",
+            attachments=True,
         )
         if options.check:
             print(v.check(original), v.check(rev))
             return
         print("Temporary review. Changes are discarded on exit.", flush=True)
-        print(f"http://127.0.0.1:{options.port}/" + grant["fragment"], flush=True)
+        for handle, link in (("director", grant), ("editor", editor)):
+            print(
+                f"@{handle}  http://127.0.0.1:{options.port}/" + link["fragment"],
+                flush=True,
+            )
         uvicorn.run(
             review.app(v),
             host="127.0.0.1",
