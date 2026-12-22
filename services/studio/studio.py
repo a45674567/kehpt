@@ -9,6 +9,7 @@ from pathlib import Path
 
 import catalogue
 import costs
+import drive_http
 import media
 import policy
 import review
@@ -25,6 +26,7 @@ def main():
     tagging.commands(sub)
     policy.commands(sub)
     costs.commands(sub)
+    drive_http.commands(sub)
 
     def command(name, help_text, *pos):
         p = sub.add_parser(name, help=help_text)
@@ -161,6 +163,8 @@ def main():
     a = parser.parse_args()
     v = Vault(a.vault)
     match a.cmd:
+        case "drive-map" | "drive" | "drive-warm":
+            result = drive_http.run(v, a)
         case "costs":
             result = costs.run(v, a)
         case "pin-status":

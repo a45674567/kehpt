@@ -1,0 +1,691 @@
+{
+  "versions": {
+    "melt": "melt 7.30.0",
+    "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "rclone": "rclone v1.60.1-DEV"
+  },
+  "map": {
+    "revision": "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3",
+    "mapSha256": "8a5b9191dacdc03793a0576d257eb30a033d854d7500ed9f5acca4bbb2bd8024",
+    "files": 2,
+    "blocks": 5,
+    "blockBytes": 65536
+  },
+  "mediaBytes": 223993,
+  "setup": "Linux, rclone local alias, loopback, 64 KiB blocks, 256 KiB cache, no prefetch. Each FFmpeg trial launches a new process. OS page cache retained. Repeat is immediate. Warm explicitly fills remaining blocks before timing.",
+  "firstFrame": {
+    "local": {
+      "atSeconds": 0,
+      "ms": 78.097
+    },
+    "cold": {
+      "atSeconds": 0,
+      "ms": 174.67,
+      "preloadBytes": 0,
+      "remoteReads": 4,
+      "remoteBytes": 223993,
+      "hits": 0
+    },
+    "repeat": {
+      "atSeconds": 0,
+      "ms": 99.618,
+      "preloadBytes": 0,
+      "remoteReads": 0,
+      "remoteBytes": 0,
+      "hits": 4
+    },
+    "warm": {
+      "atSeconds": 0,
+      "ms": 91.649,
+      "preloadBytes": 0,
+      "remoteReads": 0,
+      "remoteBytes": 0,
+      "hits": 4
+    }
+  },
+  "seeks": {
+    "local": {
+      "runs": 20,
+      "medianMs": 73.376,
+      "p95Ms": 90.705,
+      "trials": [
+        {
+          "atSeconds": 1.5833333333333333,
+          "ms": 101.092
+        },
+        {
+          "atSeconds": 3.125,
+          "ms": 84.037
+        },
+        {
+          "atSeconds": 4.666666666666667,
+          "ms": 63.074
+        },
+        {
+          "atSeconds": 0.7083333333333334,
+          "ms": 73.708
+        },
+        {
+          "atSeconds": 2.25,
+          "ms": 87.72
+        },
+        {
+          "atSeconds": 3.7916666666666665,
+          "ms": 64.174
+        },
+        {
+          "atSeconds": 5.333333333333333,
+          "ms": 63.511
+        },
+        {
+          "atSeconds": 1.375,
+          "ms": 90.705
+        },
+        {
+          "atSeconds": 2.9166666666666665,
+          "ms": 88.7
+        },
+        {
+          "atSeconds": 4.458333333333333,
+          "ms": 74.081
+        },
+        {
+          "atSeconds": 0.5,
+          "ms": 70.76
+        },
+        {
+          "atSeconds": 2.0416666666666665,
+          "ms": 69.518
+        },
+        {
+          "atSeconds": 3.5833333333333335,
+          "ms": 73.045
+        },
+        {
+          "atSeconds": 5.125,
+          "ms": 65.355
+        },
+        {
+          "atSeconds": 1.1666666666666667,
+          "ms": 72.509
+        },
+        {
+          "atSeconds": 2.7083333333333335,
+          "ms": 88.906
+        },
+        {
+          "atSeconds": 4.25,
+          "ms": 66.075
+        },
+        {
+          "atSeconds": 0.2916666666666667,
+          "ms": 68.927
+        },
+        {
+          "atSeconds": 1.8333333333333333,
+          "ms": 78.155
+        },
+        {
+          "atSeconds": 3.375,
+          "ms": 78.241
+        }
+      ]
+    },
+    "cold": {
+      "runs": 20,
+      "medianMs": 230.379,
+      "p95Ms": 303.807,
+      "trials": [
+        {
+          "atSeconds": 1.5833333333333333,
+          "ms": 268.192,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 3.125,
+          "ms": 264.918,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 4.666666666666667,
+          "ms": 226.088,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 0.7083333333333334,
+          "ms": 156.944,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 2.25,
+          "ms": 247.824,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 3.7916666666666665,
+          "ms": 235.346,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 5.333333333333333,
+          "ms": 278.859,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 1
+        },
+        {
+          "atSeconds": 1.375,
+          "ms": 225.97,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 2.9166666666666665,
+          "ms": 232.659,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 4.458333333333333,
+          "ms": 321.521,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 0.5,
+          "ms": 142.642,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 2.0416666666666665,
+          "ms": 208.341,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 3.5833333333333335,
+          "ms": 251.126,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 5.125,
+          "ms": 247.266,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 1.1666666666666667,
+          "ms": 178.265,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 2.7083333333333335,
+          "ms": 228.099,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 4.25,
+          "ms": 216.782,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 0.2916666666666667,
+          "ms": 155.039,
+          "preloadBytes": 0,
+          "remoteReads": 3,
+          "remoteBytes": 196608,
+          "hits": 0
+        },
+        {
+          "atSeconds": 1.8333333333333333,
+          "ms": 190.262,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 0
+        },
+        {
+          "atSeconds": 3.375,
+          "ms": 303.807,
+          "preloadBytes": 0,
+          "remoteReads": 4,
+          "remoteBytes": 223993,
+          "hits": 1
+        }
+      ]
+    },
+    "repeat": {
+      "runs": 20,
+      "medianMs": 74.035,
+      "p95Ms": 92.786,
+      "trials": [
+        {
+          "atSeconds": 1.5833333333333333,
+          "ms": 92.786,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.125,
+          "ms": 72.461,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.666666666666667,
+          "ms": 67.649,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 0.7083333333333334,
+          "ms": 71.626,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.25,
+          "ms": 82.127,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.7916666666666665,
+          "ms": 70.843,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 5.333333333333333,
+          "ms": 67.903,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 1.375,
+          "ms": 81.764,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.9166666666666665,
+          "ms": 131.516,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.458333333333333,
+          "ms": 89.108,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 0.5,
+          "ms": 63.452,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.0416666666666665,
+          "ms": 75.609,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.5833333333333335,
+          "ms": 63.656,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 5.125,
+          "ms": 91.944,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 1.1666666666666667,
+          "ms": 72.412,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.7083333333333335,
+          "ms": 76.423,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.25,
+          "ms": 62.534,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 0.2916666666666667,
+          "ms": 66.082,
+          "preloadBytes": 0,
+          "remoteReads": 1,
+          "remoteBytes": 27385,
+          "hits": 3
+        },
+        {
+          "atSeconds": 1.8333333333333333,
+          "ms": 92.032,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.375,
+          "ms": 90.46,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        }
+      ]
+    },
+    "warm": {
+      "runs": 20,
+      "medianMs": 76.487,
+      "p95Ms": 99.9,
+      "trials": [
+        {
+          "atSeconds": 1.5833333333333333,
+          "ms": 89.83,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.125,
+          "ms": 62.26,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.666666666666667,
+          "ms": 99.9,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 0.7083333333333334,
+          "ms": 76.138,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.25,
+          "ms": 73.109,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.7916666666666665,
+          "ms": 66.281,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 5.333333333333333,
+          "ms": 69.427,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 1.375,
+          "ms": 96.197,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.9166666666666665,
+          "ms": 85.019,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.458333333333333,
+          "ms": 63.619,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 0.5,
+          "ms": 66.494,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.0416666666666665,
+          "ms": 81.252,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.5833333333333335,
+          "ms": 60.282,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 5.125,
+          "ms": 76.835,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 1.1666666666666667,
+          "ms": 87.526,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 2.7083333333333335,
+          "ms": 74.144,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 4.25,
+          "ms": 139.144,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        },
+        {
+          "atSeconds": 0.2916666666666667,
+          "ms": 64.449,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 1.8333333333333333,
+          "ms": 93.625,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 4
+        },
+        {
+          "atSeconds": 3.375,
+          "ms": 77.691,
+          "preloadBytes": 0,
+          "remoteReads": 0,
+          "remoteBytes": 0,
+          "hits": 6
+        }
+      ]
+    }
+  },
+  "edit": {
+    "cutsInclusive": [
+      [
+        72,
+        95
+      ],
+      [
+        12,
+        35
+      ],
+      [
+        100,
+        123
+      ]
+    ],
+    "output": {
+      "frames": 72,
+      "frameSequenceSha256": "95e04c1d7dc2c3263d1fb82df52e73db820ab399bc9e6d9777c64eba9e4e35ee",
+      "stereoSampleFrames": 144000,
+      "pcmSha256": "7ecd88d46b783f06415440f922a7843046b070cc1c9465255d16da039efc54af"
+    },
+    "matched": [
+      "local",
+      "cold",
+      "reopenedOffline"
+    ],
+    "cold": {
+      "hits": 68,
+      "pinReads": 0,
+      "remoteReads": 4,
+      "remoteBytes": 223993,
+      "evictions": 0,
+      "corrupt": 0,
+      "prefetched": 0,
+      "failures": 0,
+      "revision": "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3",
+      "cacheBytes": 223993,
+      "cacheLimit": 262144,
+      "cachedBlocks": 4
+    },
+    "reopenedOffline": {
+      "hits": 84,
+      "pinReads": 0,
+      "remoteReads": 0,
+      "remoteBytes": 0,
+      "evictions": 0,
+      "corrupt": 0,
+      "prefetched": 0,
+      "failures": 0,
+      "revision": "urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3",
+      "cacheBytes": 223993,
+      "cacheLimit": 262144,
+      "cachedBlocks": 4
+    }
+  }
+}

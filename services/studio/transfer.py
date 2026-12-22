@@ -13,14 +13,14 @@ import costs
 from store import oml, require, sha, snapshot, syncdir
 
 
-def command(args, key=None):
+def command(args, key=None, *, timeout=600):
     try:
         process = subprocess.run(
             ["rclone", *args, "--retries", "1", "--low-level-retries", "1"],
             input=(key + "\n").encode() if key else b"",
             capture_output=True,
             check=False,
-            timeout=600,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError("Remote read timed out") from exc
@@ -49,7 +49,7 @@ class Source:
         )
         return info["Size"]
 
-    def read(self, key, offset, size):
+    def read(self, key, offset, size, *, timeout=600):
         category = "manifest" if key == "Project.ml" else "media"
         costs.check(self.vault, [(size, 1)], category=category)
         data = command(
@@ -65,6 +65,7 @@ class Source:
                 str(size),
             ],
             key,
+            timeout=timeout,
         )
         require(len(data) == size, "Incomplete remote range. Retry the pull.")
         return data

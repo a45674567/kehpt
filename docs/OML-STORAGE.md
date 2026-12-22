@@ -2,6 +2,8 @@
 
 Studio can make a verified local copy of a complete Open Media List package on an operator-configured rclone remote. It can retry after a disconnect and report whether the project is safe to use offline. The rates, reservations, credentials and temporary files stay outside `.ml`. A recipient can verify the exported folder without Studio, Git or an account.
 
+The [read-only drive](OML-DRIVE.md) shares this monthly limit. Drive misses and automatic prefetch each reserve a media read. The full-pull forecast excludes editor and drive traffic.
+
 ## Try it with the two-file sample
 
 Use Linux, Python 3.11+, the [Studio dependencies](../services/studio/README.md) and rclone. Run from the repository root in a shell with the Studio environment activated. This creates a private temporary workspace and a local alias for the included synthetic media. No cloud account is needed.
@@ -57,7 +59,7 @@ Use decimal strings with up to six fractional digits. One GB is 1,000,000,000 by
 
 A local SQLite transaction checks the balance and reserves each command before launching it. Concurrent jobs can consume the balance between a quote and the next read. If a command no longer fits, Studio stops and keeps completed parts. Repeating a failed request incurs a new reservation. An operator with write access to the workspace controls the policy.
 
-**Provider costs can differ.** One command may issue multiple HTTP requests. On a clean sample pull, rclone 1.60.1-DEV made 22 HEAD and 7 GET requests for 11 commands against the loopback S3 test server. Configure an effective rate using provider measurements. Provider retries, tiering, taxes, storage minimums, mounting, other applications and other workspaces are outside this limit. Enforce account-wide budgets with the provider.
+**Provider costs can differ.** One command may issue multiple HTTP requests. On a clean sample pull, rclone 1.60.1-DEV made 22 HEAD and 7 GET requests for 11 commands against the loopback S3 test server. Configure an effective rate using provider measurements. Provider retries, tiering, taxes, storage minimums, direct rclone mounts outside the Studio drive, other applications and other workspaces are outside this limit. Enforce account-wide budgets with the provider.
 
 ## Retry and integrity checks
 

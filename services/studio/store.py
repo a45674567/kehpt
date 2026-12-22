@@ -89,6 +89,10 @@ def write(path, data):
 def snapshot(file):
     with oml.opened(file.parent, file.name) as stream:
         data = stream.read(oml.LIMIT + 1)
+    return parse_snapshot(data)
+
+
+def parse_snapshot(data):
     require(len(data) <= oml.LIMIT, "Oversized list")
     graph = oml.validate(oml.parse(data))
     project = next(r for r in graph.values() if r["kind"] == "project")
@@ -364,7 +368,10 @@ class Vault:
 
     def mount_remote(self, remote, prefix, mountpoint, quota, execute=False):
         """Constrain the VFS view to the chosen remote prefix. Treat streams as unverified."""
-        require(re.fullmatch(r"[A-Za-z0-9_-]+", remote), "Choose a configured remote")
+        require(
+            re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", remote),
+            "Choose a configured remote",
+        )
         oml.check_path(prefix)
         origin = f"{remote}:{prefix}"
         return self._mount(origin, mountpoint, quota, execute)
