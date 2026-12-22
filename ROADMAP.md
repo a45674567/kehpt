@@ -1,5 +1,7 @@
 # Kehpt Roadmap
 
+See the [combined product and standards roadmap](docs/KEHPT-OML-ROADMAP.md) for the proposed handover, search, collaboration and storage work. The photography acceptance checks below remain active.
+
 Tracks releases against the feature parity map in `GOALS.md` section 3.
 
 ## Completed

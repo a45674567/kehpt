@@ -6,6 +6,10 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 [Download Desktop RC 8](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.8) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
+## Development preview
+
+[Open Media List](standards/open-media-list/README.md) · [Album handover prototype](integrations/oml/README.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
+
 ## Install Kehpt
 
 The desktop preview includes the Rust app, command-line tools and LibRaw. You can start without Python or a model download.
