@@ -15,7 +15,7 @@ pub(crate) fn progress(stage: &str, done: usize, total: usize, bytes: u64) {
 
 // The desktop supplies a fresh, private path per job. There is no global
 // flag and no signal handler interrupting an in-flight publish or checksum.
-pub(super) fn stop_token() -> impl Fn() -> bool {
+pub(crate) fn stop_token() -> impl Fn() -> bool {
     let token = std::env::var_os("KEHPT_IMPORT_CANCEL").map(PathBuf::from);
     move || {
         token
@@ -26,7 +26,7 @@ pub(super) fn stop_token() -> impl Fn() -> bool {
 
 // Emit only after any partial report has been saved. A failed copy or log
 // write must still surface as a failure, even if Stop was clicked at the time.
-pub(super) fn stopped(message: impl Into<String>) -> anyhow::Error {
+pub(crate) fn stopped(message: impl Into<String>) -> anyhow::Error {
     if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
         eprintln!(
             "KEHPT_PROGRESS {}",

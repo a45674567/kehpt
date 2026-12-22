@@ -1,5 +1,6 @@
 //! Trusted local export jobs and untrusted, data-only OML input.
-use crate::storage::*;
+pub(crate) mod album;
+use crate::{storage::*, transfer};
 use anyhow::{anyhow, ensure, Context, Result};
 use oml_rust::{
     validate::portable,
@@ -29,8 +30,8 @@ enum Action {
         output: PathBuf,
         #[arg(long)]
         parent: Option<PathBuf>,
-        #[arg(long)]
-        dry_run: bool,
+        #[command(flatten)]
+        approval: Approval,
     },
     /// Read a sealed list without opening any media.
     Plan(Input),
@@ -40,12 +41,48 @@ enum Action {
     Restore {
         #[command(flatten)]
         input: Input,
-        output: PathBuf,
-        /// Recheck and reuse identical files in an interrupted restore.
-        #[arg(long)]
-        resume: bool,
+        #[command(flatten)]
+        options: RestoreOptions,
     },
 }
+#[derive(clap::Args)]
+struct RestoreOptions {
+    output: PathBuf,
+    /// Recheck and reuse identical files in an interrupted restore.
+    #[arg(long)]
+    resume: bool,
+    /// Allow verified destination files to satisfy missing sources.
+    #[arg(long, requires = "resume")]
+    reuse_verified: bool,
+    #[command(flatten)]
+    approval: Approval,
+}
+#[derive(clap::Args)]
+pub(crate) struct Approval {
+    /// Check the transfer and print a planToken without writing output.
+    #[arg(long)]
+    dry_run: bool,
+    /// Require the planToken returned by a previous dry run.
+    #[arg(long, conflicts_with = "dry_run")]
+    expect: Option<String>,
+}
+
+impl Approval {
+    fn check(&self, token: &str) -> Result<()> {
+        ensure!(
+            self.expect
+                .as_deref()
+                .is_none_or(|expected| expected == token),
+            "Transfer plan changed. Review the selection again."
+        );
+        Ok(())
+    }
+}
+
+fn plan_token(plan: impl serde::Serialize) -> Result<String> {
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&plan)?)))
+}
+
 #[derive(clap::Args)]
 struct Input {
     list: PathBuf,
@@ -58,13 +95,13 @@ struct Input {
     #[arg(long)]
     relink: Option<PathBuf>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
     purpose: String,
     files: Vec<Item>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Item {
     path: String,
@@ -100,6 +137,14 @@ fn file(path: &Path) -> Result<()> {
 fn checked(path: &Path) -> Result<Vec<u8>> {
     file(path)?;
     oml_rust::read_list(path).map_err(|e| anyhow!("{e}"))
+}
+fn safe_name(path: &str) -> bool {
+    path.split('/').all(|s| {
+        !s.is_empty()
+            && !s.starts_with('.')
+            && !s.contains(['\\', ':'])
+            && !s.chars().any(char::is_control)
+    })
 }
 fn job(path: &Path, base: &Path) -> Result<Job> {
     file(path)?;
@@ -167,11 +212,7 @@ fn job(path: &Path, base: &Path) -> Result<Job> {
     let mut seen = BTreeSet::new();
     for f in &job.files {
         ensure!(
-            f.path.split('/').all(|s| !s.is_empty()
-                && !s.starts_with('.')
-                && !s.contains(['\\', ':'])
-                && !s.chars().any(char::is_control))
-                && seen.insert(&f.path),
+            safe_name(&f.path) && seen.insert(&f.path),
             "Unsafe or duplicate job path"
         );
         ensure!(
@@ -184,12 +225,26 @@ fn job(path: &Path, base: &Path) -> Result<Job> {
     }
     Ok(job)
 }
-fn materialize<'a>(
-    files: impl Iterator<Item = (&'a Path, &'a str, &'a str)>,
+fn checkpoint(stage: &str, done: usize, total: usize) -> Result<()> {
+    transfer::progress(stage, done, total, 0);
+    if transfer::stop_token()() {
+        return Err(transfer::stopped("Handover stopped before publication"));
+    }
+    Ok(())
+}
+
+struct Staged {
+    tmp: tempfile::TempDir,
+    target: PathBuf,
+    resume: bool,
+}
+
+fn stage_files<'a>(
+    files: impl ExactSizeIterator<Item = (&'a Path, &'a str, &'a str)>,
     out: &Path,
     manifest: Option<&str>,
     resume: bool,
-) -> Result<()> {
+) -> Result<Staged> {
     let target = destination(out)?;
     if !resume {
         ensure!(!target.try_exists()?, "Choose a new output directory");
@@ -197,7 +252,9 @@ fn materialize<'a>(
         ensure!(target.is_dir(), "Resume needs an existing folder");
     }
     let tmp = tempfile::tempdir_in(target.parent().context("Missing output parent")?)?;
-    for (src, name, hash) in files {
+    let count = files.len();
+    for (index, (src, name, hash)) in files.enumerate() {
+        checkpoint("Staging verified files", index, count)?;
         let dest = within(&target, &target.join(name))?;
         if dest.try_exists()? {
             file(&dest)?;
@@ -212,17 +269,32 @@ fn materialize<'a>(
     if let Some(text) = manifest {
         atomic(&tmp.path().join("Project.ml"), text.as_bytes(), false)?;
     }
-    if !resume {
-        fs::create_dir(&target)?;
+    checkpoint("Staging verified files", count, count)?;
+    Ok(Staged {
+        tmp,
+        target,
+        resume,
+    })
+}
+impl Staged {
+    fn publish(self) -> Result<()> {
+        let Self {
+            tmp,
+            target,
+            resume,
+        } = self;
+        if !resume {
+            fs::create_dir(&target)?;
+        }
+        let mut staged = walk(tmp.path())?;
+        staged.sort_by_key(|s| s == &tmp.path().join("Project.ml"));
+        for src in staged {
+            let dest = within(&target, &target.join(src.strip_prefix(tmp.path())?))?;
+            fs::create_dir_all(dest.parent().unwrap())?;
+            fs::hard_link(&src, &dest).context("Output requires local no-clobber hard links")?;
+        }
+        Ok(())
     }
-    let mut staged = walk(tmp.path())?;
-    staged.sort_by_key(|s| s == &tmp.path().join("Project.ml"));
-    for src in staged {
-        let dest = within(&target, &target.join(src.strip_prefix(tmp.path())?))?;
-        fs::create_dir_all(dest.parent().unwrap())?;
-        fs::hard_link(&src, &dest).context("Output requires local no-clobber hard links")?;
-    }
-    Ok(())
 }
 struct Entry<'a> {
     item: &'a Item,
@@ -234,7 +306,49 @@ struct Entry<'a> {
     fid: String,
     cid: String,
 }
-fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<Value> {
+fn mapped_path(
+    name: &str,
+    src: &Path,
+    names: &mut BTreeSet<String>,
+    mapped: &mut Vec<String>,
+) -> Result<String> {
+    let mut target = format!("data/{name}");
+    let lower = target.to_ascii_lowercase();
+    if !portable(&target)
+        || lower.starts_with("data/_mapped/")
+        || lower == "data/_mapped"
+        || names.contains(&lower)
+        || lower
+            .match_indices('/')
+            .any(|(i, _)| names.contains(&lower[..i]))
+        || names
+            .range(format!("{lower}/")..)
+            .next()
+            .is_some_and(|s: &String| s.starts_with(&format!("{lower}/")))
+    {
+        let ext = src
+            .extension()
+            .and_then(|v| v.to_str())
+            .filter(|v| v.len() <= 12 && v.bytes().all(|c| c.is_ascii_alphanumeric()))
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        target = format!("data/_mapped/{:x}{ext}", Sha256::digest(name.as_bytes()));
+        mapped.push(name.to_owned());
+    }
+    ensure!(
+        names.insert(target.to_ascii_lowercase()),
+        "Collision after mapping"
+    );
+    Ok(target)
+}
+fn export(path: &Path, out: &Path, parent: Option<&Path>, approval: Approval) -> Result<Value> {
+    let output = destination(out)?;
+    ensure!(!output.try_exists()?, "Choose a new output directory");
+    ensure!(
+        output.parent().is_some_and(Path::is_dir),
+        "Choose an existing parent folder"
+    );
+    let dry = approval.dry_run;
     let base = root(absolute(path)?.parent().context("Missing parent")?)?;
     let job = job(path, &base)?;
     let raw = parent.map(checked).transpose()?;
@@ -254,7 +368,8 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<V
     let mut entries = BTreeMap::new();
     let mut names = BTreeSet::new();
     let mut mapped = vec![];
-    for item in &job.files {
+    for (index, item) in job.files.iter().enumerate() {
+        checkpoint("Checking handover files", index, job.files.len())?;
         let name = &item.path;
         let src = within(&base, &base.join(name))?;
         file(&src).with_context(|| format!("Missing or unsafe required file {name}"))?;
@@ -267,33 +382,7 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<V
             item.sha256.as_ref().is_none_or(|h| *h == hash),
             "Changed file {name}"
         );
-        let mut target = format!("data/{name}");
-        let lower = target.to_ascii_lowercase();
-        if !portable(&target)
-            || lower.starts_with("data/_mapped/")
-            || lower == "data/_mapped"
-            || names.contains(&lower)
-            || lower
-                .match_indices('/')
-                .any(|(i, _)| names.contains(&lower[..i]))
-            || names
-                .range(format!("{lower}/")..)
-                .next()
-                .is_some_and(|s: &String| s.starts_with(&format!("{lower}/")))
-        {
-            let ext = src
-                .extension()
-                .and_then(|v| v.to_str())
-                .filter(|v| v.len() <= 12 && v.bytes().all(|c| c.is_ascii_alphanumeric()))
-                .map(|e| format!(".{e}"))
-                .unwrap_or_default();
-            target = format!("data/_mapped/{:x}{ext}", Sha256::digest(name.as_bytes()));
-            mapped.push(name);
-        }
-        ensure!(
-            names.insert(target.to_ascii_lowercase()),
-            "Collision after mapping"
-        );
+        let target = mapped_path(name, &src, &mut names, &mut mapped)?;
         let previous = prior_files.remove(item.previous.as_ref().unwrap_or(name).as_str());
         ensure!(
             item.previous.is_none() || previous.is_some(),
@@ -318,6 +407,57 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<V
             },
         );
     }
+    let (text, mut report) = encode_package(
+        &entries,
+        &job.purpose,
+        &pid,
+        project.map(|(_, p)| p.get("revision")),
+        prior,
+    )?;
+    checkpoint("Checking handover files", entries.len(), entries.len())?;
+    let token = plan_token((
+        &base,
+        &output,
+        &job,
+        raw.as_deref().map(Sha256::digest).map(|h| format!("{h:x}")),
+        entries
+            .values()
+            .map(|e| (&e.path, &e.hash))
+            .collect::<Vec<_>>(),
+    ))?;
+    approval.check(&token)?;
+    if dry {
+        report["planToken"] = json!(token);
+        report["revision"] = Value::Null;
+        report["projectId"] = json!(project.map(|(key, _)| key));
+        report.as_object_mut().unwrap().remove("selected");
+    } else {
+        stage_files(
+            entries
+                .values()
+                .map(|e| (e.src.as_path(), e.path.as_str(), e.hash.as_str())),
+            out,
+            Some(&text),
+            false,
+        )?
+        .publish()?;
+    }
+    report["mapped"] = json!(mapped);
+    report["oml"] = json!(if dry {
+        "Export checked"
+    } else {
+        "Package saved"
+    });
+    Ok(report)
+}
+
+fn encode_package(
+    entries: &BTreeMap<String, Entry<'_>>,
+    purpose: &str,
+    pid: &str,
+    parent: Option<&str>,
+    prior: Option<&Records<'_>>,
+) -> Result<(String, Value)> {
     let mut rows = Records::new();
     let (revision, published) = (id(), now());
     let mut p = Record::new(
@@ -326,16 +466,16 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<V
             ("name", "Media handover"),
             ("revision", &revision),
             ("published", &published),
-            ("description", &job.purpose),
+            ("description", purpose),
             ("license", "No rights granted by this list."),
             ("recovery", "Verify the enclosed data directory before use."),
         ],
     );
-    if let Some((_, prev)) = project {
-        p.add("parent", prev.get("revision"));
+    if let Some(prev) = parent {
+        p.add("parent", prev);
     }
-    rows.insert(&pid, p);
-    for (name, e) in &entries {
+    rows.insert(pid, p);
+    for (name, e) in entries {
         let item = e.item;
         let asset = if matches!(item.role.as_str(), "proxy" | "preview") {
             &entries
@@ -405,26 +545,12 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, dry: bool) -> Result<V
         "Record changed during serialization"
     );
     let mut report = list.plan(None)?;
-    if !dry {
-        materialize(
-            entries
-                .values()
-                .map(|e| (e.src.as_path(), e.path.as_str(), e.hash.as_str())),
-            out,
-            Some(&text),
-            false,
-        )?;
-    }
-    report["mapped"] = json!(mapped);
-    report["purpose"] = json!(job.purpose);
+    report["purpose"] = json!(purpose);
     report["editor"] = json!("untested");
-    report["oml"] = json!(if dry {
-        "Export checked"
-    } else {
-        "Package saved"
-    });
     report["files"] = json!(entries.len());
-    Ok(report)
+    report["paths"] = json!(entries.values().map(|e| &e.path).collect::<Vec<_>>());
+    report["parent"] = json!(parent);
+    Ok((text, report))
 }
 fn verify_file(path: &Path, f: &Record) -> Result<bool> {
     file(path)?;
@@ -438,7 +564,7 @@ fn verify_file(path: &Path, f: &Record) -> Result<bool> {
     }
     Ok(true)
 }
-fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Result<Value> {
+fn inspect(args: Input, verify: bool, restore: Option<RestoreOptions>) -> Result<Value> {
     let raw = checked(&args.list)?;
     let list = List::decode(&raw)?;
     let db = list.records();
@@ -525,9 +651,40 @@ fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Resul
             "Invalid or duplicate store"
         );
     }
+    let out = restore
+        .as_ref()
+        .map(|opts| destination(&opts.output))
+        .transpose()?;
+    if let (Some(opts), Some(target)) = (&restore, &out) {
+        if opts.resume {
+            ensure!(target.is_dir(), "Resume needs an existing folder");
+            // A detached list may live next to the restore. Never reuse a
+            // package's own data tree or an explicitly mapped source as output.
+            if opts.reuse_verified {
+                for (alias, base) in &stores {
+                    if alias == "package" {
+                        transfer::separate(&base.join("data"), target)?;
+                    } else {
+                        transfer::separate(base, target)?;
+                    }
+                }
+            }
+        } else {
+            ensure!(!target.try_exists()?, "Choose a new output directory");
+            ensure!(
+                target.parent().is_some_and(Path::is_dir),
+                "Choose an existing parent folder"
+            );
+        }
+    }
     let mut alternatives = BTreeMap::<u64, Vec<PathBuf>>::new();
     if let Some(folder) = args.relink {
-        for path in walk(&root(&folder)?)? {
+        let candidates = walk(&root(&folder)?)?;
+        let count = candidates.len();
+        for (index, path) in candidates.into_iter().enumerate() {
+            if index % 128 == 0 {
+                checkpoint("Locating moved files", index, count)?;
+            }
             alternatives
                 .entry(path.metadata()?.len())
                 .or_default()
@@ -543,10 +700,29 @@ fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Resul
     let mut absent = vec![];
     let mut unknown = vec![];
     let mut selected = vec![];
+    let mut reused = vec![];
     let mut missing = vec![];
-    for key in &ids {
+    for (index, key) in ids.iter().enumerate() {
+        checkpoint("Verifying media", index, ids.len())?;
         let f = &db[key.as_str()];
         let mut source = None;
+        if let (Some(opts), Some(target)) = (&restore, &out) {
+            if opts.resume {
+                let dest = within(target, &target.join(f.get("path")))?;
+                if dest.try_exists()? {
+                    ensure!(
+                        verify_file(&dest, f)?,
+                        "Destination conflict at {}",
+                        f.get("path")
+                    );
+                    reused.push(f.get("path"));
+                    if opts.reuse_verified {
+                        source = Some(dest);
+                        attempts.push(json!({"file":key,"outcome":"reused","at":now()}));
+                    }
+                }
+            }
+        }
         let mut mismatch = false;
         let mut missing_copy = false;
         for &(cid, c) in &copies[key.as_str()] {
@@ -574,7 +750,8 @@ fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Resul
         }
         if source.is_none() {
             if let Some(paths) = alternatives.get(&f.get("size").parse::<u64>()?) {
-                for p in paths {
+                for (n, p) in paths.iter().enumerate() {
+                    checkpoint("Checking possible matches", n, paths.len())?;
                     if verify_file(p, f)? {
                         source = Some(p.clone());
                         attempts.push(json!({"file":key,"outcome":"relinked","at":now()}));
@@ -596,6 +773,7 @@ fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Resul
             }
         }
     }
+    checkpoint("Verifying media", ids.len(), ids.len())?;
     report["missing"] = json!(absent);
     report["changed"] = json!(changed);
     report["unavailable"] = json!(unknown);
@@ -606,24 +784,59 @@ fn inspect(args: Input, verify: bool, restore: Option<(PathBuf, bool)>) -> Resul
     report["readyForCopy"] = json!(
         missing.is_empty() && issues.is_empty() && report["declaredCoverageComplete"] == true
     );
-    if let Some((dest, resume)) = restore {
+    if let (Some(opts), Some(out)) = (restore, out) {
         ensure!(
             report["readyForCopy"] == true,
             "Restore blocked. Check missing files, requirements and uncertain edits. {report}"
         );
-        let out = destination(&dest)?;
         ensure!(
-            !selected.iter().any(|(src, _)| src.starts_with(&out)),
+            !selected.iter().any(|(src, f)| src.starts_with(&out)
+                && !(opts.reuse_verified && *src == out.join(f.get("path")))),
             "Output contains source files"
         );
-        materialize(
+        report["reused"] = json!(reused);
+        report["toCopy"] = json!(ids.len() - reused.len());
+        let token = plan_token((
+            format!("{:x}", Sha256::digest(&raw)),
+            &out,
+            opts.resume,
+            opts.reuse_verified,
+            &ids,
+            &reused,
+            &report["checklist"],
+            &report["purpose"],
+            selected.iter().map(|(p, _)| p).collect::<Vec<_>>(),
+        ))?;
+        opts.approval.check(&token)?;
+        if opts.approval.dry_run {
+            report["planToken"] = json!(token);
+            report["oml"] = json!("Restore checked");
+            return Ok(report);
+        }
+        let staged = stage_files(
             selected
                 .iter()
                 .map(|(p, f)| (p.as_path(), f.get("path"), f.get("sha256"))),
             &out,
             None,
-            resume,
+            opts.resume,
         )?;
+        // A long copy must not hide a disconnected or replaced destination.
+        if !reused.is_empty() {
+            let retained: BTreeSet<_> = reused.iter().copied().collect();
+            let mut done = 0;
+            for (_, f) in &selected {
+                let name = f.get("path");
+                if retained.contains(name) {
+                    checkpoint("Rechecking existing files", done, retained.len())?;
+                    let dest = within(&out, &out.join(name))?;
+                    ensure!(verify_file(&dest, f)?, "Destination changed at {name}");
+                    done += 1;
+                }
+            }
+            checkpoint("Rechecking existing files", done, retained.len())?;
+        }
+        staged.publish()?;
         report["oml"] = json!("Selection restored");
     }
     Ok(report)
@@ -634,14 +847,10 @@ pub fn run(args: Options) -> Result<Value> {
             job,
             output,
             parent,
-            dry_run,
-        } => export(&job, &output, parent.as_deref(), dry_run),
+            approval,
+        } => export(&job, &output, parent.as_deref(), approval),
         Action::Plan(input) => inspect(input, false, None),
         Action::Verify(input) => inspect(input, true, None),
-        Action::Restore {
-            input,
-            output,
-            resume,
-        } => inspect(input, true, Some((output, resume))),
+        Action::Restore { input, options } => inspect(input, true, Some(options)),
     }
 }

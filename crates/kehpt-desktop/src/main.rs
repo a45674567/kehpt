@@ -771,7 +771,10 @@ impl Workspace {
                 Err(_) => Err("The background task stopped unexpectedly.".into()),
             };
             self.stopped = result.is_err()
-                && matches!(self.task.as_str(), "import" | "verify-import")
+                && matches!(
+                    self.task.as_str(),
+                    "import" | "verify-import" | "oml" | "library"
+                )
                 && self
                     .progress
                     .as_ref()
@@ -780,7 +783,9 @@ impl Workspace {
             match result {
                 Ok(result) => {
                     self.message = result.text;
-                    if self.task == "import"
+                    if result.data["oml"].is_string() {
+                        self.handover.completed(result.data);
+                    } else if self.task == "import"
                         && result.data["completed"] == true
                         && result.data["files"].as_u64().unwrap_or(0) > 0
                     {

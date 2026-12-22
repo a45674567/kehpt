@@ -97,6 +97,8 @@ enum Action {
         #[arg(long)]
         digest: String,
     },
+    /// Export the exact pinned members and remember public identities across rescans.
+    ExportOml(crate::oml::album::Export),
     Gather {
         album: String,
         dest: PathBuf,
@@ -755,7 +757,7 @@ pub fn transcript(conn: &Connection, id: i64) -> Result<Value> {
 // original or follow a path stored in the catalogue to build the filmstrip.
 fn overview(dir: &Path) -> Result<Value> {
     if !database_path(dir, true)?.try_exists()? {
-        return Ok(json!({"files":0, "drives":[], "frames":[]}));
+        return Ok(json!({"files":0, "drives":[], "frames":[], "albums":[]}));
     }
     let mut conn = crate::recovery::existing(dir, true, true)?;
     let db = conn.transaction()?;
@@ -786,7 +788,12 @@ fn overview(dir: &Path) -> Result<Value> {
         })
         .take(6)
         .collect();
-    Ok(json!({"files":files, "drives":drives, "frames":frames}))
+    let albums = rows(
+        &db,
+        "SELECT name, count(*) AS files FROM labels WHERE kind='album' GROUP BY name ORDER BY name",
+        [],
+    )?;
+    Ok(json!({"files":files, "drives":drives, "frames":frames, "albums":albums}))
 }
 
 pub fn run(args: Library) -> Result<Value> {
@@ -797,6 +804,9 @@ pub fn run(args: Library) -> Result<Value> {
         return crate::cloud::run(remote, server);
     }
     let dir = destination(&args.store.unwrap_or(home()?.join("catalog")))?;
+    if let Action::ExportOml(options) = &args.action {
+        return crate::oml::album::run(&dir, options);
+    }
     if let Action::Suggest { asset } = &args.action {
         let conn = crate::recovery::existing(&dir, true, true)?;
         return models::Keywords::default().suggest(models::reference(&conn, *asset)?);
@@ -820,6 +830,7 @@ pub fn run(args: Library) -> Result<Value> {
     };
     match args.action {
         Action::Overview
+        | Action::ExportOml(_)
         | Action::Evaluate { .. }
         | Action::ModelStatus
         | Action::Suggest { .. } => unreachable!(),

@@ -37,6 +37,7 @@ jobs:
         run: |
           cargo build --locked -p kehpt
           python3 -B -S integrations/oml/test_gather.py -v
+          python3 -B -S integrations/oml/test_album.py -v
           python3 -B -S integrations/oml/test_native.py -v
           target/debug/kehpt oml verify examples/oml-review/Project.ml --brief examples/oml-source/brief.json
       - name: Test the optional local workspace

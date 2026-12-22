@@ -116,3 +116,16 @@ CREATE TRIGGER IF NOT EXISTS pin_album_delete AFTER DELETE ON labels
  WHEN OLD.kind='album' BEGIN
  DELETE FROM album_pins WHERE asset=OLD.asset AND album=OLD.name;
 END;
+
+-- Private mappings for direct album exports. Never embed these keys in the list.
+CREATE TABLE IF NOT EXISTS oml_albums (
+ album TEXT PRIMARY KEY COLLATE NOCASE,
+ project TEXT NOT NULL UNIQUE,
+ head TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oml_members (
+ project TEXT NOT NULL REFERENCES oml_albums(project) ON DELETE CASCADE,
+ asset INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+ public_asset TEXT NOT NULL UNIQUE,
+ public_file TEXT NOT NULL UNIQUE,
+ digest TEXT NOT NULL,
+ PRIMARY KEY(project,asset));

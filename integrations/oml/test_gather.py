@@ -24,7 +24,7 @@ def png(level):
             + chunk(b"IEND", b""))
 
 
-class Gather(unittest.TestCase):
+class Catalogue(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -37,11 +37,6 @@ class Gather(unittest.TestCase):
         self.listing = self.root / "album.ml"
         self.library("scan", albums, "--name", "PrivateDrive", "--depth", "deep")
         self.library("label", "album", "PrivateAlbum", "1", "2")
-        self.library("gather", "PrivateAlbum", self.media, "--dry-run")
-        self.assertFalse(self.media.exists())
-        self.library("gather", "PrivateAlbum", self.media)
-        self.receipt, = self.media.glob("kehpt-gather-*.json")
-        self.first = self.media / "drive-1/frame1.png"
 
     def command(self, *args, ok=True):
         result = subprocess.run(args, capture_output=True, text=True, cwd=self.root,
@@ -52,6 +47,16 @@ class Gather(unittest.TestCase):
 
     def library(self, *args):
         return self.command(ENGINE, "library", *args)
+
+
+class Gather(Catalogue):
+    def setUp(self):
+        super().setUp()
+        self.library("gather", "PrivateAlbum", self.media, "--dry-run")
+        self.assertFalse(self.media.exists())
+        self.library("gather", "PrivateAlbum", self.media)
+        self.receipt, = self.media.glob("kehpt-gather-*.json")
+        self.first = self.media / "drive-1/frame1.png"
 
     def export(self, ok=True):
         return self.command(*PYTHON, HERE / "gather.py", self.receipt, self.listing, ok=ok)

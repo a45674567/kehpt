@@ -103,6 +103,61 @@ class Native(unittest.TestCase):
         self.assertNotIn(f["id"], oml.load(self.root / "c/Project.ml"))
         self.assertEqual(oml.load(self.root / "a/Project.ml"), old)
 
+    def test_review_is_bound_to_bytes_and_location(self):
+        a = self.cli("export", self.job, "a", "--dry-run")
+        self.assertFalse((self.root / "a").exists())
+        self.cli("export", self.job, "changed", "--expect", a["planToken"], ok=False)
+        original = self.photo.read_bytes()
+        self.photo.write_bytes(b"different")
+        self.cli("export", self.job, "a", "--expect", a["planToken"], ok=False)
+        self.assertFalse((self.root / "a").exists())
+        self.photo.write_bytes(original)
+        self.cli("export", self.job, "a", "--expect", a["planToken"])
+        path = "a/Project.ml"
+        b = self.cli("restore", path, "b", "--dry-run")
+        self.assertFalse((self.root / "b").exists())
+        self.cli("restore", path, "c", "--expect", b["planToken"], ok=False)
+        self.assertFalse((self.root / "c").exists())
+        self.cli("restore", path, "b", "--expect", b["planToken"])
+        self.assertTrue((self.root / "b/data/B/IMG_0001.raw").is_file())
+
+    def test_disconnected_resume(self):
+        self.cli("export", self.job, "a")
+        path = "a/Project.ml"
+        self.cli("restore", path, "b")
+        dest = self.root / "b/data/B/IMG_0001.raw"
+        missing = self.root / "b/data/B/IMG_0001.xmp"
+        missing.unlink()
+        (self.root / "a/data/B/IMG_0001.raw").unlink()
+        args = ["restore", path, "b", "--resume", "--reuse-verified"]
+        self.cli("restore", path, "b", "--resume", ok=False)
+        self.cli("restore", path, "b", "--reuse-verified", ok=False)
+        self.cli("restore", path, "a", "--resume", "--reuse-verified", ok=False)
+        plan = self.cli(*args, "--dry-run")
+        self.assertFalse(missing.exists())
+        self.assertEqual(plan["toCopy"], 1)
+        self.assertIn("data/B/IMG_0001.raw", plan["reused"])
+        saved = dest.read_bytes()
+        dest.write_bytes(b"x" * len(saved))
+        self.cli(*args, ok=False)
+        self.assertFalse(missing.exists())
+        self.assertEqual(dest.read_bytes(), b"x" * len(saved))
+        dest.unlink()
+        dest.symlink_to(self.photo)
+        self.cli(*args, ok=False)
+        dest.unlink()
+        dest.write_bytes(saved)
+        companion = self.root / "a/data/B/IMG_0001.xmp"
+        companion.rename(self.root / "offline")
+        self.cli(*args, ok=False)
+        self.assertFalse(missing.exists())
+        (self.root / "offline").rename(companion)
+        report = self.cli(*args, "--expect", plan["planToken"])
+        self.assertEqual(report["reused"], plan["reused"])
+        self.assertEqual(missing.read_bytes(), companion.read_bytes())
+        self.assertEqual(dest.read_bytes(), saved)
+        self.assertFalse(self.cli("verify", path)["readyForCopy"])
+
     def test_repair_and_resume(self):
         self.cli("export", self.job, "a")
         path = "a/Project.ml"

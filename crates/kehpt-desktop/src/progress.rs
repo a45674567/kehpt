@@ -35,6 +35,10 @@ struct Cancel {
 impl Cancel {
     fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
         let (variable, help) = match command {
+            "oml" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop between files before publication",
+            ),
             "studio" => ("KEHPT_STUDIO_CANCEL", "Stop at the next safe point"),
             "import" if !check => (
                 "KEHPT_IMPORT_CANCEL",
@@ -97,6 +101,12 @@ impl Progress {
             ("verify", _) => "Verifying originals",
             ("relink", _) | ("library", "relink") if check => "Checking new location",
             ("relink", _) | ("library", "relink") => "Reconnecting files",
+            ("library", "export-oml") | ("oml", "export") if check => "Checking export",
+            ("library", "export-oml") | ("oml", "export") => "Exporting media",
+            ("oml", "restore") if check => "Checking restore",
+            ("oml", "restore") => "Restoring media",
+            ("oml", "verify") => "Verifying media",
+            ("oml", "plan") => "Reading media list",
             ("library", "scan") => "Scanning media",
             ("library", "index-photos") => "Indexing photos",
             ("library", "index-videos") => "Indexing video frames",
@@ -120,11 +130,16 @@ impl Progress {
             ("studio", _) => "Rendering Studio image",
             _ => "Processing media",
         };
+        let command = match (command, sub) {
+            ("library", "export-oml") => "oml",
+            ("oml", "plan") => "plan",
+            _ => command,
+        };
         Self {
             state: Default::default(),
             started: Instant::now(),
             title,
-            mounted: matches!(command, "import" | "verify-import" | "library"),
+            mounted: matches!(command, "import" | "verify-import" | "library" | "oml"),
             cancel: Cancel::for_command(command, check),
         }
     }
@@ -317,6 +332,7 @@ mod tests {
         assert!(Progress::new(&["cull".into()]).cancel.is_none());
         for (command, variable) in [
             ("studio", "KEHPT_STUDIO_CANCEL"),
+            ("oml", "KEHPT_IMPORT_CANCEL"),
             ("import", "KEHPT_IMPORT_CANCEL"),
             ("verify-import", "KEHPT_IMPORT_CANCEL"),
         ] {
