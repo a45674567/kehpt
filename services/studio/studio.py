@@ -8,6 +8,7 @@ from getpass import getpass
 from pathlib import Path
 
 import catalogue
+import costs
 import media
 import policy
 import review
@@ -23,6 +24,7 @@ def main():
 
     tagging.commands(sub)
     policy.commands(sub)
+    costs.commands(sub)
 
     def command(name, help_text, *pos):
         p = sub.add_parser(name, help=help_text)
@@ -34,6 +36,12 @@ def main():
         p = command(name, "Verify and pin a package", *inputs)
         p.add_argument("--dry-run", action="store_true")
         p.add_argument("--budget", type=int, required=name == "pull")
+        if name == "pull":
+            p.add_argument(
+                "--expect", help="Require this Project.ml SHA-256 before fetching media"
+            )
+            p.add_argument("--part-bytes", type=int, default=costs.DEFAULT_PART)
+    command("pin-status", "Check an offline project without network access", "rev")
     command("choose", "Promote a reviewed version and retain both", "rev", "expected")
     command("backup", "Create a verified offline workspace recovery copy", "output")
     p = command(
@@ -153,6 +161,10 @@ def main():
     a = parser.parse_args()
     v = Vault(a.vault)
     match a.cmd:
+        case "costs":
+            result = costs.run(v, a)
+        case "pin-status":
+            result = v.pin_status(a.rev)
         case "policy":
             result = policy.run(v, a)
         case "tags" | "people":
@@ -160,7 +172,14 @@ def main():
         case "publish":
             result = v.publish(a.manifest, a.budget, a.dry_run)
         case "pull":
-            result = v.pull(a.remote, a.prefix, a.budget, a.dry_run)
+            result = v.pull(
+                a.remote,
+                a.prefix,
+                a.budget,
+                a.dry_run,
+                expect=a.expect,
+                part_bytes=a.part_bytes,
+            )
         case "backup":
             result = v.backup(a.output)
         case "choose":
@@ -247,7 +266,9 @@ def main():
             )
             return
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    if a.cmd == "index" and result["failed"]:
+    if (a.cmd == "index" and result["failed"]) or (
+        a.cmd == "pin-status" and not result["pinned"]
+    ):
         sys.exit(2)
 
 

@@ -59,7 +59,9 @@ studio backup RecoveredWorkspace
 studio compare OLD_REV NEW_REV
 studio choose SELECTED_REV EXPECTED_CURRENT_REV
 studio pull REMOTE PROJECT_PREFIX --budget 5000000000 --dry-run
-studio pull REMOTE PROJECT_PREFIX --budget 5000000000
+studio pull REMOTE PROJECT_PREFIX --budget 5000000000 --expect "$TRUSTED_LIST_SHA256"
+studio pin-status "$REV"
+studio costs status
 studio mount "$REV" EMPTY_FOLDER --cache-bytes 1000000000
 studio remote-mount REMOTE PROJECT_PREFIX EMPTY_FOLDER --cache-bytes 1000000000
 ```
@@ -68,7 +70,7 @@ An authorized operator can use `handover` to create a full offline delivery, inc
 
 The workspace accepts complete packages. Use only authorized and trusted content with local media decoders. Indexed packages use immutable directories and a transactional head pointer. Parallel edits retain both child snapshots and require explicit resolution. Retrying a publication rechecks existing data. Backup writes a separate verified workspace, including private notes and indexes. Wait for `backup.complete`, keep the backup private and rerun `index` after recovery. Reissue access grants. The backup is unencrypted and requires protected storage.
 
-`pull` reads the list from an operator-configured rclone prefix before checking the declared media budget. A partial transfer can resume from cached bytes. A digest mismatch discards the bad incoming chunk and fails the job. The budget concerns declared media size, excluding retries, list reads, temporary space and provider charges. Allow room for staging plus the final package. A pin is the verified local copy, independent of the remote cache.
+Follow the [storage exercise](../../docs/OML-STORAGE.md) to estimate a delivery, set a monthly USD limit, retry a transfer and check a pin offline. `--budget` caps the declared media bytes. The optional monthly limit covers modeled rclone commands and requested bytes including manifest reads, dry runs and failed attempts. It cannot cap provider invoices. Get the SHA-256 of the complete list from a trusted source for `--expect`. A new pull rechecks the list before publication. Allow space for cached parts, temporary copies and the final package.
 
 Mount commands return their argument plan by default. Add `--execute` only on a configured rclone/FUSE host. Run a separate process per drive with an empty mount directory. Each gets an isolated cache. Cache targets are soft limits. Remote mount exposes the whole named prefix read-only and does not verify objects while streaming. Use a least-privilege remote and a prefix containing only intended files. Use `pull` and `verify` for integrity. No writable mount or multi-user writeback is enabled.
 

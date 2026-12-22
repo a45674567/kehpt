@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -22,6 +21,9 @@ import oml
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS pull_rates(id INTEGER PRIMARY KEY CHECK(id=1), card TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pull_usage(period TEXT,category TEXT,calls INTEGER NOT NULL,
+    requested INTEGER NOT NULL,charged INTEGER NOT NULL,PRIMARY KEY(period,category));
 CREATE TABLE IF NOT EXISTS revisions(rev TEXT PRIMARY KEY,project TEXT,seal TEXT,created INTEGER);
 CREATE TABLE IF NOT EXISTS heads(project TEXT PRIMARY KEY, rev TEXT);
 CREATE TABLE IF NOT EXISTS assets(rev TEXT,fid TEXT,asset TEXT,name TEXT,path TEXT,digest TEXT,
@@ -269,74 +271,25 @@ class Vault:
                 ORDER BY r.rowid DESC""")
             ]
 
-    def pull(self, remote, prefix, budget, dry=False):
-        """Read just the manifest and its declared keys from an operator-configured remote."""
-        require(
-            re.fullmatch(r"[A-Za-z0-9_-]+", remote) and oml.PATH.fullmatch(prefix),
-            "Use a named remote and a portable prefix",
-        )
-        oml.check_path(prefix)
+    def pull(self, remote, prefix, budget, dry=False, *, expect=None, part_bytes=None):
+        from transfer import pull
 
-        def read(key, sink, cap, offset=0):
-            with subprocess.Popen(
-                [
-                    "rclone",
-                    "cat",
-                    f"{remote}:{prefix}/{key}",
-                    "--offset",
-                    str(offset),
-                    "--count",
-                    str(cap + 1),
-                ],
-                stdout=subprocess.PIPE,
-            ) as proc:
-                try:
-                    while block := proc.stdout.read(1024 * 1024):
-                        cap -= len(block)
-                        require(cap >= 0, "Remote object over budget")
-                        sink.write(block)
-                except BaseException:
-                    proc.kill()
-                    raise
-                require(proc.wait() == 0, "Remote read failed")
+        return pull(self, remote, prefix, budget, dry, expect, part_bytes)
 
-        with tempfile.TemporaryDirectory(dir=self.root / "staging") as tmp:
-            root = Path(tmp)
-            file = root / "Project.ml"
-            with file.open("xb") as out:
-                read("Project.ml", out, oml.LIMIT)
-            plan = self.publish(file, dry=True)
-            if dry:
-                return plan
-            require(plan["bytes"] <= budget, "Transfer exceeds byte budget")
-            seal = sha(file.read_bytes())
-            cache = self.root / "staging" / ("pull-" + seal)
-            cache.mkdir(mode=0o700, exist_ok=True)
-            with (cache / "job.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                for f in snapshot(file)[3]:
-                    part = cache / f["sha256"]
-                    total = int(f["size"])
-                    offset = part.stat().st_size if part.exists() else 0
-                    require(offset <= total, "Oversized staged file")
-                    with part.open("ab") as out:
-                        if offset < total:
-                            read(f["path"], out, total - offset, offset)
-                            out.flush()
-                            os.fsync(out.fileno())
-                    try:
-                        with part.open("rb") as src:
-                            oml.check_bytes(src, f)
-                    except oml.Invalid:
-                        part.unlink()  # Only disposable, mismatched incoming chunks.
-                        raise
-                    dest = root / f["path"]
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(part, dest)
-                result = self.publish(file, budget)
-                for f in snapshot(file)[3]:
-                    (cache / f["sha256"]).unlink(missing_ok=True)
-                return result
+    def pin_status(self, rev):
+        """Recheck all local bytes, never rely on a database flag or cached partials."""
+        with self.connect() as db:
+            if not db.execute("SELECT 1 FROM revisions WHERE rev=?", (rev,)).fetchone():
+                return {"revision": rev, "state": "absent", "pinned": False}
+        try:
+            return {**self.check(rev), "state": "verified", "pinned": True}
+        except (OSError, ValueError) as exc:
+            return {
+                "revision": rev,
+                "state": "damaged",
+                "pinned": False,
+                "reason": str(exc),
+            }
 
     def choose(self, rev, expected):
         """Place an existing, verified revision at the head after explicit conflict review."""
@@ -378,6 +331,8 @@ class Vault:
             )
             # Transactions on the source ensure that notes, views and pointers agree.
             for table in (
+                "pull_rates",
+                "pull_usage",
                 "review_drives",
                 "review_policy",
                 "heads",

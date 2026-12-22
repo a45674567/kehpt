@@ -1,0 +1,6 @@
+{
+  "storageUsdPerGBMonth": "0.023",
+  "egressUsdPerGB": "0.09",
+  "readUsdPer1000": "0.0004",
+  "monthlyPullLimitUsd": "25"
+}
