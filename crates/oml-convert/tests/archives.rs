@@ -209,3 +209,157 @@ fn older_frames_keep_exact_tags_and_return_an_oml_05_child() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn mhl_requires_consent_and_preserves_only_payloads() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let target = tmp.path().join("exchange");
+    let flags = ["--allow-loss"];
+    let plan = run(&["mhl", "plan"], &[&source()], &[], true)?;
+    assert_eq!(plan["requiresLossAcceptance"], true);
+    for action in ["export", "import"] {
+        let error = run(&["mhl", action], &[&source(), &target], &[], false)?;
+        assert!(error["error"].as_str().unwrap().contains("--allow-loss"));
+        assert!(!target.exists());
+    }
+    let receipt = run(
+        &["mhl", "round-trip"],
+        &[&source()],
+        &["--allow-loss", "--budget", "337560"],
+        true,
+    )?;
+    assert_eq!(receipt["samePayload"], true);
+    assert_eq!(receipt["retained"], json!({}));
+    assert!(
+        receipt["projectFieldsChanged"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("id"))
+    );
+    assert_eq!(receipt["removed"]["fileIds"], 9);
+    assert_eq!(receipt["added"]["sha512"], 9);
+    let exported = run(&["mhl", "export"], &[&source(), &target], &flags, true)?;
+    assert_eq!(exported["verifiedFiles"], 9);
+    let data = target.join("data");
+    let restored = tmp.path().join("restored");
+    run(&["mhl", "import"], &[&data, &restored], &flags, true)?;
+    let bytes = fs::read(restored.join("Project.ml"))?;
+    let list = oml_rust::List::decode(&bytes)?;
+    for r in list.records().values().filter(|r| r.kind == "file") {
+        assert_eq!(r.get("role"), "document");
+        assert_eq!(r.get("mime"), "application/octet-stream");
+        assert_eq!(r.get("sha512").len(), 128);
+        assert_eq!(
+            fs::read(restored.join(r.get("path")))?,
+            fs::read(source().parent().unwrap().join(r.get("path")))?
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn mhl_enforces_chain_and_exact_inventory_before_publication() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let target = tmp.path().join("exchange");
+    let out = tmp.path().join("result");
+    let data = target.join("data");
+    let flags = ["--allow-loss"];
+    run(&["mhl", "export"], &[&source(), &target], &flags, true)?;
+    let reject = || -> Result<()> {
+        run(&["mhl", "import"], &[&data, &out], &flags, false)?;
+        assert!(!out.exists());
+        Ok(())
+    };
+    let chain = data.join("ascmhl/ascmhl_chain.xml");
+    let raw = fs::read_to_string(&chain)?;
+    for changed in [
+        raw.replace("sequencenr=\"1\"", "sequencenr=\"2\""),
+        raw.replace("0001_data_", "0001_../other_"),
+        raw.replace("<c4>c4", "<c4>c3"),
+        raw.replace("urn:ASC:", "urn:Other:"),
+        raw.replace("<path>", "<path extra=\"attribute\">"),
+        raw.replace("<path>", "<path>&amp;"),
+        raw.replace("<path>", "<!-- comment --><path>"),
+        raw.replace("<path>", "<?unexpected?><path>"),
+    ] {
+        assert_ne!(raw, changed);
+        fs::write(&chain, changed)?;
+        reject()?;
+    }
+    fs::write(&chain, raw)?;
+    for bad in ["A/empty", "A/ASCMHL", "ascmhl/more"] {
+        fs::create_dir(data.join(bad))?;
+        reject()?;
+        fs::remove_dir(data.join(bad))?;
+    }
+    let alias = tmp.path().join("alias");
+    symlink(&data, &alias)?;
+    run(&["mhl", "import"], &[&alias.join(""), &out], &flags, false)?;
+    fs::hard_link(data.join("cut.otio"), tmp.path().join("other"))?;
+    reject()?;
+    assert!(!out.exists());
+    Ok(())
+}
+
+#[test]
+fn native_version_changes_are_lossless_and_keep_the_package_binding() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let list = tmp.path().join("input.ml");
+    let sub = tmp.path().join("other");
+    fs::create_dir(&sub)?;
+    fs::copy(source(), &list)?;
+    let wrong = sub.join("moved.ml");
+    let err = run(&["reframe"], &[&list, &wrong], &[], false)?;
+    assert!(err["error"].as_str().unwrap().contains("PACKAGE"));
+    assert!(!wrong.exists());
+    let original = fs::read(&list)?;
+    let mut input = list.clone();
+    for version in ["0.3", "0.4", "0.5"] {
+        let path = tmp.path().join(format!("{version}.ml"));
+        let report = run(
+            &["reframe"],
+            &[&input, &path],
+            &["--version", version],
+            true,
+        )?;
+        assert_eq!(report["packageCopies"], 9);
+        assert_eq!(report["recordBytesUnchanged"], true);
+        assert_eq!(report["media"], "unchecked");
+        let saved = fs::read(&path)?;
+        assert!(saved.starts_with(format!("Open Media List {version}\n").as_bytes()));
+        assert_eq!(
+            &saved[20..saved.len() - 70],
+            &original[20..original.len() - 70]
+        );
+        input = path;
+    }
+    assert_eq!(fs::read(input)?, original);
+    assert!(!tmp.path().join("data").exists());
+    Ok(())
+}
+
+#[test]
+fn reframe_rejects_corruption_links_and_existing_files() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let list = dir.join("input.ml");
+    fs::copy(Path::new(KIT).join("examples/Single.ml"), &list)?;
+    let alias = dir.join("alias");
+    let out = dir.join("out.ml");
+    symlink(&list, &alias)?;
+    run(&["reframe"], &[&alias, &out], &[], false)?;
+    assert!(!out.exists());
+    fs::write(&out, b"keep")?;
+    run(&["reframe"], &[&list, &out], &[], false)?;
+    assert_eq!(fs::read(&out)?, b"keep");
+    let dangling = dir.join("dangling");
+    symlink(dir.join("missing"), &dangling)?;
+    run(&["reframe"], &[&list, &dangling], &[], false)?;
+    assert!(dangling.is_symlink());
+    let mut bad = fs::read(&list)?;
+    bad[19] = b'!';
+    fs::write(&list, bad)?;
+    run(&["reframe"], &[&list, &dir.join("rejected")], &[], false)?;
+    assert!(!dir.join("rejected").exists());
+    Ok(())
+}

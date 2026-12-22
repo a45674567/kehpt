@@ -1,6 +1,6 @@
 # Exchange Open Media List packages with archives
 
-Use the **tagged BagIt** profile when the archive needs to preserve the exact list, its editing relationships and the original recovery instructions. Use **flat RO-Crate** when a recipient needs an inventory and understands that the edit graph will be lost. Retain the original package and governing agreements in either case.
+Use the **tagged BagIt** profile when the archive needs to preserve the exact list, its editing relationships and the original recovery instructions. Use **flat RO-Crate** when a recipient needs an inventory and understands that the edit graph will be lost. Use **ASC MHL** to exchange verified file inventories with offload tools. Retain the original package and governing agreements in all three cases.
 
 The Rust converter works on local, uncompressed directories. It needs no Python, Git repository, account, media decoder or network connection. The standalone executable and `kehpt oml convert` call the same code. The archive files are optional exchange formats. The native list still uses the Open Media List 0.5 wire format.
 
@@ -65,6 +65,36 @@ Each import writes a sealed `Project.ml` and its declared files under `data/`. T
 - [Attached RO-Crate 1.3 profile](../standards/open-media-list/rocrate/README.md) requires `--allow-loss` for either transfer direction. Every returned file has a separate asset and the role `document`. There is no parent. The importer accepts only the documented flat graph, never fetches JSON-LD contexts and lists identifiers it had to generate. Unlisted disk files stay out of the result.
 - Export needs a package copy of every file. The round-trip checker and RO-Crate exporter also require complete declared coverage. BagIt can carry an embedded list that declares incomplete coverage. Matching checksums cannot establish sender identity, editing completeness, playback or permission to share. The exact native tag can expose private metadata. Review it before distribution.
 
+## Exchange offload checksums with ASC MHL
+
+Use the same sample and scratch directory. Export creates a new `offload/data/` directory. **Pass that data directory to import.** Its `ascmhl/` subdirectory contains the manifest and chain.
+
+```sh
+"$convert_bin" mhl plan "$list"
+"$convert_bin" mhl round-trip "$list" --budget 337560 --work "$work" --allow-loss
+"$convert_bin" mhl export "$list" "$work/offload" --allow-loss
+"$convert_bin" mhl import "$work/offload/data" "$work/imported" --allow-loss
+diff -r "$(dirname "$list")/data" "$work/imported/data"
+```
+
+The [measured round trip](OML-MHL-CHECKS.json) kept the paths, sizes and verified bytes of all nine files. It retained zero original identifiers. A role change count of zero here means no original file IDs survived for comparison. The imported list assigns new identifiers, a separate asset per file, the role `document` and the media type `application/octet-stream`. The import recalculates SHA-256 and SHA-512 from each file. It cannot reconstruct the original edit graph, rights, descriptions, storage references or observation history. Keep the original ASC history as well as the original list.
+
+This [ASC MHL 2.0 subset](../standards/open-media-list/mhl/README.md) supports a single in-place C4 generation. Export requires the complete local `data/` tree to match the list exactly. It redacts the hostname and records the new copies' modification times. Import checks the chain against the exact manifest bytes, compares the declared inventory with the local tree, then checks the size and C4 of each file. Both directions read back staged bytes before publication. The controls reject extra files, empty directories, nested histories, directory digests, additional generations and custom ignore rules. Each XML file is limited to 16 MiB and one million nodes. The payload tree is limited to 200,000 entries. No remote references, DTDs or entity references are resolved.
+
+## Switch native list versions
+
+Use `reframe` when a recipient requires native 0.3, 0.4 or 0.5. The example below copies only the manifest into a private folder to demonstrate the byte check. No media are accessed. For a working package, leave the new file beside the real input.
+
+```sh
+mkdir "$work/versions"
+cp "$list" "$work/versions/source.ml"
+"$convert_bin" reframe "$work/versions/source.ml" "$work/versions/older.ml" --version 0.3
+"$convert_bin" reframe "$work/versions/older.ml" "$work/versions/back.ml" --version 0.5
+cmp "$work/versions/source.ml" "$work/versions/back.ml"
+```
+
+The converter checks the seal and graph and rewrites only the header and final seal. Every byte between them survives, including field order, whitespace, opaque extensions and identifiers. The default target is 0.5. The receipt reports `media` as `unchecked`. When the list declares package copies, changing the containing directory would change their meaning, so the tool refuses that move. Use a new file name. Releases 0.1 and 0.2 use a different package structure and still need the [legacy tools](../standards/open-media-list/legacy/README.md).
+
 ## Operating limits and checks
 
 Keep inputs stable and the output parent under exclusive control. Metadata is limited to 16 MiB per file. BagIt allows 10,000 payload files and 20,000 entries including directories. The converter rejects linked payload files, verifies declared SHA-256 and optional SHA-512 while copying, reopens the staged files and publishes with a no-replace rename. Use a local filesystem supporting that operation. Power-loss durability and concurrent changes to the source tree have not been qualified.
@@ -77,4 +107,11 @@ cargo test --locked -p oml-convert
 python3 -B -S integrations/oml/test_conversion.py -v
 ```
 
-The Linux release build produced a bag accepted by bagit-python 1.9.0. ROCrate Validator 0.14.0 passed 65 required checks on its attached crate with availability checks enabled, failed zero and skipped detached-crate check 21.1. These results cover the supplied example and the documented subsets. The two linked profile guides include the independent validation commands.
+The Linux release build produced a bag accepted by bagit-python 1.9.0. ROCrate Validator 0.14.0 passed 65 required checks on its attached crate with availability checks enabled, failed zero and skipped detached-crate check 21.1. These results cover the supplied example and the documented subsets. The ASC reference tool 1.2 verified all nine C4 values and accepted the Rust manifest and chain against their respective schemas. Rust also imported a new inventory from `ascmhl create -h c4 -n`. The independent Python OML reader verified all nine resulting files. The linked profile guides include the independent validation commands.
+
+The optional [cross-version check](../integrations/oml/check_versions.py) exercises trusted, unpacked original kits with Python and Node.js. It executes those kits' reader code, so use copies you trust. On Linux, all 40 trials across the six directed version pairs passed. Each target reader accepted the converted snapshot, including expected partial and external-only states, and converting back restored the original bytes.
+
+```sh
+python3 -B -S integrations/oml/check_versions.py target/release/oml-convert \
+  ../Open-Media-List-v0.3 ../Open-Media-List-v0.4 ../Open-Media-List-v0.5
+```

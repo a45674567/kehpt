@@ -35,7 +35,7 @@ impl Estimate {
             "payloadBytes": self.bytes.to_string(),
             "temporaryPayloadBytes": self.temporary().to_string(),
             "unembeddedFiles": missing(list),
-            "requiresLossAcceptance": kind == Format::Rocrate,
+            "requiresLossAcceptance": kind != Format::Bagit,
             "sourceTag": kind == Format::Bagit,
             "declaredCoverageComplete": self.complete,
             "mediaChecked": false
@@ -133,8 +133,8 @@ fn counts<'a, 'b: 'a>(facts: impl Iterator<Item = &'a Fact<'b>>) -> BTreeMap<&'b
 
 pub fn compare(kind: Format, before: &List, after: &List, digest: &str) -> Result<Value> {
     ensure!(payload(before) == payload(after), "Payload mismatch");
-    let (_, p) = project(before);
-    let (_, q) = project(after);
+    let (prior, p) = project(before);
+    let (current, q) = project(after);
     let linked = q.values("parent").any(|v| v == p.get("revision"));
     if linked {
         continuity(before, after)?;
@@ -143,12 +143,16 @@ pub fn compare(kind: Format, before: &List, after: &List, digest: &str) -> Resul
         linked == (kind == Format::Bagit),
         "Unexpected revision continuity"
     );
-    let changed: BTreeSet<_> = p
+    let mut changed: BTreeSet<_> = p
         .fields()
         .chain(q.fields())
         .map(|(k, _)| k)
         .filter(|k| !k.starts_with("x-") && !p.values(k).eq(q.values(k)))
         .collect();
+    // Project IDs are record keys, so fields() does not include them.
+    if prior != current {
+        changed.insert("id");
+    }
     let roles = files_in(before)
         .values()
         .filter(|(id, r)| {

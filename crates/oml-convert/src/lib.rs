@@ -3,12 +3,14 @@
 
 mod bagit;
 mod files;
+mod mhl;
 mod model;
+mod reframe;
 mod report;
 mod rocrate;
 
 use anyhow::{Context, Result, ensure};
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{Args, Subcommand};
 use oml_rust::{List, wire::Record};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -17,28 +19,45 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
-    /// SHA-256 `BagIt` 1.0 with an exact Source.ml tag on export.
     Bagit,
-    /// Flat RO-Crate 1.3 inventory. Drops editing and recovery relationships.
     Rocrate,
+    Mhl,
 }
 impl Format {
     fn name(self) -> &'static str {
         match self {
             Self::Bagit => "bagit",
             Self::Rocrate => "rocrate",
+            Self::Mhl => "mhl",
         }
     }
 }
 
 #[derive(Args)]
 pub struct Options {
-    format: Format,
+    #[command(subcommand)]
+    operation: Operation,
+}
+
+#[derive(Subcommand)]
+enum Operation {
+    /// SHA-256 `BagIt` 1.0 with an exact Source.ml tag on export.
+    Bagit(Archive),
+    /// Flat RO-Crate 1.3 inventory. Drops editing and recovery relationships.
+    Rocrate(Archive),
+    /// ASC MHL 2.0 single-generation C4 inventory. Import the data directory.
+    Mhl(Archive),
+    /// Switch between native list versions while preserving every record byte.
+    Reframe(reframe::Options),
+}
+
+#[derive(Args)]
+struct Archive {
     #[command(subcommand)]
     action: Action,
-    /// Accept loss of grouping, roles, dependencies and history in RO-Crate.
+    /// Accept inventory-only conversion for RO-Crate or ASC MHL.
     #[arg(long, global = true)]
     allow_loss: bool,
 }
@@ -105,12 +124,14 @@ fn export(kind: Format, root: &Path, raw: &[u8], stage: &Path) -> Result<Value> 
     match kind {
         Format::Bagit => bagit::export(root, &list, raw, stage),
         Format::Rocrate => rocrate::export(root, &list, stage),
+        Format::Mhl => mhl::export(root, &list, stage),
     }
 }
 fn import(kind: Format, root: &Path, stage: &Path) -> Result<Value> {
     match kind {
         Format::Bagit => bagit::import(root, stage),
         Format::Rocrate => rocrate::import(root, stage),
+        Format::Mhl => mhl::import(root, stage),
     }
 }
 
@@ -121,17 +142,31 @@ impl Options {
     /// Fails on invalid input, insufficient authorization, unsafe paths,
     /// I/O failure or a verification mismatch. Never replaces a destination.
     pub fn run(&self) -> Result<Value> {
-        let kind = self.format;
+        match &self.operation {
+            Operation::Bagit(args) => args.run(Format::Bagit),
+            Operation::Rocrate(args) => args.run(Format::Rocrate),
+            Operation::Mhl(args) => args.run(Format::Mhl),
+            Operation::Reframe(args) => args.run(),
+        }
+    }
+}
+
+impl Archive {
+    fn run(&self, kind: Format) -> Result<Value> {
         ensure!(
-            kind != Format::Rocrate
-                || self.allow_loss
-                || matches!(self.action, Action::Plan { .. }),
+            kind == Format::Bagit || self.allow_loss || matches!(self.action, Action::Plan { .. }),
             "Use --allow-loss to accept inventory-only conversion. {}",
-            rocrate::LOSSES.join(" ")
+            if kind == Format::Mhl {
+                mhl::LOSSES.join(" ")
+            } else {
+                rocrate::LOSSES.join(" ")
+            }
         );
         let (list, output) = match &self.action {
             Action::Import { archive, output } => {
-                let root = std::path::absolute(archive)?;
+                // Strip a trailing slash so the final component itself must be
+                // a directory, even if the caller typed a directory symlink.
+                let root: PathBuf = std::path::absolute(archive)?.components().collect();
                 let mut result = files::publish(&root, output, |stage| import(kind, &root, stage))?;
                 result["output"] = json!(output.to_string_lossy());
                 return Ok(result);
@@ -170,7 +205,12 @@ impl Options {
                 "Changed source tag"
             );
         }
-        files::publish(&archive, &back, |stage| import(kind, &archive, stage))?;
+        let input = if kind == Format::Mhl {
+            archive.join("data")
+        } else {
+            archive
+        };
+        files::publish(&input, &back, |stage| import(kind, &input, stage))?;
         let returned = files::read(&back, Path::new("Project.ml"))?;
         let after = List::decode(&returned)?;
         embedded(&after)?;

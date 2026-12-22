@@ -77,7 +77,7 @@ def check_import(source):
         return len(checked["verified"])
 
 
-def check_native(source, source_version, target_version, kit):
+def check_native(source, source_version, target_version, kit, *, switch=None):
     """Compare the converted manifest with its target release's original readers."""
     g, version = native.load_versioned(source)
     if version != source_version:
@@ -96,7 +96,8 @@ def check_native(source, source_version, target_version, kit):
                     shutil.copyfileobj(src, out)
         other = folder / "other.ml"
         restored = folder / "back.ml"
-        switch = [sys.executable, "-B", "-S", convert.HERE.parent / "tools/reframe.py"]
+        if switch is None:
+            switch = [sys.executable, "-B", "-S", convert.HERE.parent / "tools/reframe.py"]
         receipt = run([*switch, original, other, "--version", target_version], 0)
         if (receipt["sourceVersion"], receipt["targetVersion"]) != (source_version, target_version):
             raise AssertionError("Wrong version in conversion receipt")

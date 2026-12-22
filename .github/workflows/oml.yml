@@ -29,6 +29,8 @@ jobs:
           python3 -B -S conformance/run.py
           python3 -B -S tests/test_offline.py
           python3 -B -S tests/test_sdk.py -v
+          python3 -B -S tests/test_reframe.py -v
+          python3 -B -S mhl/test_convert.py -v
           python3 -B -S bagit/test_bridge.py -v
           python3 -B -S rocrate/test_bridge.py -v
           node node/conformance.mjs

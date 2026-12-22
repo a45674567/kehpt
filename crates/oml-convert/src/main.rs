@@ -3,7 +3,7 @@ fn main() -> std::process::ExitCode {
     use clap::Parser;
     use std::process::ExitCode;
     #[derive(Parser)]
-    #[command(about = "Exchange a local Open Media List package with BagIt or RO-Crate")]
+    #[command(about = "Convert Open Media List versions and exchange local archives")]
     struct Cli {
         #[command(flatten)]
         options: oml_convert::Options,

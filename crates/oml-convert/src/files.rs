@@ -56,13 +56,38 @@ pub fn write(root: &Path, name: &str, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn verify(root: &Path, file: &Record, mut sink: impl Write) -> Result<()> {
-    let mut source = open(root, Path::new(file.get("path")))?;
-    let size = file.get("size").parse::<u64>()?;
+#[derive(PartialEq)]
+pub struct Hashes {
+    pub sha256: String,
+    pub sha512: Option<[u8; 64]>,
+}
+impl Hashes {
+    pub fn check(&self, record: &Record) -> Result<()> {
+        ensure!(
+            record.get("sha256") == self.sha256,
+            "Payload SHA-256 mismatch"
+        );
+        if let Some(expected) = record.values("sha512").next() {
+            ensure!(self.extra_hex()? == expected, "Payload SHA-512 mismatch");
+        }
+        Ok(())
+    }
+
+    pub fn extra_hex(&self) -> Result<String> {
+        use std::fmt::Write as _;
+        let mut buf = String::with_capacity(128);
+        for byte in self.sha512.as_ref().context("Missing SHA-512")? {
+            write!(buf, "{byte:02x}")?;
+        }
+        Ok(buf)
+    }
+}
+
+fn digest(mut source: File, size: u64, sha512: bool, mut sink: impl Write) -> Result<Hashes> {
     ensure!(source.metadata()?.len() == size, "Size mismatch");
     let mut left = size;
     let mut primary = Sha256::new();
-    let mut extra = (!file.get("sha512").is_empty()).then(Sha512::new);
+    let mut extra = sha512.then(Sha512::new);
     let mut buf = vec![0; 256 * 1024];
     loop {
         let n = source.read(&mut buf)?;
@@ -78,31 +103,38 @@ fn verify(root: &Path, file: &Record, mut sink: impl Write) -> Result<()> {
         }
         sink.write_all(&buf[..n])?;
     }
-    ensure!(
-        left == 0 && format!("{:x}", primary.finalize()) == file.get("sha256"),
-        "Payload SHA-256 mismatch"
-    );
-    if let Some(hash) = extra {
-        ensure!(
-            format!("{:x}", hash.finalize()) == file.get("sha512"),
-            "Payload SHA-512 mismatch"
-        );
-    }
-    Ok(())
+    ensure!(left == 0, "Short read");
+    Ok(Hashes {
+        sha256: format!("{:x}", primary.finalize()),
+        sha512: extra.map(|h| h.finalize().into()),
+    })
+}
+
+// Copy a validated portable key to the same relative location. MHL always
+// needs SHA-512 for C4, even if the source declared only SHA-256.
+pub fn copy(root: &Path, stage: &Path, key: &str, size: u64, extra: bool) -> Result<Hashes> {
+    let path = Path::new(key);
+    let source = open(root, path)?;
+    let output = stage.join(path);
+    fs::create_dir_all(output.parent().context("No data parent")?)?;
+    let mut sink = File::create_new(output)?;
+    let hashes = digest(source, size, extra, &mut sink)?;
+    sink.sync_all()?;
+    let saved = digest(open(stage, path)?, size, extra, std::io::sink())?;
+    ensure!(hashes == saved, "Staged payload changed");
+    Ok(hashes)
 }
 
 pub fn transfer(root: &Path, stage: Option<&Path>, list: &oml_rust::List) -> Result<()> {
-    for (_, record) in super::files_in(list).values() {
-        if let Some(dest) = stage {
-            let output = dest.join(record.get("path"));
-            fs::create_dir_all(output.parent().context("No data parent")?)?;
-            let mut sink = File::create_new(output)?;
-            verify(root, record, &mut sink)?;
-            sink.sync_all()?;
-            verify(dest, record, std::io::sink())?;
+    for (path, (_, record)) in super::files_in(list) {
+        let size = record.get("size").parse()?;
+        let extra = !record.get("sha512").is_empty();
+        let hashes = if let Some(dest) = stage {
+            copy(root, dest, path, size, extra)?
         } else {
-            verify(root, record, std::io::sink())?;
-        }
+            digest(open(root, Path::new(path))?, size, extra, std::io::sink())?
+        };
+        hashes.check(record)?;
     }
     Ok(())
 }

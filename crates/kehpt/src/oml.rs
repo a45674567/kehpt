@@ -24,7 +24,7 @@ pub struct Options {
 }
 #[derive(clap::Subcommand)]
 enum Action {
-    /// Exchange embedded packages with BagIt or RO-Crate and measure round-trip losses.
+    /// Convert native list versions or exchange BagIt, RO-Crate and ASC MHL inventories.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Convert(oml_convert::Options),
     /// Make a portable package from your local job brief or completed gather receipt.
