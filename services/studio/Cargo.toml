@@ -1,5 +1,6 @@
 [package]
 name = "kehpt-studio"
+default-run = "kehpt-studio"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
@@ -15,17 +16,31 @@ pedantic = "warn"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+base64 = "0.22"
 caseless = "0.2"
 chrono = "0.4"
 clap = { version = "4.5", features = ["derive"] }
 csv = "1.4"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+hashlink = "0.10"
+hmac = "0.12"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 num-rational = "0.4"
 oml-rust = { path = "../../standards/open-media-list/rust" }
 regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots"] }
+rpassword = "7"
 rusqlite = { version = "0.37", features = ["bundled", "serde_json"] }
 rustix = { version = "1", features = ["fs", "process"] }
+scrypt = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "signal", "sync", "process"] }
+tokio-io-timeout = "1"
 uuid = { version = "1", features = ["v4"] }
+zeroize = "1"

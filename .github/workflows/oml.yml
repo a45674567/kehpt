@@ -47,7 +47,7 @@ jobs:
         run: |
           cargo test --locked -p kehpt-studio
           sudo apt-get update
-          sudo apt-get install -y ffmpeg rclone libimage-exiftool-perl
+          sudo apt-get install -y ffmpeg melt rclone libimage-exiftool-perl
           python3 -m venv "$RUNNER_TEMP/oml-env"
           "$RUNNER_TEMP/oml-env/bin/python" -m pip install -r services/studio/identity-requirements.txt
           PATH="$RUNNER_TEMP/oml-env/bin:$PATH" cargo test --locked -p kehpt-studio -- --ignored

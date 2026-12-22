@@ -42,7 +42,13 @@ studio handover "$REV" Delivery --attachments
 sha256sum Delivery/Receipt.json
 ```
 
-Share the expected receipt digest separately through a trusted channel. The recipient can use a trusted copy of the checker on Linux with Python 3.11 or newer. It needs no Git repository, Studio server, decoder, network or installed packages.
+Share the expected receipt digest separately through a trusted channel. On Linux the recipient can use a trusted copy of the [Rust checker](RUST-PORT.md). It needs no vault, interpreter, Git repository, decoder or network.
+
+```sh
+./kehpt-verify-delivery Delivery --receipt-sha256 "$EXPECTED"
+```
+
+The independent reference checker uses Python 3.11 or newer.
 
 ```sh
 python3 -B -S services/studio/verify_delivery.py Delivery --receipt-sha256 "$EXPECTED"

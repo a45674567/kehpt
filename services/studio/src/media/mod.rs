@@ -1,10 +1,10 @@
 //! Studio media commands use the same private SQLite records as browser review.
-mod catalogue;
+pub(crate) mod catalogue;
 mod compat;
 mod index;
 mod people;
 mod probe;
-mod search;
+pub(crate) mod search;
 mod tags;
 mod timing;
 mod tools;

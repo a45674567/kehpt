@@ -3,11 +3,14 @@
 
 mod backup;
 mod costs;
+mod drive;
 mod edits;
 mod files;
 mod manifest;
 mod media;
 mod policy;
+mod review;
+pub use review::verify_delivery;
 mod transfer;
 mod vault;
 use anyhow::Result;
@@ -37,6 +40,10 @@ enum State {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Review(review::Review),
+    #[command(flatten)]
+    Drive(drive::Action),
     #[command(flatten)]
     Media(media::Media),
     /// Pin a remote package using bounded, resumable rclone reads.
@@ -103,6 +110,8 @@ enum Command {
 
 fn execute(v: &Vault, command: &Command) -> Result<Value> {
     match command {
+        Command::Review(action) => review::run(v, action),
+        Command::Drive(action) => drive::run(v, action),
         Command::Publish {
             manifest,
             budget,

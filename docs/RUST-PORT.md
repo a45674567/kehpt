@@ -1,6 +1,6 @@
 # Studio in Rust
 
-The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **46 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The web server, virtual drive and sync protocol account for much of the remaining work.
+The Linux `kehpt-studio` executable can keep, restore and edit an Open Media List package offline. It implements **53 of the 65 command paths** in the Studio operator CLI. This measures command coverage only. The remaining twelve are the browser review server and eleven sync commands. A second binary, `kehpt-verify-delivery`, checks an exported package without a vault.
 
 ## Try a round trip
 
@@ -63,6 +63,29 @@ The last command previews the exact fields that a shared view could show. Inspec
 - Appearance search requires documented permission for a specific revision, clip and pseudonym, followed by manual review of each interval. It stores no biometric template. Withdrawal removes the dependent marks. Expiry is enforced on the next appearance command. See [video permissions](OML-VIDEO-TAGS.md).
 - Work on trusted media in this pilot. External codecs run with the operator's local privileges. Long recordings need temporary disk space for timestamp streams. Extracted metadata depends on the installed version of ExifTool.
 
+## Read media and verify a handover
+
+The [drive guide](OML-DRIVE.md) shows how to read part of a remote clip. To try the same commands offline, use the pinned example from the first section. The map stores a copy of the list and hashes of the media blocks. Keep it separate from the package. The `.ml` bytes stay unchanged.
+
+```sh
+studio drive-map examples/oml-review/Project.ml "$work/map.json" --block-bytes 65536
+seal=$(sha256sum "$work/map.json" | cut -d' ' -f1)
+studio drive-warm example clips "$work/map.json" data/Sequence.mp4 \
+  --expect "$seal" --cache-bytes 65536 --offline
+```
+
+Here the entire movie comes from a verified pin. Without a pin, offline reads need the requested blocks in the cache. Obtain the expected digest for a remote map from a trusted sender.
+
+A handover includes **all files in the revision**, even when a reviewer could only see a preview. It omits internal threads. The optional `--attachments` switch includes public comment files with their original bytes and any embedded metadata. Review the contents before sharing.
+
+```sh
+studio handover "$rev" "$work/delivery" --attachments
+sha256sum "$work/delivery/Receipt.json"
+"$(dirname "$studio_bin")/kehpt-verify-delivery" "$work/delivery"
+```
+
+This checks internal consistency. For a delivery you receive, pass `--receipt-sha256 "$EXPECTED"` with the sender's digest obtained through an independent trusted channel. Check `attachmentsOmitted` in the result. See [feedback and handover](OML-FEEDBACK.md) for the review workflow.
+
 ## What runs where
 
 | Area | Rust commands | Dependencies and limits |
@@ -75,6 +98,8 @@ The last command previews the exact fields that a shared view could show. Inspec
 | Tag review | tags suggest, list, decide | Uses operator-provided speech and captions. |
 | Private appearances | people grant, list, mark, find, unmark, withdraw, forget | Uses consent records and manually reviewed intervals. |
 | Review restrictions | policy list, drives, assign, unassign, deny, remove, explain | Rules narrow invitations. The existing Python review service enforces them when serving browser requests. |
+| Drive | drive-map, drive-warm, drive | Private loopback streaming with verified blocks. Requires rclone for origin reads and FUSE for an actual filesystem mount. |
+| Review operations | invite, feedback, handover, notify | Creating an invitation is local. Keep the returned token private. Only an explicit notify command posts queued events to an operator-configured HTTPS endpoint. |
 | Storage costs | costs set, status, forecast | USD decimal strings, integer accounting and a UTC monthly ceiling for modeled pull charges. |
 | Remote storage | pull, mount, remote-mount | Requires rclone for pulls and executing mounts. Mount plans work offline. Mount execution needs FUSE. |
 
@@ -98,21 +123,20 @@ cargo test --locked -p kehpt-studio
 
 The offline CLI tests clear PATH. They exercise lost working files, rollback after a package rename, revoked and racing leases, corruption, backup filtering, read-only mount plans, policy inheritance and cost calculations. A separate unit test opens twelve database connections competing for three reservations.
 
-To include cross-implementation checks, install FFmpeg, FFprobe, ExifTool, rclone and the [Studio reference environment](../services/studio/README.md). Activate its Python environment on PATH and run the following from the repository root.
+To include cross-implementation checks, install FFmpeg, FFprobe, ExifTool, rclone, MLT (`melt`) and the [Studio reference environment](../services/studio/README.md). Activate its Python environment on PATH and run the following from the repository root.
 
 ```sh
 cargo build --locked -p kehpt
 cargo test --locked -p kehpt-studio -- --include-ignored
 ```
 
-The rclone test uses a temporary local alias and the synthetic clip. Reference tests compare JSON results, switch writers after a failed publish in both directions and check shared policy, rates, media caches and review records. Media tests cover 82 boundaries on a 41-frame variable-rate clip, delayed audio, frame export, a damaged sibling, Unicode approval tokens, private photo tags and permission expiry. These checks simulate transaction failure. They do not establish physical power-loss safety, real provider behavior, FUSE operation or performance parity.
+Drive tests use a temporary rclone alias. They cover concurrent reads, truncation, eviction, corrupt blocks, an offline restart and an MLT render compared with local video and audio. Each delivery verifier reads the other implementation's output. Notification tests use a simulated receiver and check signatures and retries. Reference tests compare JSON results, switch writers after a failed publish in both directions and check shared policy, rates, media caches and review records. Media tests cover 82 boundaries on a 41-frame variable-rate clip, delayed audio, frame export, a damaged sibling, Unicode approval tokens, private photo tags and permission expiry. These checks simulate transaction failure. They do not establish physical power-loss safety, real provider behavior, FUSE operation or performance parity.
 
 ## Remaining migration
 
 | Work | Current owner | Acceptance check |
 | --- | --- | --- |
-| Drive mapping, streaming and warming | Python drive service | Verify byte ranges, cache bounds and recovery from interrupted reads. |
 | Eleven sync commands | Python sync client and server | Cross-connect each client and server, verify ticket revocation and certificate checks, then repeat the network and storage failure drills. |
-| Invitations, browser review, feedback, notifications and handover | Python web service and browser client | Verify identity, scoped access, private feedback and exported files with existing browser tests. |
+| Browser review (`serve`) | Python web service and browser client | Verify identity, scoped access, private feedback and exported files with existing browser tests. |
 
 After Studio reaches parity, check the remaining application entry points, packaging and conversion tools for runtime dependencies. Keep the independent format implementations as interoperability checks. Follow the [release gates](../GOALS.md) before retiring reference code or declaring a full Rust release.

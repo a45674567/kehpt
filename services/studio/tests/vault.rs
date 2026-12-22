@@ -1,6 +1,10 @@
 #![cfg(target_os = "linux")]
+#[path = "workflows/drive.rs"]
+mod drive;
 #[path = "workflows/media.rs"]
 mod media;
+#[path = "workflows/review.rs"]
+mod review;
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde_json::{Value, json};

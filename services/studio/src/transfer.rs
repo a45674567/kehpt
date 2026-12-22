@@ -36,7 +36,7 @@ pub struct Pull {
 
 // Bound output independently of the remote's declared size. Always reap the
 // process, including on timeout or when a malformed backend returns too much.
-fn command(args: &[&str], key: Option<&str>, limit: u64) -> Result<Vec<u8>> {
+fn command(args: &[&str], key: Option<&str>, limit: u64, timeout: Duration) -> Result<Vec<u8>> {
     let mut child = Command::new("rclone")
         .args(args)
         .args(["--retries", "1", "--low-level-retries", "1"])
@@ -57,10 +57,7 @@ fn command(args: &[&str], key: Option<&str>, limit: u64) -> Result<Vec<u8>> {
         let mut data = Vec::new();
         let mut buf = vec![0; 65536];
         loop {
-            ensure!(
-                start.elapsed() < Duration::from_secs(600),
-                "Remote read timed out"
-            );
+            ensure!(start.elapsed() < timeout, "Remote read timed out");
             match out.read(&mut buf) {
                 Ok(0) => {
                     if let Some(status) = child.try_wait()? {
@@ -92,9 +89,9 @@ fn command(args: &[&str], key: Option<&str>, limit: u64) -> Result<Vec<u8>> {
     result
 }
 
-struct Source<'a> {
-    vault: &'a Vault,
-    root: String,
+pub(super) struct Source<'a> {
+    pub(super) vault: &'a Vault,
+    pub(super) root: String,
 }
 impl Source<'_> {
     fn size(&self, key: &str) -> Result<u64> {
@@ -103,12 +100,22 @@ impl Source<'_> {
             &["lsjson", "--stat", &format!("{}/{key}", self.root)],
             None,
             1024 * 1024,
+            Duration::from_secs(600),
         )?;
         let obj: Value = serde_json::from_slice(&raw)?;
         ensure!(obj["IsDir"] == false, "Expected a regular remote object");
         obj["Size"].as_u64().context("Unknown remote object size")
     }
     fn read(&self, key: &str, offset: u64, size: u64) -> Result<Vec<u8>> {
+        self.read_with_timeout(key, offset, size, Duration::from_secs(600))
+    }
+    pub(super) fn read_with_timeout(
+        &self,
+        key: &str,
+        offset: u64,
+        size: u64,
+        timeout: Duration,
+    ) -> Result<Vec<u8>> {
         costs::reserve(
             self.vault,
             if key == "Project.ml" {
@@ -132,6 +139,7 @@ impl Source<'_> {
             ],
             Some(key),
             size,
+            timeout,
         )?;
         ensure!(
             data.len() as u64 == size,
@@ -149,7 +157,7 @@ impl Source<'_> {
     }
 }
 
-fn append(path: &Path) -> Result<File> {
+pub(super) fn append(path: &Path) -> Result<File> {
     let file = File::from(open(
         path,
         OFlags::CREATE

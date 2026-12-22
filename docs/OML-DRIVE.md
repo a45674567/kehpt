@@ -6,14 +6,14 @@ A sender can prepare a small file of block hashes alongside a complete Open Medi
 
 ## Try a local project
 
-Use Linux with Python 3.11+, [Studio dependencies](../services/studio/README.md), FFmpeg and rclone. Run from the repository root in a shell with the Studio environment active. This demo creates a temporary rclone configuration, scoped to this shell.
+Use Linux with [Rust Studio](RUST-PORT.md), FFmpeg and rclone. From the repository root run `cargo build --locked --release -p kehpt-studio`. If using the extracted binary bundle, replace `target/release/kehpt-studio` below with `./kehpt-studio`. This demo creates a temporary rclone configuration, scoped to this shell.
 
 ```sh
 WORK=$(mktemp -d)
 export RCLONE_CONFIG="$WORK/rclone.conf"
 printf '[sample]\ntype = alias\nremote = %s/examples\n' "$PWD" > "$RCLONE_CONFIG"
 studio() {
-  python3 services/studio/studio.py --vault "$WORK/vault" "$@"
+  target/release/kehpt-studio --vault "$WORK/vault" "$@"
 }
 MAP="$WORK/clip.drive.json"
 studio drive-map examples/oml-review/Project.ml "$MAP" --block-bytes 65536
@@ -68,6 +68,16 @@ On an authorized FUSE host append `--execute` to start the foreground mount. Unm
 - **Access.** The random URL grants read access to the entire mapped snapshot for this session. Keep it out of shared projects, command logs and screenshots. It changes on restart. Prefer a stable mountpoint or verified checkout for a saved edit. This is a trusted local operator tool. It has no guest access policy or hosted endpoint.
 
 ## Playback checks
+
+The Rust integration test renders the same three cuts from local media, the drive with an empty cache and the reopened cache after disconnecting the source. It compares 72 decoded frames and 144,000 stereo sample frames and requires zero origin reads after reopening. Run it on Linux with MLT, FFmpeg and rclone.
+
+```sh
+cargo test --locked --release -p kehpt-studio edit_timeline_matches_after_disconnect -- --ignored
+```
+
+### Python reference measurements
+
+These timings describe the Python server. Rust performance has not been benchmarked here.
 
 **Preload known shots before cutting.** On this machine a seek with an empty cache took about three times as long as a local seek. The median was within 4 ms of local once the movie was cached. The synthetic clip is small enough to fit in this cache. Production results will depend on the codec, seek pattern, storage and network.
 

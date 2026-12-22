@@ -188,7 +188,7 @@ fn safe(s: &str) -> String {
         s.to_owned()
     }
 }
-fn export(output: &Path, keys: &[String], results: &[Value]) -> Result<()> {
+pub(crate) fn export(output: &Path, keys: &[String], results: &[Value]) -> Result<()> {
     let mut csv = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
         .from_writer(Vec::new());
