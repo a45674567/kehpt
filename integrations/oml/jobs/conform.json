@@ -1,0 +1,8 @@
+{"purpose":"conform","files":[
+  {"path":"cut.otio","role":"edit","requires":["B/camera.mp4","sound.wav","caption.srt","look.cube"]},
+  {"path":"B/camera.mp4","role":"original"},
+  {"path":"sound.wav","role":"original"},
+  {"path":"caption.srt","role":"sidecar"},
+  {"path":"look.cube","role":"document"},
+  {"path":"proxy.mp4","role":"proxy","derived_from":["B/camera.mp4"]}
+]}

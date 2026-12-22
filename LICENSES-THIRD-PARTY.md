@@ -8,7 +8,7 @@ Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`).
 
 ## Open Media List review materials
 
-The [OML working draft and kits](standards/open-media-list/README.md) are separate review materials. Their [rights review](standards/open-media-list/governance/CHARTER.md#rights-review-before-distribution) remains open. No additional licence grant is made here. Exclude them from application releases and resolve rights before publishing this branch.
+The [OML working draft and kits](standards/open-media-list/README.md) are separate review materials. Their [rights review](standards/open-media-list/governance/CHARTER.md#rights-review-before-distribution) remains open. No additional licence grant is made here. This development branch now links the OML Rust reader and includes the necessary Rust source in the source distribution. Resolve rights before publishing this branch or any app artifacts. The optional workspace uses separately installed FFmpeg, rclone, ExifTool, FastAPI, Uvicorn, HTTPX and optionally PyJWT with cryptography. None of those executables, environments, test credentials or external model weights ship in the source archive.
 
 ## Browser tests
 

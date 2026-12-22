@@ -1,0 +1,4 @@
+{"purpose":"retouch","files":[
+  {"path":"B/IMG_0001.raw","role":"original","requires":["B/IMG_0001.xmp"]},
+  {"path":"B/IMG_0001.xmp","role":"sidecar"}
+]}

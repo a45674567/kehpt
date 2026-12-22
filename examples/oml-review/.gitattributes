@@ -1,0 +1,2 @@
+*.ml -text -diff -merge
+data/** -text

@@ -56,6 +56,19 @@ class Gather(unittest.TestCase):
     def export(self, ok=True):
         return self.command(*PYTHON, HERE / "gather.py", self.receipt, self.listing, ok=ok)
 
+    def test_native_export_is_also_readable_without_kehpt(self):
+        (self.root / "private_source").rename(self.root / "unplugged")
+        (self.media / "drive-1/extra.png").write_bytes(png(180))
+        package = self.root / "package"
+        result = json.loads(self.command(ENGINE, "oml", "export", self.receipt, package))
+        self.assertEqual(result["purpose"], "inventory")
+        self.assertEqual(result["files"], 2)
+        manifest = package / "Project.ml"
+        self.command(*PYTHON, KIT / "tools/oml.py", "verify", manifest)
+        self.assertNotIn("extra.png", manifest.read_text())
+        self.assertNotIn(str(self.root), manifest.read_text())
+        self.assertFalse((package / "data/drive-1/extra.png").exists())
+
     def test_offline_round_trip(self):
         (self.root / "private_source").rename(self.root / "unplugged")
         (self.media / "drive-1/extra.png").write_bytes(png(180))

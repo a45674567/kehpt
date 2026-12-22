@@ -1,6 +1,6 @@
 # Export a gathered Kehpt album
 
-This developer prototype reads the [native gather receipt](../../crates/kehpt/src/transfer.rs) produced by [the album command](../../crates/kehpt/src/library.rs). It exports a detached **file inventory**. Media stay where Kehpt gathered them. Run on Linux with Python 3.10+ from the repository root. Use a trusted local receipt and stable directories. Never accept a receipt from a remote client.
+For the embedded package, use the [new native workflow](../../docs/OML-HANDOVER.md). This developer prototype reads the [native gather receipt](../../crates/kehpt/src/transfer.rs) produced by [the album command](../../crates/kehpt/src/library.rs). It exports a detached **file inventory**. Media stay where Kehpt gathered them. Run on Linux with Python 3.10+ from the repository root. Use a trusted local receipt and stable directories. Never accept a receipt from a remote client.
 
 ## Sender
 
@@ -30,6 +30,6 @@ The reader accepts another authorized root after a move. The list alone cannot f
 
 ## Scope and test
 
-This is a separate Python command. Desktop and native CLI behavior are unchanged. Each export creates fresh snapshot and asset IDs. The report lacks lineage and dependency information, so records use the generic document role. This first adapter requires portable names, including no spaces or non-ASCII characters. It refuses unsupported names instead of renaming source files. It does not infer sidecars, recover edits or guarantee that a selection meets a client's brief.
+This is a separate Python command. The separate native integration can also export packages containing their media. Each export creates fresh snapshot and asset IDs. The report lacks lineage and dependency information, so records use the generic document role. This first adapter requires portable names, including no spaces or non-ASCII characters. It refuses unsupported names instead of renaming source files. It does not infer sidecars, recover edits or guarantee that a selection meets a client's brief.
 
 Run `python3 -B -S integrations/oml/test_gather.py -v` after building. Set `KEHPT_BIN` to the CLI path for custom builds. Node 18+ reads the export independently. The tests use an isolated catalogue, temporary synthetic PNGs and the real Rust CLI. They cover dry run, reuse, movement, restoration, privacy, damage, missing and linked files, invalid receipts and overwrite refusal.

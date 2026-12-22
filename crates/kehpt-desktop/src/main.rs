@@ -14,6 +14,7 @@ mod canvas;
 mod theme;
 mod workspace;
 use theme::{action, choice, label, note};
+mod oml;
 mod progress;
 mod search;
 mod strip;
@@ -81,7 +82,11 @@ fn run(
             status.run(&mut cmd)
         })
         .map_err(|e| e.to_string())?;
-    if !output.status.success() {
+    if !output.status.success()
+        && !(output.status.code() == Some(2)
+            && args.first().is_some_and(|s| s == "oml")
+            && !output.stdout.is_empty())
+    {
         let detail = String::from_utf8_lossy(&output.stderr);
         return Err(if detail.trim().is_empty() {
             output.status.to_string()
@@ -95,6 +100,9 @@ fn run(
 }
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
+    if let Some(text) = oml::summary(v) {
+        return Ok(text);
+    }
     if v["engine"] == "Kehpt Studio" {
         let warning = v["registration"]
             .as_array()
@@ -445,6 +453,7 @@ struct Workspace {
     examples: Vec<(String, String)>,
     test_pairs: Vec<(String, String)>,
     adaptive: bool,
+    handover: oml::Handover,
     remote: String,
     library_grade: Grade,
     search: search::Search,
@@ -698,6 +707,7 @@ impl Workspace {
             examples: Vec::new(),
             test_pairs: Vec::new(),
             adaptive: true,
+            handover: Default::default(),
             remote: String::new(),
             library_grade: Grade::default(),
             search: search::Search::default(),

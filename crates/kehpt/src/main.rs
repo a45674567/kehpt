@@ -16,6 +16,7 @@ mod library;
 mod lut;
 mod matte;
 mod models;
+mod oml;
 mod orders;
 mod panorama;
 mod people;
@@ -62,6 +63,8 @@ enum Command {
     },
     /// Index and search drives, organize media and gather verified copies.
     Library(library::Library),
+    /// Export, inspect, verify and restore Open Media Lists offline.
+    Oml(oml::Options),
     /// Develop linear RGB, enhance detail or combine frames into a new TIFF.
     Studio(studio::Options),
 
@@ -340,6 +343,7 @@ fn run(command: Command) -> Result<Value> {
             rollback,
         } => install::run(&directory, sha256.as_deref(), rollback),
         Command::Studio(args) => studio::run(args),
+        Command::Oml(args) => oml::run(args),
         Command::Library(args) => library::run(args),
 
         Command::MaskWorker { refine } => {
@@ -491,12 +495,16 @@ fn main() -> Result<()> {
         args.extend(defaults.into_iter().map(std::ffi::OsString::from));
     }
     let cli = Cli::parse_from(args);
+    let checking = matches!(&cli.command, Some(Command::Oml(_)));
     let value = match cli.command {
         Some(c) => run(c)?,
         None => guided()?,
     };
     if !value.is_null() {
-        println!("{}", serde_json::to_string_pretty(&value)?)
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        if checking && value["readyForCopy"] == false {
+            std::process::exit(2);
+        }
     }
     Ok(())
 }

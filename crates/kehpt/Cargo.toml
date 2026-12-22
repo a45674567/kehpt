@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+oml-rust = {path = "../../standards/open-media-list/rust"}
 base64 = "0.13"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 kehpt-render = {path = "../kehpt-render"}

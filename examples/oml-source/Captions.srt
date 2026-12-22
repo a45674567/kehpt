@@ -1,0 +1,7 @@
+1
+00:00:00,200 --> 00:00:02,800
+Test pattern. Check colour and motion.
+
+2
+00:00:03,200 --> 00:00:05,800
+Second shot. Confirm sound and timing.

@@ -1,0 +1,7 @@
+{
+  "custom":{"project":"Review rehearsal","approved":false},
+  "segments":[
+    {"kind":"caption","start":0.2,"end":2.8,"text":"Test pattern. Check colour and motion."},
+    {"kind":"caption","start":3.2,"end":5.8,"text":"Second shot. Confirm sound and timing."}
+  ]
+}

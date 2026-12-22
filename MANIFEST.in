@@ -8,3 +8,7 @@ include docs/python-reference.md
 include kehpt/ui/theme.css kehpt/ui/favicon.svg kehpt/ui/land.path
 recursive-include tools/desktop/icons *.png *.svg *.ico
 include docs/workspace.png
+# Native CLI path dependency for a source checkout. Keep the research corpus separate.
+include standards/open-media-list/rust/Cargo.toml
+recursive-include standards/open-media-list/rust/src *.rs
+include docs/KEHPT-OML-ROADMAP.md docs/KEHPT-OML-BACKLOG.csv

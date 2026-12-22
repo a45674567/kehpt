@@ -1,0 +1,4 @@
+{"purpose":"archive","files":[
+  {"path":"master.tif","role":"original","requires":["notes.txt"]},
+  {"path":"notes.txt","role":"document"}
+]}

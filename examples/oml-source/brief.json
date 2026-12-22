@@ -1,0 +1,7 @@
+{
+  "purpose": "review",
+  "files": [
+    {"path":"Sequence.mp4","role":"original","requires":["Captions.srt"]},
+    {"path":"Captions.srt","role":"sidecar"}
+  ]
+}
