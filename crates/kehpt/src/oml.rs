@@ -24,6 +24,9 @@ pub struct Options {
 }
 #[derive(clap::Subcommand)]
 enum Action {
+    /// Exchange embedded packages with BagIt or RO-Crate and measure round-trip losses.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    Convert(oml_convert::Options),
     /// Make a portable package from your local job brief or completed gather receipt.
     Export {
         job: PathBuf,
@@ -849,6 +852,8 @@ pub fn run(args: Options) -> Result<Value> {
             parent,
             approval,
         } => export(&job, &output, parent.as_deref(), approval),
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Action::Convert(options) => options.run(),
         Action::Plan(input) => inspect(input, false, None),
         Action::Verify(input) => inspect(input, true, None),
         Action::Restore { input, options } => inspect(input, true, Some(options)),

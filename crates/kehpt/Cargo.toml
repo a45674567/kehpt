@@ -37,3 +37,6 @@ wgpu = "24"
 pollster = "0.4"
 bytemuck = "1"
 tiff = { version = "0.11", default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+oml-convert = { path = "../oml-convert" }

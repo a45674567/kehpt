@@ -12,6 +12,8 @@ target/debug/kehpt oml restore examples/oml-review/Project.ml Received --brief e
 
 Expect two files and 224,136 bytes in the provided review fixture. The two-shot FFmpeg test pattern has a separate caption file. The example brief illustrates a contract. In an actual trial agree the brief independently. All output directories must be new unless restoring with explicit `--resume`.
 
+For an archive handover, [compare BagIt and RO-Crate](OML-CONVERSION.md) before exporting. To estimate temporary storage without copying the sample, run `target/debug/kehpt oml convert bagit plan examples/oml-review/Project.ml` on Linux.
+
 ## In the desktop
 
 Open **Library → Open Media List**. Choose **Export Album…** to select a saved album, **Choose Export Job…** for your own local brief or completed gather, or **Open Media List…** to receive a package. Use **Inspect** for a file list and **Verify Files** for a byte check. Choosing a search directory authorizes scanning it by size and digest.

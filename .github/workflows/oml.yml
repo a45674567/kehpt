@@ -8,6 +8,7 @@ on:
       - 'examples/oml-*/**'
       - 'crates/kehpt-desktop/**'
       - 'crates/kehpt/**'
+      - 'crates/oml-convert/**'
       - 'crates/kehpt-render/**'
       - 'Cargo.*'
       - '.github/workflows/oml.yml'
@@ -38,7 +39,9 @@ jobs:
           python3 -B -S exchange/run.py "$RUNNER_TEMP/oml-cpp" rust/target/debug/oml-rust "$RUNNER_TEMP/exchange"
       - name: Gather and recover a synthetic album
         run: |
-          cargo build --locked -p kehpt
+          cargo build --locked -p kehpt -p oml-convert
+          cargo test --locked -p oml-convert
+          python3 -B -S integrations/oml/test_conversion.py -v
           python3 -B -S integrations/oml/test_gather.py -v
           python3 -B -S integrations/oml/test_album.py -v
           python3 -B -S integrations/oml/test_native.py -v

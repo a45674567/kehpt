@@ -192,8 +192,12 @@ python3 services/studio/check_sync.py "$PWD/target/release/kehpt-studio"
 
 This compares the command inventory, then runs 16 scenarios with the Rust coordinator and three with each mixed pairing. They include TLS identity checks, interrupted media transfers, replay and independent package verification. Each pairing also runs both caption reconnect orders and checks that a revoked editor can recover a draft locally. Python drives the scenarios and creates fixtures. The native CLI tests separately run both peers with an empty PATH and simulate a full database and failures during publication.
 
+## Convert a package for an archive
+
+Use [the archive guide](OML-CONVERSION.md) for the standalone Rust converter and `kehpt oml convert`. BagIt and RO-Crate each support plan, export, import and round-trip reports. The converter runs without the Studio vault. The Python bridges remain independent interoperability checks.
+
 ## Remaining migration
 
-- Application tools still include Python converters for BagIt, RO-Crate, MHL and older lists. Preserve their conversion reports and check round trips with independent readers.
+- Application tools still include Python converters for ASC MHL and older list profiles. Preserve their conversion reports and check round trips with independent readers.
 - The review page still uses HTML and JavaScript. Studio's vault and filesystem checks target Linux. The Windows and macOS distributions require their own verification.
 - Repeat the storage and network recovery trials on independent machines. Follow the [release gates](../GOALS.md) for installer upgrades, rollback, representative camera files and offline recovery before retiring reference code or declaring a full Rust release.
