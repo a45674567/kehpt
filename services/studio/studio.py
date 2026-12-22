@@ -14,6 +14,7 @@ import edits
 import media
 import policy
 import review
+import sync_client
 import tagging
 import timing
 from store import Vault
@@ -29,6 +30,7 @@ def main():
     costs.commands(sub)
     drive_http.commands(sub)
     edits.commands(sub)
+    sync_client.commands(sub)
 
     def command(name, help_text, *pos):
         p = sub.add_parser(name, help=help_text)
@@ -165,6 +167,10 @@ def main():
     a = parser.parse_args()
     v = Vault(a.vault)
     match a.cmd:
+        case "sync":
+            result = sync_client.run(v, a)
+            if a.action == "serve":
+                return
         case "edit":
             result = edits.run(v, a)
         case "drive-map" | "drive" | "drive-warm":
@@ -275,10 +281,9 @@ def main():
             return
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if (
-        a.cmd == "edit"
-        and a.action in ("save", "recover")
-        and result["state"] == "conflict"
-    ):
+        (a.cmd == "edit" and a.action in ("save", "recover"))
+        or (a.cmd == "sync" and a.action == "push")
+    ) and result["state"] == "conflict":
         sys.exit(3)
     if (a.cmd == "index" and result["failed"]) or (
         a.cmd == "pin-status" and not result["pinned"]

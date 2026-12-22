@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+import sync_access
 from store import audit, oml, require, sha, snapshot, syncdir, transfer, write
 
 TERMINAL = ("current", "conflict")
@@ -17,7 +18,11 @@ def now():
 
 
 def job(db, identifier):
-    row = db.execute("SELECT * FROM edits WHERE id=?", (identifier,)).fetchone()
+    row = db.execute(
+        """SELECT e.*,t.id IS NOT NULL AS remote FROM edits e
+        LEFT JOIN sync_tickets t ON t.id=e.id WHERE e.id=?""",
+        (identifier,),
+    ).fetchone()
     require(row, "Unknown edit")
     return row
 
@@ -31,13 +36,16 @@ def explain(row):
         and info["expires"] <= now()
     ):
         info["fence"] = "expired"
-    info["holdsLock"] = info["state"] in ("open", "ready") and not info["fence"]
+    info["holdsLock"] = (
+        not info["remote"] and info["state"] in ("open", "ready") and not info["fence"]
+    )
     return info
 
 
 def status(vault, identifier=None):
     # A receipt says what was committed. The project may since have advanced.
-    sql = """SELECT e.*, h.rev AS head FROM edits e
+    sql = """SELECT e.*, h.rev AS head, t.id IS NOT NULL AS remote FROM edits e
+            LEFT JOIN sync_tickets t ON t.id=e.id
             JOIN heads h ON h.project=e.project"""
     with vault.connect() as db:
         if identifier is not None:
@@ -128,12 +136,14 @@ def begin(vault, base, key, editor, ttl=1800, *, confirm_dependencies=False):
         stamp = now()
         db.execute(
             """UPDATE edits SET fence='expired' WHERE project=? AND path=?
-            AND state IN ('open','ready') AND fence IS NULL AND expires<=?""",
+            AND state IN ('open','ready') AND fence IS NULL AND expires<=?
+            AND NOT EXISTS(SELECT 1 FROM sync_tickets t WHERE t.id=edits.id)""",
             (pid, key, stamp),
         )
         owner = db.execute(
             """SELECT editor FROM edits WHERE project=? AND path=?
-            AND state IN ('open','ready') AND fence IS NULL""",
+            AND state IN ('open','ready') AND fence IS NULL
+            AND NOT EXISTS(SELECT 1 FROM sync_tickets t WHERE t.id=edits.id)""",
             (pid, key),
         ).fetchone()
         if owner:
@@ -152,6 +162,7 @@ def modify(vault, identifier, action, ttl=1800):
     with vault.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = job(db, identifier)
+        require(not row["remote"], "Use sync revoke for a remote ticket")
         require(row["state"] == "open", "Only open edits can be renewed or released")
         if action == "renew":
             check_ttl(ttl)
@@ -259,6 +270,8 @@ def prepare(vault, row, source):
         with vault.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             active(db, row["editor"])
+            if row["remote"]:
+                sync_access.check(db, row["id"], now())
             require(
                 job(db, row["id"])["state"] == "open",
                 "Lease released or revoked during save",
@@ -284,7 +297,8 @@ def overlaps(db, project, files):
         """SELECT e.path,a.fid,a.digest FROM edits e
         JOIN assets a ON a.rev=e.base AND a.path=e.path
         WHERE e.project=? AND e.state IN ('open','ready')
-        AND e.fence IS NULL AND e.expires>?""",
+        AND e.fence IS NULL AND e.expires>?
+        AND NOT EXISTS(SELECT 1 FROM sync_tickets t WHERE t.id=e.id)""",
         (project, now()),
     ).fetchall()
     if not locked:
@@ -301,10 +315,14 @@ def finish(db, identifier, revision, seal, current):
         "Unapproved or revoked save",
     )
     active(db, row["editor"])
+    stamp = now()
     reason = row["fence"]
+    if row["remote"]:
+        locked = sync_access.check_promotion(db, row, stamp)
+        reason = reason or locked
     if current != row["base"]:
         reason = "head changed"
-    elif now() >= row["expires"]:
+    elif stamp >= row["expires"]:
         reason = reason or "expired"
     state = "conflict" if reason else "current"
     db.execute(
@@ -315,12 +333,17 @@ def finish(db, identifier, revision, seal, current):
     return bool(reason)
 
 
-def save(vault, identifier, source=None):
+def save(vault, identifier, source=None, *, remote=False):
     """No acknowledgement before commit. A retry cannot substitute other bytes."""
     local_storage(vault)
     with vault.exclusive():
         with vault.connect() as db:
             row = job(db, identifier)
+            require(
+                bool(row["remote"]) == remote, "Use the matching submission channel"
+            )
+            if remote:
+                sync_access.check(db, identifier, now())
         require(
             row["state"] in ("open", "ready", *TERMINAL), "Released or revoked edit"
         )

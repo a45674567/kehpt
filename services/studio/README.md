@@ -52,6 +52,10 @@ The invitation returns an ID and a secret fragment. Append the fragment, includi
 
 The [edit guide](../../docs/OML-EDITS.md) covers time-limited local leases, offboarding and conflict review. Use `edit begin` on the current revision, then `edit save` for one sidecar, document or timeline. If interrupted, inspect `edit status` and use `edit recover` for a prepared candidate. Exit code 3 means the save was retained as a conflict. Try `python3 services/studio/rehearse_edits.py CaptionTrial` to export both outcomes and their original. Remote mounts remain read-only.
 
+## Exchange a file between workspaces
+
+Use the [offline exchange guide](../../docs/OML-SYNC.md) for one-file tickets and a separate loopback coordinator. An editor can fetch a sidecar or document, queue one revision without a connection and push after reconnecting. A competing submission returns exit code 3 and a retained revision. Tickets and queued drafts stay out of backups. Protect credential files and retain independent copies of drafts. Run `python3 services/studio/rehearse_sync.py OfflineTrial` to try both reconnect orders with synthetic captions.
+
 ## Storage and recovery
 
 ```sh

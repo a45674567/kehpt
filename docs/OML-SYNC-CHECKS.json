@@ -1,0 +1,33 @@
+{
+  "scope": "Linux loopback, coordinator restart and three isolated client vaults. Application payload sizes exclude HTTP headers, status messages and local package copies.",
+  "trials": [
+    {
+      "order": "AB",
+      "results": {
+        "A": "current",
+        "B": "conflict"
+      },
+      "revokedSubmission": "refused",
+      "revokedDraftRecovered": true,
+      "submissionsRetried": 2,
+      "revisionsIncludingBase": 3,
+      "bytesFetchedPerEditor": 143,
+      "acceptedFileBytes": 282,
+      "movieBytesPerPackage": 223993
+    },
+    {
+      "order": "BA",
+      "results": {
+        "B": "current",
+        "A": "conflict"
+      },
+      "revokedSubmission": "refused",
+      "revokedDraftRecovered": true,
+      "submissionsRetried": 2,
+      "revisionsIncludingBase": 3,
+      "bytesFetchedPerEditor": 143,
+      "acceptedFileBytes": 282,
+      "movieBytesPerPackage": 223993
+    }
+  ]
+}

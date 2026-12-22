@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS edits(
     editor TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL, fence TEXT,
     revision TEXT UNIQUE, seal TEXT, digest TEXT, previous TEXT);
 CREATE INDEX IF NOT EXISTS edit_lookup ON edits(project,path,state);
+-- Issued capabilities and client queues are local to one machine. Do not back them up.
+CREATE TABLE IF NOT EXISTS sync_tickets(
+    id TEXT PRIMARY KEY REFERENCES edits(id), token_hash TEXT NOT NULL UNIQUE,
+    fid TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sync_queue(
+    id TEXT PRIMARY KEY, base TEXT NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL,
+    content BLOB NOT NULL, receipt TEXT);
+CREATE TRIGGER IF NOT EXISTS sync_disable AFTER INSERT ON people WHEN NEW.active=0
+BEGIN
+    UPDATE sync_tickets SET disabled=1 WHERE id IN (SELECT id FROM edits WHERE editor=NEW.subject);
+END;
 -- Both the operator CLI and SCIM replace rows on deactivation. Re-enabling
 -- an account must never restore its previous right to advance a project.
 CREATE TRIGGER IF NOT EXISTS edit_disable AFTER INSERT ON people WHEN NEW.active=0
