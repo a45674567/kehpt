@@ -101,6 +101,17 @@ pub fn ordered_rows(raw: &[u8]) -> Result<Vec<Row>> {
 }
 
 impl Row {
+    pub fn add(&mut self, field: &str, value: &str) {
+        self.fields.push((field.to_owned(), value.to_owned()));
+    }
+
+    pub fn values<'a>(&'a self, field: &'a str) -> impl Iterator<Item = &'a str> {
+        self.fields
+            .iter()
+            .filter(move |(k, _)| k == field)
+            .map(|(_, v)| v.as_str())
+    }
+
     pub fn key(&self) -> &str {
         &self.id
     }
@@ -119,13 +130,13 @@ impl Row {
 pub fn encode_rows(rows: &[Row]) -> Result<Vec<u8>> {
     let mut body = String::from("Open Media List 0.5\n");
     for row in rows {
-        // Kinds, field names and IDs are either from the validated input
-        // list, generated UUIDs or fixed by the importer. Values may come
-        // from external metadata and must never create another field.
+        // An untrusted legacy identifier, field name or value must
+        // never introduce another record or change the wire framing.
+        ensure!(oml_rust::wire::identity(&row.id), "Invalid identifier");
         writeln!(body, "{}\t{}", row.kind, row.id)?;
         for (k, v) in &row.fields {
             ensure!(
-                !v.bytes().any(|b| b < 32 || b == 127),
+                !k.bytes().chain(v.bytes()).any(|b| b < 32 || b == 127),
                 "Control character in field"
             );
             writeln!(body, "{k}\t{v}")?;

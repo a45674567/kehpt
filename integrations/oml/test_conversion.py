@@ -100,6 +100,24 @@ class Exchange(unittest.TestCase):
     def test_crate_python_to_rust(self):
         self.exercise("rocrate", False)
 
+    def test_integrated_legacy_exchange(self):
+        for version in ("0.1", "0.2"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
+                archive = Path(work) / "archive"
+                restored = Path(work) / "restored"
+                before = native(
+                    "legacy", "export", SOURCE, archive, "--version", version,
+                    integrated=True,
+                )
+                after = native("legacy", "import", archive, restored, integrated=True)
+                self.assertEqual(after["sourceVersion"], version)
+                self.assertEqual(after["sourceRevision"], before["revision"])
+                self.assertEqual(after["externalUnchecked"], before["externalUnchecked"])
+                self.assertEqual(len(before["verified"]), 9)
+                self.assertTrue(set(before["verified"]).issubset(after["retired"]))
+                result = oml_sdk.MediaList(restored / "Project.ml")
+                self.assertTrue(result.verify()["ready"])
+
     def test_compare_receipts(self):
         for fmt in ("bagit", "rocrate"):
             for source in (SOURCE, KIT / "examples/Two-Cards.ml"):

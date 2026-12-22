@@ -1,0 +1,25 @@
+{
+    "pairs": {
+        "0.3 to 0.4": 6,
+        "0.3 to 0.5": 6,
+        "0.4 to 0.3": 7,
+        "0.4 to 0.5": 7,
+        "0.5 to 0.3": 7,
+        "0.5 to 0.4": 7
+    },
+    "nativeRoundTrips": 40,
+    "0.1": {
+        "imports": 3,
+        "verifiedFiles": 12,
+        "roundTrips": 7,
+        "pythonToRust": 7,
+        "rustToPython": 7
+    },
+    "0.2": {
+        "imports": 5,
+        "verifiedFiles": 16,
+        "roundTrips": 7,
+        "pythonToRust": 7,
+        "rustToPython": 7
+    }
+}

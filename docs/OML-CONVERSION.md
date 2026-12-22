@@ -93,7 +93,36 @@ cp "$list" "$work/versions/source.ml"
 cmp "$work/versions/source.ml" "$work/versions/back.ml"
 ```
 
-The converter checks the seal and graph and rewrites only the header and final seal. Every byte between them survives, including field order, whitespace, opaque extensions and identifiers. The default target is 0.5. The receipt reports `media` as `unchecked`. When the list declares package copies, changing the containing directory would change their meaning, so the tool refuses that move. Use a new file name. Releases 0.1 and 0.2 use a different package structure and still need the [legacy tools](../standards/open-media-list/legacy/README.md).
+The converter checks the seal and graph and rewrites only the header and final seal. Every byte between them survives, including field order, whitespace, opaque extensions and identifiers. The default target is 0.5. The receipt reports `media` as `unchecked`. When the list declares package copies, changing the containing directory would change their meaning, so the tool refuses that move. Use a new file name.
+
+## Convert 0.1 and 0.2 packages
+
+Use `legacy` for the original Open Media List RO-Crate profiles. The separate `rocrate` commands flatten the graph and would discard edit relationships. Keep the source snapshot for its revision history and evidence about the original copies.
+
+From the example above, export both early versions, restore each one and compare the media bytes.
+
+```sh
+for version in 0.1 0.2; do
+  "$convert_bin" legacy export "$list" "$work/old-$version" --version "$version"
+  "$convert_bin" legacy import "$work/old-$version" "$work/from-$version"
+  diff -r "$(dirname "$list")/data" "$work/from-$version/data"
+done
+```
+
+Export accepts native 0.3, 0.4 and 0.5 lists. It writes the original profile HTML, `ro-crate-metadata.json` and the declared embedded files. Import detects the legacy version from the metadata and requires a nonempty `open-media-list.html`. It writes a 0.5 `Project.ml` with the embedded files. Use `reframe` on that list if a recipient needs 0.3 or 0.4. Both operations require a new output directory under an existing trusted parent outside the source. They never run the HTML or fetch a URL.
+
+Each conversion creates a child revision. Project, asset and file identifiers survive. Each new local copy gets a fresh identifier and verification event after readback. The original package's failure domain and observations stay with that package. Remote copy identifiers, version pins and history survive unchanged. **Success can still mean some media are offline.** Check the JSON receipt before retiring any storage.
+
+| Receipt field | What to check |
+| --- | --- |
+| `verified` | New local copies checked against the declared size and digests |
+| `externalUnchecked`, `externalOnlyFiles` | External copy IDs whose bytes were never checked, and paths with no embedded copy |
+| `unresolved` | Unresolved references and edits with partial or unknown coverage |
+| `retired`, `retiredWithExtensions` | Old local copies and events, including the subset whose extensions remain in the source |
+| `sourceRevision`, `sourceParents`, `revision` | The source revision, its earlier parents and the new child revision |
+| `extendedEdits` | Exported edit IDs carrying information the earlier profile cannot express directly |
+
+The nine-file sample produced nine verified copies, five unchecked external copies and 18 retired records per conversion. Version 0.1 needed the reserved extension `oml:x-org.example.oml03-edit` for two edits. It stores discovery and method in 0.1 and can preserve alternatives in either profile. Old readers may ignore it. Conversion rejects conflicting uses, duplicate keys, malformed references and unknown properties outside the supported extension rules. It checks the projected graph on export. Editing software behavior remains untested.
 
 ## Operating limits and checks
 
@@ -105,13 +134,26 @@ Linux x86-64 was tested. The code also targets macOS, which remains unverified. 
 cargo build --locked -p kehpt -p oml-convert
 cargo test --locked -p oml-convert
 python3 -B -S integrations/oml/test_conversion.py -v
+OML_CONVERT_BIN="$PWD/target/debug/oml-convert" python3 -B -S standards/open-media-list/legacy/test_convert.py -v
 ```
 
 The Linux release build produced a bag accepted by bagit-python 1.9.0. ROCrate Validator 0.14.0 passed 65 required checks on its attached crate with availability checks enabled, failed zero and skipped detached-crate check 21.1. These results cover the supplied example and the documented subsets. The ASC reference tool 1.2 verified all nine C4 values and accepted the Rust manifest and chain against their respective schemas. Rust also imported a new inventory from `ascmhl create -h c4 -n`. The independent Python OML reader verified all nine resulting files. The linked profile guides include the independent validation commands.
 
-The optional [cross-version check](../integrations/oml/check_versions.py) exercises trusted, unpacked original kits with Python and Node.js. It executes those kits' reader code, so use copies you trust. On Linux, all 40 trials across the six directed version pairs passed. Each target reader accepted the converted snapshot, including expected partial and external-only states, and converting back restored the original bytes.
+The optional [cross-version check](../integrations/oml/check_versions.py) exercises trusted, unpacked original kits with Python and Node.js. It executes those kits' reader code, so use copies you trust. On Linux, all 40 native trials across the six directed version pairs passed. Each target reader accepted the converted snapshot, including expected partial and external-only states, and converting back restored the original bytes.
 
 ```sh
 python3 -B -S integrations/oml/check_versions.py target/release/oml-convert \
   ../Open-Media-List-v0.3 ../Open-Media-List-v0.4 ../Open-Media-List-v0.5
 ```
+
+To include the original 0.1 and 0.2 release kits, install the Python validator dependency in a virtual environment and run the extended check with Node.js on PATH.
+
+```sh
+python3 -m venv "$work/check-env"
+"$work/check-env/bin/python" -m pip install -r standards/open-media-list/legacy/requirements.txt
+"$work/check-env/bin/python" -B integrations/oml/check_versions.py "$convert_bin" \
+  ../Open-Media-List-v0.3 ../Open-Media-List-v0.4 ../Open-Media-List-v0.5 \
+  --kit01 ../Open-Media-List-v0.1 --kit02 ../Open-Media-List-v0.2
+```
+
+The [Linux results](OML-VERSION-CHECKS.json) count fixtures by release kit. The 0.2 kit includes an earlier example. Across both kits, Rust imported eight packages and the independent reader verified 28 embedded file instances. Each of seven current examples went through both historical profiles. All 14 Rust round trips and all 28 mixed Python/Rust exchanges preserved the logical records after excluding revision changes and retired local instances. The original Python and Node.js readers checked the intermediate packages. These counts reuse the same media.

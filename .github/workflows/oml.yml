@@ -44,6 +44,7 @@ jobs:
           cargo build --locked -p kehpt -p oml-convert
           cargo test --locked -p oml-convert
           python3 -B -S integrations/oml/test_conversion.py -v
+          OML_CONVERT_BIN="$PWD/target/debug/oml-convert" python3 -B -S standards/open-media-list/legacy/test_convert.py -v
           python3 -B -S integrations/oml/test_gather.py -v
           python3 -B -S integrations/oml/test_album.py -v
           python3 -B -S integrations/oml/test_native.py -v

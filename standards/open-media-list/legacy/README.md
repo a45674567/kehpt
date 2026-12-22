@@ -1,6 +1,8 @@
 # Convert between Open Media List releases 0.1 through 0.5
 
-Use Python 3.10 or newer on POSIX. Run these commands from the 0.5 release directory. Keep your original snapshot as the historical record.
+The standalone Rust tool in the combined Kehpt repository supports `oml-convert legacy import`, `oml-convert legacy export` and `oml-convert reframe` offline. See `docs/OML-CONVERSION.md` in that repository for examples.
+
+For the independent Python implementation below, use Python 3.10 or newer on POSIX. Run these commands from the 0.5 release directory. Keep your original snapshot as the historical record.
 
 ## Switch between native 0.3, 0.4 and 0.5 files
 

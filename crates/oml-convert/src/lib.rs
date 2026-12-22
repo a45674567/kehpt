@@ -3,6 +3,7 @@
 
 mod bagit;
 mod files;
+mod legacy;
 mod mhl;
 mod model;
 mod reframe;
@@ -49,6 +50,9 @@ enum Operation {
     Rocrate(Archive),
     /// ASC MHL 2.0 single-generation C4 inventory. Import the data directory.
     Mhl(Archive),
+    /// Import or export a 0.1 or 0.2 package, including external references.
+    #[command(subcommand)]
+    Legacy(legacy::Command),
     /// Switch between native list versions while preserving every record byte.
     Reframe(reframe::Options),
 }
@@ -147,6 +151,7 @@ impl Options {
             Operation::Rocrate(args) => args.run(Format::Rocrate),
             Operation::Mhl(args) => args.run(Format::Mhl),
             Operation::Reframe(args) => args.run(),
+            Operation::Legacy(args) => args.run(),
         }
     }
 }

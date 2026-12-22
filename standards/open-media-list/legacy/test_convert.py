@@ -1,6 +1,7 @@
 """Self-contained regression tests. Run python3 legacy/test_convert.py from the release."""
 from hashlib import sha256, sha512
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -22,6 +23,34 @@ FRAGMENT = "#file-" + MEDIA[9:]
 BYTES = b"<mlt/>\r\n"
 EXT = "oml:x-org.example.note"
 TEXT = "  Édit " + FRAGMENT + "  "
+
+
+BINARY = os.environ.get("OML_CONVERT_BIN")
+
+
+def cli(action, *args):
+    if BINARY:
+        command = [BINARY, "legacy", action]
+    else:
+        script = "convert.py" if action == "import" else "export.py"
+        command = [sys.executable, "-B", HERE / script]
+    result = subprocess.run([*command, *args], capture_output=True, text=True,
+                            check=False, timeout=30, env={"PATH": ""} if BINARY else None)
+    if result.returncode == 1:
+        raise ValueError(result.stderr)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return json.loads(result.stdout)
+
+
+def import_package(source, target):
+    return cli("import", source, target) if BINARY else convert.convert(source, target)
+
+
+def export_package(source, target, version):
+    if BINARY:
+        return cli("export", source, target, "--version", version)
+    return export.export(source, target, version)
 
 
 def ref(key):
@@ -88,10 +117,7 @@ class Migration(unittest.TestCase):
                 self.write(doc)
                 before = (self.src / META).read_bytes()
                 dest = self.dst.with_name(version)
-                proc = subprocess.run([sys.executable, "-B", str(HERE / "convert.py"),
-                                       str(self.src), str(dest)], capture_output=True, text=True)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                report = json.loads(proc.stdout)
+                report = cli("import", self.src, dest)
                 self.assertEqual(report["sourceVersion"], version)
                 self.assertEqual(report["targetVersion"], "0.5")
                 self.assertTrue((dest / "Project.ml").read_bytes().startswith(b"Open Media List 0.5\n"))
@@ -121,7 +147,7 @@ class Migration(unittest.TestCase):
 
     def test_reverse_roundtrip(self):
         # The edit has one active dependency and one inactive alternate.
-        convert.convert(self.src, self.dst)
+        import_package(self.src, self.dst)
         source = self.dst / "Project.ml"
         g = native.load(source)
         alt = UUID(int=300, version=4).urn
@@ -134,11 +160,7 @@ class Migration(unittest.TestCase):
             with self.subTest(version=version):
                 legacy = self.dst.with_name("export-" + version)
                 back = self.dst.with_name("back-" + version)
-                proc = subprocess.run([sys.executable, "-B", str(HERE / "export.py"),
-                                       str(source), str(legacy), "--version", version],
-                                      capture_output=True, text=True)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                report = json.loads(proc.stdout)
+                report = cli("export", source, legacy, "--version", version)
                 self.assertEqual(report["extendedEdits"], [EDIT])
                 self.assertEqual(report["sourceVersion"], "0.5")
                 self.assertEqual(report["targetVersion"], version)
@@ -155,7 +177,7 @@ class Migration(unittest.TestCase):
                 event, = nodes[cid]["oml:events"]
                 self.assertEqual(nodes[event["@id"]]["oml:outcome"], "verified")
                 self.assertEqual(nodes[HIST]["oml:outcome"], "missing")
-                convert.convert(legacy, back)
+                import_package(legacy, back)
                 reopened = native.load(back / "Project.ml")
                 self.assertEqual((back / PATH).read_bytes(), BYTES)
                 self.assertEqual(reopened[PROJECT]["parent"], [report["revision"]])
@@ -166,7 +188,7 @@ class Migration(unittest.TestCase):
                     self.assertEqual(g[PROJECT][k], reopened[PROJECT][k])
 
     def test_original_native_export(self):
-        convert.convert(self.src, self.dst)
+        import_package(self.src, self.dst)
         path = self.dst / "Project.ml"
         records = path.read_bytes()[:-70].split(b"\n", 1)[1]
         for prior in ("0.3", "0.4"):
@@ -176,31 +198,31 @@ class Migration(unittest.TestCase):
             for version in ("0.1", "0.2"):
                 with self.subTest(source=prior, target=version):
                     old = self.dst.with_name(f"old-{prior}-{version}")
-                    report = export.export(path, old, version)
+                    report = export_package(path, old, version)
                     self.assertEqual(report["sourceVersion"], prior)
                     self.assertEqual(report["targetVersion"], version)
                     self.assertEqual(path.read_bytes(), raw)
                     back = self.dst.with_name(f"back-{prior}-{version}")
-                    restored = convert.convert(old, back)
+                    restored = import_package(old, back)
                     self.assertEqual(restored["targetVersion"], "0.5")
                     self.assertEqual((back / PATH).read_bytes(), BYTES)
                     self.assertEqual(native.load(back / "Project.ml")[EDIT], native.load(path)[EDIT])
 
     def test_reverse_refusal(self):
-        convert.convert(self.src, self.dst)
+        import_package(self.src, self.dst)
         source = self.dst / "Project.ml"
         target = self.dst.with_name("blocked")
         g = native.load(source)
         g[EDIT][convert.EDIT_EXTENSION] = "unrelated application data"
         source.write_bytes(native.encode(g.values()))
         with self.assertRaisesRegex(ValueError, "RESERVED_EXTENSION"):
-            export.export(source, target, "0.1")
+            export_package(source, target, "0.1")
         self.assertFalse(target.exists())
         del g[EDIT][convert.EDIT_EXTENSION]
         source.write_bytes(native.encode(g.values()))
         (self.dst / PATH).write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "MISMATCH"):
-            export.export(source, target, "0.2")
+            export_package(source, target, "0.2")
         self.assertFalse(target.exists())
 
     def test_reserved_extension(self):
@@ -213,7 +235,7 @@ class Migration(unittest.TestCase):
 
     def rejected(self):
         with self.assertRaises((ValueError, OSError)):
-            convert.convert(self.src, self.dst)
+            import_package(self.src, self.dst)
         self.assertFalse(self.dst.exists())
 
     def test_lost_extension(self):
@@ -252,7 +274,7 @@ class Migration(unittest.TestCase):
         self.dst.mkdir()
         for path in (self.dst, self.src / "child"):
             with self.assertRaises((ValueError, OSError)):
-                convert.convert(self.src, path)
+                import_package(self.src, path)
         self.assertFalse(list(self.dst.iterdir()))
         self.assertFalse((self.src / "child").exists())
 

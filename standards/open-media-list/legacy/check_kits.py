@@ -26,13 +26,13 @@ def durable(graph):
             for key, record in graph.items() if key not in local and record.get("copy") not in local}
 
 
-def check(source, version, kit):
+def check(source, version, kit, *, importer=convert.convert, exporter=export.export):
     g, source_version = native.load_versioned(source)
     inventory = native.inventory(g)
     with TemporaryDirectory() as tmp:
         dest = Path(tmp) / "legacy"
         restored = Path(tmp) / "roundtrip"
-        report = export.export(source, dest, version)
+        report = exporter(source, dest, version)
         if (report["sourceVersion"], report["targetVersion"]) != (source_version, version):
             raise AssertionError("Wrong version in export receipt")
         python = [sys.executable, "-B", kit / "tools/oml.py"]
@@ -45,7 +45,7 @@ def check(source, version, kit):
         for name in ("selected", "totalBytes", "externalBytes", "projectId"):
             if plan[name] != inventory[name]:
                 raise AssertionError((name, plan[name], inventory[name]))
-        if convert.convert(dest, restored)["targetVersion"] != "0.5":
+        if importer(dest, restored)["targetVersion"] != "0.5":
             raise AssertionError("Wrong native target version")
         after = native.load(restored / "Project.ml")
         if durable(g) != durable(after):
@@ -53,11 +53,11 @@ def check(source, version, kit):
         print(version, source.relative_to(convert.HERE.parent), "pass", flush=True)
 
 
-def check_import(source):
+def check_import(source, *, importer=convert.convert):
     """Import a real early package, then check its embedded file contents."""
     with TemporaryDirectory() as tmp:
         dest = Path(tmp) / "converted"
-        report = convert.convert(source, dest)
+        report = importer(source, dest)
         g, version = native.load_versioned(dest / "Project.ml")
         checked = native.process(g, None, {"package": dest})
         if version != "0.5" or version != report["targetVersion"]:
