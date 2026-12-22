@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "kehpt"
-version = "0.5.0-rc.8"
+version = "0.5.0-rc.9"
 dependencies = [
  "anyhow",
  "base64 0.13.1",
@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "kehpt-desktop"
-version = "0.5.0-rc.8"
+version = "0.5.0-rc.9"
 dependencies = [
  "ab_glyph",
  "base64 0.13.1",
