@@ -385,6 +385,38 @@ def process(g, path, stores, output=None, receipt=None):
     return result
 
 
+def recover(g, selection, stores, output, *, audit_edit=False, paired_xml=False, receipt=None):
+    """Stage and check a selected closure before publication under a trusted parent."""
+    require(not paired_xml or audit_edit, "USAGE", "paired XML requires an audit")
+    if audit_edit:
+        require(selection and selection.lower().endswith(".otio") and
+                any(f["kind"]=="file" and f["role"]=="edit" and f["path"]==selection
+                    for f in g.values()), "AUDIT", "select a declared OTIO edit")
+    receipt = {} if receipt is None else receipt
+    target=Path(output).absolute()
+    require(not os.path.lexists(target) and target.parent.is_dir(),"OUTPUT","need a new destination")
+    require(all(not target.resolve().is_relative_to(r.resolve()) for r in [stores["package"]/"data",*[v for k,v in stores.items() if k!="package"]]),
+            "OUTPUT","destination cannot be inside a media tree")
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        stage=Path(tmp)/"stage"
+        stage.mkdir(mode=0o700)
+        result=process(g,selection,stores,stage,receipt)
+        require(not result["notChecked"],"INCOMPLETE",result["notChecked"])
+        if audit_edit:
+            if __package__:
+                from .audit import audit
+            else:
+                from audit import audit
+            result["audit"]=audit(stage,selection,paired_xml=paired_xml,declared=result["selected"])
+            require(result["audit"]["ok"],"AUDIT","selected handover failed independent check")
+        with output_step(result,str(target),"publish"):
+            require(not os.path.lexists(target),"OUTPUT","destination appeared")
+            stage.rename(target)
+    result["output"]=str(target)
+    result["scope"]="verified selected bytes and scoped reference audit" if audit_edit else "verified selected bytes"
+    return result
+
+
 def main(receipt):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=["validate","plan","verify","recover"])
@@ -410,9 +442,6 @@ def main(receipt):
         stores[alias]=Path(folder)
     g,version=load_versioned(args.package)
     receipt.update(formatVersion=version)
-    if args.audit:
-        require(any(f["kind"]=="file" and f["role"]=="edit" and f["path"]==args.select
-                    for f in g.values()), "AUDIT", "select a declared OTIO edit")
     if args.parent:
         relink(load(args.parent),g)
     if args.action=="validate":
@@ -422,26 +451,9 @@ def main(receipt):
     elif args.action=="verify":
         result=process(g,args.select,stores,receipt=receipt)
     else:
-        target=args.out.absolute()
-        require(not os.path.lexists(target) and target.parent.is_dir(),"OUTPUT","need a new destination")
-        require(all(not target.resolve().is_relative_to(r.resolve()) for r in [args.package.parent/"data",*[v for k,v in stores.items() if k!="package"]]),
-                "OUTPUT","destination cannot be inside a media tree")
-        with TemporaryDirectory(dir=target.parent) as tmp:
-            stage=Path(tmp)/"stage"
-            stage.mkdir(mode=0o700)
-            result=process(g,args.select,stores,stage,receipt)
-            require(not result["notChecked"],"INCOMPLETE",result["notChecked"])
-            if args.audit:
-                from audit import audit
-                result["audit"]=audit(stage,args.select,paired_xml=args.paired_xml,declared=result["selected"])
-                require(result["audit"]["ok"],"AUDIT","selected handover failed independent check")
-            with output_step(result,str(target),"publish"):
-                require(not os.path.lexists(target),"OUTPUT","destination appeared")
-                stage.rename(target)
-        result["output"]=str(target)
+        result=recover(g,args.select,stores,args.out,audit_edit=args.audit,
+                       paired_xml=args.paired_xml,receipt=receipt)
     result["formatVersion"]=version
-    if args.action=="recover":
-        result["scope"]="verified selected bytes and scoped reference audit" if args.audit else "verified selected bytes"
     print(json.dumps(result,indent=2))
     return 2 if result.get("notChecked") or result.get("unresolved") or result.get("incompleteEdits") else 0
 

@@ -14,6 +14,10 @@ Open the temporary loopback invitation printed by the command. Choose **Open rev
 
 See the [media guide and measured results](../../docs/OML-MEDIA.md) for reviewed CSV export, metadata precedence, reindexing older workspaces, variable-rate lookup and the search evaluation. Existing saved views remain operator-only unless created with `--shared`. Reindex old workspaces before reviewing media. The new preview checks require integrity records.
 
+## Review production tags and appearances
+
+The [video tagging guide](../../docs/OML-VIDEO-TAGS.md) uses the same sample and workspace. Run `studio tags suggest "$REV" "$FILE"` after annotation and inspect `studio tags list "$REV"`. The tag enters the local index only after approval. Video People search uses manually marked appearances with separately recorded, time-limited permission. It creates no biometric templates or face crops. Studio backups retain production tag decisions and exclude appearance records and permissions.
+
 ## Keep a project
 
 Use a private directory outside the checkout. The following examples assume an activated virtual environment. The local `publish` operation stores a verified snapshot without uploading it.

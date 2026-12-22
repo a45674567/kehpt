@@ -10,6 +10,7 @@ from pathlib import Path
 import catalogue
 import media
 import review
+import tagging
 import timing
 from store import Vault
 
@@ -18,6 +19,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vault", type=Path, required=True)
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    tagging.commands(sub)
 
     def command(name, help_text, *pos):
         p = sub.add_parser(name, help=help_text)
@@ -122,6 +125,8 @@ def main():
     a = parser.parse_args()
     v = Vault(a.vault)
     match a.cmd:
+        case "tags" | "people":
+            result = tagging.run(v, a)
         case "publish":
             result = v.publish(a.manifest, a.budget, a.dry_run)
         case "pull":

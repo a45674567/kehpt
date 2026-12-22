@@ -134,7 +134,9 @@ class Studio(unittest.TestCase):
             self.v.choose(b["revision"], self.rev)
         self.v.choose(b["revision"], a["revision"])
         restored = self.root / "backup"
-        self.assertEqual(self.v.backup(restored)["verifiedRevisions"], 3)
+        later = max(r["created"] for r in self.v.revisions()) + 86400
+        with patch("store.time.time", return_value=later):
+            self.assertEqual(self.v.backup(restored)["verifiedRevisions"], 3)
         self.assertEqual(Vault(restored).revisions(), self.v.revisions())
         fresh = Vault(self.root / "other")
         chosen = self.root / "A/Project.ml"

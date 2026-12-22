@@ -4,6 +4,8 @@
 
 Start with the [format](SPECIFICATION.md), [wire rules](docs/WIRE.md), [implementation guide](IMPLEMENTATION.md) and [recovery example](RECOVERY.md). A list describes files. Access to their bytes is separate. Check the header because other software also uses `.ml`.
 
+Try the [offline Python SDK](SDK.md) for a four-file recovery and measured BagIt and RO-Crate round trips.
+
 Extract this folder anywhere. Run these commands from its root with Python 3.10+ on POSIX.
 
 ```sh

@@ -7,21 +7,23 @@
 ## What can be used now
 
 1. **Send.** Choose a pinned album or a local job brief specifying originals and companions. Review the selected paths, then confirm the export. Direct album exports retain identities automatically in the same catalogue. A job brief can reference an explicit parent. Albums and gather receipts create flat inventories.
-2. **Receive.** Inspect the graph, compare an independent brief, verify the copies, find moved media by digest and recover to a new directory. The standard and readers work without Git, Kehpt or a service.
+2. **Receive.** Inspect the graph, compare an independent brief, verify the copies, find moved media by digest and recover to a new directory. The [Python SDK](../standards/open-media-list/SDK.md) also measures losses after a BagIt or RO-Crate round trip. The standard and readers work without Git, Kehpt or a service.
 3. **Review.** Pin an authorized package in a private workspace. Generate proxies and waveforms, search cuts and timed text, compare shot colors, issue a scoped local invitation, leave comments and approve a specific version.
-4. **Leave.** Export the whole approved package and non-internal feedback, restore a prior version, or copy the workspace for recovery. Local decisions remain tied to the original revision. New revisions do not inherit approvals.
+4. **Leave.** Export the whole approved package and non-internal feedback, restore a prior version, or copy the workspace for recovery. The backup retains original arrival times and omits video appearance permissions and marks. Local decisions remain tied to the original revision. New revisions do not inherit approvals.
+
+Operators can [review suggested tags and manually mark appearances](OML-VIDEO-TAGS.md). Private appearance search is disabled until a grant and reviewed time range exist. It creates no biometric index. No live consent workflow or automatic face matching was tested.
 
 The [sample clip and captions](../examples/oml-review/Project.ml) demonstrate the complete two-file package. The fixture was produced by FFmpeg and contains synthetic material only.
 
 ## Evidence by milestone
 
-The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 16 partial implementations, 10 external gates, 2 open items and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
+The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 17 partial implementations, 10 external gates, 1 open item and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
 
 | Milestone | Evidence obtained | Main remaining release condition |
 |---|---|---|
 | M0 · Repository | Separate Cargo lockfiles, independent kit extraction, native build and local Python source/wheel builds | Rights review, hosted CI and rollback on supported hardware |
 | M1 · Handover | Catalogue identities, concurrent export checks, desktop confirmation, moved media, Unicode mapping and verified resume with missing originals | Removable-drive fault trials, power loss, desktop usability and accessibility |
-| M2 · Find and deliver | Conflicting metadata, approved CSV fields, interrupted encoding, frame maps and an eight-clip retrieval check. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, camera codec trials, consented video identity work, Resolve and Lightroom reopening |
+| M2 · Find and deliver | Tag approvals, opt-in appearance search, metadata controls, frame maps, interrupted encoding, eight-clip retrieval and SDK trials. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, camera codec trials, consented video identity work, Resolve and Lightroom reopening |
 | M3 · Review | Browser comments, marked regions, public and staff scope, password, approval, sign-out, revocation, range requests, offline exit and mock notification | External hosting, policy inheritance, attachments, live provider integration and independent security assessment |
 | M4 · Storage | Verified local and rclone-alias pulls, byte budget, partial-download retry, isolated backup recovery, generic marker CSV | Live NAS and S3, managed billing, provider multipart faults and editor exchange |
 | M5 · Drive | Read-only mount command planning, isolated cache configuration, HTTP byte ranges and FFmpeg playback | No FUSE device available. Actual mounts, eviction, simultaneous drives, dropped frames and OS tests remain |
@@ -30,17 +32,17 @@ The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 16 parti
 
 ## Local test record
 
-The latest Linux pass ran Studio with ExifTool 13.25 and FFmpeg 7.1.5, the loopback browser review, 17 native integration tests and 106 Python conformance cases. The Rust workspace build, desktop tests, packaging and additional independent reader checks are recorded from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
+The latest Linux pass ran 51 standalone Python tests, 7 BagIt tests, 9 RO-Crate tests, Studio with ExifTool 13.25 and FFmpeg 7.1.5, the loopback browser review, 17 native integration tests and 106 Python conformance cases. The Rust workspace build, desktop tests, packaging and additional independent reader checks are recorded from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
 
 | Check | Observed result |
 |---|---|
 | Rust workspace including native CLI and desktop | 211 passed, 19 ignored by the existing configuration. Native build, desktop engine pairing and Clippy with warnings denied passed |
 | Native gather and job integration | 5 gather, 5 direct album and 7 native tests passed. Coverage includes old catalogue upgrades, rescans, wrong bytes with matching size and time, concurrent exports, stale approvals, recovery and missing dependencies |
-| Optional service | 19 tests passed. Includes embedded metadata conflicts, field approval, variable-rate frame lookup, interrupted encoding, cache integrity, search ranking, identity, backup, revocation and rclone alias |
+| Optional service | 25 tests passed. Includes tag review, appearance expiry and withdrawal, timestamp-preserving recovery, embedded metadata conflicts, field approval, variable-rate frame lookup, interrupted encoding, cache integrity, search ranking, identity, backup, revocation and rclone alias |
 | Search evaluation | [Four queries on eight synthetic clips](OML-MEDIA.md) with 20 repetitions per query. Mean precision at five was 1.00 after the text ranking fix. See [raw counts and latencies](OML-SEARCH-CHECKS.json) |
 | Browser | Chromium at 390 and 1,280 pixels tested media loading, comment, approval and sign-out with light/high-contrast and dark profiles |
 | Standalone OML | Python conformance 106/106. Node and C++ 85/85 each. Rust 3/3. Four readers agreed across 95 exchange fixtures and 40 rewrite routes |
-| Additional OML checks | 46 Python tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
+| Additional OML checks | 51 Python tests including five SDK tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
 | Packaging | The Python wheel omits OML and the workspace. The source distribution includes the required Rust dependency. The app links that library. All publication rights remain subject to review |
 
 The review website uses FastAPI and a loopback listener. Its HTTPX test client emitted a deprecation warning. The cases completed successfully. This is a local tool for trusted operators. It has no hardened Internet ingress. Do not present it as a production sharing service.
@@ -54,6 +56,9 @@ cargo build --locked -p kehpt -p kehpt-desktop
 cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --manifest-path standards/open-media-list/rust/Cargo.toml
+python3 -B -S -m unittest discover -s standards/open-media-list/tests -v
+python3 -B -S standards/open-media-list/bagit/test_bridge.py -v
+python3 -B -S standards/open-media-list/rocrate/test_bridge.py -v
 python3 -B -S integrations/oml/test_gather.py -v
 python3 -B -S integrations/oml/test_album.py -v
 python3 -B -S integrations/oml/test_native.py -v

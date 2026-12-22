@@ -26,6 +26,21 @@ CREATE TABLE IF NOT EXISTS assets(rev TEXT,fid TEXT,asset TEXT,name TEXT,path TE
     info TEXT DEFAULT '{}', PRIMARY KEY(rev,fid));
 CREATE TABLE IF NOT EXISTS spans(rev TEXT,fid TEXT,start_ms INTEGER,end_ms INTEGER,kind TEXT,body TEXT);
 CREATE INDEX IF NOT EXISTS timeline ON spans(rev,fid,start_ms);
+CREATE TABLE IF NOT EXISTS tag_reviews(
+ id TEXT PRIMARY KEY, rev TEXT NOT NULL, fid TEXT NOT NULL, digest TEXT NOT NULL,
+ start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, label TEXT NOT NULL, origin TEXT NOT NULL,
+ evidence TEXT NOT NULL UNIQUE, state TEXT NOT NULL CHECK(state IN ('pending','approved','rejected')));
+CREATE INDEX IF NOT EXISTS tag_lookup ON tag_reviews(rev,fid,state,start_ms);
+-- Separate from sign-in accounts and excluded from workspace backups.
+CREATE TABLE IF NOT EXISTS video_consent(
+ id TEXT PRIMARY KEY, rev TEXT NOT NULL, fid TEXT NOT NULL, digest TEXT NOT NULL,
+ frame_map TEXT NOT NULL, alias TEXT NOT NULL, issued INTEGER NOT NULL, expires INTEGER NOT NULL,
+ UNIQUE(rev,fid,alias));
+CREATE INDEX IF NOT EXISTS consent_alias ON video_consent(alias,rev);
+CREATE TABLE IF NOT EXISTS appearances(
+ id TEXT PRIMARY KEY, consent TEXT NOT NULL REFERENCES video_consent(id) ON DELETE CASCADE,
+ start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL CHECK(end_ms>start_ms AND start_ms>=0),
+ UNIQUE(consent,start_ms,end_ms));
 CREATE TABLE IF NOT EXISTS views(name TEXT PRIMARY KEY,query TEXT,fields TEXT);
 CREATE TABLE IF NOT EXISTS grants(id TEXT PRIMARY KEY,token TEXT UNIQUE,rev TEXT,scope TEXT,
     role TEXT,expires INTEGER,enabled INTEGER,passhash TEXT,brand TEXT,subject TEXT);
@@ -124,6 +139,7 @@ class Vault:
     def connect(self):
         db = sqlite3.connect(self.root / "workspace.sqlite3", timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA synchronous=FULL")
         try:
             with db:
@@ -348,8 +364,22 @@ class Vault:
                 self.check(r["rev"])
                 clone.publish(self.root / "packages" / r["seal"] / "Project.ml")
                 clone.check(r["rev"])
+            # Publishing to the clone assigns the time of the backup. Restore the
+            # original local arrival times after verifying all package identities.
+            dest.executemany(
+                "UPDATE revisions SET created=? WHERE rev=? AND seal=?",
+                source.execute("SELECT created,rev,seal FROM revisions"),
+            )
             # Transactions on the source ensure that notes, views and pointers agree.
-            for table in ("heads", "assets", "spans", "views", "notes", "audit"):
+            for table in (
+                "heads",
+                "assets",
+                "spans",
+                "tag_reviews",
+                "views",
+                "notes",
+                "audit",
+            ):
                 dest.execute(f"DELETE FROM {table}")
                 for row in source.execute(f"SELECT * FROM {table}"):
                     marks = ",".join("?" for _ in row)

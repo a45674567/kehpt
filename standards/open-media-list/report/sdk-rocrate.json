@@ -1,0 +1,48 @@
+{
+  "format": "rocrate",
+  "sourceManifestSha256": "b9c009b6564597027b75bb2aefdf48a1bc092a8ee2bafe4446df63bd5fad25fa",
+  "exactSourceTag": false,
+  "verifiedFiles": 9,
+  "editor": "untested",
+  "senderAuthenticated": false,
+  "samePayload": true,
+  "retainedFileIdsWithChangedRole": 9,
+  "revisionContinuity": "independent inventory",
+  "newRevision": true,
+  "recordsParent": false,
+  "projectFieldsChanged": [
+    "parent",
+    "recovery",
+    "revision"
+  ],
+  "retained": {
+    "fileIds": 9,
+    "fileNames": 9,
+    "mime": 9,
+    "projectIds": 1
+  },
+  "removed": {
+    "asset": 9,
+    "assetIds": 5,
+    "assetNames": 5,
+    "copyIds": 14,
+    "coverage": 2,
+    "derivedFrom": 2,
+    "discovery": 2,
+    "eventIds": 14,
+    "extensions": 3,
+    "externalCopies": 5,
+    "packageCopies": 9,
+    "requires": 6,
+    "role": 9,
+    "sha512": 9
+  },
+  "added": {
+    "asset": 9,
+    "assetIds": 9,
+    "assetNames": 9,
+    "copyIds": 9,
+    "packageCopies": 9,
+    "role": 9
+  }
+}

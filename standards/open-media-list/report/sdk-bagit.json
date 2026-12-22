@@ -1,0 +1,47 @@
+{
+  "format": "bagit",
+  "sourceManifestSha256": "b9c009b6564597027b75bb2aefdf48a1bc092a8ee2bafe4446df63bd5fad25fa",
+  "exactSourceTag": true,
+  "verifiedFiles": 9,
+  "editor": "untested",
+  "senderAuthenticated": false,
+  "samePayload": true,
+  "retainedFileIdsWithChangedRole": 0,
+  "revisionContinuity": "validated",
+  "newRevision": true,
+  "recordsParent": true,
+  "projectFieldsChanged": [
+    "parent",
+    "published",
+    "revision"
+  ],
+  "retained": {
+    "asset": 9,
+    "assetIds": 5,
+    "assetNames": 5,
+    "copyIds": 5,
+    "coverage": 2,
+    "derivedFrom": 2,
+    "discovery": 2,
+    "eventIds": 5,
+    "extensions": 3,
+    "externalCopies": 5,
+    "fileIds": 9,
+    "fileNames": 9,
+    "mime": 9,
+    "projectIds": 1,
+    "requires": 6,
+    "role": 9,
+    "sha512": 9
+  },
+  "removed": {
+    "copyIds": 9,
+    "eventIds": 9,
+    "packageCopies": 9
+  },
+  "added": {
+    "copyIds": 9,
+    "eventIds": 9,
+    "packageCopies": 9
+  }
+}

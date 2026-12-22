@@ -1,0 +1,14 @@
+{
+  "formatVersion": "0.5",
+  "selected": [
+    "data/B/C0001.MP4",
+    "data/B/C0001.XML",
+    "data/cut.otio",
+    "data/sound/tone.wav"
+  ],
+  "bytes": "114265",
+  "verified": 4,
+  "readBack": 4,
+  "audit": true,
+  "editor": "untested"
+}

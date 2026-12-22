@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 import catalogue
+import tagging
 import timing
 from store import audit, require, sha, syncdir
 
@@ -262,6 +263,17 @@ def index(vault, rev):
                 if key in old:
                     info[key] = old[key]
             catalogue.refresh(rev, row["fid"], info)
+            # A permission does not survive a different frame map.
+            db.execute(
+                """DELETE FROM video_consent WHERE rev=? AND fid=? AND
+                         (digest<>? OR frame_map<>?)""",
+                (
+                    rev,
+                    row["fid"],
+                    row["digest"],
+                    info["artifacts"].get("frames.bin", ""),
+                ),
+            )
             db.execute(
                 "UPDATE assets SET info=? WHERE rev=? AND fid=?",
                 (json.dumps(info), rev, row["fid"]),
@@ -291,7 +303,7 @@ def annotate(vault, rev, fid, file):
     )
     with vault.exclusive(), vault.connect() as db:
         row = db.execute(
-            "SELECT info FROM assets WHERE rev=? AND fid=?", (rev, fid)
+            "SELECT info,digest FROM assets WHERE rev=? AND fid=?", (rev, fid)
         ).fetchone()
         require(row, "Unknown file")
         info = json.loads(row["info"])
@@ -318,6 +330,7 @@ def annotate(vault, rev, fid, file):
                 "INSERT INTO spans VALUES(?,?,?,?,?,?)",
                 (rev, fid, start, end, kind, s["text"]),
             )
+        tagging.prune(db, rev, fid, row["digest"])
     return {"updated": fid}
 
 
@@ -402,8 +415,11 @@ def local_rows(db, rev, query, fields):
             {**base, "kind": "file"},
         )
         for span in db.execute(
-            "SELECT * FROM spans WHERE rev=? AND fid=? ORDER BY start_ms,end_ms,kind,body",
-            (rev, r["fid"]),
+            """SELECT * FROM spans WHERE rev=? AND fid=?
+                UNION ALL SELECT rev,fid,start_ms,end_ms,'reviewed-tag' AS kind,label AS body
+                FROM tag_reviews WHERE rev=? AND fid=? AND digest=? AND state='approved'
+                ORDER BY start_ms,end_ms,kind,body""",
+            (rev, r["fid"], rev, r["fid"], r["digest"]),
         ):
             consider(span["body"], {**base, **dict(span)})
     return [{k: r.get(k) for k in fields} for r in found + partial]
