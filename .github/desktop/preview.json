@@ -1,6 +1,6 @@
 {
-  "tag": "desktop-v0.5.0-rc.8",
-  "title": "Kehpt Desktop 0.5.0 RC 8 \u00b7 Selective import, AppImage and Docker",
-  "commit": "5dc88dc30623eaf29c8518e5c05f2c16fd79ed34",
-  "run": 49700452805
+  "tag": "desktop-v0.5.0-rc.9",
+  "title": "Kehpt Desktop 0.5.0 RC 9 \u00b7 Open Media List, snapshots and mask tools",
+  "commit": "96871177f029f15a46ea10016d41c605065d3394",
+  "run": 51025224197
 }

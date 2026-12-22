@@ -1,6 +1,10 @@
-# Kehpt desktop RC 8 and Python reference release checks
+# Kehpt desktop RC 9 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+The [RC 9 build and tests](https://github.com/a45674567/kehpt/actions/runs/51025224197) cover the five desktop and container downloads. Use the [photo workflow](docs/GREYCARD.md) to check mask-specific scopes, snapshot recall and selective sidecar recovery.
+
+A separate Linux check ran the engines extracted from the verified RC 8 and RC 9 Debian packages. The generated DNG project retained its rating, adjustments, album, tag and proof return through upgrade, rollback and reinstall. The delivered JPEG had the same SHA-256 in all four phases. This covers the existing RC 8 recipe. Keep a backup before opening new mask fields in older versions. Use `KEHPT_UPGRADE_BASELINE=rc8` for this baseline.
 
 The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docs/docker.md). Run `bash tools/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
 

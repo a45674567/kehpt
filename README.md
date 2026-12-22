@@ -4,31 +4,37 @@
 
 Compare similar frames, make your edits and send your client a gallery, all from your computer. Kehpt keeps the originals in place and saves your choices alongside the shoot. No account or subscription is required.
 
-[Download Desktop RC 8](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.8) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
+[Download Desktop RC 9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
-## Development preview
+## Open Media List and photography tools
 
 [Open Media List](standards/open-media-list/README.md) · [Native handover](docs/OML-HANDOVER.md) · [Find a frame and export metadata](docs/OML-MEDIA.md) · [Run the review demo](services/studio/README.md) · [Implementation status](docs/IMPLEMENTATION-STATUS.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
 
-**Photography preview** · Compare named snapshots and check colour or clipping inside a mask in Develop. [Recover a photo with its Greycard and XMP edits](docs/GREYCARD.md) using the optional package tools.
+In **Develop**, compare named snapshots and check colour or clipping inside a mask. [Recover a photo with its Greycard and XMP edits](docs/GREYCARD.md) using the optional package tools.
 
-This branch lets you export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can [verify and recover the result offline](docs/OML-PACKAGES.md) with one Rust executable. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit, index, search, stream and deliver packages on Linux. Editors can [queue changes offline and resume a transfer](docs/OML-SYNC.md) with the same Rust executable. It can also [host a local review](docs/RUST-PORT.md#review-a-clip-in-a-browser) with comments and approvals. Recipients can [verify a handover offline](docs/OML-FEEDBACK.md#deliver-and-verify-offline) with a standalone Rust executable. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Editors can [gather a timeline and audit the restored media](docs/OML-TIMELINES.md). The [Rust archive converter](docs/OML-CONVERSION.md) exchanges BagIt, RO-Crate and ASC MHL directories and measures round-trip losses. It also converts original 0.1 and 0.2 packages and switches between native versions 0.3 through 0.5. Developers can compare it with the [offline Python SDK](standards/open-media-list/SDK.md). The release downloads below predate the OML integration.
+RC 9 lets you export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can [verify and recover the result offline](docs/OML-PACKAGES.md) with one Rust executable. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit, index, search, stream and deliver packages on Linux. Editors can [queue changes offline and resume a transfer](docs/OML-SYNC.md) with the same Rust executable. It can also [host a local review](docs/RUST-PORT.md#review-a-clip-in-a-browser) with comments and approvals. Recipients can [verify a handover offline](docs/OML-FEEDBACK.md#deliver-and-verify-offline) with a standalone Rust executable. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Editors can [gather a timeline and audit the restored media](docs/OML-TIMELINES.md). The [Rust archive converter](docs/OML-CONVERSION.md) exchanges BagIt, RO-Crate and ASC MHL directories and measures round-trip losses. It also converts original 0.1 and 0.2 packages and switches between native versions 0.3 through 0.5. Developers can compare it with the [offline Python SDK](standards/open-media-list/SDK.md).
 
 ## Install Kehpt
 
 The desktop preview includes the Rust app, command-line tools and LibRaw. You can start without Python or a model download.
 
-| System | Desktop RC 8 | Installation |
+| System | Desktop RC 9 | Installation |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
-| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
-| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
-| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
-| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
+| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
+| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
+| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
 
-**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
-## New in RC 8
+## New in RC 9
+
+- **Develop** keeps named snapshots and offers mask-specific scopes, focus peaking and clipping warnings. Name a mask and adjust warmth, tint or opacity.
+- **Library** can export a selection to Open Media List and verify or resume recovery.
+- **Import** can resume a specific selection. Proof returns check for changed edits before delivery.
+
+### Also available
 
 - **Import** can leave paired JPEGs on the card and keep standalone JPEGs. Check the skipped count before copying. The choice applies to the library and the backup.
 - Choose **File Names** to keep the original or add a date, time or sequence. Keep Lightroom and darktable sidecars with their renamed photos.
@@ -77,7 +83,7 @@ The review and editing pages run on your computer. A gallery is a folder you cho
 
 [Video tools](NATIVE.md#work-with-video) support offline clip previews, live SDR colour comparison and stabilised MP4 review copies. Indexing and conversion require FFmpeg and FFprobe.
 
-[More in RC 8](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
+[More in RC 9](NATIVE.md#editing-and-library-tools) includes [RAW and JPEG pairing](NATIVE.md#review-raw-and-jpeg-together), [subject mask refinement](NATIVE.md#adjust-part-of-a-photo-with-local-masks), exact duplicate detection on disconnected drives and 3D LUT previews. Organise [People](NATIVE.md#group-photos-by-person), browse the [offline Places map](NATIVE.md#browse-a-drive-by-place) and [add searchable keywords to proofs](NATIVE.md#make-proofs-searchable).
 
 ### Optional tools
 

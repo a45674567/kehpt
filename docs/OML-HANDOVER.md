@@ -1,6 +1,6 @@
 # Send a selection and verify it on another machine
 
-This development branch adds Open Media List to **Library** and to the Rust CLI. The public RC 8 downloads predate these controls. Use the local build. From the source root with stable Rust, run the following commands. The first build needs Cargo's dependencies.
+Desktop RC 9 includes Open Media List in **Library** and the Rust CLI. The following examples use a source build. From the source root with stable Rust, run the following commands. The first build needs Cargo's dependencies.
 
 ```sh
 cargo build --locked -p kehpt -p kehpt-desktop

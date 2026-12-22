@@ -4,15 +4,15 @@ Use the Linux amd64 image to import, cull, render proofs and run Review and Deve
 
 ## Load the release
 
-Download [Kehpt-Docker-amd64.tar.gz](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/Kehpt-Docker-amd64.tar.gz) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.8/SHA256SUMS) into the same directory. In that directory, run the following commands in Bash with Docker Engine on Linux.
+Download [Kehpt-Docker-amd64.tar.gz](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Docker-amd64.tar.gz) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/SHA256SUMS) into the same directory. In that directory, run the following commands in Bash with Docker Engine on Linux.
 
 ```bash
 grep '  Kehpt-Docker-amd64[.]tar[.]gz$' SHA256SUMS | sha256sum -c - &&
 docker load --input Kehpt-Docker-amd64.tar.gz &&
-docker run --rm --network none kehpt:0.5.0-rc.8 --version
+docker run --rm --network none kehpt:0.5.0-rc.9 --version
 ```
 
-Expect `kehpt 0.5.0-rc.8`. The image defaults to a non-root account. The examples use your user and group IDs so that you own new files.
+Expect `kehpt 0.5.0-rc.9`. The image defaults to a non-root account. The examples use your user and group IDs so that you own new files.
 
 ## Try a small shoot
 
@@ -20,7 +20,7 @@ Create dedicated folders, then copy a few test photos and sidecars into `card`. 
 
 ```bash
 mkdir -p card photos
-image=kehpt:0.5.0-rc.8
+image=kehpt:0.5.0-rc.9
 options=(--rm --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp
   --cap-drop ALL --security-opt no-new-privileges
   -e HOME=/photos -v "$PWD/photos:/photos:Z")
@@ -49,7 +49,7 @@ docker run "${options[@]}" --network host "$image" review /photos/shoot --no-bro
 
 Host networking lets the browser reach Kehpt’s loopback-only server. It also gives the container access to the host network. Use it on a trusted single-user computer. Keep batch jobs on `--network none`. Port publishing alone cannot reach a server bound to container loopback. No desktop display socket or privileged container is needed.
 
-The base image omits FFmpeg, GPU drivers, model weights and optional AI runtimes. Camera support depends on LibRaw. Run `docker run --rm --network none kehpt:0.5.0-rc.8 --help` for the CLI.
+The base image omits FFmpeg, GPU drivers, model weights and optional AI runtimes. Camera support depends on LibRaw. Run `docker run --rm --network none kehpt:0.5.0-rc.9 --help` for the CLI.
 
 ## Build locally
 

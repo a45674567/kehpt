@@ -1,10 +1,10 @@
 # Studio and Library
 
-This guide covers [Desktop RC 8](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.8). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
+This guide covers [Desktop RC 9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
-## Changes on main after RC 8
+## Changes in RC 9
 
-These features need a build from main. The RC 8 installers predate them.
+See the [Develop guide](GREYCARD.md) for snapshots and scopes and [Open Media List handovers](OML-HANDOVER.md) for verified exports.
 
 ### Import a selection and resume it
 
