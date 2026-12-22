@@ -1,0 +1,180 @@
+"""Local workspace pilot. All network operations are explicit."""
+
+import argparse
+import json
+import os
+import sys
+from getpass import getpass
+from pathlib import Path
+
+import media
+import review
+from store import Vault
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vault", type=Path, required=True)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def command(name, help_text, *pos):
+        p = sub.add_parser(name, help=help_text)
+        for item in pos:
+            p.add_argument(item)
+        return p
+
+    for name, inputs in (("publish", ("manifest",)), ("pull", ("remote", "prefix"))):
+        p = command(name, "Verify and pin a package", *inputs)
+        p.add_argument("--dry-run", action="store_true")
+        p.add_argument("--budget", type=int, required=name == "pull")
+    command("choose", "Promote a reviewed version and retain both", "rev", "expected")
+    command("backup", "Create a verified offline workspace recovery copy", "output")
+    p = command(
+        "remote-mount",
+        "Plan or start a read-only VFS for a configured storage prefix",
+        "remote",
+        "prefix",
+        "mountpoint",
+    )
+    p.add_argument("--cache-bytes", type=int, required=True)
+    p.add_argument("--execute", action="store_true")
+    command(
+        "handover",
+        "Export a whole authorized revision with public feedback",
+        "rev",
+        "output",
+    )
+    command("history", "Show stored revisions and current heads")
+    command("verify", "Read back all media", "rev")
+    command(
+        "checkout", "Restore an immutable revision to a new folder", "rev", "output"
+    )
+    command("index", "Render web previews, waveform and shot times", "rev")
+    command(
+        "annotate", "Load approved metadata and timed segments", "rev", "file", "json"
+    )
+    p = command(
+        "similar", "Compare reference frames to indexed shot colors", "rev", "reference"
+    )
+    p.add_argument("--at", type=float, default=0)
+    p.add_argument("--limit", type=int, default=10)
+    command(
+        "compare",
+        "Inspect two versions without moving the active head",
+        "left",
+        "right",
+    )
+    p = command("search", "Local search across text, tags, metadata and shots", "rev")
+    p.add_argument("--query", default="")
+    p.add_argument("--fields", nargs="+")
+    p.add_argument("--view")
+    p.add_argument("--save")
+    p.add_argument("--csv")
+    p = command("invite", "Create a scoped review invitation", "rev")
+    p.add_argument("--files", nargs="+", required=True)
+    p.add_argument(
+        "--role", choices=["viewer", "reviewer", "approver", "staff"], default="viewer"
+    )
+    p.add_argument("--title", default="Kehpt")
+    p.add_argument("--hours", type=int, default=24)
+    p.add_argument("--account")
+    for flag in ("original", "proxy", "password"):
+        p.add_argument("--" + flag, action="store_true")
+    p = command(
+        "access", "Enable or disable an invitation or user", "table", "identifier"
+    )
+    p.add_argument("state", choices=["enable", "disable"])
+    command("audit", "List local administrative and review events")
+    p = command("feedback", "Export review events", "rev", "output")
+    p.add_argument("--internal", action="store_true")
+    p.add_argument("--markers", action="store_true")
+    p = command("notify", "Send queued public events to one configured HTTPS receiver")
+    p.add_argument("--slack", action="store_true")
+    p = command("mount", "Plan or start a read-only rclone mount", "rev", "mountpoint")
+    p.add_argument("--cache-bytes", type=int, required=True)
+    p.add_argument("--execute", action="store_true")
+    p = command("serve", "Run review on loopback only")
+    p.add_argument("--port", type=int, default=8765)
+    a = parser.parse_args()
+    v = Vault(a.vault)
+    match a.cmd:
+        case "publish":
+            result = v.publish(a.manifest, a.budget, a.dry_run)
+        case "pull":
+            result = v.pull(a.remote, a.prefix, a.budget, a.dry_run)
+        case "backup":
+            result = v.backup(a.output)
+        case "choose":
+            result = v.choose(a.rev, a.expected)
+        case "remote-mount":
+            result = v.mount_remote(
+                a.remote, a.prefix, a.mountpoint, a.cache_bytes, a.execute
+            )
+        case "similar":
+            result = media.similar(v, a.rev, a.reference, a.at, a.limit)
+        case "compare":
+            result = v.compare(a.left, a.right)
+        case "handover":
+            result = review.handover(v, a.rev, a.output)
+        case "history":
+            result = v.revisions()
+        case "verify":
+            result = v.check(a.rev)
+        case "checkout":
+            result = v.checkout(a.rev, a.output)
+        case "index":
+            result = media.index(v, a.rev)
+        case "annotate":
+            result = media.annotate(v, a.rev, a.file, a.json)
+        case "search":
+            result = media.search(v, a.rev, a.query, a.save, a.view, a.fields, a.csv)
+        case "invite":
+            result = review.invite(
+                v,
+                a.rev,
+                a.files,
+                a.role,
+                a.hours,
+                getpass() if a.password else None,
+                a.title,
+                a.account,
+                a.original,
+                a.proxy,
+            )
+        case "access":
+            result = review.change(v, a.table, a.identifier, a.state == "enable")
+        case "audit":
+            with v.connect() as db:
+                result = [
+                    dict(r) for r in db.execute("SELECT * FROM audit ORDER BY id")
+                ]
+        case "feedback":
+            result = review.export(v, a.rev, a.output, a.internal, a.markers)
+        case "notify":
+            result = review.deliver(
+                v,
+                os.environ["KEHPT_WEBHOOK_URL"],
+                os.environ["KEHPT_SIGNING_KEY"],
+                a.slack,
+            )
+        case "mount":
+            result = v.mount(a.rev, a.mountpoint, a.cache_bytes, a.execute)
+        case "serve":
+            import uvicorn
+
+            uvicorn.run(
+                review.app(v),
+                host="127.0.0.1",
+                port=a.port,
+                proxy_headers=False,
+                access_log=False,
+            )
+            return
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError) as exc:
+        sys.exit(str(exc))

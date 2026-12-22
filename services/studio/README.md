@@ -1,0 +1,65 @@
+# Local review and storage pilot
+
+Use one private workspace per trusted team on Linux. This optional service uses Python 3.11+, SQLite, FFmpeg and FFprobe. Install rclone for remote operations, ExifTool for additional tags, and a compatible FFmpeg encoder for H.264 previews. Build the Rust CLI for the end-to-end tests. From the repository root, start the synthetic demo as follows.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r services/studio/requirements.txt
+.venv/bin/python services/studio/demo.py
+```
+
+Open the temporary loopback invitation printed by the command. Choose **Open review**, play the clip, mark an area, add a time-range comment and approve. Demo data is temporary. `--check` exercises indexing and verification without starting the server. The checked-in example has no real client information.
+
+## Keep a project
+
+Use a private directory outside the checkout. The following examples assume an activated virtual environment. The local `publish` operation stores a verified snapshot without uploading it.
+
+```sh
+studio() { python services/studio/studio.py --vault "$HOME/.kehpt-pilot" "$@"; }
+studio publish examples/oml-review/Project.ml --dry-run
+studio publish examples/oml-review/Project.ml --budget 1000000
+REV=urn:uuid:011f079f-36a8-438f-a5e0-e56b057600c3
+FILE=urn:uuid:16c27a45-bb89-48f0-8e4c-3efb8b2bb55b
+studio index "$REV"
+studio annotate "$REV" "$FILE" examples/oml-source/metadata.json
+studio search "$REV" --query timing --save Captions --fields fid start_ms end_ms body
+studio search "$REV" --view Captions --csv results.csv
+studio similar "$REV" examples/oml-source/Sequence.mp4 --at 4
+studio invite "$REV" --files "$FILE" --role approver --hours 2 --password --title "Timing review"
+studio serve
+```
+
+The invitation returns an ID and a secret fragment. Append the fragment, including its hash sign, to `http://127.0.0.1:8765/` on this computer. Use separate browser profiles for simultaneous reviewers. Keep passwords and invitations private. The server accepts loopback only. No public access, remote identity provider or cloud subscription is configured.
+
+- **Index** derives posters, streaming proxies, waveform images for clips with audio, shot times, and technical tags. ExifTool adds local EXIF/IPTC/XMP when installed. Similarity compares 8×8 RGB samples from up to 120 shot starts. Color resemblance is a rough ranking. This pilot does not identify people. Caption and speech spans come from an approved JSON file. The desktop's existing speech and visual model features remain separate.
+- **Annotate** replaces local non-shot spans and typed custom fields for that version. Input times are seconds. Review events use milliseconds. No claim of frame-accurate variable-rate conform is made. Proxies and renders are local derivations. The review page does not display private catalogue fields.
+- **Permissions** apply to the exact selected IDs and one revision. A viewer plays previews. Reviewers can reply and mark regions. Approvers record decisions. Staff can post internal notes. Original access and an explicit proxy download button require separate options. Anything a recipient can play can also be recorded. Revocation blocks subsequent server requests, with no recall of previously delivered bytes.
+- **Review** keeps decision history by revision, file, checksum and invitation. Select **Refresh** to load other comments. `studio access grant ID disable` revokes sessions. Re-enable with `enable`. `studio feedback "$REV" events.json` omits internal conversations. Add `--internal` only for trusted operators or `--markers` for generic CSV timing exchange. Keep the JSON to retain annotations and links. No native Premiere plug-in is bundled.
+- **Automation** keeps a private audit history and queues non-internal event references. `studio notify` sends to one operator-configured HTTPS endpoint using `KEHPT_WEBHOOK_URL` and a secret of at least 32 characters in `KEHPT_SIGNING_KEY`. Optional `--slack` changes the payload format. The receiver must check the SHA-256 HMAC of the exact body and deduplicate the event ID. There is one shared queue and delivery is at least once. Do not use this command without permission to send. The automated tests do not send messages.
+- **Identity** supports optional signed bearer validation for named accounts and a limited SCIM User interface. Install `identity-requirements.txt`. Configure the same HTTPS issuer, audience and pinned RSA public key file in `KEHPT_OIDC_ISSUER`, `KEHPT_OIDC_AUDIENCE` and `KEHPT_OIDC_PUBLIC_KEY` for invite and serve. Use `studio access person SUBJECT enable` before `invite --account SUBJECT`. With identity configured, an API client must supply the matching bearer token at session creation. The demo page supports invitation-only sessions. A separate high-entropy `KEHPT_SCIM_SECRET` enables bearer-authenticated POST, GET and PUT under `/scim/v2/Users`. Deactivating a subject disables their invitations. No SAML login, browser redirect flow, key discovery or complete SCIM implementation is claimed.
+
+## Storage and recovery
+
+```sh
+studio history
+studio verify "$REV"
+studio checkout "$REV" Recovered
+studio handover "$REV" Delivery
+studio backup RecoveredWorkspace
+studio compare OLD_REV NEW_REV
+studio choose SELECTED_REV EXPECTED_CURRENT_REV
+studio pull REMOTE PROJECT_PREFIX --budget 5000000000 --dry-run
+studio pull REMOTE PROJECT_PREFIX --budget 5000000000
+studio mount "$REV" EMPTY_FOLDER --cache-bytes 1000000000
+studio remote-mount REMOTE PROJECT_PREFIX EMPTY_FOLDER --cache-bytes 1000000000
+```
+
+An authorized operator can use `handover` to create a full offline delivery, including the exact snapshot under `Package/`, non-internal review history in `Feedback.json` and checksums in `Receipt.json`. Verify the receipt through a trusted channel. It is a full revision export. Never give it to a preview-only guest. The service database and grant tokens stay local.
+
+The workspace accepts complete packages. Use only authorized and trusted content with local media decoders. Indexed packages use immutable directories and a transactional head pointer. Parallel edits retain both child snapshots and require explicit resolution. Retrying a publication rechecks existing data. Backup writes a separate verified workspace, including private notes and indexes. Wait for `backup.complete`, keep the backup private and rerun `index` after recovery. Reissue access grants. The backup is unencrypted and requires protected storage.
+
+`pull` reads the list from an operator-configured rclone prefix before checking the declared media budget. A partial transfer can resume from cached bytes. A digest mismatch discards the bad incoming chunk and fails the job. The budget concerns declared media size, excluding retries, list reads, temporary space and provider charges. Allow room for staging plus the final package. A pin is the verified local copy, independent of the remote cache.
+
+Mount commands return their argument plan by default. Add `--execute` only on a configured rclone/FUSE host. Run a separate process per drive with an empty mount directory. Each gets an isolated cache. Cache targets are soft limits. Remote mount exposes the whole named prefix read-only and does not verify objects while streaming. Use a least-privilege remote and a prefix containing only intended files. Use `pull` and `verify` for integrity. No writable mount or multi-user writeback is enabled.
+
+**Deployment boundary.** This pilot has trusted local operators and a loopback browser. Harden isolation, proxy delivery, secret storage, throttling, logging, retention, database management and external identity before exposing any service. Review [test coverage and release gaps](../../docs/IMPLEMENTATION-STATUS.md).
