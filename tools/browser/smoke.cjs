@@ -8,7 +8,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { chromium } = require('playwright-core');
 
-const app = path.resolve(__dirname, '../../target/release/kehpt');
+const app = process.env.KEHPT_BIN || path.resolve(__dirname, '../../target/release/kehpt');
 const cwd = fs.mkdtempSync(path.join(tmpdir(), 'kehpt-browser-'));
 const options = {
   cwd,
@@ -279,6 +279,64 @@ async function editor(page) {
   assert.equal(await page.inputValue('#point-y'), '130');
   assert.deepEqual(await pixels(), edited);
   assert.ok(await page.isDisabled('#save'));
+  // A snapshot should survive reopening without replacing the current edit.
+  await page.selectOption('#layer','0');
+  await page.fill('#local-name','Window light');
+  await page.press('#local-warmth','End');
+  await ready();
+  await page.press('#local-tint','Home');
+  await ready();
+  await page.press('#local-opacity','ArrowLeft');
+  await ready();
+  await page.selectOption('#scope-area','mask');
+  await ready();
+  assert.match(await page.textContent('#scope-stats'),/Mask 1 · Mean RGB/);
+  await page.focus('#scope-plot');
+  await page.keyboard.press('End');
+  await ready();
+  assert.match(await page.getAttribute('#scope-chart','alt'),/Vectorscope/);
+  for(const [width, colorScheme, contrast] of [[390,'light','more'],[1280,'dark','no-preference']]){
+    await page.setViewportSize({width,height:820});
+    await page.emulateMedia({colorScheme,contrast,reducedMotion:'reduce'});
+    await page.locator('#scope-card').scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('#scope-card').evaluate(e=>e.scrollWidth<=e.clientWidth));
+    assert.ok(await page.locator('#scope-chart').evaluate(e=>e.naturalWidth===256));
+    if(process.env.KEHPT_CHECK_DIR)await page.screenshot({path:path.join(process.env.KEHPT_CHECK_DIR,'develop-'+width+'.png')});
+  }
+  await page.selectOption('#scope-plot','parade');
+  await ready();
+  assert.match(await page.getAttribute('#scope-chart','alt'),/RGB parade/);
+  const baseline=await pixels();
+  for(const effect of ['clipping','focus','off']){
+    await page.selectOption('#scope-overlay',effect);
+    await ready();
+    assert.equal(await page.isVisible('#scope-legend'),true);
+  }
+  assert.deepEqual(await pixels(),baseline);
+  await page.click('#snapshots summary');
+  await page.fill('#snapshot-name','Window version');
+  await page.click('#snapshot');
+  await page.waitForSelector('#snapshot-list:visible');
+  assert.equal(await page.textContent('#snapshot-choice option'),'Window version');
+  page.once('dialog', d => d.accept());
+  await page.reload();
+  await ready();
+  assert.deepEqual(await pixels(),edited);
+  await page.click('#snapshots summary');
+  await page.click('#recall');
+  await ready();
+  assert.equal(await page.inputValue('#local-name'),'Window light');
+  assert.equal(await page.inputValue('#local-warmth'),'100');
+  assert.equal(await page.inputValue('#local-tint'),'-100');
+  assert.equal(await page.inputValue('#local-opacity'),'99');
+  assert.deepEqual(await pixels(),baseline);
+  await page.click('#undo');
+  await ready();
+  assert.deepEqual(await pixels(),edited);
+  page.once('dialog', d => d.accept());
+  await page.click('#remove-snapshot');
+  await page.waitForSelector('#snapshot-list',{state:'hidden'});
+  console.log('Passed masked scopes, preview overlays, local colour and snapshot recall across reload, undo and removal');
   console.log('Passed backdrop selection, subject edge refinement, brush, linear and radial masks, preset, colour mixer, point curve, undo, redo and saved edits');
 }
 

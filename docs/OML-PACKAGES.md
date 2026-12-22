@@ -55,7 +55,7 @@ diff -r "$sample/data" "$work/full/data"
 "$tool" verify "$work/inventory/Project.ml"
 ```
 
-Inventory copies every regular file in the supplied folder, including hidden files. Review the source for private material first. Every file gets a new asset and document record. For editorial dependencies use [discover](OML-TIMELINES.md). Inventory has no way to infer an edit's intended sources or repair paths inside it.
+Inventory copies every regular file in the supplied folder, including hidden files. Review the source for private material first. By default every file gets a new asset and document record. Add `--dry-run` to preview names and sizes. For photo originals, see [grouping, inspecting and recovering Greycard and XMP edits](GREYCARD.md#bring-back-a-photo-with-its-edits) with `--photo-sidecars` and `--photo-layout`. For editorial dependencies use [discover](OML-TIMELINES.md). Inventory has no way to infer an edit's intended sources or repair paths inside it.
 
 Portable names keep their relative spelling. Names that conflict under case folding, conflict with another file's directory prefix, use a reserved platform name, contain spaces or Unicode, or occupy the reserved `_mapped` directory move under `data/_mapped/`. Mapping uses the SHA-256 of the exact relative UTF-8 name and retains a simple alphanumeric extension of up to 12 characters. The list records the original spelling in `sourcePath`. Recovery writes the portable paths. A saved edit can still require relinking. Keep source names private when sharing a list.
 

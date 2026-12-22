@@ -9,6 +9,8 @@ Build one open-source, local-first desktop tool that does everything two commerc
 
 Kehpt (formerly Fixxer) currently covers the core culling pipeline, review & learning loop (`kehpt insights` + `kehpt taste`), XMP export, and verified card ingest/pick delivery. The table tracks remaining work against public product descriptions.
 
+The [Greycard review and priorities](docs/GREYCARD.md) cover all 14 workflow chapters. This branch adds persistent edit snapshots, mask names and local colour, preview scopes, and opt-in Greycard and XMP recovery. Library and import preflight remain follow-up work.
+
 ## 2. Ground rules
 
 1. **Open source.** Every dependency, model and bundled asset must have a licence compatible with the repo's licence (MIT). Record each one in `LICENSES-THIRD-PARTY.md` when it is added.

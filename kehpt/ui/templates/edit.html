@@ -63,6 +63,14 @@ aside{flex:none;width:var(--side);max-width:48vw;padding:var(--pad);background:v
 .scope button[aria-pressed=true]{background:var(--surface);color:var(--text)}
 canvas{width:100%;height:6rem;background:var(--surface);display:block;border:1px solid var(--line);border-radius:8px}
 #histogram{background-color:var(--photo-well);margin-top:8px;border:none}
+#scope-card label{margin:0;gap:8px}
+#scope-card select{max-width:65%;font-size:.93em}
+#scope-chart{width:100%;height:6rem;display:block;background:#16191e;object-fit:fill;border-radius:8px;margin:8px 0;forced-color-adjust:none}
+#scope-chart.vector{height:10rem;object-fit:contain}
+#scope-card small{display:block;font-variant-numeric:tabular-nums;line-height:1.45;overflow-wrap:anywhere}
+#scope-card .row+label,#scope-card small+label{margin-top:8px}
+#scope-card [hidden]{display:none}
+#scope-legend{margin-top:6px;color:var(--muted)}
 #adjustments{font-size:1.1em;font-weight:700}
 #reset{color:var(--accent);background:none;border:0;box-shadow:none}
 #reset:enabled:hover{background:var(--surface2)}
@@ -184,6 +192,21 @@ input[type=range]:disabled{cursor:default}
 <div id="film" role="group" aria-label="Project filmstrip" hidden></div>
 </section>
 <aside id="inspector" aria-label="Develop tools">
+{% if session_tools %}
+<div class="card" id="scope-card">
+<label class="row">Scope<select id="scope-plot">
+<option value="rgb">RGB histogram</option><option value="luma">Luma histogram</option>
+<option value="waveform">Waveform</option><option value="parade">RGB parade</option>
+<option value="vector">Vectorscope</option></select></label>
+<img id="scope-chart" alt="Preview scope">
+<small id="scope-stats" role="status">Measuring preview…</small>
+<label class="row" id="scope-area-row" hidden>Measure<select id="scope-area">
+<option value="all">Whole photo</option><option value="mask">Selected mask</option></select></label>
+<label class="row">Overlay<select id="scope-overlay">
+<option value="off">None</option><option value="clipping">Clipping</option><option value="focus">Focus peaking</option></select></label>
+<small id="scope-legend" hidden></small>
+</div>
+{% else %}
 <div class="card">
 <div class="row"><h3>Histogram</h3>
 <div class="scope" role="group" aria-label="Histogram">
@@ -191,6 +214,7 @@ input[type=range]:disabled{cursor:default}
 </div></div>
 <canvas id="histogram" width="512" height="176" aria-label="Preview histogram"></canvas>
 </div>
+{% endif %}
 <div class="card">
 <div class="row"><h3 id="adjustments">Adjustments</h3><button id="reset" title="Reset all adjustments, masks and repairs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset</button></div>
 <label class="row">Look
@@ -271,6 +295,18 @@ input[type=range]:disabled{cursor:default}
 {% endfor %}
 <button type="button" id="reset-colour">Reset selected colour</button>
 </details>
+{% if session_tools %}
+<details id="snapshots">
+<summary>Snapshots<small id="snapshot-count"></small></summary>
+<p>Keep up to 12 edits in this project. Preview an edit, then choose Save to make it current.</p>
+<label class="row">Name<input type="text" id="snapshot-name" maxlength="48" placeholder="New snapshot" style="width:65%;min-width:0"></label>
+<button id="snapshot">Add snapshot</button>
+<div id="snapshot-list" hidden>
+<label class="row">Saved<select id="snapshot-choice"></select></label>
+<div class="row"><button id="recall">Preview</button><button id="remove-snapshot">Remove…</button></div>
+</div>
+</details>
+{% endif %}
 <details id="gradients">
 <summary>Local masks<small id="gradient-count"></small></summary>
 <p>Select a subject, place a gradient or paint a mask.</p>
@@ -285,6 +321,11 @@ Select subject automatically</button>
 <p id="gradient-help" aria-live="polite"></p>
 <div id="gradient-tools" hidden>
 <div class="row"><select id="layer" aria-label="Selected mask"></select><button id="remove-gradient">Remove</button></div>
+{% if session_tools %}
+<label class="row">Mask name<input type="text" id="local-name" maxlength="48" placeholder="Optional" style="min-width:0;width:58%"></label>
+<label><span class="row">Opacity<output id="local-opacity-value"></output></span>
+<input id="local-opacity" type="range" min="0" max="100"></label>
+{% endif %}
 <div class="row"><button id="paint" aria-pressed="false">Paint</button><button id="erase" aria-pressed="false">Erase</button></div>
 <div class="row"><button id="invert" aria-pressed="false">Invert</button><button id="redraw">Reposition</button></div>
 <button id="refine-matte" title="Refine hair and soft edges with the optional local ViTMatte model. Undo restores the original mask.">Refine fine edges</button>
@@ -293,6 +334,12 @@ Select subject automatically</button>
 <button id="sample-pattern" hidden aria-pressed="false" title="Sample several colours around the background point. Check for matching colours inside the subject.">Patterned background</button>
 <label><span class="row">Exposure<output id="local-ev-value"></output></span>
 <input id="local-ev" type="range" min="-4" max="4" step="0.05"></label>
+{% if session_tools %}
+<label><span class="row">Warmth<output id="local-warmth-value"></output></span>
+<input id="local-warmth" type="range" min="-100" max="100"></label>
+<label><span class="row">Tint<output id="local-tint-value"></output></span>
+<input id="local-tint" type="range" min="-100" max="100"></label>
+{% endif %}
 <label><span class="row">Saturation<output id="local-sat-value"></output></span>
 <input id="local-sat" type="range" min="-100" max="100"></label>
 <label><span class="row"><span id="local-soft-label">Feather</span><output id="local-soft-value"></output></span>
@@ -486,6 +533,14 @@ function gradientGuide(){
   circle.style.width=circle.style.height=length*2+'px';
 }
 const sliders={'local-ev':'exposure','local-soft':'feather','local-sat':'saturation'};
+if(el('local-name')){
+  Object.assign(sliders,{'local-warmth':'warmth','local-tint':'tint','local-opacity':'opacity'});
+  el('local-name').oninput=e=>{
+    gradients=gradients.map((g,i)=>i===layer?{...g,name:e.target.value}:g);
+    refresh();
+  };
+  el('local-name').onchange=remember;
+}
 function gradientControls(){
   if(!el('gradients'))return;
   layer=Math.min(layer,Math.max(0,gradients.length-1));
@@ -529,10 +584,14 @@ function gradientControls(){
   el('sample-pattern').hidden=g.shape!=='subject'||!g.refine;
   el('sample-pattern').setAttribute('aria-pressed',String(!!g.pattern));
   const select=el('layer');
-  const labels=gradients.map((m,i)=>(i+1)+' · '+({linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject',matte:'Subject matte'}[m.shape]));
-  if(select.dataset.labels!==labels.join()){
+  if(el('local-name')){
+    el('local-name').disabled=lock;
+    if(el('local-name').value!==(g.name||''))el('local-name').value=g.name||'';
+  }
+  const labels=gradients.map((m,i)=>(i+1)+' · '+(m.name?.trim()||{linear:'Linear',radial:'Radial',brush:'Brush',subject:'Subject',matte:'Subject matte'}[m.shape]));
+  if(select.dataset.labels!==JSON.stringify(labels)){
     select.replaceChildren(...labels.map((s,i)=>new Option(s,i)));
-    select.dataset.labels=labels.join();
+    select.dataset.labels=JSON.stringify(labels);
   }
   select.value=String(layer);
   el('redraw').disabled=lock||!ready;
@@ -540,8 +599,10 @@ function gradientControls(){
   el('inspect-gradient').textContent=inspect?'Show result':'Show mask';
   el('inspect-gradient').setAttribute('aria-pressed',String(inspect));
   for(const [id,key] of Object.entries(sliders)){
-    el(id).value=g[key];
-    el(id+'-value').textContent=key==='exposure'?g[key].toFixed(2)+' EV':g[key]+'%';
+    const value=g[key]??(key==='opacity'?100:0);
+    el(id).value=value;
+    el(id).disabled=lock;
+    el(id+'-value').textContent=key==='exposure'?value.toFixed(2)+' EV':value+'%';
   }
 }
 function updateGradient(change){
@@ -584,8 +645,8 @@ async function createMatte(refine){
     const response=await request(refine?'refine-matte':'select-subject',values());
     const {matte}=await response.json();
     if(!matte?.zlib)throw new Error('The model returned an empty mask.');
-    const {invert,exposure,saturation,feather}=refine?original:{invert:false,exposure:0,saturation:0,feather:60};
-    const next={shape:'matte',matte,invert,exposure,saturation,feather};
+    const {invert,exposure,saturation,feather,warmth,tint,opacity,name}=refine?original:{invert:false,exposure:0,saturation:0,feather:60};
+    const next={shape:'matte',matte,invert,exposure,saturation,feather,warmth,tint,opacity,name};
     if(refine)gradients=gradients.map((g,i)=>i===layer?next:g);
     else{layer=gradients.length;gradients=[...gradients,next]}
     stopRepair();showMask=false;inspect=true;
@@ -601,7 +662,7 @@ if(el('gradients')){
   el('refine-matte').onclick=()=>createMatte(true);
   for(const shape of ['linear','radial','subject'])el('add-'+shape).onclick=()=>beginGradient(shape);
   el('redraw').onclick=()=>beginGradient(gradients[layer].shape,true);
-  el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect)schedule(0);else refresh()};
+  el('layer').onchange=e=>{stopRepair();layer=Number(e.target.value);if(inspect||area?.value==='mask')schedule(0);else refresh()};
   el('solid-background').onclick=()=>{updateGradient({solid:gradients[layer].solid?undefined:true,refine:undefined,pattern:undefined});remember()};
   el('refine-edges').onclick=()=>{updateGradient({solid:undefined,refine:gradients[layer].refine?undefined:true,pattern:undefined});remember()};
   el('sample-pattern').onclick=()=>{updateGradient({pattern:gradients[layer].pattern?undefined:true});remember()};
@@ -881,7 +942,41 @@ if(el('mixer')){
     comparing=false;schedule(0);remember();
   };
 }
+function snapshotList(){
+  const rows=state.snapshots;
+  el('snapshot-count').textContent=rows.length?rows.length+' / 12':'';
+  el('snapshot-list').hidden=!rows.length;
+  el('snapshot-choice').replaceChildren(...rows.map(r=>new Option(r.name,r.id)));
+}
+if(el('snapshots')){
+  snapshotList();
+  el('snapshot-name').oninput=()=>refresh();
+  for(const action of ['snapshot','recall','remove-snapshot'])el(action).onclick=async()=>{
+    const choice=el('snapshot-choice');
+    const token=action==='snapshot'?el('snapshot-name').value:choice.value;
+    if(action==='remove-snapshot'&&!confirm('Remove “'+choice.selectedOptions[0].text+'” from this project?'))return;
+    busy=true;refresh();
+    try{
+      const result=await (await request(action,values(),undefined,token)).json();
+      if(action==='recall'){
+        gradients=result.gradients;spots=result.spots;background=result.backdrop;layer=0;
+        inspect=showMask=false;apply(result.settings);remember();
+      }else{
+        state.snapshots=result.snapshots;snapshotList();
+        if(action==='snapshot')el('snapshot-name').value='';
+        message(action==='snapshot'?'Snapshot added · Current edit unchanged':'Snapshot removed');
+      }
+    }catch(e){message(e.message,true)}
+    finally{busy=false;refresh()}
+  };
+}
 function refresh(){
+  if(el('snapshots')){
+    const lock=busy||waiting||!ready||comparing||loadingOriginal||!!drawing||!!pen;
+    el('snapshot-name').disabled=busy;
+    el('snapshot').disabled=lock||!el('snapshot-name').value.trim()||state.snapshots.length>=12;
+    el('snapshot-choice').disabled=el('recall').disabled=el('remove-snapshot').disabled=lock;
+  }
   el('status').dataset.busy=String(busy||waiting||loadingOriginal);
   el('photo').setAttribute('aria-busy',String(waiting||loadingOriginal));
   if(el('mixer'))el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
@@ -902,8 +997,13 @@ function refresh(){
     }
   }
   gradientControls();backdropControls();repairControls();drawPoints();
+  if(plot){
+    el('scope-area-row').hidden=!gradients.length;
+    area.disabled=overlay.disabled=comparing||inspect||showMask;
+    if(!gradients.length)area.value='all';
+  }
 
-  for(const section of document.querySelectorAll('details:not(#gradients):not(#repairs):not(#curves):not(#backdrop)')){
+  for(const section of document.querySelectorAll('details:not(#snapshots):not(#gradients):not(#repairs):not(#curves):not(#backdrop)')){
     const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
     section.querySelector('small').textContent=edited?'Edited':'';
   }
@@ -932,7 +1032,37 @@ function plotCurve(hex){
   }
   graph.stroke();
 }
+const plot=el('scope-plot'), area=el('scope-area'), overlay=el('scope-overlay');
+function scopeOptions(){
+  if(!plot)return;
+  const editing=!comparing&&!inspect&&!showMask;
+  const masked=editing&&gradients[layer]&&area.value==='mask';
+  return {plot:plot.value,layer:masked?layer:null,overlay:editing?overlay.value:'off'};
+}
+if(plot){
+  for(const control of [plot,area,overlay])control.onchange=()=>schedule(0);
+}
+function displayScope(report){
+  const {plot:mode,layer:index,overlay:effect}=scopeOptions();
+  const chart=el('scope-chart'),n=report.samples;
+  const zone=index==null?'Preview':'Mask '+(index+1);
+  const pct=value=>(100*value/n).toFixed(1)+'%';
+  const summary=n?zone+' · Mean RGB '+report.average.join(' / ')+' · Low '+pct(report.low)+' · High '+pct(report.high):'No pixels at 50% mask coverage or above';
+  chart.classList.toggle('vector',mode==='vector');
+  chart.alt=plot.selectedOptions[0].text+' · '+summary;
+  chart.src='data:image/png;base64,'+report.png;
+  el('scope-stats').textContent=summary;
+  const hint=[];
+  if(mode==='vector')hint.push('Neutral tones sit in the centre. Colour increases outwards.');
+  if(mode==='parade')hint.push('Red, green and blue from left to right.');
+  if(effect==='clipping')hint.push('Blue marks a channel at 0, red at 255 and pink both.');
+  if(effect==='focus')hint.push('Green marks high-contrast edges in this preview.');
+  if(index!=null)hint.push('Includes pixels with at least 50% mask coverage.');
+  el('scope-legend').hidden=!hint.length;
+  el('scope-legend').textContent=hint.join(' ');
+}
 function histogram(img){
+  if(plot)return;
   const small=document.createElement('canvas');
   small.width=256; small.height=160;
   const ctx=small.getContext('2d');
@@ -964,10 +1094,10 @@ function histogram(img){
     chart.lineTo(512,176);chart.closePath();chart.fill();
   });
 }
-async function request(action,settings){
+async function request(action,settings,analysis,snapshot){
   const response=await fetch(location.pathname+'/'+action,{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({settings,
+    body:JSON.stringify({settings,scope:analysis,snapshot,
       layer:action==='refine-matte'?layer:undefined,
       gradients:state.gradients?(settings===state.defaults?[]:gradients):undefined,
       inspect_gradient:inspect&&action==='preview'&&settings!==state.defaults?layer:undefined,
@@ -986,16 +1116,18 @@ async function preview(){
   waiting=true;queued=false;refresh();
   const current=version;
   try{
-    const result=await request('preview',comparing?state.defaults:values());
-    const blob=await result.blob();
+    const result=await request('preview',comparing?state.defaults:values(),scopeOptions());
+    const report=plot?await result.json():null;
+    const blob=report?null:await result.blob();
     if(current!==version)return;
     if(photoURL)URL.revokeObjectURL(photoURL);
-    photoURL=URL.createObjectURL(blob);
-    el('photo').src=photoURL;
+    photoURL=blob?URL.createObjectURL(blob):null;
+    el('photo').src=report?'data:image/jpeg;base64,'+report.preview:photoURL;
     await el('photo').decode();
     if(current!==version)return;
-    histogram(el('photo'));
-    plotCurve(result.headers.get('X-Kehpt-Curve'));
+    if(report)displayScope(report);
+    else histogram(el('photo'));
+    plotCurve(report?.curve||result.headers.get('X-Kehpt-Curve'));
     ready=true;
     message(comparing?'Original · preview':inspect?'Local mask · preview only':showMask?'Backdrop mask · preview only':dirty()?'Unsaved edits':state.revision?'Saved in project':'Preview · up to 1600 px');
   }catch(e){
@@ -1147,7 +1279,7 @@ document.addEventListener('keydown',e=>{
   if(el('preset-dialog')?.open||e.altKey||e.isComposing)return;
   const key=e.key.toLowerCase();
   if(e.ctrlKey||e.metaKey){
-    if(e.target.matches('input[type=number]') && key!=='s')return;
+    if(e.target.matches('input[type=number],input[type=text]') && key!=='s')return;
     const action=({s:'save',y:'redo',z:e.shiftKey?'redo':'undo'})[key];
     if(action){e.preventDefault();if(!e.repeat)el(action).click()}
     return;

@@ -1,4 +1,6 @@
 mod recipe;
+pub mod scopes;
+pub mod snapshots;
 use crate::{
     faces,
     photo::*,

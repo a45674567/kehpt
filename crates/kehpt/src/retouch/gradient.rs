@@ -133,6 +133,23 @@ pub struct Gradient {
     feather: u8,
     exposure: f64,
     saturation: i16,
+    #[serde(default, skip_serializing_if = "zero")]
+    warmth: i16,
+    #[serde(default, skip_serializing_if = "zero")]
+    tint: i16,
+    #[serde(default = "opaque", skip_serializing_if = "full")]
+    opacity: u8,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    name: String,
+}
+fn zero(v: &i16) -> bool {
+    *v == 0
+}
+fn opaque() -> u8 {
+    100
+}
+fn full(v: &u8) -> bool {
+    *v == opaque()
 }
 
 pub fn read(record: &Value) -> Result<Vec<Gradient>> {
@@ -182,7 +199,12 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
                 && (!g.solid || (matches!(g.shape, Shape::Subject) && !g.refine))
                 && (1..=100).contains(&g.feather)
                 && (-4.0..=4.0).contains(&g.exposure)
-                && (-100..=100).contains(&g.saturation),
+                && (-100..=100).contains(&g.saturation)
+                && (-100..=100).contains(&g.warmth)
+                && (-100..=100).contains(&g.tint)
+                && g.opacity <= 100
+                && g.name.chars().count() <= 48
+                && !g.name.chars().any(char::is_control),
             "Invalid local mask. Check the geometry and adjustments."
         );
     }
@@ -206,6 +228,18 @@ struct Mask<'a> {
     invert: bool,
     gain: f32,
     saturation: f32,
+    balance: [f32; 3],
+    opacity: f32,
+}
+
+// Relative warm/cool and green/magenta axes, normalized so neutral
+// inputs retain their linear luminance before clipping.
+fn balance(warmth: i16, tint: i16) -> [f32; 3] {
+    let w = f32::from(warmth) / 100.;
+    let t = f32::from(tint) / 100.;
+    let rgb = [w + t * 0.5, -t * 0.5, -w + t * 0.5].map(f32::exp2);
+    let y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    rgb.map(|c| c / y - 1.)
 }
 impl<'a> Mask<'a> {
     fn new(g: &Gradient, w: u32, h: u32, guide: Option<&'a Guide>) -> Result<Self> {
@@ -248,6 +282,8 @@ impl<'a> Mask<'a> {
             invert: g.invert,
             gain: (g.exposure as f32).exp2() - 1.,
             saturation: g.saturation as f32 / 100.,
+            balance: balance(g.warmth, g.tint),
+            opacity: f32::from(g.opacity) / 100.,
         })
     }
     fn base(&self, x: f32, y: f32) -> f32 {
@@ -376,9 +412,12 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
                     }
                     let mut rgb = p.map(|b| decode[b as usize]);
                     for (m, line) in masks.iter().zip(&lines) {
-                        let a = m.weight(offset, x, y, line);
+                        let a = m.weight(offset, x, y, line) * m.opacity;
                         if a == 0. {
                             continue;
+                        }
+                        for (c, delta) in rgb.iter_mut().zip(m.balance) {
+                            *c *= 1. + delta * a;
                         }
                         let gain = 1. + m.gain * a;
                         let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
@@ -492,12 +531,46 @@ mod tests {
             ("shape", json!("unknown")),
             ("exposure", json!(-4.1)),
             ("saturation", json!(101)),
+            ("tint", json!(-101)),
+            ("warmth", json!(101)),
+            ("opacity", json!(101)),
+            ("name", json!("x".repeat(49))),
+            ("name", json!("bad\nname")),
         ] {
             let mut g = sample();
             g[key] = value;
             assert!(read(&json!({"gradients":[g]})).is_err());
         }
         assert!(read(&json!({"gradients":vec![sample();9]})).is_err());
+    }
+    #[test]
+    fn local_colour_preserves_legacy_records_and_unselected_pixels() {
+        let mut g = read(&json!({"gradients":[sample()]})).unwrap().remove(0);
+        assert_eq!(serde_json::to_value(&g).unwrap(), sample());
+        let render = |g: &Gradient| {
+            let mut image = RgbImage::from_pixel(101, 5, Rgb([112; 3]));
+            apply(&mut image, std::slice::from_ref(g), None).unwrap();
+            assert_eq!(image[(100, 0)].0, [112; 3]);
+            image[(0, 0)].0
+        };
+        g.exposure = 0.;
+        g.warmth = 75;
+        g.name = "Window light".into();
+        let warm = render(&g);
+        assert!(warm[0] > warm[1] && warm[1] > warm[2]);
+        g.opacity = 50;
+        let half = render(&g);
+        assert!(half[0] < warm[0] && half[0] > 112);
+        g.opacity = 0;
+        assert_eq!(render(&g), [112; 3]);
+        g.opacity = 100;
+        g.warmth = 0;
+        g.tint = 85;
+        let tint = render(&g);
+        assert!(tint[0] == tint[2] && tint[0] > tint[1]);
+        let saved = read(&json!({"gradients":[g]})).unwrap();
+        assert_eq!(saved[0].name, "Window light");
+        assert_eq!(render(&saved[0]), tint);
     }
     #[test]
     fn linear_light_and_overlaps_preserve_unaffected_pixels() {

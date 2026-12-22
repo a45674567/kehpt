@@ -551,7 +551,8 @@ pub fn review(
             | (
                 "POST",
                 ["edit", i, "select-subject" | "refine-matte" | "preview" | "download" | "save"
-                | "auto-exposure" | "copy" | "paste" | "paste-all"],
+                | "auto-exposure" | "copy" | "paste" | "paste-all" | "snapshot" | "recall"
+                | "remove-snapshot"],
             ) => {
                 let id = i.parse()?;
                 let p = edit::original(&dir, &conn, id)?;
@@ -562,6 +563,7 @@ pub fn review(
                 if let Err(error) = crate::recovery::check(&conn, id, &p, &hash) {
                     return problem(409, &error.to_string());
                 }
+                let shelf = edit::snapshots::Shelf::new(id, &hash);
                 if path.len() == 2 {
                     let old = meta(&conn, &key)?;
                     let changed = !old.is_null() && old["sha256"] != hash;
@@ -593,7 +595,7 @@ pub fn review(
                     } else {
                         gradient::read(&old)?
                     };
-                    let state = json!({"gradients":gradients,"backdrop":background,"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
+                    let state = json!({"snapshots":shelf.list(&conn)?,"gradients":gradients,"backdrop":background,"spots":spots,"stamp":token,"digest":hash,"revision":old["revision"],"changed":changed,"settings":settings,"defaults":edit::defaults()});
                     return html(edit::html(
                         "edit.html",
                         &include_str!("../../../kehpt/ui/templates/edit.html")
@@ -603,6 +605,9 @@ pub fn review(
                 }
                 if data["stamp"] != token || data["digest"] != hash {
                     return problem(409, "Original changed. Reload the editor.");
+                }
+                if path[2] == "recall" {
+                    return json(shelf.load(&conn, &data["snapshot"])?);
                 }
                 let settings = edit::validate(&data["settings"])?;
                 let spots = crate::retouch::read(&data)?;
@@ -631,7 +636,7 @@ pub fn review(
                     }
                     return json(json!({"exposure":exposure}));
                 }
-                if path[2] == "save" {
+                if matches!(path[2], "save" | "snapshot" | "remove-snapshot") {
                     let tx = conn.transaction_with_behavior(Immediate)?;
                     if meta(&tx, &key)?["revision"] != data["revision"] {
                         return problem(409, "Edits changed in another window. Reload first.");
@@ -642,12 +647,20 @@ pub fn review(
                     {
                         return problem(409, "Original changed. Reload the editor.");
                     }
+                    let mut recipe = json!({"sha256":hash,"settings":edit::stored(settings),"spots":spots,"backdrop":background,"gradients":gradients});
+                    if path[2] != "save" {
+                        if path[2] == "snapshot" {
+                            shelf.add(&tx, &data["snapshot"], recipe)?;
+                        } else {
+                            shelf.remove(&tx, &data["snapshot"])?;
+                        }
+                        let snapshots = shelf.list(&tx)?;
+                        tx.commit()?;
+                        return json(json!({"snapshots":snapshots}));
+                    }
                     let revision = uuid::Uuid::new_v4().simple().to_string();
-                    set_meta(
-                        &tx,
-                        &key,
-                        &json!({"sha256":hash,"revision":revision,"settings":edit::stored(settings),"spots":spots,"backdrop":background,"gradients":gradients}),
-                    )?;
+                    recipe["revision"] = json!(revision);
+                    set_meta(&tx, &key, &recipe)?;
                     tx.commit()?;
                     return json(json!({"revision":revision}));
                 }
@@ -715,6 +728,24 @@ pub fn review(
                 } else {
                     None
                 };
+                let scope = if path[2] == "preview" && !data["scope"].is_null() {
+                    Some(serde_json::from_value::<edit::scopes::Options>(
+                        data["scope"].clone(),
+                    )?)
+                } else {
+                    None
+                };
+                let selection = if let Some(layer) = scope.as_ref().and_then(|s| s.layer) {
+                    ensure!(
+                        !mask_only && inspect.is_none(),
+                        "Show the edited image to measure a mask"
+                    );
+                    let mut weights = im.clone();
+                    gradient::apply(&mut weights, &gradients, Some(layer))?;
+                    Some(weights)
+                } else {
+                    None
+                };
                 if !mask_only {
                     gradient::apply(&mut im, &gradients, inspect)?;
                 }
@@ -725,6 +756,13 @@ pub fn review(
                 };
                 if stamp(&p)? != (n, t) || (full && digest(&p)? != hash) {
                     return problem(409, "Original changed. Reload the editor.");
+                }
+                if let Some(scope) = scope {
+                    let mut report = scope.render(&mut im, selection.as_ref())?;
+                    report["preview"] = json!(base64::encode(photo::jpeg(&im, 87)?));
+                    report["curve"] =
+                        json!(curve.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                    return json(report);
                 }
                 let mut r = reply(
                     "image/jpeg",
