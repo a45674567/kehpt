@@ -11,12 +11,13 @@ from pathlib import Path
 import media
 import review
 import uvicorn
-from playwright.sync_api import sync_playwright
 from store import Vault
 from test_studio import BIN, sample
 
 
 def test():
+    from playwright.sync_api import sync_playwright
+
     with tempfile.TemporaryDirectory() as root:
         parent = Path(root)
         sample(parent)
