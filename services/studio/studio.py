@@ -102,6 +102,14 @@ def main():
     p.add_argument(
         "--role", choices=["viewer", "reviewer", "approver", "staff"], default="viewer"
     )
+    p.add_argument(
+        "--compare",
+        nargs=3,
+        action="append",
+        default=[],
+        metavar=("FILE", "REFERENCE_REV", "REFERENCE_FILE"),
+        help="Allow one additional read-only preview for this item. Repeat to add more.",
+    )
     p.add_argument("--title", default="Kehpt")
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--account")
@@ -180,6 +188,7 @@ def main():
                 a.account,
                 a.original,
                 a.proxy,
+                a.compare,
             )
         case "access":
             result = review.change(v, a.table, a.identifier, a.state == "enable")

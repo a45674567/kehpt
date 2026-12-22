@@ -1,4 +1,4 @@
-"""Loopback review pilot. Grants bind to explicit files in one immutable revision."""
+"""Loopback review pilot. One decision revision and optional read-only comparisons."""
 
 import hashlib
 import hmac
@@ -21,6 +21,20 @@ def password_hash(password, salt):
     ).hex()
 
 
+def indexed(db, rev, fid):
+    row = db.execute(
+        """SELECT r.project,a.info FROM assets a JOIN revisions r ON r.rev=a.rev
+        WHERE a.rev=? AND a.fid=?""",
+        (rev, fid),
+    ).fetchone()
+    info = json.loads(row["info"]) if row else {}
+    require(
+        "render" in info and "artifacts" in info,
+        "Index each selected file before inviting",
+    )
+    return row["project"], info["mode"]
+
+
 def invite(
     vault,
     rev,
@@ -32,6 +46,7 @@ def invite(
     subject=None,
     original=False,
     proxy=False,
+    comparisons=(),
 ):
     require(role in ("viewer", "reviewer", "approver", "staff"), "Invalid role")
     require(0 < hours <= 24 * 90 and 0 < len(brand) <= 100, "Invalid expiry or title")
@@ -44,14 +59,20 @@ def invite(
         scope["issuer"] = config.issuer
         scope["audience"] = config.audience
     with vault.connect() as db:
-        for fid in files:
-            r = db.execute(
-                "SELECT info FROM assets WHERE rev=? AND fid=?", (rev, fid)
-            ).fetchone()
+        targets = {fid: indexed(db, rev, fid) for fid in files}
+        for fid, other_rev, other_fid in comparisons:
             require(
-                r and "render" in json.loads(r[0]) and "artifacts" in json.loads(r[0]),
-                "Index each selected file before inviting",
+                fid in targets and other_rev != rev,
+                "Choose a selected item and another revision",
             )
+            require(
+                indexed(db, other_rev, other_fid) == targets[fid],
+                "Compare the same media type within one project",
+            )
+            refs = scope.setdefault("references", {}).setdefault(fid, [])
+            ref = {"rev": other_rev, "fid": other_fid}
+            require(ref not in refs, "Duplicate comparison")
+            refs.append(ref)
         if subject:
             require(
                 db.execute(
@@ -216,7 +237,7 @@ def app(vault):
     class Note(BaseModel):
         model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
         id: str = Field(pattern="^[0-9a-f]{32}$")
-        kind: Literal["comment", "approve", "changes", "resolve", "reaction"]
+        kind: Literal["comment", "approve", "changes", "resolve", "reopen", "reaction"]
         body: str = Field(max_length=4000)
         start_ms: int = Field(ge=0, le=10**10)
         end_ms: int = Field(ge=0, le=10**10)
@@ -236,6 +257,9 @@ def app(vault):
             (sid, int(time.time()), int(time.time())),
         ).fetchone()
         if not row:
+            deny()
+        # A second tab can replace the shared cookie while this page is open.
+        if req.query_params.get("review", row["id"]) != row["id"]:
             deny()
         grant = dict(row)
         grant.update(json.loads(row["scope"]))
@@ -338,11 +362,12 @@ def app(vault):
                 secure=request.url.scheme == "https",
                 max_age=28800,
             )
-        return {"ok": True}
+        return {"ok": True, "review": row["id"]}
 
     @api.post("/logout")
     def logout(request: Request, response: Response):
         with vault.connect() as db:
+            access(db, request)
             db.execute(
                 "DELETE FROM sessions WHERE token=?",
                 (sha(request.cookies.get("kehpt_session", "").encode()),),
@@ -363,9 +388,13 @@ def app(vault):
                         "name": f"Item {n + 1}",
                         "mode": info["mode"],
                         "wave": info["waveform"],
+                        "references": [
+                            r["rev"] for r in g.get("references", {}).get(fid, [])
+                        ],
                     }
                 )
             return {
+                "review": g["id"],
                 "title": g["brand"],
                 "revision": g["rev"],
                 "role": g["role"],
@@ -373,6 +402,32 @@ def app(vault):
                 "original": g["original"],
                 "proxy": g["proxy"],
             }
+
+    def preview(info, name, *, signing=False):
+        path = vault.root / "renders" / info["render"] / name
+        if not timing.verified(path, info.get("artifacts", {}).get(name)):
+            if signing:
+                raise HTTPException(412, "Check the original and preview")
+            deny()
+        return path
+
+    def playable(info, *, signing=False):
+        return preview(
+            info,
+            "proxy.mp4" if info["mode"] == "video" else "poster.jpg",
+            signing=signing,
+        )
+
+    @api.get("/reference/{fid}/{slot}")
+    def reference(request: Request, fid: str, slot: int):
+        with vault.connect() as db:
+            g = access(db, request, fid)
+            refs = g.get("references", {}).get(fid, [])
+            if not 0 <= slot < len(refs):
+                deny()
+            ref = refs[slot]
+            _, info = asset(db, ref, ref["fid"])
+            return FileResponse(playable(info))
 
     @api.get("/media/{fid}/{kind}")
     def media(request: Request, fid: str, kind: str):
@@ -403,9 +458,7 @@ def app(vault):
             }.get(kind)
             if not name:
                 deny()
-            path = vault.root / "renders" / info["render"] / name
-            if not timing.verified(path, info.get("artifacts", {}).get(name)):
-                deny()
+            path = preview(info, name)
             if kind == "download":
                 audit(db, g["id"], "proxy", fid)
             return FileResponse(path, filename=name if kind == "download" else None)
@@ -434,7 +487,7 @@ def app(vault):
                 g["role"] == "viewer"
                 or (note.internal and not staff)
                 or (
-                    note.kind in ("approve", "changes", "resolve")
+                    note.kind in ("approve", "changes", "resolve", "reopen")
                     and g["role"] not in ("staff", "approver")
                 )
             ):
@@ -458,13 +511,23 @@ def app(vault):
                 x, y, w, h = note.region
                 if not w or not h or x + w > 1.000001 or y + h > 1.000001:
                     raise HTTPException(422, "Invalid region")
+            thread_action = note.kind in ("resolve", "reopen", "reaction")
+            if thread_action and not note.parent:
+                raise HTTPException(422, "Select a comment")
             if note.parent:
                 parent = db.execute(
-                    "SELECT internal FROM notes WHERE id=? AND rev=? AND fid=?",
+                    "SELECT internal,kind,parent FROM notes WHERE id=? AND rev=? AND fid=?",
                     (note.parent, g["rev"], fid),
                 ).fetchone()
                 if not parent or bool(parent[0]) != note.internal:
                     deny()
+                if thread_action and (
+                    parent["kind"] != "comment"
+                    or (note.kind != "reaction" and parent["parent"])
+                ):
+                    raise HTTPException(
+                        422, "Choose a comment or the start of the thread"
+                    )
             payload = (
                 note.id,
                 g["rev"],
@@ -484,6 +547,21 @@ def app(vault):
                 if tuple(prev)[:-1] != payload:
                     raise HTTPException(409, "Event ID already used")
                 return {"id": note.id}
+            if note.kind == "approve":
+                # A cached stream must not let a missing or altered master pass.
+                playable(info, signing=True)
+                if not timing.verified(
+                    vault.folder(g["rev"]) / row["path"], row["digest"]
+                ):
+                    raise HTTPException(412, "Check the original and preview")
+            if note.kind in ("resolve", "reopen"):
+                last = db.execute(
+                    """SELECT kind FROM notes WHERE parent=? AND kind IN ('resolve','reopen')
+                    ORDER BY rowid DESC LIMIT 1""",
+                    (note.parent,),
+                ).fetchone()
+                if bool(last and last["kind"] == "resolve") != (note.kind == "reopen"):
+                    raise HTTPException(409, "Thread changed. Refresh the review.")
             db.execute(
                 "INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (*payload, int(time.time())),

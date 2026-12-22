@@ -6,24 +6,47 @@
 <style>
 :root{color-scheme:light dark;--bg:#f5f6f7;--card:white;--fg:#17292a;--muted:#4c6464;--line:#ced9d9;--accent:#176a5e;--tint:#def4e9}
 @media(prefers-color-scheme:dark){:root{--bg:#141919;--fg:#f4f7f7;--card:#202828;--line:#465453;--accent:#246e61;--muted:#b7c9c7;--tint:#214841}}
-*{box-sizing:border-box}body{background:var(--bg);margin:0;color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{background:var(--bg);margin:0;color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
 main{max-width:1420px;margin:auto;padding:2vw 4vw}header,nav,.controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-header{justify-content:space-between;padding:14px 0}h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:19px;margin-bottom:12px}
+header{justify-content:space-between;padding:14px 0}h1,h2,p{margin:0}h1{font-size:1.5rem}h2{font-size:1.1875rem;margin-bottom:12px}
 small,label{color:var(--muted)}button,input,textarea,select,a{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:9px 13px;max-width:100%}
-button,a,select{cursor:pointer;font-weight:550;font-size:15px;text-decoration:none}
+button,a,select{cursor:pointer;font-weight:550;font-size:.9375rem;text-decoration:none}
 button:hover,a:hover{background:var(--tint)}button.primary{background:var(--accent);color:white}a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #c47419;outline-offset:2px}
 #login{width:min(440px,100%);margin:8vh auto}section,aside{min-width:0}
 form,aside{background:var(--card);border:1px solid var(--line);padding:20px;border-radius:18px}
 input:not([type=checkbox]),textarea{display:block;width:100%;margin:6px 0 12px}textarea{resize:vertical}
 #layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,30%);gap:18px}
-#preview{display:grid;background:#111819;min-height:240px;place-items:center;border-radius:16px;overflow:hidden;margin:14px 0}
+header>div,nav>*{min-width:0;overflow-wrap:anywhere}
+#panes.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#panes{margin:14px 0}#panes>div{min-width:0}
+.paired>div{display:flex;flex-direction:column;gap:8px}
+.paired .screen{flex:1;min-height:150px}
+.caption{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.caption small{font-variant-numeric:tabular-nums}
+#help{display:block;margin:0 0 14px}
+#compare{margin-left:auto}
+#decision{display:block;margin:-6px 0 14px;overflow-wrap:anywhere}
+
+article .controls{gap:6px;margin-top:6px}article p{padding:5px 0}
+article.resolved{background:var(--tint)}
+#notes button:focus-visible{outline-offset:-3px}
+#times{margin-bottom:14px}#times label{flex:1;min-width:6em;max-width:100%}#times input{margin-bottom:0}
+#times button{flex-basis:100%}
+article.activity{padding:4px 0;border:0}article.activity button{border:none;color:var(--muted);font-weight:400;text-align:left}
+button:disabled{cursor:default;opacity:.55}
+#reference:focus-visible{outline:3px solid #c47419}
+#compare{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#compare select{margin:0}
+#referenceMovie,#referenceStill{pointer-events:none}
+@media(max-width:650px){#panes.paired{grid-template-columns:1fr}#compare{margin:0}.paired .screen>*{max-height:32vh}.paired video,.paired img{max-height:32vh}}
+.screen{display:grid;grid-template-columns:minmax(0,1fr);background:#111819;min-height:240px;place-items:center;border-radius:16px;overflow:hidden}
 #frame{position:relative;max-width:100%}video,img{display:block;max-height:68vh;max-width:100%}#wave{width:100%;height:48px}
 #rect{pointer-events:none;border:3px solid #ffc057;position:absolute;box-shadow:0 0 0 1px #252525}
 article{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}article p{white-space:pre-wrap}
-article.reply{margin-left:18px}article.private{border-left:4px solid #d6972b;padding-left:9px}article button{font-size:13px;padding:4px 7px}
-#compose{border:0;border-radius:0;padding:12px 0}#notes{max-height:48vh;overflow:auto}#status{color:var(--muted);min-height:28px;font-size:15px}
+article.reply{margin-left:18px}article.private{border-left:4px solid #d6972b;padding-left:9px}article button{font-size:.875rem;padding:5px 9px;min-height:36px}
+#compose{border:0;border-radius:0;padding:12px 0}#notes{max-height:48vh;overflow:auto}#status{color:var(--muted);min-height:28px;font-size:.9375rem}
 input[type=number]{width:105px}#drawing{position:absolute;inset:0;cursor:crosshair;touch-action:none}
-[hidden]{display:none!important}@media(max-width:850px){#layout{grid-template-columns:1fr}#preview{min-height:130px}aside{padding:14px}}
+[hidden]{display:none!important}@media(max-width:850px){#layout{grid-template-columns:1fr}.screen{min-height:130px}aside{padding:14px}}
 @media(prefers-contrast:more){:root{--muted:var(--fg);--line:var(--fg)}button,textarea{border-width:2px}}
 </style>
 <main>
@@ -32,14 +55,23 @@ input[type=number]{width:105px}#drawing{position:absolute;inset:0;cursor:crossha
 <form id="login"><h2>Open your collection</h2><label>Invitation code<input id="token" type="password" required autocomplete="off"></label><label>Password if required<input type="password" id="password" autocomplete="current-password"></label><button class="primary">Open review</button></form>
 <div id="layout" hidden>
 <section>
-<nav><select id="asset" aria-label="Choose item"></select><button id="prev">Previous</button><button id="next">Next</button></nav>
-<div id="preview"><div id="frame"><video id="movie" controls playsinline hidden></video><img id="still" alt="Review image" hidden><div hidden id="drawing"></div><div id="rect" hidden></div></div></div>
+<nav><select id="asset" aria-label="Choose item"></select><button id="prev">Previous</button><button id="next">Next</button>
+<label id="compare" hidden>Compare<select id="reference" aria-label="Compare with another revision"></select></label></nav>
+<div id="panes">
+<div><div class="caption" id="currentLabel" hidden><strong>Current revision</strong><small id="currentRev"></small></div>
+<div class="screen" id="preview"><div id="frame"><video id="movie" aria-label="Current revision" controls playsinline hidden></video><img id="still" alt="Review image" hidden><div hidden id="drawing"></div><div id="rect" hidden></div></div></div>
+</div>
+<div hidden id="side"><div class="caption"><strong>Reference</strong><small id="otherRev"></small></div>
+<div class="screen"><video id="referenceMovie" aria-label="Muted reference" muted playsinline disablepictureinpicture hidden></video><img id="referenceStill" alt="Reference image" hidden></div></div>
+</div>
+<small id="help" role="status" hidden></small>
 <img id="wave" alt="Audio waveform" hidden>
 <div class="controls"><button id="mark">Mark an area</button><button id="clear">Clear mark</button><a id="download" hidden>Save proxy</a><a id="original" hidden>Download original</a></div>
 </section>
 <aside>
 <header><h2>Feedback</h2><button id="refresh">Refresh</button></header>
-<div id="notes"></div>
+<small id="decision"></small>
+<div id="notes" role="region" aria-label="Feedback history" tabindex="0"></div>
 <form id="compose">
 <p id="replying"></p>
 <label>Comment<textarea id="body" rows="3" maxlength="4000" placeholder="Describe the change"></textarea></label>

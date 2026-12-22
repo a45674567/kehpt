@@ -17,14 +17,14 @@ The [sample clip and captions](../examples/oml-review/Project.ml) demonstrate th
 
 ## Evidence by milestone
 
-The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 17 partial implementations, 10 external gates, 1 open item and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
+The [backlog](KEHPT-OML-BACKLOG.csv) records 11 locally verified items, 16 partial implementations, 10 external gates, 1 open item and 1 discovery item. Local verification means the listed software behavior was observed on this Linux computer. It gives no certification for other platforms, production performance, consent or external adoption.
 
 | Milestone | Evidence obtained | Main remaining release condition |
 |---|---|---|
 | M0 · Repository | Separate Cargo lockfiles, independent kit extraction, native build and local Python source/wheel builds | Rights review, hosted CI and rollback on supported hardware |
 | M1 · Handover | Catalogue identities, concurrent export checks, desktop confirmation, moved media, Unicode mapping and verified resume with missing originals | Removable-drive fault trials, power loss, desktop usability and accessibility |
 | M2 · Find and deliver | Tag approvals, opt-in appearance search, metadata controls, frame maps, interrupted encoding, eight-clip retrieval and SDK trials. Blender 4.3.2 recovered the intended picture and 48,000 matching source audio samples | Labeled production projects, camera codec trials, consented video identity work, Resolve and Lightroom reopening |
-| M3 · Review | Browser comments, marked regions, public and staff scope, password, approval, sign-out, revocation, range requests, offline exit and mock notification | External hosting, policy inheritance, attachments, live provider integration and independent security assessment |
+| M3 · Review | [Paired previews](OML-COMPARISON.md), thread actions, marked regions, public and staff scope, password, approval, sign-out, revocation, range requests, offline exit and mock notification | External hosting, policy inheritance, attachments, live provider integration and independent security assessment |
 | M4 · Storage | Verified local and rclone-alias pulls, byte budget, partial-download retry, isolated backup recovery, generic marker CSV | Live NAS and S3, managed billing, provider multipart faults and editor exchange |
 | M5 · Drive | Read-only mount command planning, isolated cache configuration, HTTP byte ranges and FFmpeg playback | No FUSE device available. Actual mounts, eviction, simultaneous drives, dropped frames and OS tests remain |
 | M6 · Writes and identity | Snapshot conflict retention, stale-head refusal, recovery after interrupted database commit, simulated bearer validation and SCIM account disable | Shared filesystem writes, lock and power-loss trials, live SSO, full SCIM, SAML and operational audits |
@@ -32,15 +32,15 @@ The [backlog](KEHPT-OML-BACKLOG.csv) records 10 locally verified items, 17 parti
 
 ## Local test record
 
-The latest Linux pass ran 51 standalone Python tests, 7 BagIt tests, 9 RO-Crate tests, Studio with ExifTool 13.25 and FFmpeg 7.1.5, the loopback browser review, 17 native integration tests and 106 Python conformance cases. The Rust workspace build, desktop tests, packaging and additional independent reader checks are recorded from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
+The comparison pass ran Studio with ExifTool 13.25 and FFmpeg 7.1.5 and the loopback browser review on Linux. The preceding pass also ran 51 standalone Python tests, 7 BagIt tests, 9 RO-Crate tests, 17 native integration tests and 106 Python conformance cases. The Rust workspace build, desktop tests, packaging and additional independent reader checks are recorded from the earlier pilot. Counts overlap where implementations consume the same fixtures. All tests used controlled fixtures or temporary directories.
 
 | Check | Observed result |
 |---|---|
 | Rust workspace including native CLI and desktop | 211 passed, 19 ignored by the existing configuration. Native build, desktop engine pairing and Clippy with warnings denied passed |
 | Native gather and job integration | 5 gather, 5 direct album and 7 native tests passed. Coverage includes old catalogue upgrades, rescans, wrong bytes with matching size and time, concurrent exports, stale approvals, recovery and missing dependencies |
-| Optional service | 25 tests passed. Includes tag review, appearance expiry and withdrawal, timestamp-preserving recovery, embedded metadata conflicts, field approval, variable-rate frame lookup, interrupted encoding, cache integrity, search ranking, identity, backup, revocation and rclone alias |
+| Optional service | 29 tests passed. Includes restricted comparisons, changed masters, stale tabs, thread visibility, tag review, appearance expiry and withdrawal, timestamp-preserving recovery, embedded metadata conflicts, field approval, variable-rate frame lookup, interrupted encoding, cache integrity, search ranking, identity, backup, revocation and rclone alias |
 | Search evaluation | [Four queries on eight synthetic clips](OML-MEDIA.md) with 20 repetitions per query. Mean precision at five was 1.00 after the text ranking fix. See [raw counts and latencies](OML-SEARCH-CHECKS.json) |
-| Browser | Chromium at 390 and 1,280 pixels tested media loading, comment, approval and sign-out with light/high-contrast and dark profiles |
+| Browser | Chromium at 390, 800 and 1,280 pixels tested paired video playback, seek, thread persistence, account switching, approval and sign-out with high contrast, doubled text and dark mode |
 | Standalone OML | Python conformance 106/106. Node and C++ 85/85 each. Rust 3/3. Four readers agreed across 95 exchange fixtures and 40 rewrite routes |
 | Additional OML checks | 51 Python tests including five SDK tests, 4 rehearsals, 10 legacy, 9 RO-Crate, 7 BagIt, 7 MHL and 18 annex tests passed. DataLad 1.8.0 integration reported corrupt import and overwrite blocked |
 | Packaging | The Python wheel omits OML and the workspace. The source distribution includes the required Rust dependency. The app links that library. All publication rights remain subject to review |
