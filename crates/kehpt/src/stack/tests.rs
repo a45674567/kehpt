@@ -267,3 +267,22 @@ fn focus_avoids_resampling_identity_plain_translation_and_uncertain_scale() {
     }
     assert!(breathing(&flat, &other).is_none());
 }
+
+#[test]
+fn faint_motion_fringes_at_tile_seams_follow_the_reference() {
+    let still = Rgb32FImage::from_pixel(260, 32, Rgb([0.2; 3]));
+    let mut moving = Rgb32FImage::from_pixel(260, 32, Rgb([0.4; 3]));
+    // Points at 127 and 129 pass the ordinary sensor-noise threshold.
+    // Their shared neighbour is a clearly moving object.
+    for x in [127, 129] {
+        moving.put_pixel(x, 12, Rgb([0.45; 3]));
+    }
+    moving.put_pixel(128, 12, Rgb([0.95; 3]));
+    let frames = [still, moving];
+    for mode in ["hdr", "fusion"] {
+        let result = tripod(&frames, mode, &[0., 1.]).unwrap();
+        for x in 127..=129 {
+            close(result.get_pixel(x, 12).0, [0.2; 3]);
+        }
+    }
+}

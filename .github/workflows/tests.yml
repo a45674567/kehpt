@@ -29,6 +29,13 @@ jobs:
         run: |
           cargo test --locked --release --workspace
           cargo clippy --locked --release --workspace --all-targets -- -D warnings
+      - name: Check repeatable search results at 100k and one million assets
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          for n in 100000 1000000; do
+            KEHPT_BENCH_ASSETS="$n" cargo test --locked --offline --release -p kehpt --bin kehpt models::seeded_catalogue_latency -- --ignored --exact --nocapture
+          done
       - name: Stage application, checksum and licenses
         shell: bash
         run: bash tools/package_native.sh

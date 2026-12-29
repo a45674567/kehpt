@@ -219,22 +219,43 @@ fn compact_bytes(values: &[f32]) -> Vec<u8> {
         .collect()
 }
 
-fn vector(blob: &[u8]) -> Result<Vec<f32>> {
+// SQLite blobs need not be aligned. Copy into a fixed local array, then
+// use half's hardware-accelerated slice conversion where the CPU supports it.
+// Keep the original reduction and division order so ties stay reproducible.
+fn vector(blob: &[u8]) -> Result<[f32; 512]> {
+    use half::slice::{HalfBitsSliceExt, HalfFloatSliceExt};
+    let mut out = [0.; 512];
     match blob.len() {
-        1024 => Ok(blob
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&c| half::f16::from_le_bytes(c).to_f32())
-            .collect()),
-        2048 => Ok(blob
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&c| f32::from_le_bytes(c))
-            .collect()),
+        1024 => {
+            let mut bits = [0_u16; 512];
+            bytemuck::cast_slice_mut(&mut bits).copy_from_slice(blob);
+            #[cfg(target_endian = "big")]
+            for v in &mut bits {
+                *v = u16::from_le(*v);
+            }
+            bits.reinterpret_cast::<half::f16>()
+                .convert_to_f32_slice(&mut out);
+        }
+        2048 => {
+            bytemuck::cast_slice_mut(&mut out).copy_from_slice(blob);
+            #[cfg(target_endian = "big")]
+            for v in &mut out {
+                *v = f32::from_bits(u32::from_le(v.to_bits()));
+            }
+        }
         _ => anyhow::bail!("Invalid visual index entry. Index this drive again."),
     }
+    Ok(out)
+}
+
+fn rank_blob(base: &[f32], blob: &[u8]) -> Result<f32> {
+    let mut values = vector(blob)?;
+    let n = values.iter().map(|x| x * x).sum::<f32>().sqrt();
+    ensure!(n.is_finite() && n > 1e-8, "Bad CLIP output");
+    for v in &mut values {
+        *v /= n;
+    }
+    Ok(similarity(base, &values))
 }
 
 fn store(conn: &Connection, id: i64, preview: &str, values: &[f32]) -> Result<usize> {
@@ -473,10 +494,7 @@ pub fn rank(
         move |ctx| {
             let clock = counters.as_ref().map(|_| std::time::Instant::now());
             let blob = ctx.get_raw(0).as_blob()?;
-            let values = vector(blob)
-                .and_then(|v| normalized(&v))
-                .map_err(|_| rusqlite::Error::InvalidQuery)?;
-            let score = similarity(&base, &values) as f64;
+            let score = rank_blob(&base, blob).map_err(|_| rusqlite::Error::InvalidQuery)? as f64;
             if let (Some((calls, ns)), Some(clock)) = (&counters, clock) {
                 use std::sync::atomic::Ordering::Relaxed;
                 calls.fetch_add(1, Relaxed);
@@ -768,6 +786,36 @@ mod search_tests {
         assert!(compose(None, "", "boats", |_| unreachable!()).is_err());
         assert!(compose(None, "Sea", "sea", |_| unreachable!()).is_err());
         assert!(compose(None, "sea", &"a".repeat(501), |_| unreachable!()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn direct_scoring_matches_legacy_rounding_for_unaligned_both_precisions() -> Result<()> {
+        let src: Vec<f32> = (0..512).map(|i| (i as f32 - 234.0) / 371.).collect();
+        let query = normalized(&src)?;
+        for half_precision in [false, true] {
+            let mut bytes = vec![0];
+            let mut decoded = vec![];
+            for &v in &src {
+                if half_precision {
+                    let item = half::f16::from_f32(v);
+                    bytes.extend(item.to_le_bytes());
+                    decoded.push(item.to_f32());
+                } else {
+                    bytes.extend(v.to_le_bytes());
+                    decoded.push(v);
+                }
+            }
+            let expected = similarity(&query, &normalized(&decoded)?);
+            assert_eq!(
+                rank_blob(&query, &bytes[1..])?.to_bits(),
+                expected.to_bits()
+            );
+        }
+        for len in [0, 1, 1024, 2048] {
+            assert!(rank_blob(&query, &vec![0; len]).is_err());
+            assert!(rank_blob(&query, &vec![255; len]).is_err());
+        }
         Ok(())
     }
 

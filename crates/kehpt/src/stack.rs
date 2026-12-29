@@ -102,6 +102,26 @@ fn estimate_ratio(reference: &Rgb32FImage, frame: &Frame<'_>) -> f32 {
     *ratios.select_nth_unstable_by(middle, f32::total_cmp).1
 }
 
+// A semi-transparent fringe next to a moving subject may agree within
+// sensor noise even though its neighbour clearly moved. Only compare the
+// overlapping pixels and continue to predict per-channel clipping.
+fn moving_edge(reference: &Rgb32FImage, frame: &Frame<'_>, x: u32, y: u32) -> bool {
+    [
+        (x.saturating_sub(1), y),
+        (x + 1, y),
+        (x, y.saturating_sub(1)),
+        (x, y + 1),
+    ]
+    .into_iter()
+    .any(|(u, v)| {
+        u < reference.width()
+            && v < reference.height()
+            && frame
+                .sample(u, v)
+                .is_some_and(|other| !frame.agrees(reference.get_pixel(u, v).0, other))
+    })
+}
+
 fn hdr(frames: &[Frame<'_>], x: u32, y: u32) -> Pixel {
     let reference = frames[0].image.get_pixel(x, y).0;
     let mut sum = [0.; 3];
@@ -111,7 +131,9 @@ fn hdr(frames: &[Frame<'_>], x: u32, y: u32) -> Pixel {
         let Some(rgb) = frame.sample(x, y) else {
             continue;
         };
-        if index != 0 && !frame.agrees(reference, rgb) {
+        if index != 0
+            && (!frame.agrees(reference, rgb) || moving_edge(frames[0].image, frame, x, y))
+        {
             continue;
         }
         // Sensor clipping is channel-specific. Retain usable green and blue

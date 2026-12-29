@@ -154,8 +154,10 @@ fn tile(frames: &[Frame<'_>], left: usize, top: usize) -> Layer {
         coarse = Some(layer);
     }
     let mut result = coarse.expect("fusion always includes a base layer");
-    for (i, motion) in moving.into_iter().enumerate() {
-        if motion {
+    // Expand the motion mask by one pixel into mixed foreground edges.
+    // The surrounding halo provides the neighbours even at tile boundaries.
+    for i in SIDE..moving.len() - SIDE {
+        if moving[i] || moving[i - 1] || moving[i + 1] || moving[i - SIDE] || moving[i + SIDE] {
             let reference = reference.get_pixel(x(i), y(i)).0;
             result.data[i][..3].copy_from_slice(&reference);
         }
