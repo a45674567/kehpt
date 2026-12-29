@@ -222,6 +222,7 @@
     <button class="flat filter-btn" aria-pressed="false" data-filter="maybe" onclick="setFilter('maybe')">Maybe <span id="stat-maybe"></span></button>
     <button class="flat filter-btn" aria-pressed="false" data-filter="rejected" onclick="setFilter('rejected')">Rejected <span id="stat-rejected"></span></button>
     <button class="flat filter-btn" aria-pressed="false" data-filter="uncertain" onclick="setFilter('uncertain')">Uncertain <span id="stat-uncertain"></span></button>
+    <button hidden class="flat filter-btn" aria-pressed="false" data-filter="attention" onclick="setFilter('attention')" title="Check possible blinks, weak picks and promising alternatives">Second Look <span id="stat-attention"></span></button>
     <button hidden class="flat filter-btn" aria-pressed="false" data-filter="brackets" onclick="setFilter('brackets')">Brackets <span id="stat-brackets"></span></button>
   </div>
   <div class="options">
@@ -436,6 +437,7 @@ async function loadProject() {
     for (const members of groups.values()) {
       members.sort((a,b)=>a.bracket_size ? a.bracket_ev-b.bracket_ev : (a.capture_ts||0)-(b.capture_ts||0));
     }
+    document.querySelector('[data-filter="attention"]').hidden=!sels.some(i=>i.review_hint);
     const brackets=sels.filter(i=>i.bracket_size).length;
     document.getElementById('stat-brackets').textContent=brackets;
     document.querySelector('[data-filter="brackets"]').hidden=!brackets;
@@ -478,6 +480,7 @@ function applyFilterAndSort() {
   if (currentFilter === 'kept')     imgs = imgs.filter(i => i.selected);
   if (currentFilter === 'rejected') imgs = imgs.filter(i => !i.selected && !i.maybe);
   if (currentFilter === 'maybe')    imgs = imgs.filter(i => i.maybe);
+  if (currentFilter === 'attention') imgs = imgs.filter(i => i.review_hint);
   if (currentFilter === 'uncertain') imgs = imgs.filter(i => (i.ai_confidence || 0) < 0.65);
   if (minStars > 0) imgs = imgs.filter(i => (i.star || 0) >= minStars);
 
@@ -506,6 +509,7 @@ function fillCard(card){
   if(card.firstChild)return;
   const img=filteredImages[Number(card.dataset.idx)];
   const q=img.composite||0;
+  const caption=currentFilter==='attention'?img.review_hint.label:bracketLabel(img)||'Quality '+Math.round(q*100)+'%';
   const decision=img.selected?'Kept':img.maybe?'Maybe':'Rejected';
   const size=groups.get(img.group_id)?.length||1;
   card.innerHTML=`
@@ -517,7 +521,7 @@ function fillCard(card){
       <div class="card-info">
         <div class="card-name" title="${esc(img.filename)}${img.paired_jpeg ? ' + '+esc(img.paired_jpeg) : ''}">${img.paired_jpeg ? 'RAW+JPEG · ' : ''}${esc(img.filename)}</div>
         <span class="decision">${img.human_override?'Manual · ':''}${decision}</span>
-        <span class="card-caption">${img.bracket_size?esc(bracketLabel(img)):'Quality '+Math.round(q*100)+'%'}</span>
+        <span class="card-caption" title="${esc(img.review_hint?.detail||caption)}">${esc(caption)}</span>
         <span class="card-group">${img.blink_flag?'Blink':''} ${size>1?'<svg class="icon" aria-hidden="true"><use href="#i-burst"/></svg> '+size:''}</span>
         <div class="stars" aria-label="${img.star||0} stars">${starsHtml(img.star)}</div>
         <div class="card-actions">
@@ -535,6 +539,7 @@ function renderGrid(imgs) {
   const grid = document.getElementById('grid');
   document.getElementById('showing').textContent=imgs.length+' of '+allImages.length+' photos';
   document.getElementById('stat-all').textContent=allImages.length;
+  document.getElementById('stat-attention').textContent=allImages.filter(i=>i.review_hint).length;
   document.getElementById('stat-uncertain').textContent=allImages.filter(i=>(i.ai_confidence||0)<.65).length;
   document.querySelectorAll('.filter-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===currentFilter)));
   if (!imgs.some(i=>i.id===activeId)) activeId=imgs[0]?.id;
@@ -748,7 +753,7 @@ function renderLightbox() {
     <div><strong>${best?'Best in Group':'Photo Quality'}</strong><span id="lb-reason"></span></div>
     ${metrics(img)}
     ${img.face_count||img.blink_flag?`<div class="face-details">${img.face_count||0} faces · ${img.blink_flag?'Blink detected':'No blink detected'}</div>`:''}`;
-  document.getElementById('lb-reason').textContent=[reason,bracketLabel(img),img.variation?'Separate burst · '+img.variation+' change':''].filter(Boolean).join(' · ');
+  document.getElementById('lb-reason').textContent=[img.review_hint?.detail,img.human_override?'Manually reviewed':reason,bracketLabel(img),img.variation?'Separate burst · '+img.variation+' change':''].filter(Boolean).join(' · ');
   document.getElementById('survey-button').hidden=!burst;
   document.getElementById('burst').hidden=!burst;
   const start=Math.max(0,Math.min(members.indexOf(img)-1,members.length-3));
@@ -813,6 +818,10 @@ function applyDecision(imageId, selected, star) {
   img.selected = selected;
   img.maybe = false;
   img.human_override = true;
+  delete img.review_hint;
+  for(const peer of groups.get(img.group_id)||[]) {
+    if(peer.review_hint?.compared_to===img.id) delete peer.review_hint;
+  }
   img.pick_flag = selected ? 'pick' : 'reject';
   if (star !== undefined && star !== null) img.star = star;
 }

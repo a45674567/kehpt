@@ -69,50 +69,76 @@ impl Matte {
 // Mark only confident, uniform neighbourhoods as known. The matting
 // model can change the uncertain band but cannot overwrite known regions.
 fn trimap(alpha: &GrayImage) -> GrayImage {
+    // Try the original six-pixel band first. A narrow subject may have no
+    // known interior at that width. Retain a minimum 5x5 region of evidence.
     let (w, h) = alpha.dimensions();
-    GrayImage::from_fn(w, h, |x, y| {
-        let (mut lo, mut hi) = (255, 0);
-        for j in y.saturating_sub(6)..(y + 7).min(h) {
-            for i in x.saturating_sub(6)..(x + 7).min(w) {
-                let t = alpha[(i, j)][0];
-                lo = lo.min(t);
-                hi = hi.max(t);
-            }
+    let mut hint = GrayImage::new(w, h);
+    for radius in [6, 3, 2] {
+        // Separable min/max classification, identical to the square filter.
+        let row = GrayImage::from_fn(w, h, |x, y| {
+            classify((x.saturating_sub(radius)..(x + radius + 1).min(w)).map(|i| alpha[(i, y)][0]))
+        });
+        for (x, y, p) in hint.enumerate_pixels_mut() {
+            *p = classify(
+                (y.saturating_sub(radius)..(y + radius + 1).min(h)).map(|j| row[(x, j)][0]),
+            );
         }
-        Luma([if lo >= 240 {
-            255
-        } else if hi <= 15 {
-            0
-        } else {
-            128
-        }])
-    })
+        if hint.as_raw().contains(&0) && hint.as_raw().contains(&255) {
+            break;
+        }
+    }
+    hint
 }
 
-pub fn generate(photo: &RgbImage, selected: Option<&Gradient>) -> Result<Matte> {
+fn classify(values: impl Iterator<Item = u8>) -> Luma<u8> {
+    let (lo, hi) = values.fold((255u8, 0u8), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    Luma([if lo >= 240 {
+        255
+    } else if hi <= 15 {
+        0
+    } else {
+        128
+    }])
+}
+
+pub fn generate(photo: &RgbImage, selected: Option<&Gradient>, fine_edges: bool) -> Result<Matte> {
     let (w, h) = photo.dimensions();
     ensure!(w > 0 && h > 0, "Empty photo");
     let fit = |s: u32| 32 * ((s as f32 / w.max(h) as f32 * 16.).round() as u32).max(1);
     let (w, h) = (fit(w), fit(h));
-    let size = check_size(w, h)?;
+    check_size(w, h)?;
     let rgb = resize(photo, w, h, Triangle);
+    let mask = if let Some(layer) = selected {
+        gradient::coverage(rgb.clone(), layer)?
+    } else {
+        // The BiRefNet process exits before ViTMatte allocates its weights.
+        run_worker(&rgb, None)?
+    };
+    let output = if selected.is_some() || fine_edges {
+        let hint = trimap(&mask);
+        ensure!(
+            hint.as_raw().contains(&0) && hint.as_raw().contains(&255),
+            "Mark larger areas inside and outside the subject before refining."
+        );
+        run_worker(&rgb, Some(hint))?
+    } else {
+        mask
+    };
+    Matte::pack(w, h, output.as_raw())
+}
+
+fn run_worker(rgb: &RgbImage, hint: Option<GrayImage>) -> Result<GrayImage> {
+    let (w, h) = rgb.dimensions();
+    let size = check_size(w, h)?;
     let mut input = Vec::with_capacity(8 + size * 4);
     input.extend(w.to_le_bytes());
     input.extend(h.to_le_bytes());
     input.extend(rgb.as_raw());
     let mut cmd = Command::new(std::env::current_exe()?);
     cmd.arg("mask-worker");
-    if let Some(layer) = selected {
-        let mask = gradient::coverage(rgb, layer)?;
-        let hint = trimap(&mask);
-        ensure!(
-            hint.as_raw().contains(&0) && hint.as_raw().contains(&255),
-            "Mark larger areas inside and outside the subject before refining."
-        );
+    let name = if let Some(hint) = hint {
         input.extend(hint.into_raw());
         cmd.arg("--refine");
-    }
-    let name = if selected.is_some() {
         "ViTMatte"
     } else {
         "BiRefNet"
@@ -123,7 +149,7 @@ pub fn generate(photo: &RgbImage, selected: Option<&Gradient>) -> Result<Matte> 
         alpha.iter().any(|a| *a >= 128) && alpha.iter().any(|a| *a < 128),
         "No distinct subject found. Try a guided subject mask."
     );
-    Matte::pack(w, h, &alpha)
+    GrayImage::from_raw(w, h, alpha).context("Incomplete subject mask")
 }
 
 pub fn preflight(refine: bool) -> Result<()> {
@@ -285,6 +311,25 @@ mod tests {
         ] {
             assert_eq!(hint[(x, y)][0], v);
         }
+    }
+
+    #[test]
+    fn narrow_subjects_keep_known_cores_without_promoting_translucent_pixels() {
+        for width in [5, 8, 12] {
+            let mask = GrayImage::from_fn(64, 32, |x, _| {
+                Luma([if (20..20 + width).contains(&x) {
+                    255
+                } else {
+                    0
+                }])
+            });
+            let hint = trimap(&mask);
+            assert_eq!(hint[(20 + width / 2, 10)][0], 255);
+            assert_eq!(hint[(20, 10)][0], 128);
+            assert_eq!(hint[(8, 10)][0], 0);
+        }
+        let soft = GrayImage::from_pixel(32, 32, Luma([190]));
+        assert!(trimap(&soft).as_raw().iter().all(|&p| p == 128));
     }
 
     #[test]

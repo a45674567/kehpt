@@ -66,7 +66,10 @@ async function editor(page) {
     for (let y = 0; y < 352; y++) alpha.fill(opacity, y * 512 + 190, y * 512 + 322);
     return { width: 512, height: 352, zlib: require('node:zlib').deflateSync(alpha).toString('base64') };
   };
-  await page.route('**/edit/1/select-subject', route => route.fulfill({json: {matte: matte(255)}}));
+  await page.route('**/edit/1/select-subject', route => {
+    const fine = route.request().postDataJSON().fine_edges;
+    return route.fulfill({json: {matte: matte(fine ? 145 : 255)}});
+  });
   await page.route('**/edit/1/refine-matte', route => {
     const data = route.request().postDataJSON();
     assert.equal(data.layer, 0);
@@ -84,6 +87,14 @@ async function editor(page) {
   await page.click('#undo');
   await ready();
   assert.deepEqual(await pixels(), auto);
+  await page.click('#undo');
+  await ready();
+  assert.ok(await page.isHidden('#gradient-tools'));
+  await page.check('#auto-fine-edges');
+  await page.click('#select-subject');
+  await page.waitForSelector('#refine-matte:enabled');
+  await ready();
+  assert.ok(Math.abs((await pixels())[1][0] - 145) < 4);
   await page.click('#undo');
   await ready();
   assert.ok(await page.isHidden('#gradient-tools'));
@@ -414,6 +425,26 @@ async function brackets(page) {
   console.log('Passed bracket filter, dark-to-light survey, original crops, navigation and rating');
 }
 
+async function secondLook(page) {
+  fs.mkdirSync(path.join(cwd, 'soft'));
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
+    'color=c=gray:size=320x240', '-frames:v', '1', 'soft/blank.jpg'], options);
+  execFileSync(app, ['cull', 'soft', '--count', '1', '--no-export'], options);
+  await page.goto(await serve('review', 'soft'));
+  await page.click('[data-filter="attention"]');
+  assert.equal(await page.innerText('#stat-attention'), '1');
+  assert.equal(await page.innerText('.card-caption'), 'Check focus');
+  await page.locator('.card').press('Enter');
+  await page.waitForSelector('#lb-reason:visible');
+  assert.match(await page.innerText('#lb-reason'), /Low sharpness/);
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => document.querySelector('#stat-attention').textContent === '0');
+  await page.reload();
+  await page.waitForSelector('.card-name');
+  assert.equal(await page.isVisible('[data-filter="attention"]'), false);
+  console.log('Passed Second Look, focus explanation and saved manual decision');
+}
+
 // Four-frame bursts on disk. Exercise the real selections and preview endpoints.
 async function largeReview(page) {
   const count = 4000;
@@ -557,6 +588,7 @@ async function main() {
     });
     await editor(page);
     await brackets(page);
+    await secondLook(page);
     await largeReview(page);
     await compareCopies(page);
     await playback(page);

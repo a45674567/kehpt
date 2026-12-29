@@ -1,3 +1,4 @@
+mod attention;
 use crate::{
     cull, edit, photo,
     retouch::{backdrop, gradient},
@@ -428,7 +429,9 @@ pub fn review(
                 let mut list = vec![];
                 let sets = crate::brackets::read(&conn)?;
                 let variations = meta(&conn, "variation_groups:v1")?;
-                for mut r in selections(&conn)? {
+                let mut images = selections(&conn)?;
+                attention::annotate(&mut images);
+                for mut r in images {
                     if let Some(reason) = variations
                         .get(r["group_id"].to_string())
                         .and_then(Value::as_str)
@@ -448,6 +451,7 @@ pub fn review(
                             Some("kept") => !kept,
                             Some("maybe") => !maybe(&r),
                             Some("rejected") => kept || maybe(&r),
+                            Some("attention") => r["review_hint"].is_null(),
                             Some("uncertain") => number(&r["ai_confidence"]) >= 0.65,
                             _ => false,
                         }
@@ -710,11 +714,15 @@ pub fn review(
                     } else {
                         None
                     };
+                    let fine_edges = !refine && data["fine_edges"] == true;
                     let slot = mask_slot.clone();
                     return Ok(self::background(move || {
                         let _slot = slot;
                         crate::matte::preflight(refine)?;
-                        let result = crate::matte::generate(&im, layer.as_ref())?;
+                        if fine_edges {
+                            crate::matte::preflight(true)?;
+                        }
+                        let result = crate::matte::generate(&im, layer.as_ref(), fine_edges)?;
                         if stamp(&p)? != (n, t) || digest(&p)? != hash {
                             return problem(409, "Original changed. Reload the editor.");
                         }

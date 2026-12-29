@@ -313,6 +313,7 @@ input[type=range]:disabled{cursor:default}
 <button id="select-subject" title="Find the foreground with the optional local BiRefNet model">
 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7V3h5m6 0h5v4m0 6v4h-5m-6 0H2v-4"/><circle cx="10" cy="10" r="4"/></svg>
 Select subject automatically</button>
+<label class="row"><input type="checkbox" id="auto-fine-edges"> Refine hair and soft edges with ViTMatte</label>
 <p id="mask-status" role="status" aria-live="polite"></p>
 <div class="row"><button id="add-subject">+ Subject</button><button id="add-brush">+ Brush</button></div>
 <div class="row"><button id="add-linear">+ Linear</button><button id="add-radial">+ Radial</button></div>
@@ -566,6 +567,7 @@ function gradientControls(){
   for(const item of document.querySelectorAll('#gradient-tools button,#gradient-tools input,#layer'))item.disabled=lock;
   penControls(lock);
   el('select-subject').disabled=lock||!ready||waiting||gradients.length>=8||!!drawing||!!pen;
+  el('auto-fine-edges').disabled=el('select-subject').disabled;
   el('refine-matte').hidden=!g||!['subject','matte','brush'].includes(g.shape);
   el('refine-matte').disabled=lock||!ready||waiting||!!drawing||!!pen;
   if(!g)return;
@@ -640,7 +642,7 @@ async function createMatte(refine){
   const original=gradients[layer];
   busy=true;refresh();
   status.classList.remove('error');
-  status.textContent=refine?'Refining edges locally…':'Looking for a subject on this computer…';
+  status.textContent=refine?'Refining edges locally…':el('auto-fine-edges').checked?'Selecting and refining locally…':'Looking for a subject on this computer…';
   try{
     const response=await request(refine?'refine-matte':'select-subject',values());
     const {matte}=await response.json();
@@ -1099,6 +1101,7 @@ async function request(action,settings,analysis,snapshot){
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({settings,scope:analysis,snapshot,
       layer:action==='refine-matte'?layer:undefined,
+      fine_edges:action==='select-subject'?el('auto-fine-edges').checked:undefined,
       gradients:state.gradients?(settings===state.defaults?[]:gradients):undefined,
       inspect_gradient:inspect&&action==='preview'&&settings!==state.defaults?layer:undefined,
       backdrop:state.spots?(settings===state.defaults?null:background):undefined,
