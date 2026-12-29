@@ -11,6 +11,7 @@ use std::{
 
 mod assistant;
 mod canvas;
+mod film;
 mod theme;
 mod workspace;
 use theme::{action, choice, label, note};
@@ -101,6 +102,9 @@ fn run(
 }
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
+    if let Some(text) = film::summary(v) {
+        return Ok(text);
+    }
     if let Some(text) = oml::summary(v) {
         return Ok(text);
     }
@@ -440,6 +444,7 @@ struct Workspace {
 
     strip: strip::Strip,
     studio: studio::Studio,
+    film: film::Film,
     page: usize,
     shoot: String,
     editor: String,
@@ -695,6 +700,7 @@ impl Workspace {
             task: String::new(),
             strip: Default::default(),
             studio: Default::default(),
+            film: Default::default(),
             page: 3,
             shoot: String::new(),
             editor: String::new(),
@@ -812,13 +818,17 @@ impl Workspace {
             self.stopped = result.is_err()
                 && matches!(
                     self.task.as_str(),
-                    "import" | "verify-import" | "oml" | "library"
+                    "import" | "verify-import" | "oml" | "library" | "film"
                 )
                 && self
                     .progress
                     .as_ref()
                     .is_some_and(progress::Progress::stopped);
             self.error = result.is_err() && !self.stopped;
+            if self.task == "film" {
+                self.film
+                    .finish(ctx, result.as_ref().ok().map(|view| &view.data));
+            }
             if self.task == "import" {
                 let data = result.as_ref().ok().map(|view| &view.data);
                 self.strip
@@ -916,7 +926,7 @@ impl Workspace {
         let has = self.strip.kept.is_some_and(|n| n > 0);
         label(ui, "Format");
         ui.horizontal_wrapped(|ui| {
-            for (i, name) in ["JPEGs", "Proof Gallery", "Originals", "Video"]
+            for (i, name) in ["JPEGs", "Proof Gallery", "Originals", "Video", "Film"]
                 .into_iter()
                 .enumerate()
             {
@@ -926,6 +936,12 @@ impl Workspace {
             }
         });
         ui.add_space(3.);
+        if self.format == 4 {
+            if let Some(args) = self.film.controls(ui, &shoot, &mut self.search.tools) {
+                self.launch(&args.iter().map(String::as_str).collect::<Vec<_>>(), false);
+            }
+            return;
+        }
         folder(ui, "Destination", &mut self.dest);
         if self.format != 3 {
             note(

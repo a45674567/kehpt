@@ -9,14 +9,27 @@ pub struct Tools {
     whisper: Option<PathBuf>,
     ffmpeg: Option<PathBuf>,
     probe: Option<PathBuf>,
+    bloodshot: Option<PathBuf>,
 }
 
 impl Tools {
+    pub fn film(&mut self, ui: &mut Ui) {
+        picker(ui, "FFmpeg", &mut self.ffmpeg);
+        picker(ui, "Bloodshot CLI", &mut self.bloodshot);
+    }
     pub fn choose_onnx(&mut self, ui: &mut Ui) {
         picker(ui, "ONNX Runtime library", &mut self.onnx);
     }
     pub fn command(&self, args: &[String]) -> io::Result<Command> {
         let mut cmd = engine()?;
+        if args.first().is_some_and(|arg| arg == "film") {
+            if let Some(path) = &self.bloodshot {
+                cmd.env("KEHPT_BLOODSHOT", path);
+            }
+            if let Some(path) = &self.ffmpeg {
+                cmd.env("KEHPT_FFMPEG", path);
+            }
+        }
         if matches!(args.first().map(String::as_str), Some("library" | "video")) {
             for (key, file) in [
                 ("ORT_DYLIB_PATH", &self.onnx),

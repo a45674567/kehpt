@@ -28,6 +28,10 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 
 **Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
+## On main
+
+[**Deliver → Film**](docs/FILM.md) turns your keepers into an editable Bloodshot timeline. Preview a frame, animate a slow zoom, dissolve between shots and export an MP4 or ProRes movie with an optional recording. Movie export needs FFmpeg. The optional Bloodshot CLI can also cut linked footage and apply timeline edits. Build from source to try Film before the next release.
+
 ## New in RC 9
 
 - **Develop** keeps named snapshots and offers mask-specific scopes, focus peaking and clipping warnings. Name a mask and adjust warmth, tint or opacity.

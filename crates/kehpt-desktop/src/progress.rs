@@ -39,6 +39,7 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop between files before publication",
             ),
+            "film" => ("KEHPT_IMPORT_CANCEL", "Stop before publishing the film"),
             "studio" => ("KEHPT_STUDIO_CANCEL", "Stop at the next safe point"),
             "import" if !check => (
                 "KEHPT_IMPORT_CANCEL",
@@ -119,6 +120,11 @@ impl Progress {
             ("gallery", _) => "Building proof gallery",
             ("copy-picks", _) => "Copying selected originals",
             ("develop", _) => "Rendering selected photos",
+            ("film", "sheet") => "Building contact sheet",
+            ("film", "still") => "Preparing frame",
+            ("film", "render") => "Rendering movie",
+            ("film", "check") => "Checking film",
+            ("film", _) => "Creating timeline",
             ("video", _) => "Rendering review video",
             ("quote", _) => "Preparing quote",
             ("studio", _) if args.iter().any(|arg| arg == "--preview") => {

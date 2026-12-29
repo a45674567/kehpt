@@ -1718,3 +1718,125 @@ fn selective_import_preserves_pairs_and_resume_destinations() {
         original
     );
 }
+
+#[test]
+fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
+    let tmp = fixture(4);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let db = Connection::open(t.join("shoot/.kehpt.db")).unwrap();
+    db.execute_batch("UPDATE selections SET selected=image_id%2, star=5*(image_id%2);")
+        .unwrap();
+    for forbidden in [
+        &["film", "create", "shoot", "shoot/out"][..],
+        &["film", "create", "shoot", "cut", "--order", "2"],
+        &["film", "create", "shoot", "cut", "--size", "127x72"],
+        &["film", "create", "shoot", "cut", "--dissolve", "500"],
+    ] {
+        assert!(!invoke(t, forbidden).status.success());
+    }
+    assert!(!t.join("cut").exists());
+    let create = [
+        "film",
+        "create",
+        "shoot",
+        "cut",
+        "--min-stars",
+        "5",
+        "--order",
+        "3,1",
+        "--size",
+        "128x72",
+        "--seconds",
+        "1",
+        "--fps",
+        "12",
+        "--zoom",
+        "5",
+        "--dissolve",
+        "4",
+    ];
+    let made = run(t, &create);
+    assert_eq!(made["clips"], 2);
+    assert_eq!(made["frames"], 20);
+    assert!(!invoke(t, &create).status.success());
+    let p = "cut/film.json";
+    let project = fs::read_to_string(t.join(p)).unwrap();
+    assert!(!project.contains("shoot"));
+    let check = run(t, &["film", "check", p]);
+    assert_eq!(check["checksums"], true);
+    let a = run(t, &["film", "still", p, "a.png", "--at", "10"]);
+    run(t, &["film", "still", p, "b.png", "--at", "0"]);
+    let b = run(t, &["film", "still", p, "c.png", "--at", "10"]);
+    assert_eq!(a["sha256"], b["sha256"]);
+    assert!(!invoke(t, &["film", "still", p, "a.png"]).status.success());
+    assert!(!invoke(t, &["film", "still", p, "end.png", "--at", "20"])
+        .status
+        .success());
+    assert!(!t.join("end.png").exists());
+    let original = t.join("cut/media/photo1.png");
+    fs::copy(t.join("cut/media/photo2.png"), original).unwrap();
+    assert!(!invoke(t, &["film", "check", p]).status.success());
+    assert!(!invoke(t, &["film", "still", p, "changed.png"])
+        .status
+        .success());
+    assert!(!t.join("changed.png").exists());
+}
+
+#[test]
+fn film_samples_layers_and_fails_closed_on_unsupported_edits() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    for (file, rgb) in [("red.png", [255u8, 0, 0]), ("blue.png", [0, 0, 255])] {
+        image::RgbImage::from_pixel(16, 16, image::Rgb(rgb))
+            .save(t.join(file))
+            .unwrap();
+    }
+    let timeline = json!({"version":1,"rate":"24","size":[16,16],"media":{"a":"red.png","b":"blue.png"},
+        "clips":[{"id":"a","track":0,"src":"a","at":0,"in":0,"duration":6},
+        {"id":"b","track":1,"src":"b","at":2,"in":0,"duration":6,
+        "transform":{"opacity":[{"at":0,"value":0.0},{"at":4,"value":1.0}]}}]});
+    let save = |v: &Value| fs::write(t.join("film.json"), v.to_string()).unwrap();
+    save(&timeline);
+    let sheet = run(
+        t,
+        &["film", "sheet", "film.json", "sheet.png", "--count", "4"],
+    );
+    assert_eq!(sheet["samples"], json!([0, 2, 4, 7]));
+    let grid = image::open(t.join("sheet.png")).unwrap().into_rgb8();
+    assert_eq!(grid.dimensions(), (1296, 324));
+    assert_eq!(grid.get_pixel(162, 162).0, [255, 0, 0]);
+    assert_eq!(grid.get_pixel(810, 162).0, [128, 0, 128]);
+    assert_eq!(grid.get_pixel(1134, 162).0, [0, 0, 255]);
+    let single = run(
+        t,
+        &["film", "sheet", "film.json", "one.png", "--count", "1"],
+    );
+    assert_eq!(single["samples"], json!([0]));
+    for (at, rgb) in [("4", [128, 0, 128]), ("6", [0, 0, 255]), ("2", [255, 0, 0])] {
+        let dest = format!("out{at}.png");
+        run(t, &["film", "still", "film.json", &dest, "--at", at]);
+        let im = image::open(t.join(dest)).unwrap().into_rgb8();
+        assert!(im.pixels().all(|p| p.0 == rgb));
+    }
+    for (pointer, value) in [
+        ("/clips/1/track", json!(0)),
+        ("/clips/1/at", json!(4294967295u32)),
+        ("/media/a", json!("../red.png")),
+        ("/rate", json!("0")),
+        ("/clips/1/transform/opacity/1/at", json!(0)),
+        ("/clips/1/transform", json!({"blur":[]})),
+    ] {
+        let mut bad = timeline.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        save(&bad);
+        assert!(
+            !invoke(t, &["film", "check", "film.json"]).status.success(),
+            "{pointer}"
+        );
+    }
+    let mut advanced = timeline;
+    advanced["clips"][0]["effects"] = json!([{"type":"lut"}]);
+    save(&advanced);
+    assert!(!invoke(t, &["film", "check", "film.json"]).status.success());
+}

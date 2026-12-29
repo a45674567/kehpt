@@ -8,6 +8,7 @@ mod curves;
 mod edit;
 mod enhance;
 mod faces;
+mod film;
 mod handoff;
 mod install;
 mod landmarks;
@@ -192,6 +193,8 @@ enum Command {
     Develop(edit::Batch),
     /// Export a local SDR MP4 review copy with optional motion correction and 3D LUT
     Video(video::Video),
+    /// Create, inspect and render editable Bloodshot film projects.
+    Film(film::Options),
     /// Build a private proof index and static client gallery.
     Gallery {
         #[command(flatten)]
@@ -414,6 +417,7 @@ fn run(command: Command) -> Result<Value> {
         }
         Command::ClipOverview { source } => video::overview(&source),
         Command::Video(args) => video::export(&args),
+        Command::Film(args) => film::run(args),
         Command::Develop(batch) => edit::batch(&batch, None, false, false, None),
         Command::Quote {
             project,

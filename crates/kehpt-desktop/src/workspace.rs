@@ -937,6 +937,8 @@ impl Workspace {
         self.activity(ctx);
         self.switcher(ctx);
         let video = self.page == 2 && self.format == 3;
+        let film = self.page == 2 && self.format == 4;
+        let preview = film && self.film.has_preview();
         if !busy && !self.switching {
             self.offer(ctx);
             if let Some(path) =
@@ -993,7 +995,7 @@ impl Workspace {
                 let width = area.width().min(1430.);
                 let gap = 24.;
                 let empty = match self.page {
-                    0..=2 if !video && !(self.page == 1 && self.studio.open) => {
+                    0..=2 if !video && !preview && !(self.page == 1 && self.studio.open) => {
                         self.shoot.is_empty()
                     }
                     3 => self.card.is_empty(),
@@ -1013,7 +1015,9 @@ impl Workspace {
                         right.left_bottom() - vec2(gap, 0.),
                     );
                     ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
-                        if self.page == 1 && self.studio.open {
+                        if preview {
+                            self.film.stage(ui, false);
+                        } else if self.page == 1 && self.studio.open {
                             self.studio.stage(ui);
                         } else if self.page < 4 {
                             let path = if video {
@@ -1079,10 +1083,13 @@ impl Workspace {
                                         "Review Photos",
                                         "Compare similar frames, rate photos and edit your picks.",
                                     ),
-                                    (
-                                        "Deliver Photos",
-                                        "Select a format and destination for your finished work.",
-                                    ),
+                                    if film {
+                                        ("Deliver a Film", "Build a timeline, preview frames and export a movie.")
+                                    } else if video {
+                                        ("Deliver Video", "Prepare a review copy of a video clip.")
+                                    } else {
+                                        ("Deliver Photos", "Select a format and destination for your finished work.")
+                                    },
                                     (
                                         "Import Photos",
                                         "Copy photos into dated folders and verify each copy.",
@@ -1106,6 +1113,7 @@ impl Workspace {
                                 }
                                 if self.page < 3
                                     && !video
+                                    && !film
                                     && self.shoot.is_empty()
                                     && !(self.page == 1 && self.studio.open)
                                 {
@@ -1121,7 +1129,9 @@ impl Workspace {
                                         note(ui, "Open a folder or drop it here to get started.");
                                     });
                                 }
-                                if self.page == 3 {
+                                if preview {
+                                    self.film.stage(ui, true);
+                                } else if self.page == 3 {
                                     canvas::compact_sheet(ui, &mut self.strip);
                                 } else if self.page < 3
                                     && self.strip.available()

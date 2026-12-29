@@ -813,3 +813,79 @@ fn synced_roll_correction_uses_frame_times_keeps_sound_and_rejects_short_logs() 
         assert_eq!(fs::read_to_string(t.join(sidecar)).unwrap(), log);
     }
 }
+
+#[test]
+#[ignore = "requires FFmpeg with libx264 and AAC, plus FFprobe"]
+fn film_range_pads_a_short_recording_to_the_frame_clock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    image::RgbImage::new(64, 64)
+        .save(dir.join("shot.png"))
+        .unwrap();
+    fs::write(
+        dir.join("film.json"),
+        serde_json::json!({
+            "version":1, "size":[64,64], "rate":"24", "media":{"frame":"shot.png"},
+            "markers":{"start":6},
+            "clips":[{"id":"shot","src":"frame","track":0,"at":0,"in":0,"duration":40}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    ffmpeg(
+        dir,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=stereo",
+            "-t",
+            "0.75",
+            "silence.wav",
+        ],
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(dir)
+        .args([
+            "film",
+            "render",
+            "film.json",
+            "film.mp4",
+            "--from",
+            "6",
+            "--to",
+            "36",
+            "--audio",
+            "silence.wav",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let probe = Command::new("ffprobe")
+        .current_dir(dir)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=duration,nb_frames,codec_name",
+            "-of",
+            "json",
+            "film.mp4",
+        ])
+        .output()
+        .unwrap();
+    assert!(probe.status.success());
+    let data: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let streams = data["streams"].as_array().unwrap();
+    assert_eq!(streams.len(), 2);
+    assert_eq!(streams[0]["nb_frames"], "30");
+    assert_eq!(streams[1]["codec_name"], "aac");
+    for stream in streams {
+        let duration = stream["duration"].as_str().unwrap().parse::<f64>().unwrap();
+        assert!((duration - 1.25).abs() < 0.001, "{stream}");
+    }
+}

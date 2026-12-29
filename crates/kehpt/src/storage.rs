@@ -96,8 +96,10 @@ pub fn stamp(p: &Path) -> Result<(u64, i64)> {
     ))
 }
 pub fn digest(p: &Path) -> Result<String> {
+    digest_reader(File::open(p)?)
+}
+pub fn digest_reader(mut f: impl Read) -> Result<String> {
     let mut hash = Sha256::new();
-    let mut f = File::open(p)?;
     let mut buf = vec![0; 256 * 1024];
     loop {
         let n = f.read(&mut buf)?;
