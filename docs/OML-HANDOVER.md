@@ -16,6 +16,8 @@ For an archive handover, [compare BagIt and RO-Crate](OML-CONVERSION.md) before 
 
 ## In the desktop
 
+Source builds also support [editable photo films](FILM.md#send-an-editable-film-on-main).
+
 Open **Library → Open Media List**. Choose **Export Album…** to select a saved album, **Choose Export Job…** for your own local brief or completed gather, or **Open Media List…** to receive a package. Use **Inspect** for a file list and **Verify Files** for a byte check. Choosing a search directory authorizes scanning it by size and digest.
 
 Choose a new folder under an existing parent, then preview the transfer. Review the file count, paths, portable renames and any reused files before confirming. Changing the inputs clears the preview. A changed plan on disk requires a new check. Verification and staging run outside the desktop event loop. Stop takes effect at a checkpoint between files. Let publication finish before disconnecting any drive.

@@ -57,3 +57,23 @@ kehpt film render revision.json cut.mp4 --bloodshot
 **Apply** writes a new JSON file beside the original to preserve relative paths. Advanced projects use their own audio. Kehpt delegates these commands to the installed CLI and includes no Bloodshot runtime, compiler or scene editor.
 
 On Linux, Bloodshot 0.1.1 validated a Kehpt photo project, inspected layers and applied edits. Video-only preview and export worked with FFmpeg 9.1. FFmpeg 7.1 lacked the required `reset_sar` option. The standalone Bloodshot 0.1.1 build reported an unavailable `_project-render` command on image timelines. Leave **Use Bloodshot for advanced timelines** off for Kehpt photo films.
+
+## Shot timeline on main
+
+The following controls need a source build. Create or check a native film to load its shots. Drag the playhead or use **Previous Shot** and **Next Shot** to move between cuts. Overlapping shots appear on separate rows. The text below the timeline identifies the active shots and their track numbers. Choose **Preview Frame** to render the current frame.
+
+Choose **Set Start** at the first wanted frame and **Set End** at the last. Rendering includes both frames. **Full Film** clears the range. Opening or rechecking a project resets it too. The command line uses an exclusive end, so frames 8 through 19 correspond to `--from 8 --to 20`.
+
+## Send an editable film on main
+
+In **Library → Open Media List**, choose **Export Photo Film…** and open the generated `film.json`. Choose a new output folder and select **Preview Export**. Check the list and click **Confirm Export**. Send the entire output folder. The recipient can open `Project.ml` and restore `data/film.json` with all its dependencies.
+
+```sh
+kehpt film package Cut/film.json Delivery --dry-run
+# Replace TOKEN with planToken from the preview.
+kehpt film package Cut/film.json Delivery --expect TOKEN
+kehpt oml restore Delivery/Project.ml Recovered --select data/film.json
+kehpt film check Recovered/data/film.json
+```
+
+A native package contains the timeline, the checksum list and every numbered PNG used by its shots. Anyone receiving it can see the developed pictures. The exporter rejects altered pictures, unsupported layouts and unused media entries. It skips other files in the folder. A separate recording, camera originals, private project database and linked Bloodshot footage are outside this format. Send a rendered movie if sound is part of the review.

@@ -352,7 +352,52 @@ fn mapped_path(
     );
     Ok(target)
 }
+pub(crate) fn film(
+    folder: &Path,
+    out: &Path,
+    project_hash: String,
+    manifest_hash: String,
+    media: &BTreeMap<String, String>,
+    approval: Approval,
+) -> Result<Value> {
+    let item = |name: &str, role: &str, hash: String, requires: Vec<String>| Item {
+        path: name.into(),
+        role: role.into(),
+        sha256: Some(hash),
+        previous: None,
+        requires,
+        derived_from: vec![],
+    };
+    let mut files = vec![item("media.sha256.json", "sidecar", manifest_hash, vec![])];
+    files.extend(
+        media
+            .iter()
+            .map(|(name, hash)| item(name, "original", hash.clone(), vec![])),
+    );
+    let dependencies = files.iter().map(|f| f.path.clone()).collect();
+    files.push(item("film.json", "edit", project_hash, dependencies));
+    let job = Job {
+        purpose: "conform".into(),
+        files,
+    };
+    export_job(root(folder)?, job, None, out, None, approval)
+}
+
 fn export(path: &Path, out: &Path, parent: Option<&Path>, approval: Approval) -> Result<Value> {
+    let brief = absolute(path)?;
+    let base = root(brief.parent().context("Missing parent")?)?;
+    let job = job(path, &base)?;
+    export_job(base, job, Some(&brief), out, parent, approval)
+}
+
+fn export_job(
+    base: PathBuf,
+    job: Job,
+    brief: Option<&Path>,
+    out: &Path,
+    parent: Option<&Path>,
+    approval: Approval,
+) -> Result<Value> {
     let output = destination(out)?;
     ensure!(!output.try_exists()?, "Choose a new output directory");
     ensure!(
@@ -360,8 +405,6 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, approval: Approval) ->
         "Choose an existing parent folder"
     );
     let dry = approval.dry_run;
-    let base = root(absolute(path)?.parent().context("Missing parent")?)?;
-    let job = job(path, &base)?;
     let raw = parent.map(checked).transpose()?;
     let old = raw.as_deref().map(List::decode).transpose()?;
     let prior = old.as_ref().map(List::records);
@@ -385,7 +428,7 @@ fn export(path: &Path, out: &Path, parent: Option<&Path>, approval: Approval) ->
         let src = within(&base, &base.join(name))?;
         file(&src).with_context(|| format!("Missing or unsafe required file {name}"))?;
         ensure!(
-            absolute(&src)? != absolute(path)?,
+            Some(absolute(&src)?.as_path()) != brief,
             "Cannot export job itself"
         );
         let hash = digest(&src)?;

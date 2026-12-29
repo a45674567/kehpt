@@ -153,6 +153,15 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Recover missing originals by unique checksum inside the current shoot.
+    RelinkRenamed {
+        directory: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+        /// Require the same matches as a previous dry run.
+        #[arg(long, conflicts_with = "dry_run")]
+        expect: Option<String>,
+    },
     /// Cached filmstrip for the desktop workspace. Never open originals or migrate a project.
     #[command(hide = true)]
     Previews {
@@ -388,6 +397,11 @@ fn run(command: Command) -> Result<Value> {
         Command::CopyPicks(args) => transfer::picks(&args),
         Command::Cull { directory, options } => cull::run(&directory, &options),
         Command::Verify { directory, dry_run } => recovery::project(&directory, false, dry_run),
+        Command::RelinkRenamed {
+            directory,
+            dry_run,
+            expect,
+        } => recovery::renamed::reconnect(&directory, dry_run, expect.as_deref()),
         Command::Relink { directory, dry_run } => recovery::project(&directory, true, dry_run),
         Command::Previews { directory } => cull::previews(&root(&directory)?),
         Command::Overview { directory, source } => {

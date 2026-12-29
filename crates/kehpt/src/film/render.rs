@@ -9,6 +9,18 @@ use std::{
 };
 
 impl Project {
+    // A film can have hundreds of track IDs but only four overlapping shots.
+    // Send compact timing data to the desktop, never paths or embedded media.
+    pub(super) fn spans(&self) -> Vec<[u32; 3]> {
+        let mut spans: Vec<_> = self
+            .clips
+            .iter()
+            .map(|c| [c.at, c.at + c.duration, c.track])
+            .collect();
+        spans.sort_unstable();
+        spans
+    }
+
     pub(super) fn frames(&self) -> Result<u32> {
         dimensions(self.size)?;
         let fps = self.rate.parse::<u32>()?;
@@ -146,7 +158,7 @@ impl Timeline {
     }
 
     fn report(&self) -> Value {
-        json!({"film":"checked","frames":self.frames,"rate":self.data.rate,"size":self.data.size,"clips":self.data.clips.len(),"checksums":self.hashes.is_some()})
+        json!({"film":"checked","frames":self.frames,"rate":self.data.rate,"size":self.data.size,"clips":self.data.clips.len(),"checksums":self.hashes.is_some(),"spans":self.data.spans()})
     }
 
     fn frame(&mut self, n: u32) -> Result<RgbImage> {
@@ -238,14 +250,59 @@ fn layer(out: &mut RgbImage, src: &RgbImage, c: &Clip, at: u32) {
         });
 }
 
+pub(super) fn package(path: &Path, out: &Path, approval: crate::oml::Approval) -> Result<Value> {
+    // Restrict handover to the layout written by film create. No folder scans,
+    // unused media, external audio or timeline execution.
+    ensure!(
+        path.file_name().is_some_and(|n| n == "film.json"),
+        "Choose a native film.json"
+    );
+    let manifest = path.with_file_name("media.sha256.json");
+    for (file, limit) in [(path, 8 << 20), (manifest.as_path(), 1 << 20)] {
+        ensure!(
+            file.is_file() && !file.is_symlink() && file.metadata()?.len() <= limit,
+            "Choose a native film with an intact timeline and checksum list"
+        );
+    }
+    let project_hash = digest(path)?;
+    let manifest_hash = digest(&manifest).context("Missing photo film checksums")?;
+    let film = Timeline::open(path)?;
+    let hashes = film
+        .hashes
+        .as_ref()
+        .context("Missing photo film checksums")?;
+    let used: HashSet<_> = film.data.clips.iter().map(|clip| &clip.src).collect();
+    ensure!(
+        hashes.len() == film.data.media.len()
+            && used.len() == film.data.media.len()
+            && (1..=used.len()).all(|i| film.data.media.get(&format!("photo{i}"))
+                == Some(&format!("media/photo{i}.png"))),
+        "Recreate the film to package only the pictures used by the timeline"
+    );
+    verify_media(&film)?;
+    crate::oml::film(
+        &film.root,
+        out,
+        project_hash,
+        manifest_hash,
+        hashes,
+        approval,
+    )
+}
+
 pub(super) fn check(path: &Path) -> Result<Value> {
     let film = Timeline::open(path)?;
+    verify_media(&film)?;
+    Ok(film.report())
+}
+
+fn verify_media(film: &Timeline) -> Result<()> {
     for (i, name) in film.data.media.values().enumerate() {
         cancelled()?;
         film.load(name)?;
         transfer::progress("Verifying film pictures", i + 1, film.data.media.len(), 0);
     }
-    Ok(film.report())
+    Ok(())
 }
 
 fn save_png(image: &RgbImage, out: &Path) -> Result<String> {

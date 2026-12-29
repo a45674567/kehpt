@@ -1765,6 +1765,40 @@ fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
     assert!(!project.contains("shoot"));
     let check = run(t, &["film", "check", p]);
     assert_eq!(check["checksums"], true);
+    assert_eq!(check["spans"], json!([[0, 12, 0], [8, 20, 1]]));
+    assert_eq!(made["spans"], check["spans"]);
+    fs::write(t.join("cut/private.txt"), "private").unwrap();
+    let plan = run(t, &["film", "package", p, "handover", "--dry-run"]);
+    assert!(!t.join("handover").exists());
+    assert!(
+        !invoke(t, &["film", "package", p, "handover", "--expect", "stale"])
+            .status
+            .success()
+    );
+    run(
+        t,
+        &[
+            "film",
+            "package",
+            p,
+            "handover",
+            "--expect",
+            plan["planToken"].as_str().unwrap(),
+        ],
+    );
+    assert!(!t.join("handover/data/private.txt").exists());
+    run(
+        t,
+        &[
+            "oml",
+            "restore",
+            "handover/Project.ml",
+            "restored",
+            "--select",
+            "data/film.json",
+        ],
+    );
+    assert_eq!(run(t, &["film", "check", "restored/data/film.json"]), check);
     let a = run(t, &["film", "still", p, "a.png", "--at", "10"]);
     run(t, &["film", "still", p, "b.png", "--at", "0"]);
     let b = run(t, &["film", "still", p, "c.png", "--at", "10"]);
@@ -1777,6 +1811,10 @@ fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
     let original = t.join("cut/media/photo1.png");
     fs::copy(t.join("cut/media/photo2.png"), original).unwrap();
     assert!(!invoke(t, &["film", "check", p]).status.success());
+    assert!(!invoke(t, &["film", "package", p, "damaged"])
+        .status
+        .success());
+    assert!(!t.join("damaged").exists());
     assert!(!invoke(t, &["film", "still", p, "changed.png"])
         .status
         .success());
@@ -1839,4 +1877,59 @@ fn film_samples_layers_and_fails_closed_on_unsupported_edits() {
     advanced["clips"][0]["effects"] = json!([{"type":"lut"}]);
     save(&advanced);
     assert!(!invoke(t, &["film", "check", "film.json"]).status.success());
+}
+
+#[test]
+fn renamed_recovery_is_unique_verified_and_transactional() {
+    let t = fixture(2);
+    let base = t.path();
+    let shoot = base.join("shoot");
+    run(base, &["cull", "shoot", "--no-export"]);
+    run(base, &["verify", "shoot"]);
+    let db = Connection::open(shoot.join(".kehpt.db")).unwrap();
+    db.execute_batch("UPDATE selections SET human_override=1,star=5,selected=1 WHERE image_id=1")
+        .unwrap();
+    let name = || {
+        db.query_row("SELECT filename FROM images WHERE id=1", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .unwrap()
+    };
+    fs::create_dir(shoot.join("edits")).unwrap();
+    let new = shoot.join("edits/renamed.jpg");
+    fs::rename(shoot.join("frame-1.jpg"), &new).unwrap();
+    let args = ["relink-renamed", "shoot"];
+    let other = shoot.join("another.jpg");
+    fs::copy(&new, &other).unwrap();
+    assert!(!invoke(base, &args).status.success());
+    fs::rename(other, base.join("duplicate.jpg")).unwrap();
+    let checked = run(base, &["relink-renamed", "shoot", "--dry-run"]);
+    assert_eq!(checked["files"], 1);
+    assert!(checked["backup"].is_null());
+    assert_eq!(name(), "frame-1.jpg");
+    fs::rename(shoot.join("frame-2.jpg"), base.join("missing.jpg")).unwrap();
+    assert!(!invoke(base, &args).status.success());
+    assert_eq!(name(), "frame-1.jpg");
+    fs::rename(base.join("missing.jpg"), shoot.join("frame-2.jpg")).unwrap();
+    let token = checked["planToken"].as_str().unwrap();
+    let approved = ["relink-renamed", "shoot", "--expect", token];
+    let moved = shoot.join("edits/second-name.jpg");
+    fs::rename(&new, &moved).unwrap();
+    assert!(!invoke(base, &approved).status.success());
+    assert_eq!(name(), "frame-1.jpg");
+    fs::rename(moved, &new).unwrap();
+    let repaired = run(base, &approved);
+    assert!(Path::new(repaired["backup"].as_str().unwrap()).is_file());
+    assert_eq!(name(), "renamed.jpg");
+    assert_eq!(
+        db.query_row("SELECT star FROM selections WHERE image_id=1", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        5
+    );
+    assert_eq!(
+        fs::read(new).unwrap(),
+        fs::read(base.join("duplicate.jpg")).unwrap()
+    );
+    run(base, &["verify", "shoot"]);
 }

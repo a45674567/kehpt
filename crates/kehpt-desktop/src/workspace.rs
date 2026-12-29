@@ -538,6 +538,24 @@ impl Workspace {
             if action(ui, "Verify Originals", !self.shoot.is_empty(), false) {
                 self.launch(&["verify", &self.shoot.clone()], false);
             }
+            ui.collapsing("Renamed photos inside this shoot", |ui| {
+                note(ui,"Find missing originals by matching verified contents. Reconnect updates the project and makes a backup. Sidecars stay in place.");
+                let shoot = self.shoot.clone();
+                if action(ui,"Find Matches",!shoot.is_empty(),false) {
+                    self.launch(&["relink-renamed",&shoot,"--dry-run"],false);
+                }
+                if let Some(plan)=&self.rename_plan {
+                    egui::ScrollArea::vertical().id_salt("rename-preview").max_height(160.).show(ui,|ui| {
+                        for change in plan["renamed"].as_array().into_iter().flatten(){
+                            ui.label(format!("{} → {}",change["from"].as_str().unwrap_or_default(),change["to"].as_str().unwrap_or_default()));
+                        }
+                    });
+                    let token=plan["planToken"].as_str().unwrap_or_default().to_owned();
+                    if action(ui,"Reconnect Matches",!token.is_empty(),true) {
+                        self.launch(&["relink-renamed",&shoot,"--expect",&token],false);
+                    }
+                }
+            });
         }
         ui.add_space(8.);
         folder(ui, "New location", &mut self.new_location);
@@ -764,6 +782,7 @@ impl Workspace {
             self.fav.clear();
             self.prices.clear();
             self.dest.clear();
+            self.rename_plan = None;
             self.shoot = path;
             self.train_confirm = false;
             self.track_repairs = false;

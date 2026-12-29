@@ -1,5 +1,6 @@
 //! Verify originals before changing project or catalogue paths. Never use a
 //! stored absolute path to read from a location the user did not select.
+pub mod renamed;
 use crate::{edit, photo, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, Connection, OpenFlags, Transaction, TransactionBehavior};

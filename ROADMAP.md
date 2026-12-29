@@ -61,6 +61,35 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 | 6 | Translation-aligned fusion, HDR and focus stacking | Compensate for small focus breathing when the scene supports it | Test motion and breathing across real lenses |
 | 7 | Horizontal panoramas and optional GPU finishing | Vertical sweeps and CPU/GPU white balance | Test physical Metal, Vulkan and DirectX adapters and wide-angle distortion |
 
+## Work on main after RC 10
+
+These features require a [source build](README.md#build-from-source). Each row is a step towards the corresponding milestone. Only RC 10 is covered by the RC 10 installer checks.
+
+| Milestone | Available to try | What still needs evidence |
+| --- | --- | --- |
+| RC 11 · Cull | **Review → Second Look** explains weak keepers, borderline misses and alternatives with better focus or fewer blink flags. Manual picks and protected brackets stay out. | Compare keeper recall, false alarms and review time with and without the queue on independently labelled shoots. Check preference learning on unseen events. |
+| RC 12 · Develop | In **Local masks**, enable **Refine hair and soft edges with ViTMatte** before automatic selection. The two local workers run in sequence. A narrower trimap can preserve small foreground regions. | Measure hair edges, spill and undo on labelled portraits. Check supported RAW colour, memory use and latency on each platform. |
+| RC 13 · Library | Exact scoring reuses fixed-size buffers for FP16 and FP32. CI exercises 100k and 1M synthetic assets. In **Reconnect → Shoot**, find missing verified photos by checksum and review the proposed names. | Check disk-backed cold starts, relevance and memory on real catalogues. Test recovery across disconnected drives and conflicting sidecars. |
+| RC 14 · Processing | Exposure fusion and HDR use the reference near moving edges across tile boundaries. | Test handheld brackets, parallax and moving people. Check GPU output and fallback across physical adapters before expanding GPU coverage. |
+| RC 15 · Film | The [shot timeline](docs/FILM.md#shot-timeline-on-main) shows overlaps and lets you choose an export range. | Validate playback, track editing and sound on long, mixed-rate timelines. |
+| RC 16 · Handover | [Transfer a photo film](docs/FILM.md#send-an-editable-film-on-main) through Open Media List and reopen it after a selective restore. | Verify handoffs with independent editors. Test authenticated client feedback and recovery before offering hosted proofs. |
+
+### Reproduce the search check
+
+The Linux workflow seeds a fresh in-memory database for each size. Each album and whole-library query runs once and then ten more times. The test checks the number of vectors compared and identical results, and prints first, median and 95th percentile times in microseconds. It excludes model startup, disk reads and indexing time. Record hardware and build profile with timing results.
+
+```sh
+for n in 100000 1000000; do
+  KEHPT_BENCH_ASSETS="$n" cargo test --release --locked -p kehpt --bin kehpt models::seeded_catalogue_latency -- --ignored --exact --nocapture
+done
+```
+
+### Reconnect renamed originals on main
+
+Use **Verify Originals** before reorganising a shoot. For names that have already changed, go to **Reconnect → Shoot → Renamed photos inside this shoot**. Choose **Find Matches**, check every old and new path, then choose **Reconnect Matches**. A change to those matches invalidates the preview. The CLI equivalent is `kehpt relink-renamed SHOOT --dry-run` followed by `kehpt relink-renamed SHOOT --expect TOKEN` with the returned `planToken`.
+
+Kehpt requires one matching file per missing original with the same extension and recorded SHA-256, inside the existing shoot. It rejects partial matches, ambiguous copies and broken RAW/JPEG pairs. It backs up the project database before updating paths together. It leaves photos and sidecars in place. For a whole-folder move, use the [original reconnect workflow](NATIVE.md#move-a-shoot-or-reconnect-a-drive).
+
 ## Remaining milestones
 
 1. Extend the [ten-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.

@@ -37,6 +37,8 @@ pub struct Film {
     codec: usize,
     frame: u32,
     frames: u32,
+    spans: Vec<[u32; 3]>,
+    range: Option<(u32, u32)>,
     preview: Option<Preview>,
     pending: Option<tempfile::TempDir>,
     warning: String,
@@ -57,6 +59,8 @@ impl Default for Film {
             codec: 0,
             frame: 0,
             frames: 0,
+            spans: Vec::new(),
+            range: None,
             preview: None,
             pending: None,
             warning: String::new(),
@@ -99,6 +103,8 @@ impl Film {
         self.project = path;
         self.frame = 0;
         self.frames = 0;
+        self.spans.clear();
+        self.range = None;
         self.audio.clear();
         self.preview = None;
         self.pending = None;
@@ -116,10 +122,19 @@ impl Film {
         if data["film"] == "rendered" {
             return;
         }
+        let previous_length = self.frames;
         self.frames = data["frames"]
             .as_u64()
             .unwrap_or(0)
             .min(u64::from(u32::MAX)) as u32;
+        if previous_length != self.frames
+            || matches!(data["film"].as_str(), Some("checked" | "created"))
+        {
+            self.range = None;
+            self.spans = serde_json::from_value(data["spans"].clone()).unwrap_or_default();
+            self.spans.retain(|&[a, b, _]| a < b && b <= self.frames);
+            self.spans.sort_unstable();
+        }
         self.frame = self.frame.min(self.frames.saturating_sub(1));
         self.preview = None;
         if let Some(job) = self.pending.take() {
@@ -213,6 +228,123 @@ impl Film {
         }
         self.pending = Some(job);
         Some(args)
+    }
+
+    fn timeline(&mut self, ui: &mut Ui) {
+        if self.spans.is_empty() {
+            return;
+        }
+        label(ui, "Timeline");
+        // Compact real track numbers onto non-overlapping display lanes.
+        let mut ends = [0; 4];
+        let mut blocks = Vec::with_capacity(self.spans.len());
+        for &[start, end, track] in &self.spans {
+            if let Some(lane) = ends.iter().position(|&until| until <= start) {
+                ends[lane] = end;
+                blocks.push((lane, start, end, track));
+            }
+        }
+        let rows = ends.iter().filter(|&&t| t > 0).count();
+        let (area, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), rows as f32 * 26.),
+            egui::Sense::click_and_drag(),
+        );
+        if let Some(pos) = response.interact_pointer_pos() {
+            let at = (pos.x - area.left()) / area.width().max(1.) * self.frames as f32;
+            self.frame = (at as u32).min(self.frames - 1);
+        }
+        let x = |frame: u32| area.left() + area.width() * frame as f32 / self.frames as f32;
+        let mut active = vec![];
+        for (i, (lane, start, end, track)) in blocks.into_iter().enumerate() {
+            let top = area.top() + lane as f32 * 26.;
+            let block =
+                egui::Rect::from_min_max(egui::pos2(x(start), top), egui::pos2(x(end), top + 24.));
+            let selected = (start..end).contains(&self.frame);
+            if selected {
+                active.push(format!("Shot {} · Track {track}", i + 1));
+            }
+            let color = if selected {
+                theme::accent_bg(ui)
+            } else {
+                ui.visuals().widgets.inactive.bg_fill
+            };
+            ui.painter().rect_filled(
+                block.shrink2(egui::vec2((block.width() / 4.).min(1.), 0.)),
+                3,
+                color,
+            );
+            if block.width() > 32. {
+                ui.painter().text(
+                    block.center(),
+                    egui::Align2::CENTER_CENTER,
+                    (i + 1).to_string(),
+                    theme::bold(12.),
+                    if selected {
+                        egui::Color32::WHITE
+                    } else {
+                        ui.visuals().text_color()
+                    },
+                );
+            }
+        }
+        let px = x(self.frame);
+        ui.painter()
+            .vline(px, area.y_range(), (3., ui.visuals().text_color()));
+        ui.painter()
+            .vline(px, area.y_range(), (1., ui.visuals().panel_fill));
+        if active.is_empty() {
+            note(ui, "Gap");
+        } else {
+            note(ui, active.join("   /   "));
+        }
+        let before = self
+            .spans
+            .iter()
+            .rev()
+            .find(|s| s[0] < self.frame)
+            .map(|s| s[0]);
+        let after = self.spans.iter().find(|s| s[0] > self.frame).map(|s| s[0]);
+        ui.horizontal_wrapped(|ui| {
+            if action(ui, "Previous Shot", before.is_some(), false) {
+                self.frame = before.unwrap_or(0);
+            }
+            if action(ui, "Next Shot", after.is_some(), false) {
+                self.frame = after.unwrap_or(0);
+            }
+        });
+    }
+
+    fn range_controls(&mut self, ui: &mut Ui) {
+        let (first, last) = self.range.unwrap_or((0, self.frames - 1));
+        note(
+            ui,
+            format!("Frames {first}–{last}   ·   {} frames", last - first + 1),
+        );
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Set Start").clicked() {
+                self.range = Some((self.frame, self.frame.max(last)));
+            }
+            if ui.button("Set End").clicked() {
+                self.range = Some((self.frame.min(first), self.frame));
+            }
+            if action(ui, "Full Film", self.range.is_some(), false) {
+                self.range = None;
+            }
+        });
+    }
+
+    fn range_args(&self) -> Vec<String> {
+        // Include the selected end frame. Both engines take exclusive ends.
+        if let Some((first, last)) = self.range {
+            vec![
+                "--from".into(),
+                first.to_string(),
+                "--to".into(),
+                (last + 1).to_string(),
+            ]
+        } else {
+            Vec::new()
+        }
     }
 
     fn timing(&self) -> Vec<String> {
@@ -352,6 +484,7 @@ impl Film {
             if self.frames == 0 {
                 note(ui, "Check the project to load its frame range.");
             } else {
+                self.timeline(ui);
                 ui.add(egui::Slider::new(&mut self.frame, 0..=self.frames - 1).text("Frame"));
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Preview Frame").clicked() {
@@ -363,6 +496,7 @@ impl Film {
                 });
                 ui.separator();
                 label(ui, "Movie");
+                self.range_controls(ui);
                 ui.horizontal_wrapped(|ui| {
                     for (i, (name, _, _)) in CODECS.iter().enumerate() {
                         if choice(ui, name, self.codec == i) {
@@ -402,6 +536,7 @@ impl Film {
                     {
                         let mut args = self.job("render");
                         args.extend([out.display().to_string(), "--codec".into(), codec.into()]);
+                        args.extend(self.range_args());
                         if !self.advanced && !self.audio.is_empty() {
                             args.extend(["--audio".into(), self.audio.clone()]);
                         }
@@ -445,6 +580,22 @@ mod tests {
             film.job("still"),
             ["film", "still", "second.json", "--bloodshot"]
         );
+    }
+
+    #[test]
+    fn timeline_uses_inclusive_end_and_resets_after_rechecking() {
+        let ctx = egui::Context::default();
+        let mut film = Film::default();
+        let checked = json!({"film":"checked","frames":40,"spans":[[16,40,1],[0,24,0]]});
+        film.finish(&ctx, Some(&checked));
+        assert_eq!(film.spans, [[0, 24, 0], [16, 40, 1]]);
+        film.range = Some((39, 39));
+        assert_eq!(film.range_args(), ["--from", "39", "--to", "40"]);
+        film.finish(&ctx, Some(&json!({"film":"still","frames":40})));
+        assert_eq!(film.spans.len(), 2);
+        assert_eq!(film.range, Some((39, 39)));
+        film.finish(&ctx, Some(&checked));
+        assert!(film.range_args().is_empty());
     }
 
     #[test]

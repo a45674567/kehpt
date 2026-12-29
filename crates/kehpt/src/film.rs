@@ -23,6 +23,13 @@ pub struct Options {
 enum Action {
     /// Develop keepers into a portable photo timeline in a new folder.
     Create(Create),
+    /// Package a checked native photo film and its pictures for OML restore.
+    Package {
+        project: PathBuf,
+        output: PathBuf,
+        #[command(flatten)]
+        approval: crate::oml::Approval,
+    },
     /// Use the installed Bloodshot CLI to cut trusted media in argument order.
     Assemble {
         project: PathBuf,
@@ -335,7 +342,7 @@ fn create(args: Create) -> Result<Value> {
         fs::rename(job.path().join(name), out.join(name))?;
     }
     Ok(
-        json!({"film":"created","project":out.join("film.json"),"frames":frames,"rate":project.rate,"clips":project.clips.len(),"size":size}),
+        json!({"film":"created","project":out.join("film.json"),"frames":frames,"rate":project.rate,"clips":project.clips.len(),"size":size,"spans":project.spans()}),
     )
 }
 
@@ -350,6 +357,11 @@ fn target(path: &Path, ext: &str) -> Result<PathBuf> {
 pub fn run(args: Options) -> Result<Value> {
     match args.action {
         Action::Create(c) => create(c),
+        Action::Package {
+            project,
+            output,
+            approval,
+        } => render::package(&project, &output, approval),
         Action::Assemble {
             project,
             inputs,

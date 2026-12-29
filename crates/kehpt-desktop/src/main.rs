@@ -191,6 +191,18 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         ));
     }
     let mut text = summary.join("     ·     ");
+    if let Some(changes) = v["renamed"].as_array() {
+        for change in changes.iter().take(6) {
+            text.push_str(&format!(
+                "\n{} → {}",
+                change["from"].as_str().unwrap_or_default(),
+                change["to"].as_str().unwrap_or_default()
+            ));
+        }
+        if changes.len() > 6 {
+            text.push_str(&format!("\n… and {} more matches", changes.len() - 6));
+        }
+    }
     if let Some(ms) = v["matched_gyro_offset_ms"].as_u64() {
         text.push_str(&format!(
             "\nGyro timing matched   ·   First frame {ms} ms after log start"
@@ -492,6 +504,7 @@ struct Workspace {
     deep: bool,
     places: bool,
     recover_drive: bool,
+    rename_plan: Option<serde_json::Value>,
     progress: Option<progress::Progress>,
     job: Option<Job>,
     session: Option<Session>,
@@ -748,6 +761,7 @@ impl Workspace {
             deep: false,
             places: false,
             recover_drive: false,
+            rename_plan: None,
             progress: None,
             job: None,
             session: None,
@@ -780,7 +794,14 @@ impl Workspace {
         } else {
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
-            self.task = args[0].clone();
+            self.task = if args[0] == "film" && args.get(1).is_some_and(|v| v == "package") {
+                "oml".into()
+            } else {
+                args[0].clone()
+            };
+            if self.task == "relink-renamed" {
+                self.rename_plan = None;
+            }
             let status = progress::Progress::new(&args);
             self.progress = Some(status.clone());
             let tools = self.search.tools.clone();
@@ -840,7 +861,9 @@ impl Workspace {
             match result {
                 Ok(result) => {
                     self.message = result.text;
-                    if result.data["oml"].is_string() {
+                    if self.task == "relink-renamed" && result.data["dry_run"] == true {
+                        self.rename_plan = Some(result.data);
+                    } else if result.data["oml"].is_string() {
                         self.handover.completed(result.data);
                     } else if self.task == "import"
                         && result.data["completed"] == true

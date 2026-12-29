@@ -3,6 +3,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Handover {
     album_mode: bool,
+    film_mode: bool,
     album: String,
     resume: bool,
     reuse: bool,
@@ -41,6 +42,14 @@ fn pick(ui: &mut Ui, label: &str, value: &mut String, ext: &str) {
 
 impl Handover {
     fn args(&self, operation: &str) -> Vec<String> {
+        if self.film_mode {
+            return vec![
+                "film".into(),
+                "package".into(),
+                self.input.clone(),
+                self.output.clone(),
+            ];
+        }
         if self.album_mode {
             return vec![
                 "library".into(),
@@ -107,18 +116,24 @@ impl Handover {
                     ..Default::default()
                 };
             }
-            for (label, ext) in [("Open Media List…", "ml"), ("Choose Export Job…", "json")] {
+            for (label, ext, film_mode) in [
+                ("Open Media List…", "ml", false),
+                ("Export Photo Film…", "json", true),
+                ("Choose Export Job…", "json", false),
+            ] {
                 if action(ui, label, true, false) {
                     if let Some(p) = rfd::FileDialog::new().add_filter(label, &[ext]).pick_file() {
                         *self = Self {
                             input: p.display().to_string(),
+                            film_mode,
                             ..Default::default()
                         };
                     }
                 }
             }
         });
-        let export = self.album_mode || self.input.to_lowercase().ends_with(".json");
+        let export =
+            self.film_mode || self.album_mode || self.input.to_lowercase().ends_with(".json");
         if self.album_mode {
             if albums.is_empty() {
                 field(ui, "Album name", &mut self.album, "Existing album", false);
@@ -150,7 +165,9 @@ impl Handover {
                 return None;
             }
             ui.label(&self.input);
-            if export {
+            if self.film_mode {
+                note(ui,"Choose film.json from a Kehpt photo film. The recipient gets the timeline, developed pictures and checksums. Recordings and camera originals stay here.");
+            } else if export {
                 note(ui,"Use only your own local JSON. A gather exports an inventory. A job brief can also declare companions.");
                 pick(ui, "Choose Parent Revision…", &mut self.parent, "ml");
             } else {
@@ -345,6 +362,33 @@ mod tests {
 
     fn report() -> serde_json::Value {
         serde_json::json!({"oml":"Album checked","planToken":"abc","files":2,"totalBytes":"95","paths":["data/one.jpg","data/two.jpg"],"changes":{"firstExport":1,"sameFile":1,"replacement":0}})
+    }
+
+    #[test]
+    fn film_handover_uses_the_reviewed_project() {
+        let mut h = Handover {
+            film_mode: true,
+            input: "cut/film.json".into(),
+            output: "Share".into(),
+            ..Default::default()
+        };
+        let args = h.args("export");
+        assert_eq!(
+            h.preview(args.clone()),
+            ["film", "package", "cut/film.json", "Share", "--dry-run"]
+        );
+        h.completed(report());
+        assert_eq!(
+            h.confirm(args).unwrap(),
+            [
+                "film",
+                "package",
+                "cut/film.json",
+                "Share",
+                "--expect",
+                "abc"
+            ]
+        );
     }
 
     #[test]
