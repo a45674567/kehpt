@@ -4,7 +4,7 @@
 
 Compare similar frames, make your edits and send your client a gallery, all from your computer. Kehpt keeps the originals in place and saves your choices alongside the shoot. No account or subscription is required.
 
-[Download Desktop RC 9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
+[Download Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
 ## Open Media List and photography tools
 
@@ -12,25 +12,27 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 In **Develop**, compare named snapshots and check colour or clipping inside a mask. [Recover a photo with its Greycard and XMP edits](docs/GREYCARD.md) using the optional package tools.
 
-RC 9 lets you export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can [verify and recover the result offline](docs/OML-PACKAGES.md) with one Rust executable. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit, index, search, stream and deliver packages on Linux. Editors can [queue changes offline and resume a transfer](docs/OML-SYNC.md) with the same Rust executable. It can also [host a local review](docs/RUST-PORT.md#review-a-clip-in-a-browser) with comments and approvals. Recipients can [verify a handover offline](docs/OML-FEEDBACK.md#deliver-and-verify-offline) with a standalone Rust executable. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Editors can [gather a timeline and audit the restored media](docs/OML-TIMELINES.md). The [Rust archive converter](docs/OML-CONVERSION.md) exchanges BagIt, RO-Crate and ASC MHL directories and measures round-trip losses. It also converts original 0.1 and 0.2 packages and switches between native versions 0.3 through 0.5. Developers can compare it with the [offline Python SDK](standards/open-media-list/SDK.md).
+You can export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can [verify and recover the result offline](docs/OML-PACKAGES.md) with one Rust executable. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit, index, search, stream and deliver packages on Linux. Editors can [queue changes offline and resume a transfer](docs/OML-SYNC.md) with the same Rust executable. It can also [host a local review](docs/RUST-PORT.md#review-a-clip-in-a-browser) with comments and approvals. Recipients can [verify a handover offline](docs/OML-FEEDBACK.md#deliver-and-verify-offline) with a standalone Rust executable. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Editors can [gather a timeline and audit the restored media](docs/OML-TIMELINES.md). The [Rust archive converter](docs/OML-CONVERSION.md) exchanges BagIt, RO-Crate and ASC MHL directories and measures round-trip losses. It also converts original 0.1 and 0.2 packages and switches between native versions 0.3 through 0.5. Developers can compare it with the [offline Python SDK](standards/open-media-list/SDK.md).
 
 ## Install Kehpt
 
 The desktop preview includes the Rust app, command-line tools and LibRaw. You can start without Python or a model download.
 
-| System | Desktop RC 9 | Installation |
+| System | Desktop RC 10 | Installation |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
-| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
-| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
-| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
-| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
+| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
+| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
+| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
 
-**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.9/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
-## On main
+## New in RC 10
 
-[**Deliver → Film**](docs/FILM.md) turns your keepers into an editable Bloodshot timeline. Preview a frame, animate a slow zoom, dissolve between shots and export an MP4 or ProRes movie with an optional recording. Movie export needs FFmpeg. The optional Bloodshot CLI can also cut linked footage and apply timeline edits. Build from source to try Film before the next release.
+[**Import → Selected Photos**](docs/studio.md#desktop-selection-in-rc-10) keeps your picks across pages. Check the list before you copy and resume an interrupted import. If a drive is replaced during transfer, Kehpt stops so you can reconnect it.
+
+[**Deliver → Film**](docs/FILM.md) turns your keepers into an editable Bloodshot timeline. Preview a frame, animate a slow zoom, dissolve between shots and export an MP4 or ProRes movie with an optional recording. Movie export needs FFmpeg. The optional Bloodshot CLI can also cut linked footage and apply timeline edits.
 
 ## New in RC 9
 
@@ -57,11 +59,11 @@ Start with a backed-up copy of a shoot. If you’re upgrading, [save the project
 1. **Import** a card or folder. Choose where to save your photos and an optional second copy. **Check Import** previews the plan. **Copy and Verify** checks each file against the original.
 2. **Cull** the imported folder, or use **Open Shoot** for photos already on disk. Pick a genre and adjust the target to see the estimated number of keepers. Check the rejects before you deliver.
 3. **Review** opens your contact sheet in a local browser. Compare bursts, rate frames and open **Develop** for adjustments. Save your edits before ending the session.
-4. **Deliver** JPEGs, selected originals or a gallery. Click a star to set the minimum rating, or choose **Any** to include unrated picks.
+4. **Deliver** JPEGs, selected originals, a gallery or a photo film. Click a star to set the minimum rating, or choose **Any** to include unrated picks.
 
 Kehpt saves decisions with the shoot. Export XMP and CSV separately when you’re ready. Existing third-party sidecars are protected by default. Check your camera files and rating round trips in your usual editor before using this preview on a job.
 
-**On main** you can [choose individual photos across pages and resume an interrupted selection](docs/studio.md#desktop-selection-on-main) in the desktop app. The RC 9 installers support [selective import through the CLI](docs/studio.md#import-a-selection-and-resume-it).
+You can [choose individual photos across pages and resume an interrupted selection](docs/studio.md#desktop-selection-in-rc-10) in the desktop app. You can also [import a list through the CLI](docs/studio.md#import-a-selection-and-resume-it).
 
 On Mac, the [menu bar assistant](NATIVE.md#card-suggestions) watches for camera cards while Kehpt is running. It suggests destinations and a date layout from successful imports. Nothing copies until you confirm. Pause suggestions or forget remembered choices in **Import → Card assistant**.
 

@@ -31,7 +31,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 ## Desktop progress since RC 1
 
-[Desktop RC 7](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.7) is the public preview. See [NATIVE.md](NATIVE.md) for usage and limitations.
+[Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10) adds [selective desktop import](docs/studio.md#desktop-selection-in-rc-10) and [photo films](docs/FILM.md). See [NATIVE.md](NATIVE.md) for usage and limitations.
 
 - **Desktop** previews your photos before culling, estimates the shortlist, keeps the active shoot across Review and Deliver, and offers a star filter for delivery. Reconnect guides you through a whole-folder move.
 - **Import** shows transfer progress and can recheck a destination or backup after the card is disconnected. The [card assistant](NATIVE.md#card-suggestions) suggests destinations and a date layout from successful imports. The macOS menu bar offers to review newly mounted cards while Kehpt is running.
@@ -39,7 +39,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), [solid and patterned background selection](RELEASE.md#subject-edge-checks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS, M2TS, DV and M2T clips. New video thumbnails account for non-square pixels.
-- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3 and RC 4. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
+- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4 and RC 9. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
 ### Optional tools in RC 6
 

@@ -22,7 +22,7 @@ The [Greycard review and priorities](docs/GREYCARD.md) cover all 14 workflow cha
 
 ## 3. Parity map
 
-**RC** means implemented in a candidate build pending field validation. This table includes [Desktop RC 7](NATIVE.md). Other statuses are **SHIPPED** (in `v0.4.0`), **PARTIAL** (a foundation exists), **PLANNED**, **RISK** (licence or feasibility question, see section 5).
+**RC** means implemented in a candidate build pending field validation. This table includes [Desktop RC 10](NATIVE.md). Other statuses are **SHIPPED** (in `v0.4.0`), **PARTIAL** (a foundation exists), **PLANNED**, **RISK** (licence or feasibility question, see section 5).
 
 ### 3a. Aftershoot parity
 
@@ -57,7 +57,7 @@ The [Greycard review and priorities](docs/GREYCARD.md) cover all 14 workflow cha
 
 | ID | Capability | Status | Notes |
 | :-- | :-- | :-- | :-- |
-| ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`). Desktop RC 7 shows transfer progress, supports safe stopping and retry, records a scan plan and copy log, and can recheck either copy without the card. The [card assistant](NATIVE.md#card-suggestions) suggests folders and date layouts. Automatic card offers require macOS. |
+| ING-01 | Hash-verified card ingest into date folders | SHIPPED | `kehpt import` (plus `--rename`, `--cull`, `--backup` in `v0.4.0`). Desktop RC 10 supports selection across pages, checks for replaced folders, shows transfer progress, supports safe stopping and retry, records a scan plan and copy log, and can recheck either copy without the card. The [card assistant](NATIVE.md#card-suggestions) suggests folders and date layouts. Automatic card offers require macOS. |
 | CAT-01 | Catalogue every drive (metadata, folder tree, optional previews), browsable while unplugged | RC | Offline folder browsing and previews, named drives and incremental rescans. Reconnect moved deep-indexed drives after checksum verification. |
 | CAT-02 | Sync depth levels: metadata only, light, deep | RC | Metadata, light and deep indexing. |
 | CAT-03 | Connect cloud storage accounts | RC | Opt in to a read-only session for one configured rclone remote. Account setup stays in rclone. Anonymous Internet Archive playback checked. Account renewal and reconnect trials pending. |

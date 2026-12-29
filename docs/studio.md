@@ -1,6 +1,6 @@
 # Studio and Library
 
-This guide covers [Desktop RC 9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
+This guide covers [Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
 ## Desktop selection in RC 10
 
@@ -19,7 +19,7 @@ See the [Develop guide](GREYCARD.md) for snapshots and scopes and [Open Media Li
 
 ### Import a selection and resume it
 
-Use a UTF-8 text file with one photo path per line, relative to the card. Keep the original spelling and spaces. Include the photo, and Kehpt finds its XMP sidecars. These commands work on RC 9 and main.
+Use a UTF-8 text file with one photo path per line, relative to the card. Keep the original spelling and spaces. Include the photo, and Kehpt finds its XMP sidecars. These commands work from RC 9 onward.
 
 ```sh
 printf '%s\n' 'DCIM/100NIKON/DSC_0042.NEF' 'DCIM/100NIKON/DSC_0042.JPG' > picks.txt
@@ -83,7 +83,7 @@ The offline benchmark seeds 100,000 synthetic 512-dimensional vectors in SQLite 
 
 Choose a card or drop a folder on Import. The first contact sheet starts filling while Kehpt counts the files. Use the arrows or Page Up and Page Down for the next 12 photos. Select a thumbnail to enlarge it and press Escape to return. An unreadable preview keeps its place in the sheet. Paging through an unindexed card can take time.
 
-In **All Photos**, **Copy and Verify** covers the entire source, including photos outside the current page. On main, **Selected Photos** covers only your picks across pages. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
+In **All Photos**, **Copy and Verify** covers the entire source, including photos outside the current page. In RC 10, **Selected Photos** covers only your picks across pages. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
 
 Choose **Stop** during an import check, copy or verification. Keep the card and backup drive connected until the job reports **Stopped**. During a copy, Kehpt finishes verifying the current photo, sidecars and requested backup and keeps a partial log. For whole-card imports, repeat the import with the same destinations and options. For a saved selection use [Resume](#desktop-selection-in-rc-10) or the [command line](#import-a-selection-and-resume-it). Kehpt checks existing files and reuses verified copies. The new report includes existing sidecars that match the card byte for byte. If a photo is already in the destination and its sidecar differs or is missing, Kehpt leaves that location alone and reports a skipped sidecar. Check skipped edits against your card or backup before clearing it.
 
