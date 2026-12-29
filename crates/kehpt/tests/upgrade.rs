@@ -139,9 +139,12 @@ fn project_survives_installer_change() {
         "--favourites",
         "return.json",
     ];
-    // Older installers issued the proof without an edit fingerprint.
+    // RC 9 already issued a fingerprint. Its unchanged proof must render
+    // directly, while earlier proofs require explicit acknowledgement.
     let notice;
-    if matches!(phase.as_str(), "upgrade" | "reinstall") {
+    if matches!(phase.as_str(), "upgrade" | "reinstall")
+        && env::var("KEHPT_UPGRADE_BASELINE").as_deref() != Ok("rc9")
+    {
         let attempt = app.command().args(&delivery).output().unwrap();
         assert!(!attempt.status.success() && !project.join(&phase).exists());
         notice = String::from_utf8(attempt.stderr).unwrap();

@@ -1,6 +1,6 @@
 # Make a film from a shoot
 
-Available in a [source build](../README.md#build-from-source) of Kehpt. The RC 9 installers predate this feature.
+Available in Desktop RC 10 and [source builds](../README.md#build-from-source). The RC 9 installers predate this feature.
 
 ## Deliver a photo film
 

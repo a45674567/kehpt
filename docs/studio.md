@@ -2,9 +2,9 @@
 
 This guide covers [Desktop RC 9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
-## Desktop selection on main
+## Desktop selection in RC 10
 
-The [RC 9 installers](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9) have whole-card desktop import and command-line selection. Build the desktop and engine together from main to use the following controls.
+The [RC 9 installers](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9) have whole-card desktop import and command-line selection. RC 10 adds the following desktop controls.
 
 1. In **Import**, choose your source and switch from **All Photos** to **Selected Photos**. Click a checkbox or focus it with Tab and press Space. Click the image to enlarge it. You can still include a file whose preview is missing.
 2. Use **Select Page** for a loaded page, or Shift-click another checkbox to extend a selection on that page. The count includes picks on other pages. Expand **Review Selected Files** to see the paths and remove individual picks. **Clear All** leaves you in selection mode with copying disabled. Switching modes clears your picks.
@@ -27,7 +27,7 @@ kehpt import CARD LIBRARY --backup BACKUP --select picks.txt --skip-paired-jpegs
 kehpt import CARD LIBRARY --backup BACKUP --select picks.txt --skip-paired-jpegs
 ```
 
-On main, a selected or resumed dry run returns `plan_id`. To require the same plan, add `--expect-plan ID` to the copy command, substituting the returned ID. A change in selected content, sidecars, pairing, duplicate status or target paths stops the copy. Extra unselected files alone do not change the plan ID.
+In RC 10, a selected or resumed dry run returns `plan_id`. To require the same plan, add `--expect-plan ID` to the copy command, substituting the returned ID. A change in selected content, sidecars, pairing, duplicate status or target paths stops the copy. Extra unselected files alone do not change the plan ID.
 
 Check the exclusions before confirming. A JPEG selected by itself stays in the import. When both members of an unambiguous pair are selected, the skip option leaves the JPEG and its JPEG-only XMP on the card. Shared XMP follows the RAW. A dry run creates no files.
 
@@ -85,7 +85,7 @@ Choose a card or drop a folder on Import. The first contact sheet starts filling
 
 In **All Photos**, **Copy and Verify** covers the entire source, including photos outside the current page. On main, **Selected Photos** covers only your picks across pages. Keep the card attached until verification completes. The progress area shows the current operation, elapsed time and counts when available. You can browse the sheet while copying. Studio renders have a separate **Stop** control.
 
-Choose **Stop** during an import check, copy or verification. Keep the card and backup drive connected until the job reports **Stopped**. During a copy, Kehpt finishes verifying the current photo, sidecars and requested backup and keeps a partial log. For whole-card imports, repeat the import with the same destinations and options. For a saved selection use [Resume](#desktop-selection-on-main) or the [command line](#import-a-selection-and-resume-it). Kehpt checks existing files and reuses verified copies. The new report includes existing sidecars that match the card byte for byte. If a photo is already in the destination and its sidecar differs or is missing, Kehpt leaves that location alone and reports a skipped sidecar. Check skipped edits against your card or backup before clearing it.
+Choose **Stop** during an import check, copy or verification. Keep the card and backup drive connected until the job reports **Stopped**. During a copy, Kehpt finishes verifying the current photo, sidecars and requested backup and keeps a partial log. For whole-card imports, repeat the import with the same destinations and options. For a saved selection use [Resume](#desktop-selection-in-rc-10) or the [command line](#import-a-selection-and-resume-it). Kehpt checks existing files and reuses verified copies. The new report includes existing sidecars that match the card byte for byte. If a photo is already in the destination and its sidecar differs or is missing, Kehpt leaves that location alone and reports a skipped sidecar. Check skipped edits against your card or backup before clearing it.
 
 A stopped run is incomplete. Wait for a successful verification before clearing a card.
 
