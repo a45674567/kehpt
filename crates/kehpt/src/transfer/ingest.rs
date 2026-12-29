@@ -62,7 +62,71 @@ fn photos(folder: &Path, stop: &impl Fn() -> bool) -> Result<Vec<PathBuf>> {
 }
 
 pub fn ingest(cmd: &Import) -> Result<Value> {
-    ingest_with_stop(cmd, &stop_token())
+    ingest_with_stop(cmd, &stop_token()).map_err(import_error)
+}
+
+fn import_error(error: anyhow::Error) -> anyhow::Error {
+    use std::io::ErrorKind;
+    let Some(io) = error.downcast_ref::<std::io::Error>() else {
+        return error;
+    };
+    let message = match io.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded =>
+            "A drive ran out of space. Keep the card, free space on the destination or backup, then check the import again.",
+        ErrorKind::ReadOnlyFilesystem | ErrorKind::PermissionDenied =>
+            "Check that the card is readable and both copy locations are writable. Keep the card until verification finishes.",
+        _ => return error,
+    };
+    error.context(message)
+}
+
+// Keep the original directory handle alive. A volume can disappear and leave
+// an ordinary directory at the very same path. Never silently copy there.
+struct Anchor<'a> {
+    path: &'a Path,
+    handle: same_file::Handle,
+}
+
+impl<'a> Anchor<'a> {
+    fn existing(path: &'a Path) -> Result<Self> {
+        let mut dir = path;
+        while !dir.try_exists()? {
+            dir = dir.parent().context("Missing import drive")?;
+        }
+        ensure!(
+            dir.is_dir() && !dir.is_symlink(),
+            "Invalid import folder {}",
+            dir.display()
+        );
+        let handle = same_file::Handle::from_path(dir)
+            .with_context(|| format!("Could not open import folder {}", dir.display()))?;
+        Ok(Self { path: dir, handle })
+    }
+
+    fn check(&self) -> Result<()> {
+        ensure!(
+            !self.path.is_symlink() && same_file::Handle::from_path(self.path).is_ok_and(|h| h == self.handle),
+            "Import location changed or disconnected. Reconnect the original drive at {} and check the import again. Keep the card until both copies are verified.",
+            self.path.display()
+        );
+        Ok(())
+    }
+}
+
+fn locations<'a>(
+    src: &'a Path,
+    dest: &'a Path,
+    backup: Option<&'a Path>,
+) -> Result<Vec<Anchor<'a>>> {
+    [Some(src), Some(dest), backup]
+        .into_iter()
+        .flatten()
+        .map(Anchor::existing)
+        .collect()
+}
+
+fn check_locations(anchors: &[Anchor<'_>]) -> Result<()> {
+    anchors.iter().try_for_each(Anchor::check)
 }
 
 fn plan_new(
@@ -234,6 +298,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
                 .all(|item| item != chrono::format::Item::Error),
         "Invalid folder format"
     );
+    let anchors = locations(&src, &dest, backup.as_deref())?;
     let selective = cmd.select.is_some() || cmd.resume.is_some();
     ensure!(
         cmd.expect_plan.is_none() || selective,
@@ -294,6 +359,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         outcome["omitted_sidecars"] = json!(omitted);
     }
     preflight(stop)?;
+    check_locations(&anchors)?;
     if cmd.options.dry_run {
         return Ok(outcome);
     }
@@ -325,10 +391,12 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         ensure!(destination(b)? == *b, "Backup location changed");
     }
     preflight(stop)?;
+    check_locations(&anchors)?;
     let logs = within(&dest, &dest.join("kehpt_import_logs"))?;
     fs::create_dir_all(&logs)?;
     let log = logs.join(uuid::Uuid::new_v4().simple().to_string());
     fs::create_dir(&log)?;
+    let log_anchor = Anchor::existing(&log)?;
     let manifest = log.join("summary.json");
     let start = std::time::Instant::now();
     let now = || Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -354,6 +422,8 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     }
     write_json(&manifest, &summary, false)?;
     let mut entries = Vec::new();
+    check_locations(&anchors)?;
+    log_anchor.check()?;
     let result = execute(
         &plan,
         &log,
@@ -417,6 +487,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         summary["cancelled"] = json!(true);
     }
     summary["entries"] = Value::Array(entries);
+    log_anchor.check()?;
     write_json(&manifest, &summary, true).with_context(|| {
         format!(
             "Couldn’t finish the verification report. Check the copy log in {}.",
@@ -478,6 +549,7 @@ fn execute(
     entries: &mut Vec<Value>,
     stop: &impl Fn() -> bool,
 ) -> Result<Completion> {
+    let mut anchors = locations(src, dest, backup)?;
     let mut scan = csv::Writer::from_writer(Vec::new());
     scan.write_record([
         "kind",
@@ -548,6 +620,7 @@ fn execute(
                 !src.is_symlink() && !dest.is_symlink(),
                 "Source or library became a symbolic link"
             );
+            check_locations(&anchors)?;
             let source = within(src, &i.source)?;
             let status = if let Some(target) = &i.primary {
                 let to = within(dest, target)?;
@@ -582,6 +655,7 @@ fn execute(
                 "skipped-image-duplicate"
             };
             if let Some(target) = &i.backup {
+                check_locations(&anchors)?;
                 let drive = backup.context("Missing backup root")?;
                 ensure!(!drive.is_symlink(), "Backup became a symbolic link");
                 let to = within(drive, target)?;
@@ -589,6 +663,16 @@ fn execute(
                 second = utf(target)?;
                 verified += i.size;
                 progress("Verifying backup", entries.len(), total, verified);
+            }
+            check_locations(&anchors)?;
+            // A newly created destination now has its own directory identity.
+            for (guard, path) in anchors
+                .iter_mut()
+                .zip([Some(src), Some(dest), backup].into_iter().flatten())
+            {
+                if guard.path != path && path.try_exists()? {
+                    *guard = Anchor::existing(path)?;
+                }
             }
             Ok(status)
         })();
@@ -716,6 +800,65 @@ mod tests {
                 assert_eq!(fs::read(dir.join(name))?, fs::read(src.join(name))?);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn low_space_keeps_the_underlying_error_and_explains_recovery() {
+        let source = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let error = import_error(anyhow::Error::new(source).context("Could not finish the log"));
+        assert!(error.to_string().contains("Keep the card"));
+        assert!(format!("{error:#}").contains("finish the log"));
+    }
+
+    #[test]
+    fn a_replaced_backup_directory_stops_before_the_next_photo() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let base = root(tmp.path())?;
+        let card = base.join("card");
+        let library = base.join("library");
+        let backup = base.join("backup");
+        let old = base.join("old");
+        fs::create_dir(&card)?;
+        let mut plan = Vec::new();
+        for name in ["first.jpg", "second.jpg"] {
+            let source = card.join(name);
+            fs::write(&source, name)?;
+            plan.push(Item {
+                hash: digest(&source)?,
+                source,
+                kind: "image",
+                primary: Some(library.join(name)),
+                backup: Some(backup.join(name)),
+                status: "new",
+                size: name.len() as u64,
+                when: Local::now(),
+                exif: false,
+            });
+        }
+        let mut entries = Vec::new();
+        let error = execute(
+            &plan,
+            &base,
+            &card,
+            &library,
+            Some(&backup),
+            &mut entries,
+            &|| {
+                if backup.join("first.jpg").exists() {
+                    fs::rename(&backup, &old).unwrap();
+                    fs::create_dir(&backup).unwrap();
+                }
+                false
+            },
+        )
+        .err()
+        .context("Expected disconnected drive")?;
+        assert!(error.to_string().contains("disconnected"));
+        assert_eq!(entries.len(), 2);
+        assert_eq!(fs::read(old.join("first.jpg"))?, b"first.jpg");
+        assert!(!library.join("second.jpg").exists());
+        assert_eq!(fs::read_dir(backup)?.count(), 0);
         Ok(())
     }
 

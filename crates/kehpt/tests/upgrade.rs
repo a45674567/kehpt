@@ -57,6 +57,7 @@ fn project_survives_installer_change() {
             Ok("rc5") => "0.5.0-rc.5",
             Ok("rc7") => "0.5.0-rc.7",
             Ok("rc8") => "0.5.0-rc.8",
+            Ok("rc9") => "0.5.0-rc.9",
             Ok("rc6") => "0.5.0-rc.6",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),
@@ -82,6 +83,31 @@ fn project_survives_installer_change() {
     }
     if phase == "upgrade" || phase == "reinstall" {
         app.run(&["verify", "shoot"]);
+        // The outgoing version need not understand films. It must leave the
+        // new project intact when the user rolls back, then reinstalls.
+        if phase == "upgrade" {
+            app.run(&[
+                "film",
+                "create",
+                "shoot",
+                "film",
+                "--size",
+                "128x72",
+                "--seconds",
+                "1",
+            ]);
+        }
+        let info = app.run(&["film", "check", "film/film.json"]);
+        assert_eq!(info["checksums"], true);
+        assert_eq!(info["frames"], 24);
+        let frame = format!("{phase}.png");
+        app.run(&["film", "still", "film/film.json", &frame, "--at", "12"]);
+        if phase == "reinstall" {
+            assert!(
+                fs::read(project.join("upgrade.png")).unwrap()
+                    == fs::read(project.join(frame)).unwrap()
+            );
+        }
         let server = app.start(&["proof", "proofs"]);
         assert!(image::load_from_memory(&server.get("/photo-000001.jpg")).is_ok());
     }
