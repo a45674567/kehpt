@@ -307,7 +307,9 @@ On a disposable card, include a repeated frame, two sidecar styles and different
 
 For an interrupted verified transfer, inspect the manifest and source hashes, fix the storage problem, then rerun. Import and gather reuse identical files. Keep the original card until independent copies are confirmed. A failed development run can leave a partial output folder with `completed: false`. Choose a fresh destination on retry. If reverting, install the previous known-good revision in a new environment and restore the pre-upgrade project backup. Keep new exports and the separate library until verified.
 
-To publish an approved desktop preview, update the notes and SHA256SUMS under `.github/desktop` from the verified installers in macOS, Windows and Linux order. **Updating preview.json on main requests public prerelease publication.** Set the source commit and successful Tests push run ID, a new desktop tag and title. The desktop preview workflow verifies the source and file hashes before creating the release. A manual run retries the current manifest. Existing releases are never overwritten.
+To publish an approved desktop preview, update the notes and SHA256SUMS under `.github/desktop` from the verified installers in macOS, Windows and Linux order. **Updating preview.json on main requests public prerelease publication.** Set the source commit and successful Tests push run ID, a new desktop tag and title. The desktop preview workflow verifies the source and file hashes before creating the release. A manual run retries the current manifest. Published releases are never overwritten.
+
+If the workflow cannot create a tag for an earlier commit, push the verified source tag, create a prerelease draft with the exact manifest title and specify its numeric `draft_id` in the preview manifest. This mode requires the tag to point directly at the tested commit. It can resume missing uploads. It checks every remote digest and refuses extra or replaced files. Omit `draft_id` for the next new release.
 
 ## XMP reader checks
 
