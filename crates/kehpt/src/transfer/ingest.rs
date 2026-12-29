@@ -234,6 +234,11 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
                 .all(|item| item != chrono::format::Item::Error),
         "Invalid folder format"
     );
+    let selective = cmd.select.is_some() || cmd.resume.is_some();
+    ensure!(
+        cmd.expect_plan.is_none() || selective,
+        "--expect-plan requires --select or --resume"
+    );
     let selection::Batch {
         items: plan,
         folders,
@@ -245,7 +250,6 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     };
     let file_count = plan.iter().filter(|i| i.kind == "image").count();
     let skipped_jpegs = &excluded.paired;
-    let selective = cmd.select.is_some() || cmd.resume.is_some();
     let count = |status: &str| {
         plan.iter()
             .filter(|i| i.kind == "image" && i.status == status)
@@ -267,6 +271,15 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     let omitted = plan.iter().filter(|i| i.status == "image-skipped").count();
     if cmd.skip_paired_jpegs || !skipped_jpegs.is_empty() {
         outcome["paired_jpegs_skipped"] = json!(skipped_jpegs.len());
+    }
+    if selective {
+        let id = selection::review_id(&src, &dest, backup.as_deref(), &plan, &excluded)?;
+        ensure!(
+            cmd.expect_plan.as_ref().is_none_or(|expected| expected == &id),
+            "The photos, edits or destinations have changed. Check Import again. No files were copied."
+        );
+        outcome["plan_id"] = json!(id);
+        outcome["resumed"] = json!(cmd.resume.is_some());
     }
     if selective || !excluded.companions.is_empty() {
         outcome["excluded"] = json!(excluded);
@@ -413,7 +426,11 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     let retry = outcome["selection_manifest"]
         .as_str()
         .map(|path| {
-            format!("Resume with the same card and destinations using --resume \"{path}\".")
+            if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
+                format!("In Import, choose Resume with the same card and destinations. Open this saved selection.\n{path}")
+            } else {
+                format!("Resume with the same card and destinations using --resume \"{path}\".")
+            }
         })
         .unwrap_or_else(|| "Run the same import again to continue.".into());
     if cancelled {
@@ -632,6 +649,7 @@ mod tests {
             folder_format: "%Y-%m-%d".into(),
             no_xmp: false,
             select: Some(list),
+            expect_plan: None,
             resume: None,
             skip_paired_jpegs: false,
             list_cards: false,

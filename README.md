@@ -57,6 +57,8 @@ Start with a backed-up copy of a shoot. If you’re upgrading, [save the project
 
 Kehpt saves decisions with the shoot. Export XMP and CSV separately when you’re ready. Existing third-party sidecars are protected by default. Check your camera files and rating round trips in your usual editor before using this preview on a job.
 
+**On main** you can [choose individual photos across pages and resume an interrupted selection](docs/studio.md#desktop-selection-on-main) in the desktop app. The RC 9 installers support [selective import through the CLI](docs/studio.md#import-a-selection-and-resume-it).
+
 On Mac, the [menu bar assistant](NATIVE.md#card-suggestions) watches for camera cards while Kehpt is running. It suggests destinations and a date layout from successful imports. Nothing copies until you confirm. Pause suggestions or forget remembered choices in **Import → Card assistant**.
 
 ### Compare a frame and refine the edit

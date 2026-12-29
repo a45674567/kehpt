@@ -1,9 +1,21 @@
 use super::*;
 use canvas::count;
 use egui::{vec2, Align, Frame, Layout, Rect, ScrollArea, UiBuilder};
+use selection::Scope;
 use theme::{basename, bold, card};
 
 impl Workspace {
+    const IMPORT_NAMES: [(&str, &str, &str); 4] = [
+        ("Original", "", "DSC_0421.NEF"),
+        ("Date + original", "{date}_{name}", "20260418_DSC_0421.NEF"),
+        ("Date + sequence", "{date}_{seq}", "20260418_0001.NEF"),
+        (
+            "Date + time + sequence",
+            "{date}_{time}_{seq}",
+            "20260418_143012_0001.NEF",
+        ),
+    ];
+
     fn cull(&mut self, ui: &mut Ui) {
         card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -219,21 +231,193 @@ impl Workspace {
         }
     }
 
-    fn import(&mut self, ui: &mut Ui) {
-        const NAMES: [(&str, &str, &str); 4] = [
-            ("Original", "", "DSC_0421.NEF"),
-            ("Date + original", "{date}_{name}", "20260418_DSC_0421.NEF"),
-            ("Date + sequence", "{date}_{seq}", "20260418_0001.NEF"),
-            (
-                "Date + time + sequence",
-                "{date}_{time}_{seq}",
-                "20260418_143012_0001.NEF",
-            ),
-        ];
-        folder(ui, "Source folder", &mut self.card);
-        folder(ui, "Save photos to", &mut self.library);
+    fn import_scope(&mut self, ui: &mut Ui) {
+        let loaded = !self.strip.loading()
+            && self.strip.error.is_none()
+            && !self.strip.sheet.tiles.is_empty()
+            && self.strip.source_matches(&self.card);
+        let picks = &mut self.strip.picks;
+        picks.source(&self.card);
         card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                for (name, scope) in [
+                    ("All Photos", Scope::All),
+                    ("Selected Photos", Scope::Selected),
+                    ("Resume", Scope::Resume),
+                ] {
+                    if choice(ui, name, picks.scope == scope) && picks.scope != scope {
+                        picks.scope = scope;
+                        picks.clear();
+                        picks.saved.clear();
+                        picks.notice = None;
+                        self.strip.sheet.anchor = None;
+                    }
+                }
+            });
+            if picks.scope == Scope::All {
+                return;
+            }
+            if picks.scope == Scope::Resume {
+                note(ui, "Use a selection from your own import logs. Keep the original card and destinations. Saved names and edits will be checked again.");
+                if ui.button("Choose Saved Selection…").clicked() {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title("Open a selection from kehpt_import_logs")
+                        .add_filter("Saved selection", &["json"]);
+                    if !self.library.is_empty() {
+                        dialog = dialog.set_directory(Path::new(&self.library).join("kehpt_import_logs"));
+                    }
+                    if let Some(file) = dialog.pick_file() {
+                        picks.saved = file.display().to_string();
+                        picks.clear();
+                    }
+                }
+                if !picks.saved.is_empty() {
+                    ui.add(egui::Label::new(&picks.saved).truncate()).on_hover_text(&picks.saved);
+                }
+                return;
+            }
+            let tiles = &self.strip.sheet.tiles;
+            let here = tiles.iter().filter(|(path, _)| picks.contains(path)).count();
+            ui.horizontal_wrapped(|ui| {
+                label(ui, &format!("{} selected", count(picks.len())));
+                if here < picks.len() {
+                    note(ui, format!("{} on other pages", count(picks.len() - here)));
+                }
+                if action(ui, "Select Page", loaded && here < tiles.len(), false) {
+                    picks.notice = None;
+                    for (path, _) in tiles {
+                        picks.set(path, true);
+                    }
+                    self.strip.sheet.anchor = None;
+                }
+                if action(ui, "Clear All", !picks.is_empty(), false) {
+                    picks.clear();
+                    picks.notice = None;
+                    self.strip.sheet.anchor = None;
+                }
+            });
+            if !picks.is_empty() {
+                ui.collapsing("Review Selected Files", |ui| {
+                    let mut remove = None;
+                    let height = ui.spacing().interact_size.y;
+                    ScrollArea::vertical().max_height(168.).show_rows(
+                        ui, height, picks.len(), |ui, range| {
+                            for path in picks.rows(range) {
+                                ui.horizontal(|ui| {
+                                    if ui.button("Remove").on_hover_text(format!("Remove {path} from the selection")).clicked() {
+                                        remove = Some(path.clone());
+                                    }
+                                    ui.add(egui::Label::new(path).truncate()).on_hover_text(path);
+                                });
+                            }
+                        },
+                    );
+                    if let Some(path) = remove {
+                        picks.set(&path, false);
+                        self.strip.sheet.anchor = None;
+                    }
+                });
+            }
+            if let Some(message) = picks.notice {
+                ui.colored_label(ui.visuals().warn_fg_color, message);
+            } else if picks.is_empty() {
+                note(ui, "Tick photos to include them. Shift-click a checkbox to select a range on this page.");
+            }
+        });
+    }
+
+    fn import_actions(&mut self, ui: &mut Ui) {
+        let scope = self.strip.picks.scope;
+        let backup = if self.use_backup {
+            self.backup.clone()
+        } else {
+            String::new()
+        };
+        let (card, library) = (self.card.clone(), self.library.clone());
+        let saved = self.strip.picks.saved.clone();
+        let mut args = vec!["import", card.as_str(), library.as_str()];
+        if scope == Scope::Resume {
+            args.extend(["--resume", &saved]);
+        } else {
+            args.extend(["--folder-format", assistant::FORMATS[self.import_format].1]);
+            if self.import_names != 0 {
+                args.extend(["--rename", Self::IMPORT_NAMES[self.import_names].1]);
+            }
+            if self.skip_paired_jpegs {
+                args.push("--skip-paired-jpegs");
+            }
+            if !self.import_xmp {
+                args.push("--no-xmp");
+            }
+        }
+        if !backup.is_empty() {
+            args.extend(["--backup", &backup]);
+        }
+        let paths = !card.trim().is_empty()
+            && !library.trim().is_empty()
+            && (!self.use_backup || !backup.trim().is_empty());
+        let ready = paths
+            && match scope {
+                Scope::All => true,
+                Scope::Selected => !self.strip.picks.is_empty(),
+                Scope::Resume => !saved.is_empty(),
+            };
+        let checked = scope == Scope::All || self.strip.picks.reviewed(&args);
+        let status = if !paths {
+            if self.use_backup {
+                "Choose the source and both destinations to continue."
+            } else {
+                "Choose a source and destination to continue."
+            }
+        } else if !ready && scope == Scope::Resume {
+            "Choose the selection file saved by the first import."
+        } else if !ready {
+            "Select at least one photo to check the import."
+        } else if !checked {
+            "Check Import to review your selection before copying."
+        } else {
+            match scope {
+                Scope::All => "All photos on the card will be checked against the originals.",
+                Scope::Resume => "Saved selection checked. Original filenames will be used.",
+                Scope::Selected => "Selection checked. Changes will stop the copy.",
+            }
+        };
+        note(ui, status);
+        ui.horizontal_wrapped(|ui| {
+            let check = action(ui, "Check Import", ready, !checked);
+            let label = if scope == Scope::Resume {
+                "Resume and Verify"
+            } else {
+                "Copy and Verify"
+            };
+            let copy = action(ui, label, ready && checked, checked);
+            if check || copy {
+                match self.strip.picks.begin(&args, check) {
+                    Ok(request) => {
+                        args.push(if check { "--dry-run" } else { "--yes" });
+                        self.start(&args, false, request);
+                    }
+                    Err(e) => {
+                        self.error = true;
+                        self.message = e;
+                    }
+                }
+            }
+        });
+    }
+
+    fn import(&mut self, ui: &mut Ui) {
+        folder(ui, "Source folder", &mut self.card);
+        self.import_scope(ui);
+        folder(ui, "Save photos to", &mut self.library);
+        let scope = self.strip.picks.scope;
+        card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if scope == Scope::Resume {
+                theme::check(ui, &mut self.use_backup, "Include the original second copy");
+                return;
+            }
             ui.horizontal(|ui| {
                 label(ui, "Folder Layout");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -253,22 +437,22 @@ impl Workspace {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     egui::ComboBox::from_id_salt("import-names")
                         .width(160.)
-                        .selected_text(NAMES[self.import_names].0)
+                        .selected_text(Self::IMPORT_NAMES[self.import_names].0)
                         .show_ui(ui, |ui| {
-                            for (i, (name, _, _)) in NAMES.iter().enumerate() {
+                            for (i, (name, _, _)) in Self::IMPORT_NAMES.iter().enumerate() {
                                 ui.selectable_value(&mut self.import_names, i, *name);
                             }
                         });
                 });
             });
             if self.import_names != 0 {
-                note(ui, format!("Example   {}", NAMES[self.import_names].2));
+                note(ui, format!("Example   {}", Self::IMPORT_NAMES[self.import_names].2));
             }
             ui.separator();
             theme::check(ui, &mut self.import_xmp, "Include XMP edits and ratings");
             theme::check(ui, &mut self.skip_paired_jpegs, "Skip JPEGs paired with RAW files");
             if self.skip_paired_jpegs {
-                note(ui, "Matching JPEGs stay on the card. Neither copy includes them. Standalone JPEGs are kept.");
+                note(ui, "A JPEG stays on the card when its matching RAW is also included. Selecting the JPEG alone keeps it.");
             }
             ui.separator();
             theme::check(ui, &mut self.use_backup, "Make a second copy");
@@ -282,49 +466,6 @@ impl Workspace {
         } else {
             String::new()
         };
-        let ready = !self.card.trim().is_empty()
-            && !self.library.trim().is_empty()
-            && (!self.use_backup || !backup.is_empty());
-        note(
-            ui,
-            if !ready {
-                if self.use_backup {
-                    "Choose the source and both destinations to continue."
-                } else {
-                    "Choose a source and destination to continue."
-                }
-            } else {
-                "Every copy is checked against the original. The card stays intact."
-            },
-        );
-        ui.horizontal_wrapped(|ui| {
-            for (button, flag) in [("Check Import", "--dry-run"), ("Copy and Verify", "--yes")] {
-                if action(ui, button, ready, flag == "--yes") {
-                    let (card, library) = (self.card.clone(), self.library.clone());
-                    let mut args = vec![
-                        "import",
-                        &card,
-                        &library,
-                        flag,
-                        "--folder-format",
-                        assistant::FORMATS[self.import_format].1,
-                    ];
-                    if self.import_names != 0 {
-                        args.extend(["--rename", NAMES[self.import_names].1]);
-                    }
-                    if self.skip_paired_jpegs {
-                        args.push("--skip-paired-jpegs");
-                    }
-                    if !self.import_xmp {
-                        args.push("--no-xmp");
-                    }
-                    if !backup.is_empty() {
-                        args.extend(["--backup", &backup]);
-                    }
-                    self.launch(&args, false);
-                }
-            }
-        });
         if !self.imported.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 label(ui, "Last import");
@@ -703,6 +844,8 @@ impl Workspace {
                         ui.colored_label(
                             if self.error {
                                 ui.visuals().error_fg_color
+                            } else if self.needs_review {
+                                ui.visuals().warn_fg_color
                             } else if self.stopped {
                                 theme::paper(ui)
                             } else {
@@ -710,6 +853,8 @@ impl Workspace {
                             },
                             if self.error {
                                 "Couldn’t finish"
+                            } else if self.needs_review {
+                                "Needs review"
                             } else if self.stopped {
                                 "Stopped"
                             } else {
@@ -768,6 +913,7 @@ impl Workspace {
 
     pub(super) fn show(&mut self, ctx: &egui::Context) {
         let busy = self.job.is_some() || self.session.is_some();
+        self.strip.picks.locked = busy;
         if !self.smoke {
             self.assistant.update(ctx);
         }
@@ -909,7 +1055,13 @@ impl Workspace {
                     });
                 }
                 ui.scope_builder(UiBuilder::new().max_rect(right), |ui| {
+                    let form_height = if self.page == 3 {
+                        (ui.available_height() - 100.).max(80.)
+                    } else {
+                        ui.available_height()
+                    };
                     ScrollArea::vertical()
+                        .max_height(form_height)
                         .id_salt(("settings", self.page))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
@@ -996,6 +1148,10 @@ impl Workspace {
                             }
                             ui.add_space(22.);
                         });
+                    if self.page == 3 {
+                        ui.separator();
+                        ui.add_enabled_ui(!busy, |ui| self.import_actions(ui));
+                    }
                 });
             });
     }

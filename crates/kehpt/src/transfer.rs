@@ -246,6 +246,9 @@ pub struct Import {
     /// Read one card-relative photo path per line, then freeze this import plan.
     #[arg(long, conflicts_with = "list_cards")]
     pub select: Option<PathBuf>,
+    /// Require the plan ID returned by a previous selection or resume dry run.
+    #[arg(long, conflicts_with = "list_cards")]
+    pub expect_plan: Option<String>,
     /// Retry a saved selection using its original library, backup and filenames.
     #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","skip_paired_jpegs","folder_format","rename","cull"])]
     pub resume: Option<PathBuf>,

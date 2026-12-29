@@ -97,6 +97,44 @@ fn filename(bytes: &[u8]) -> String {
     format!("selection-{:x}.json", Sha256::digest(bytes))
 }
 
+// Bind Check to Copy without writing a manifest on a dry run. A new unrelated
+// file on the card is harmless. A changed transfer, pairing or duplicate is not.
+pub(super) fn review_id(
+    src: &Path,
+    dest: &Path,
+    backup: Option<&Path>,
+    items: &[Item],
+    excluded: &Exclusions,
+) -> Result<String> {
+    let mut hash = Sha256::new();
+    serde_json::to_writer(
+        &mut hash,
+        &(
+            "kehpt-import-v1",
+            src,
+            dest,
+            backup,
+            &excluded.paired,
+            &excluded.companions,
+        ),
+    )?;
+    for item in items {
+        serde_json::to_writer(
+            &mut hash,
+            &(
+                &item.source,
+                &item.primary,
+                &item.backup,
+                &item.hash,
+                item.size,
+                item.status,
+                item.kind,
+            ),
+        )?;
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
 pub(super) fn save(
     log: &Path,
     src: &Path,

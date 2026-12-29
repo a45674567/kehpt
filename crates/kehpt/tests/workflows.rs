@@ -1566,6 +1566,63 @@ fn album_rescan_never_silently_approves_a_replacement() {
 }
 
 #[test]
+fn selected_copy_requires_the_reviewed_bytes_and_targets() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    let card = t.join("shoot");
+    let selected = card.join("one.NEF");
+    let edits = card.join("one.xmp");
+    fs::write(&selected, "abcd").unwrap();
+    fs::write(&edits, "first").unwrap();
+    fs::write(t.join("list"), "one.NEF").unwrap();
+    let args = [
+        "import", "shoot", "lib", "--select", "list", "--backup", "backup", "--yes",
+    ];
+    let mut check = args.to_vec();
+    check.push("--dry-run");
+    let report = run(t, &check);
+    let id = report["plan_id"].as_str().unwrap();
+    let mut copy = args.to_vec();
+    copy.extend(["--expect-plan", id]);
+    let reject = |cmd: &[&str]| {
+        let output = invoke(t, cmd);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Check Import again"));
+        assert!(!t.join("lib").exists() && !t.join("backup").exists());
+    };
+    let stamp = selected.metadata().unwrap().modified().unwrap();
+    fs::write(&selected, "abce").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&selected)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    reject(&copy);
+    fs::write(&selected, "abcd").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&selected)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    fs::write(&edits, "other").unwrap();
+    reject(&copy);
+    fs::write(&edits, "first").unwrap();
+    let mut changed = copy.clone();
+    changed.extend(["--rename", "{date}_{name}"]);
+    reject(&changed);
+    fs::write(card.join("two.JPG"), "extra").unwrap();
+    fs::write(t.join("list"), "one.NEF\ntwo.JPG").unwrap();
+    reject(&copy);
+    fs::write(t.join("list"), "one.NEF").unwrap();
+    let done = run(t, &copy);
+    assert_eq!(done["plan_id"], id);
+    assert_eq!(done["copied"], 4);
+    assert!(!t.join("backup/two.JPG").exists());
+}
+
+#[test]
 fn selective_import_preserves_pairs_and_resume_destinations() {
     let tmp = fixture(0);
     let t = tmp.path();
@@ -1627,7 +1684,14 @@ fn selective_import_preserves_pairs_and_resume_destinations() {
     assert!(!invoke(t, &retry).status.success());
     assert_eq!(fs::read(&backup).unwrap(), b"block");
     fs::remove_file(&backup).unwrap();
-    let resumed = run(t, &retry);
+    let mut checked_retry = retry.to_vec();
+    checked_retry.push("--dry-run");
+    let preview = run(t, &checked_retry);
+    assert_eq!(preview["resumed"], true);
+    assert!(!backup.exists());
+    checked_retry.pop();
+    checked_retry.extend(["--expect-plan", preview["plan_id"].as_str().unwrap()]);
+    let resumed = run(t, &checked_retry);
     assert_eq!(resumed["copied"], 1);
     assert_eq!(resumed["completed"], true);
     let verified = run(

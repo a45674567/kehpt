@@ -225,12 +225,13 @@ pub struct Sheet {
     pub offset: usize,
     pub found: usize,
     pub focus: Option<usize>,
+    pub anchor: Option<usize>,
 }
 
 #[derive(Default)]
 pub struct Strip {
     pub sheet: Sheet,
-    card: Option<String>,
+    pub picks: crate::selection::Selection,
     path: String,
     mode: Option<Mode>,
     scheduled: Option<Instant>,
@@ -249,15 +250,18 @@ pub struct Strip {
 
 impl Strip {
     pub fn invalidate(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            picks: std::mem::take(&mut self.picks),
+            ..Self::default()
+        };
     }
 
     // Each Pending owns a private receiver. Dropping it here also
     // discards any thumbnails still queued by the replaced card.
     fn apply_summary(&mut self, summary: Summary) -> bool {
-        let changed = self.card.is_some() && self.card != summary.card;
-        self.card = summary.card;
-        if changed {
+        if (self.mode == Some(Mode::Source) || summary.card.is_some())
+            && self.picks.observe(&summary.card)
+        {
             self.files = None;
             self.bytes = None;
             self.turn_page(0);
@@ -273,6 +277,23 @@ impl Strip {
         self.drives = summary.drives;
         self.albums = summary.albums;
         true
+    }
+
+    pub fn source_matches(&self, path: &str) -> bool {
+        self.mode == Some(Mode::Source) && self.path == path
+    }
+
+    pub fn choose(&mut self, index: usize, range: bool) {
+        let Some((name, _)) = self.sheet.tiles.get(index) else {
+            return;
+        };
+        self.picks.notice = None;
+        let selected = !self.picks.contains(name);
+        let start = self.sheet.anchor.filter(|_| range).unwrap_or(index);
+        for (path, _) in &self.sheet.tiles[start.min(index)..=start.max(index)] {
+            self.picks.set(path, selected);
+        }
+        self.sheet.anchor = Some(index);
     }
 
     pub fn turn_page(&mut self, offset: usize) {
@@ -317,11 +338,14 @@ impl Strip {
     }
 
     pub fn update(&mut self, ctx: &Context, path: &str, mode: Mode) {
-        let path = if mode == Mode::Library {
-            ""
-        } else {
-            path.trim()
+        let path = match mode {
+            Mode::Library => "",
+            Mode::Source => path,
+            _ => path.trim(),
         };
+        if mode == Mode::Source {
+            self.picks.source(path);
+        }
         if self.mode != Some(mode) || self.path != path {
             self.invalidate();
             self.mode = Some(mode);
@@ -412,6 +436,39 @@ mod tests {
         assert!(strip.sheet.tiles.is_empty() && strip.sheet.focus.is_none());
         assert_eq!(strip.sheet.offset, 0);
         assert!(strip.files.is_none() && strip.pending.is_none());
+    }
+
+    #[test]
+    fn choices_survive_page_turns_and_navigation_but_not_a_changed_card() {
+        let mut strip = Strip::default();
+        let summary = |card: &str| {
+            serde_json::from_value(serde_json::json!({"card":card,"files":4000,"frames":[]}))
+                .unwrap()
+        };
+        strip.picks.scope = crate::selection::Scope::Selected;
+        strip.picks.source("card");
+        for page in 0..4 {
+            strip.turn_page(page * PAGE);
+            assert!(strip.apply_summary(summary("A")));
+            for i in 0..PAGE {
+                strip
+                    .sheet
+                    .tiles
+                    .push((format!("{page}/image-{i}.jpg"), None));
+            }
+            strip.choose(9, false);
+            strip.choose(0, true);
+        }
+        assert_eq!(strip.picks.len(), 40);
+        strip.invalidate();
+        assert!(strip.apply_summary(summary("A")));
+        assert_eq!(strip.picks.len(), 40);
+        assert!(strip.picks.contains("2/image-4.jpg"));
+        assert!(!strip.picks.contains("3/image-10.jpg"));
+        assert!(!strip.apply_summary(summary("B")));
+        assert!(strip.picks.scope == crate::selection::Scope::Selected);
+        assert_eq!(strip.picks.len(), 0);
+        assert!(strip.picks.notice.is_some());
     }
 
     #[test]

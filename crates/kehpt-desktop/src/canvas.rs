@@ -1,5 +1,5 @@
 //! Contact sheet, detail view and status pages for the desktop. Keep actions,
-//! filenames and status outside the photographs, including in compact views.
+//! filenames and status outside the photographs except the selection tick.
 use crate::{
     strip::{Strip, PAGE},
     theme::{accent, bg, bold, line, panel, paper, raised, sub},
@@ -210,6 +210,78 @@ fn sheet_grid(n: usize, area: Rect) -> (usize, usize) {
     (columns, n.max(1).div_ceil(columns))
 }
 
+// Register the checkbox after the photograph so it wins hit testing. Keep
+// the same target on a broken preview and in the enlarged view.
+fn pick(ui: &mut Ui, tile: Rect, strip: &mut Strip, index: usize) {
+    if strip.picks.scope != crate::selection::Scope::Selected {
+        return;
+    }
+    let Some((name, _)) = strip.sheet.tiles.get(index) else {
+        return;
+    };
+    let selected = strip.picks.contains(name);
+    let size = tile.width().min(tile.height()).min(38.);
+    let hit = Rect::from_min_size(tile.min, vec2(size, size));
+    let center = hit.center();
+    let mark = Rect::from_center_size(center, vec2(21., 21.));
+    let enabled = !strip.picks.locked && ui.is_enabled();
+    let id = ui.id().with(("pick", strip.sheet.offset + index));
+    let response = ui.interact(
+        hit,
+        id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Checkbox,
+            enabled,
+            selected,
+            format!("Include {name}"),
+        )
+    });
+    let highlight = enabled && (response.hovered() || response.has_focus());
+    let painter = ui.painter();
+    if selected {
+        painter.rect_stroke(tile, 6, Stroke::new(3_f32, accent(ui)), StrokeKind::Inside);
+    }
+    painter.rect(
+        mark,
+        5,
+        if selected {
+            crate::theme::accent_bg(ui)
+        } else {
+            panel(ui)
+        },
+        Stroke::new(1.5_f32, if selected { Color32::WHITE } else { sub(ui) }),
+        StrokeKind::Inside,
+    );
+    if selected {
+        painter.add(egui::Shape::line(
+            vec![
+                center + vec2(-5., 0.),
+                center + vec2(-1., 4.),
+                center + vec2(6., -4.),
+            ],
+            Stroke::new(2.5_f32, crate::theme::on_accent(ui)),
+        ));
+    }
+    if highlight {
+        painter.rect_stroke(
+            mark.expand(3.),
+            7,
+            Stroke::new(2_f32, accent(ui)),
+            StrokeKind::Outside,
+        );
+    }
+    if enabled && response.on_hover_text(format!("Include {name}")).clicked() {
+        strip.choose(index, ui.input(|i| i.modifiers.shift));
+    }
+}
+
 fn grid(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) {
     let slots = strip.slots(source);
     let (columns, rows) = sheet_grid(slots, area);
@@ -237,6 +309,9 @@ fn grid(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) {
                     egui::WidgetInfo::labeled(egui::WidgetType::Image, false, &label)
                 });
                 response.on_hover_text(label);
+                if source {
+                    pick(ui, tile, strip, i);
+                }
             }
             continue;
         };
@@ -265,6 +340,9 @@ fn grid(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool) {
             strip.current = i;
             strip.sheet.focus = Some(i);
             ui.memory_mut(|m| m.request_focus(ui.id().with("detail")));
+        }
+        if source {
+            pick(ui, tile, strip, i);
         }
     }
 }
@@ -315,6 +393,9 @@ fn detail(ui: &mut Ui, area: Rect, strip: &mut Strip, source: bool, back: bool) 
             .id()
             .with(("thumbnail", strip.sheet.offset + strip.current));
         ui.memory_mut(|m| m.request_focus(id));
+    }
+    if source {
+        pick(ui, area, strip, index);
     }
 }
 
@@ -621,6 +702,67 @@ mod tests {
             let fitted = fitted_rect(area, size);
             assert!(area.expand(0.01).contains_rect(fitted));
             assert!((fitted.aspect_ratio() - size.x / size.y).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn checkbox_and_zoom_are_separate_even_when_compact() {
+        for (visuals, width) in [
+            (egui::Visuals::light(), 260.),
+            (egui::Visuals::dark(), 720.),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.set_visuals(visuals);
+            let tex = ctx.load_texture(
+                "test",
+                egui::ColorImage::new([4, 3], Color32::GRAY),
+                Default::default(),
+            );
+            let mut strip = Strip::default();
+            strip.picks.scope = crate::selection::Scope::Selected;
+            strip.sheet.tiles = vec![("one.jpg".into(), Some(tex)), ("two.jpg".into(), None)];
+            strip.files = Some(2);
+            let draw = |strip: &mut Strip, events| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 360.))),
+                    events,
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        contact_sheet(ui, ui.max_rect(), strip, true);
+                    });
+                });
+            };
+            let click = |strip: &mut Strip, pos| {
+                draw(strip, vec![egui::Event::PointerMoved(pos)]);
+                for pressed in [true, false] {
+                    draw(
+                        strip,
+                        vec![egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        }],
+                    );
+                }
+            };
+            draw(&mut strip, vec![]);
+            click(&mut strip, pos2(26., 26.));
+            assert_eq!(strip.sheet.focus, None);
+            assert!(strip.picks.contains("one.jpg"));
+            click(&mut strip, pos2(width / 2. + 22., 26.));
+            assert!(strip.picks.contains("two.jpg"));
+            click(&mut strip, pos2(80., 100.));
+            assert_eq!(strip.sheet.focus, Some(0));
+            assert_eq!(strip.picks.len(), 2);
+            click(&mut strip, pos2(26., 26.));
+            assert_eq!(strip.sheet.focus, Some(0));
+            assert!(!strip.picks.contains("one.jpg"));
+            strip.picks.locked = true;
+            click(&mut strip, pos2(26., 26.));
+            assert_eq!(strip.picks.len(), 1);
         }
     }
 

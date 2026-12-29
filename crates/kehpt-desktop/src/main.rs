@@ -17,6 +17,7 @@ use theme::{action, choice, label, note};
 mod oml;
 mod progress;
 mod search;
+mod selection;
 mod strip;
 mod studio;
 const PAGES: [&str; 6] = [
@@ -176,6 +177,15 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
             summary.push(format!("{label}   {n}"));
         }
     }
+    if let Some(skipped) = v["excluded"]["companions"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+    {
+        summary.push(format!(
+            "JPEG-only XMP files left on card   {}",
+            skipped.len()
+        ));
+    }
     let mut text = summary.join("     ·     ");
     if let Some(ms) = v["matched_gyro_offset_ms"].as_u64() {
         text.push_str(&format!(
@@ -187,6 +197,15 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
     }
     if let Some(path) = v["profile"].as_str() {
         text.push_str(&format!("\nStyle saved to {path}"));
+    }
+    if v["needs_review"] == true {
+        text.insert_str(
+            0,
+            "Review the skipped XMP edits before clearing the card.\n",
+        );
+    }
+    if let Some(path) = v["selection_manifest"].as_str() {
+        text.push_str(&format!("\nSaved selection   {path}"));
     }
     if let Some(path) = v["manifest"].as_str() {
         text.push_str(&format!("\nManifest   {path}"));
@@ -474,6 +493,7 @@ struct Workspace {
     message: String,
     error: bool,
     stopped: bool,
+    needs_review: bool,
     smoke: bool,
     frames: u32,
 }
@@ -728,15 +748,21 @@ impl Workspace {
             message: String::new(),
             error: false,
             stopped: false,
+            needs_review: false,
             smoke,
             frames: 0,
         }
     }
     fn launch(&mut self, args: &[&str], server: bool) {
-        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        self.start(args, server, None);
+    }
+
+    fn start(&mut self, args: &[&str], server: bool, selection: Option<selection::Request>) {
+        let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         self.message.clear();
         self.error = false;
         self.stopped = false;
+        self.needs_review = false;
         if server {
             match Session::start(&args, &self.search.tools) {
                 Ok(s) => self.session = Some(s),
@@ -753,7 +779,20 @@ impl Workspace {
             self.progress = Some(status.clone());
             let tools = self.search.tools.clone();
             std::thread::spawn(move || {
-                let _ = tx.send(run(&args, &tools, status));
+                let checking = selection.is_some() && args.iter().any(|s| s == "--dry-run");
+                let result = selection
+                    .as_ref()
+                    .map_or(Ok(None), |s| s.attach(&mut args))
+                    .map_err(|e| format!("Couldn’t prepare the selection. {e}"))
+                    .and_then(|_list| run(&args, &tools, status))
+                    .and_then(|view| {
+                        if checking && !view.data["plan_id"].is_string() {
+                            Err("This engine cannot confirm selections. Install the matching Kehpt desktop and engine.".into())
+                        } else {
+                            Ok(view)
+                        }
+                    });
+                let _ = tx.send(result);
             });
         }
     }
@@ -780,6 +819,14 @@ impl Workspace {
                     .as_ref()
                     .is_some_and(progress::Progress::stopped);
             self.error = result.is_err() && !self.stopped;
+            if self.task == "import" {
+                let data = result.as_ref().ok().map(|view| &view.data);
+                self.strip
+                    .picks
+                    .finish(data.and_then(|v| v["plan_id"].as_str()));
+                self.needs_review =
+                    data.is_some_and(|v| v["needs_review"] == true && v["dry_run"] != true);
+            }
             match result {
                 Ok(result) => {
                     self.message = result.text;
@@ -789,12 +836,14 @@ impl Workspace {
                         && result.data["completed"] == true
                         && result.data["files"].as_u64().unwrap_or(0) > 0
                     {
-                        self.assistant.remember(
-                            &self.card,
-                            &self.library,
-                            if self.use_backup { &self.backup } else { "" },
-                            self.import_format,
-                        );
+                        if result.data["resumed"] != true {
+                            self.assistant.remember(
+                                &self.card,
+                                &self.library,
+                                if self.use_backup { &self.backup } else { "" },
+                                self.import_format,
+                            );
+                        }
                         self.imported = result.data["folders"]
                             .as_array()
                             .into_iter()
