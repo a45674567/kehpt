@@ -1316,7 +1316,12 @@ impl eframe::App for Workspace {
             if !self.smoke {
                 self.assistant.update(ctx);
             }
-            if let Some(page) = self.room.show(ctx, self.assistant.offer().is_some()) {
+            // Only the operator can set trusted binary locations. Share the same
+            // session tools between native Develop and the classic panels.
+            self.room.model_tools = self.search.tools.clone();
+            let next = self.room.show(ctx, self.assistant.offer().is_some());
+            self.search.tools = self.room.model_tools.clone();
+            if let Some(page) = next {
                 self.page = page;
                 self.select_shoot(self.room.root.clone());
                 self.room.tools = true;

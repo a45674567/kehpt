@@ -72,6 +72,19 @@ In **Repair**, select **Heal** to blend colours at the edge or **Clone** to copy
 
 Kehpt saves local edits with the photo version. Preview, full-size JPEG, batch and proof exports apply repairs first, then masks, then global adjustments. Check subject edges at export size because the preview uses fewer pixels. Recheck favourites after changing a mask or repair.
 
+### Optional automatic masks
+
+Expand **Automatic masks → Model setup**. Select a trusted ONNX Runtime library for the current session or configure `ORT_DYLIB_PATH`. Choose which models to download. Kehpt verifies the pinned files from Hugging Face. Review the [model terms](../NATIVE.md#automatic-subject-masks-on-main) before using them commercially. Your photos stay on the computer.
+
+- **Select subject** runs BiRefNet Lite. **Select with fine edges** adds ViTMatte.
+- Check the pink overlay, especially on hair, transparent areas and complex backgrounds. Use **Paint** and **Erase** to correct mistakes.
+- **Refine selected mask** runs ViTMatte on an existing brush, guided subject or automatic mask. Include clear areas on both sides of the edge. The new selection incorporates earlier brush corrections and retains the adjustments and inversion. Use **Undo** to restore the prior mask.
+- The models work at up to 512 pixels on the long side. **Refine edges with photo detail** uses local image detail when rendering the mask. Check a full-size export before relying on fine details.
+
+![A brush-corrected selection after refinement with ViTMatte](native-automatic.jpg)
+
+**Move the whole project folder, including the hidden `.kehpt/masks` directory.** Kehpt stores each generated opacity map once and references it in edit history. Other computers can adjust and export these masks offline without either model. Keep the maps even after deleting a mask because undo history and earlier versions can still use them. If a required map is missing or damaged, restore it from backup before delivery.
+
 ## Review suggested picks
 
 ![Cull shows five suggestions, three Second Look frames and a burst to compare](native-cull.jpg)

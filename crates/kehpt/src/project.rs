@@ -1,6 +1,7 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod classic;
 mod deliver;
+mod masks;
 mod migrate;
 mod presets;
 mod suggest;
@@ -40,6 +41,8 @@ enum Action {
     },
     /// Suggest a shortlist from original captures, leaving all decisions untouched.
     Suggest(suggest::Options),
+    /// Create a portable subject mask from a photo version on standard input.
+    Mask(masks::Options),
     /// Read one native photo version from standard input.
     Save { folder: PathBuf },
     /// Review a batch or publish the verified selection to a new folder.
@@ -63,6 +66,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
+        Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save { folder } => save(&root(&folder)?, input()?),
         Action::Preview {
             folder,
@@ -113,7 +117,7 @@ struct Recipe {
 impl Recipe {
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
-    fn fingerprint(mut self) -> Result<String> {
+    fn fingerprint(&mut self) -> Result<String> {
         if !self.spots.is_empty() {
             self.global["spots"] = json!(self.spots);
         }
@@ -130,20 +134,10 @@ fn settings(v: &Value) -> Result<Recipe> {
             base[k] = value.clone()
         }
     }
-    // Portable v1 masks use normalised geometry. Reject embedded raster
-    // masks before decompressing untrusted history and snapshot entries.
-    if let Some(layers) = v["gradients"].as_array() {
-        ensure!(
-            layers
-                .iter()
-                .all(|layer| layer.get("matte").is_none() && layer["shape"] != "matte"),
-            "Embedded mattes require the classic editor"
-        );
-    }
     Ok(Recipe {
         global: edit::validate(&base)?,
         spots: retouch::read(v)?,
-        masks: gradient::read(v)?,
+        masks: gradient::portable(v)?,
     })
 }
 fn render_version(
@@ -173,7 +167,8 @@ fn render_version(
     if edge.is_none() {
         check()?
     }
-    let recipe = settings(&row["settings"])?;
+    let mut recipe = settings(&row["settings"])?;
+    masks::load(dir, &mut recipe.masks)?;
     ensure!(
         overlay.is_none_or(|i| edge.is_some() && i < recipe.masks.len()),
         "Choose a mask to preview"
@@ -395,6 +390,7 @@ fn save(dir: &Path, mut row: Value) -> Result<Value> {
         "Photo has changed"
     );
     validate_version(&row)?;
+    masks::load(dir, &mut gradient::portable(&row["settings"])?)?;
     let sc = sidecar(&path)?;
     let mut doc = if sc.try_exists()? {
         document(&sc)?

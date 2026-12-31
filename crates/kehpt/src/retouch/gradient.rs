@@ -118,6 +118,8 @@ pub struct Gradient {
     #[serde(skip_serializing_if = "Option::is_none")]
     matte: Option<Matte>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    asset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     start: Option<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     end: Option<[f64; 2]>,
@@ -153,6 +155,21 @@ fn full(v: &u8) -> bool {
 }
 
 pub fn read(record: &Value) -> Result<Vec<Gradient>> {
+    parse(record, false)
+}
+/// Portable projects store compressed alpha once, outside undo history.
+pub(crate) fn portable(record: &Value) -> Result<Vec<Gradient>> {
+    parse(record, true)
+}
+impl Gradient {
+    pub(crate) fn load_asset(&mut self, load: impl FnOnce(&str) -> Result<Matte>) -> Result<()> {
+        if let Some(id) = self.asset.as_deref() {
+            self.matte = Some(load(id)?);
+        }
+        Ok(())
+    }
+}
+fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
     let Some(data) = record.get("gradients") else {
         return Ok(vec![]);
     };
@@ -164,6 +181,14 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
     let mut points = 0;
     let mut strokes = 0;
     for g in &gradients {
+        ensure!(
+            if portable {
+                g.matte.is_none()
+            } else {
+                g.asset.is_none()
+            },
+            "Invalid mask storage"
+        );
         for s in &g.strokes {
             points += s.points.len();
             strokes += 1;
@@ -177,6 +202,12 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
             );
         }
         let valid = match (g.shape, g.start, g.end) {
+            (Shape::Matte, None, None) if portable => g.asset.as_ref().is_some_and(|id| {
+                id.len() == 64
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            }),
             (Shape::Matte, None, None) => {
                 let Some(matte) = &g.matte else {
                     anyhow::bail!("Missing subject mask");
@@ -193,7 +224,7 @@ pub fn read(record: &Value) -> Result<Vec<Gradient>> {
         };
         ensure!(
             valid
-                && (matches!(g.shape, Shape::Matte) == g.matte.is_some())
+                && (matches!(g.shape, Shape::Matte) == (g.matte.is_some() || g.asset.is_some()))
                 && (!g.refine || matches!(g.shape, Shape::Subject | Shape::Matte))
                 && (!g.pattern || (g.refine && matches!(g.shape, Shape::Subject)))
                 && (!g.solid || (matches!(g.shape, Shape::Subject) && !g.refine))
@@ -243,6 +274,10 @@ fn balance(warmth: i16, tint: i16) -> [f32; 3] {
 }
 impl<'a> Mask<'a> {
     fn new(g: &Gradient, w: u32, h: u32, guide: Option<&'a Guide>) -> Result<Self> {
+        ensure!(
+            !matches!(g.shape, Shape::Matte) || g.matte.is_some(),
+            "Missing project mask"
+        );
         let scale = |[x, y]: [f64; 2]| [x as f32 * w as f32, y as f32 * h as f32];
         let origin = scale(g.start.unwrap_or([0., 0.]));
         let [x, y] = scale(g.end.unwrap_or([1., 1.]));

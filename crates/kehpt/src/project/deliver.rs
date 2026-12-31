@@ -190,7 +190,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                 && (row["source"].is_null() || row["source"] == source),
             "Original changed: {name}"
         );
-        let recipe = settings(&row["settings"])?.fingerprint()?;
+        let mut settings = settings(&row["settings"])?;
+        let recipe = settings.fingerprint()?;
+        masks::load(&dir, &mut settings.masks)?;
         let changed = gallery.is_some() && requested["recipe"] != recipe;
         ensure!(
             gallery.is_none() || requested["source"] == source,

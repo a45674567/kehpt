@@ -746,3 +746,62 @@ fn portable_masks_and_repairs_render_in_previews_exports_and_proof_returns() {
     assert_eq!(fs::read(&path).unwrap(), source);
     assert!(!d.join("photos/.kehpt.db").exists());
 }
+
+#[test]
+fn stored_subject_assets_are_portable_verified_and_model_independent() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    // The absent model must leave both the version and asset store untouched.
+    invoke(d, &["mask", "photos"], Some(&row), false);
+    assert!(!d.join("photos/.kehpt").exists());
+    let alpha: Vec<u8> = (0..512 * 320)
+        .map(|i| if i % 512 < 256 { 255 } else { 0 })
+        .collect();
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(&alpha).unwrap();
+    let data = serde_json::to_vec(
+        &json!({"width":512,"height":320,"zlib":base64::encode(encoder.finish().unwrap())}),
+    )
+    .unwrap();
+    let id = format!("{:x}", Sha256::digest(&data));
+    let rel = format!(".kehpt/masks/{id}.json");
+    let mask = json!({"shape":"matte","asset":id,"exposure":1.0,"invert":false,"saturation":0,"feather":60});
+    row["settings"] = json!({"gradients":[mask]});
+    invoke(d, &["save", "photos"], Some(&row), false);
+    fs::create_dir_all(d.join("photos/.kehpt/masks")).unwrap();
+    fs::write(d.join("photos").join(&rel), &data).unwrap();
+    let mut unsafe_input = row.clone();
+    unsafe_input["settings"]["gradients"][0]["asset"] = json!("../../untrusted");
+    invoke(d, &["save", "photos"], Some(&unsafe_input), false);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    invoke(d, &["export", "photos", "original.jpg"], Some(&row), true);
+    fs::rename(d.join("photos"), d.join("Relocated")).unwrap();
+    let moved = invoke(d, &["open", "Relocated"], None, true)["photos"][0].clone();
+    invoke(
+        d,
+        &["export", "Relocated", "reopened.jpg"],
+        Some(&moved),
+        true,
+    );
+    assert_eq!(
+        fs::read(d.join("original.jpg")).unwrap(),
+        fs::read(d.join("reopened.jpg")).unwrap()
+    );
+    let jpg = image::open(d.join("reopened.jpg")).unwrap().into_rgb8();
+    assert!(jpg[(10, 22)][0] > jpg[(52, 22)][0] + 20);
+    let args = ["deliver", "Relocated", "Client", "--all"];
+    let plan = invoke(d, &args, None, true);
+    fs::write(d.join("Relocated").join(&rel), b"changed").unwrap();
+    write_batch(d, &args, None, &plan, false);
+    assert!(!d.join("Client").exists());
+    invoke(
+        d,
+        &["export", "Relocated", "damaged.jpg"],
+        Some(&moved),
+        false,
+    );
+    assert!(!d.join("damaged.jpg").exists());
+}

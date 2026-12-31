@@ -75,8 +75,8 @@ impl Cache {
                 args.extend(["--overlay".into(), index.to_string()]);
             }
             std::thread::spawn(move || {
-                let result = call(&args, Some(&payload), &progress::Progress::new(&args)).and_then(
-                    |bytes| {
+                let result = call(&args, Some(&payload), &progress::Progress::new(&args), None)
+                    .and_then(|bytes| {
                         let rgb = image::load_from_memory(&bytes)
                             .map_err(|e| e.to_string())?
                             .into_rgb8();
@@ -97,8 +97,7 @@ impl Cache {
                             ),
                             bins,
                         ))
-                    },
-                );
+                    });
                 let _ = tx.send(result);
                 wake.request_repaint();
             });

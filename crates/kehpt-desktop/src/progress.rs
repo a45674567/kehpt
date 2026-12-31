@@ -39,6 +39,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop analysis without changing picks or ratings",
             ),
+            "mask" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop mask generation without changing edits",
+            ),
             "delivery" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop before publishing the delivery folder",
@@ -108,6 +112,7 @@ impl Progress {
             ("project", "migrate") => "Reading Lightroom catalog",
             ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
             ("project", "deliver") => "Checking delivery",
+            ("project", "mask") => "Creating subject mask",
             ("project", "suggest") => "Finding keepers",
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
@@ -156,6 +161,8 @@ impl Progress {
         let command =
             if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
                 "migration"
+            } else if command == "project" && sub == "mask" {
+                "mask"
             } else if command == "project" && sub == "suggest" {
                 "suggestions"
             } else if command == "project" && sub == "deliver" {

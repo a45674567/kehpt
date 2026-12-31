@@ -144,7 +144,7 @@ fn run_worker(rgb: &RgbImage, hint: Option<GrayImage>) -> Result<GrayImage> {
         "BiRefNet"
     };
     let error = format!("{name} failed. Check the ONNX Runtime library and available memory. Your edits are unchanged.");
-    let alpha = crate::bounded::exchange(&mut cmd, Some(input), size as u64, name, &error)?;
+    let alpha = crate::bounded::mask(&mut cmd, input, size as u64, name, &error)?;
     ensure!(
         alpha.iter().any(|a| *a >= 128) && alpha.iter().any(|a| *a < 128),
         "No distinct subject found. Try a guided subject mask."

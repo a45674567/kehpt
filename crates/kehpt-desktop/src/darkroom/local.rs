@@ -26,7 +26,7 @@ pub(super) struct Local {
     tab: Tab,
     tool: Tool,
     photo: Option<usize>,
-    mask: usize,
+    pub(super) mask: usize,
     spot: usize,
     overlay: bool,
     radius: u16,
@@ -72,6 +72,7 @@ fn append(s: &mut Value, key: &str, value: Value) -> usize {
 }
 fn mask_name(layer: &Value, n: usize) -> String {
     let shape = match string(layer, "shape") {
+        "matte" => "Automatic",
         "radial" => "Radial",
         "linear" => "Linear",
         "subject" => "Subject",
@@ -295,9 +296,19 @@ impl Room {
         }
         self.adjust(s);
     }
+    pub(super) fn display_mask(&mut self, index: usize) {
+        self.local.mask = index;
+        self.local.tab = Tab::Masks;
+        self.local.photo = Some(self.active);
+        self.local.start(Tool::Idle);
+        self.local.overlay = true;
+        self.before = false;
+        self.view = View::Loupe;
+    }
     fn mask_panel(&mut self, ui: &mut Ui, s: &mut Value) {
         let n = items(s, "gradients").len();
         self.local.mask = self.local.mask.min(n.saturating_sub(1));
+        ui.collapsing("Automatic masks", |ui| self.auto_masks(ui, s));
         section(ui, "New mask");
         ui.add_enabled_ui(n < 8, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -362,7 +373,7 @@ impl Room {
                 (Tool::Erase, "Erase"),
                 (Tool::Position, "Reposition"),
             ] {
-                if tool == Tool::Position && shape == "brush" {
+                if tool == Tool::Position && matches!(shape.as_str(), "brush" | "matte") {
                     continue;
                 }
                 let on = self.local.tool == tool;
@@ -383,6 +394,15 @@ impl Room {
             });
             if self.local.brush() {
                 self.local.brush_size(ui);
+            }
+        }
+        if shape == "matte" {
+            let mut refine = mask["refine"] == true;
+            if ui
+                .checkbox(&mut refine, "Refine edges with photo detail")
+                .changed()
+            {
+                mask["refine"] = json!(refine);
             }
         }
         if shape == "subject" {

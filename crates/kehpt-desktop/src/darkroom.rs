@@ -1,6 +1,7 @@
 //! A single selection lives through library, culling, editing and delivery.
 //! Only the engine reads or changes project files. Texture work is bounded.
 mod assisted;
+mod automatic;
 mod colour;
 mod delivery;
 mod local;
@@ -52,6 +53,8 @@ enum Source {
 enum Task {
     Discover,
     Suggest,
+    Mask(usize, Option<usize>, Value),
+    Setup,
     Open,
     Plan,
     Copy,
@@ -81,6 +84,7 @@ struct Migration {
 #[derive(Default)]
 pub(super) struct Room {
     pub tools: bool,
+    pub(super) model_tools: crate::search::Tools,
     pub root: String,
     module: Module,
     view: View,
@@ -164,14 +168,22 @@ fn call(
     args: &[String],
     data: Option<&Value>,
     status: &progress::Progress,
+    tools: Option<&crate::search::Tools>,
 ) -> Result<Vec<u8>, String> {
     let f = || -> std::io::Result<_> {
-        let mut cmd = engine()?;
+        let mut cmd = if let Some(tools) = tools {
+            tools.command(args)?
+        } else {
+            engine()?
+        };
         cmd.args(args);
         if let Some(row) = data {
             // An anonymous input file lets Progress drain stderr concurrently
             // even for a selection larger than a pipe buffer.
-            if args.get(1).is_some_and(|sub| sub == "deliver") {
+            if args
+                .get(1)
+                .is_some_and(|sub| matches!(sub.as_str(), "deliver" | "mask"))
+            {
                 let mut refs = tempfile::tempfile()?;
                 serde_json::to_writer(&mut refs, row)?;
                 refs.rewind()?;
@@ -234,14 +246,17 @@ impl Room {
         if self.job.is_some() {
             return;
         }
-        args.insert(0, "project".into());
+        if !matches!(kind, Task::Setup) {
+            args.insert(0, "project".into());
+        }
+        let tools = self.model_tools.clone();
         self.fault.clear();
         let progress = progress::Progress::new(&args);
         let status = progress.clone();
         let (tx, rx) = mpsc::channel();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let output = call(&args, data.as_ref(), &status)
+            let output = call(&args, data.as_ref(), &status, Some(&tools))
                 .and_then(|s| serde_json::from_slice(&s).map_err(|e| e.to_string()));
             let _ = tx.send(output);
             wake.request_repaint();
@@ -320,6 +335,10 @@ impl Room {
                 }
                 Ok(value) => match job.kind {
                     Task::Suggest => self.receive_suggestions(value),
+                    Task::Mask(i, refine, previous) => {
+                        self.receive_mask(i, refine, previous, value)
+                    }
+                    Task::Setup => self.message = "Mask model verified".into(),
                     Task::Open => self.loaded(value),
                     Task::Discover => self.discovered = value,
                     Task::Save(i) => {

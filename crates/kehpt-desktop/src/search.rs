@@ -42,7 +42,9 @@ impl Tools {
                 }
             }
         }
-        if matches!(args.first().map(String::as_str), Some("review" | "studio")) {
+        if matches!(args.first().map(String::as_str), Some("review" | "studio"))
+            || matches!(args, [command,action,..] if command=="project" && action=="mask")
+        {
             if let Some(path) = &self.onnx {
                 cmd.env("ORT_DYLIB_PATH", path);
             }
@@ -317,6 +319,10 @@ mod tests {
             onnx: Some(std::env::current_exe().unwrap()),
             ..Default::default()
         };
+        for (sub, expected) in [("mask", true), ("preview", false), ("deliver", false)] {
+            let cmd = tools.command(&["project".into(), sub.into()]).unwrap();
+            assert_eq!(cmd.get_envs().any(|(k, _)| k == "ORT_DYLIB_PATH"), expected);
+        }
         for (name, expected) in [
             ("cull", false),
             ("setup", false),

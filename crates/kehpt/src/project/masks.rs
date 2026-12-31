@@ -1,0 +1,135 @@
+//! Generating a mask is optional. Reopening, editing and delivering a saved
+//! mask require only its verified opacity grid in the portable folder.
+use super::*;
+use crate::matte::{self, Matte};
+
+#[derive(clap::Args)]
+pub(super) struct Options {
+    folder: PathBuf,
+    /// Refine an existing subject or brush selection with ViTMatte.
+    #[arg(long, conflicts_with = "fine_edges")]
+    refine: Option<usize>,
+    /// Run ViTMatte on the automatic BiRefNet selection.
+    #[arg(long)]
+    fine_edges: bool,
+}
+const LIMIT: u64 = 400 * 1024;
+
+fn asset(dir: &Path, id: &str) -> Result<PathBuf> {
+    // IDs come from the portable mask validator or directly from hash().
+    within(dir, &dir.join(".kehpt/masks").join(format!("{id}.json")))
+}
+fn read(dir: &Path, id: &str) -> Result<Matte> {
+    let path = asset(dir, id)?;
+    ensure!(
+        path.is_file(),
+        "Missing mask. Restore the project's .kehpt/masks folder."
+    );
+    let mut bytes = vec![];
+    fs::File::open(&path)
+        .context("Missing saved mask. Restore the project's .kehpt/masks folder.")?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= LIMIT && hash(&bytes) == id,
+        "Saved mask changed. Restore the project's .kehpt/masks folder."
+    );
+    let m: Matte = serde_json::from_slice(&bytes)?;
+    m.decode()?;
+    Ok(m)
+}
+pub(super) fn load(dir: &Path, layers: &mut [gradient::Gradient]) -> Result<()> {
+    for g in layers {
+        g.load_asset(|id| read(dir, id))?;
+    }
+    Ok(())
+}
+
+pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
+    let dir = root(&opt.folder)?;
+    let path = original(&dir, &row)?;
+    let before = stamp(&path)?;
+    ensure!(
+        row["legacy"] != true && row["stamp"] == json!(before),
+        "Reopen this photo before creating a mask."
+    );
+    let mut recipe = settings(&row["settings"])?;
+    ensure!(
+        opt.refine.is_some() || recipe.masks.len() < 8,
+        "Use at most eight masks per version"
+    );
+    load(&dir, &mut recipe.masks)?;
+    let selected = opt
+        .refine
+        .map(|i| recipe.masks.get(i).context("Choose a mask to refine"))
+        .transpose()?;
+    let stop = transfer::stop_token();
+    let checkpoint = |name: &str, step| -> Result<()> {
+        if stop() {
+            return Err(transfer::stopped("Mask stopped. Your edits are unchanged."));
+        }
+        transfer::progress(name, step, 3, 0);
+        Ok(())
+    };
+    checkpoint("Checking local models", 0)?;
+    matte::preflight(selected.is_some())?;
+    if opt.fine_edges {
+        matte::preflight(true)?;
+    }
+    let source = digest(&path)?;
+    ensure!(
+        row["source"].is_null() || row["source"] == source,
+        "The original has changed."
+    );
+    checkpoint("Reading photograph", 1)?;
+    let mut rgb = photo::resize(photo::decode(&path)?, 1600);
+    retouch::apply(&mut rgb, &recipe.spots);
+    checkpoint(
+        if selected.is_some() {
+            "Refining edges"
+        } else {
+            "Selecting subject"
+        },
+        2,
+    )?;
+    let matte = matte::generate(&rgb, selected, opt.fine_edges)?;
+    let data = serde_json::to_vec(&matte)?;
+    ensure!(
+        data.len() as u64 <= LIMIT,
+        "Generated mask exceeds storage limit"
+    );
+    ensure!(
+        stamp(&path)? == before && digest(&path)? == source,
+        "Photo changed during selection"
+    );
+    checkpoint("Saving mask", 3)?;
+    let _guard = lock(&dir)?;
+    let id = hash(&data);
+    let target = asset(&dir, &id)?;
+    fs::create_dir_all(target.parent().unwrap())?;
+    if !target.try_exists()? {
+        atomic(&target, &data, false)?;
+    }
+    read(&dir, &id)?;
+
+    // Refined coverage already incorporates the original brush strokes.
+    // Retain inversion and local corrections but do not paint strokes twice.
+    let mut layer = json!({"shape":"matte","asset":id,"invert":false,"feather":55,"exposure":0.,"saturation":0});
+    if let Some(i) = opt.refine {
+        for key in [
+            "name",
+            "invert",
+            "feather",
+            "exposure",
+            "saturation",
+            "warmth",
+            "tint",
+            "opacity",
+        ] {
+            if let Some(v) = row["settings"]["gradients"][i].get(key) {
+                layer[key] = v.clone();
+            }
+        }
+    }
+    Ok(json!({"layer":layer,"source":source}))
+}
