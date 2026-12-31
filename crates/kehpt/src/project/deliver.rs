@@ -1,0 +1,279 @@
+//! Portable delivery reads saved versions. Only a gallery-local identifier and
+//! numbered filenames cross the boundary between a client and the project.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(clap::Args)]
+pub(super) struct Options {
+    folder: PathBuf,
+    output: PathBuf,
+    /// Include all non-rejected versions. By default only picks are delivered.
+    #[arg(long, conflicts_with_all=["selection","favourites"])]
+    all: bool,
+    #[arg(long,default_value_t=0,value_parser=clap::value_parser!(u8).range(0..=5),conflicts_with="favourites")]
+    min_stars: u8,
+    /// Read the desktop's ordered version references on stdin.
+    #[arg(long, hide = true, conflicts_with = "favourites")]
+    selection: bool,
+    /// Make an offline proof gallery using this title.
+    #[arg(long, conflicts_with = "favourites")]
+    proof: Option<String>,
+    /// Render the versions in a returned proof list.
+    #[arg(long)]
+    favourites: Option<PathBuf>,
+    /// Limit the long edge in pixels. Proofs default to 2048.
+    #[arg(long,value_parser=clap::value_parser!(u32).range(320..=16384))]
+    edge: Option<u32>,
+    /// Publish only the exact batch checked with the same options.
+    #[arg(long, requires = "expect")]
+    write: bool,
+    #[arg(long, requires = "write")]
+    expect: Option<String>,
+}
+
+fn receipt(dir: &Path, id: &str) -> Result<PathBuf> {
+    ensure!(
+        id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()),
+        "Invalid proof gallery identifier"
+    );
+    within(dir, &dir.join(".kehpt/proofs").join(format!("{id}.json")))
+}
+fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
+    let client = read_json(file, 4 << 20)?;
+    let id = text(&client["gallery_id"]);
+    let private = read_json(&receipt(dir, id)?, 64 << 20)
+        .context("This gallery was not issued from this project")?;
+    ensure!(
+        private["format"] == "kehpt.proof/1" && private["gallery_id"] == id,
+        "Invalid project proof record"
+    );
+    let mut chosen = Vec::new();
+    for file in client["favourites"]
+        .as_array()
+        .context("Expected a saved favourites list")?
+    {
+        let name = file.as_str().context("Invalid favourite")?;
+        let entry = private["issued"]
+            .get(name)
+            .context("Unknown photo in favourites list")?;
+        ensure!(
+            entry["source"].is_string() && entry["recipe"].is_string(),
+            "Damaged project proof record"
+        );
+        chosen.push(entry.clone());
+    }
+    Ok((id.to_string(), chosen))
+}
+fn key(row: &Value) -> (&str, &str) {
+    (text(&row["path"]), text(&row["id"]))
+}
+
+fn checkpoint(stop: &impl Fn() -> bool) -> Result<()> {
+    if stop() {
+        return Err(transfer::stopped(
+            "Stopped before publishing. No delivery was created.",
+        ));
+    }
+    Ok(())
+}
+
+fn publish(stage: tempfile::TempDir, out: &Path) -> Result<()> {
+    // Never overwrite a directory that appeared during rendering, even an empty one.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use rustix::fs::{renameat_with, RenameFlags, CWD};
+        renameat_with(CWD, stage.path(), CWD, out, RenameFlags::NOREPLACE)
+            .context("Cannot publish without replacing another folder")?;
+    }
+    #[cfg(windows)]
+    fs::rename(stage.path(), out)?;
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    anyhow::ensure!(false, "This platform cannot safely publish a folder");
+    let _ = stage.keep();
+    Ok(())
+}
+
+pub(super) fn run(opt: Options) -> Result<Value> {
+    let dir = root(&opt.folder)?;
+    let out = destination(&opt.output)?;
+    ensure!(
+        !out.starts_with(&dir) && !out.try_exists()?,
+        "Choose an unused folder outside this project"
+    );
+    let parent = out
+        .parent()
+        .filter(|p| p.is_dir())
+        .context("Choose an existing parent folder")?;
+    if let Some(title) = &opt.proof {
+        ensure!(
+            !title.trim().is_empty() && title.chars().count() <= 120,
+            "Enter a gallery title of 1–120 characters"
+        );
+    }
+    let edge = opt.edge.or(opt.proof.as_ref().map(|_| 2048));
+    let stop = transfer::stop_token();
+    checkpoint(&stop)?;
+    let mut selected = if opt.selection {
+        Some(serde_json::from_reader::<_, Vec<Value>>(
+            std::io::stdin().take(64 << 20),
+        )?)
+    } else {
+        None
+    };
+    let gallery = if let Some(file) = &opt.favourites {
+        let (id, rows) = returns(&dir, file)?;
+        selected = Some(rows);
+        Some(id)
+    } else {
+        None
+    };
+    // Keep another Kehpt instance from committing edits between review and publication.
+    let _guard = if opt.write { Some(lock(&dir)?) } else { None };
+    let folder = open(&dir)?;
+    let photos = folder["photos"].as_array().context("Missing photo list")?;
+    let by_key: BTreeMap<_, _> = photos.iter().map(|r| (key(r), r)).collect();
+    let pairs = if let Some(ref rows) = selected {
+        let mut seen = BTreeSet::new();
+        rows.iter()
+            .map(|ref_| {
+                let k = key(ref_);
+                ensure!(seen.insert(k), "Duplicate photo version");
+                let &row = by_key
+                    .get(&k)
+                    .context("A selected version is missing. Reload the folder.")?;
+                if opt.selection {
+                    ensure!(
+                        ["revision", "stamp", "source"]
+                            .iter()
+                            .all(|field| ref_[*field] == row[*field]),
+                        "A selection changed. Reload the folder before exporting."
+                    );
+                }
+                Ok((row, ref_))
+            })
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        photos
+            .iter()
+            .filter(|v| {
+                if opt.all {
+                    int(&v["flag"]) >= 0
+                } else {
+                    int(&v["flag"]) == 1
+                }
+            })
+            .filter(|v| int(&v["star"]) >= i64::from(opt.min_stars))
+            .map(|r| (r, &Value::Null))
+            .collect()
+    };
+    let count = pairs.len();
+    ensure!(count > 0, "No matching versions to deliver");
+    let mut versions = Vec::with_capacity(count);
+    let mut review = Vec::new();
+    let mut records = Vec::new();
+    for (i, (row, requested)) in pairs.into_iter().enumerate() {
+        checkpoint(&stop)?;
+        transfer::progress("Checking originals", i, count, 0);
+        ensure!(
+            row["legacy"] != true,
+            "Use classic delivery for database edits"
+        );
+        ensure!(
+            int(&row["flag"]) >= 0,
+            "A selected version is rejected. Review the flags first."
+        );
+        let name = text(&row["path"]);
+        let path = original(&dir, row)?;
+        let source = digest(&path)?;
+        ensure!(
+            row["stamp"] == json!(stamp(&path)?)
+                && (row["source"].is_null() || row["source"] == source),
+            "Original changed: {name}"
+        );
+        let recipe = hash(&serde_json::to_vec(&settings(&row["settings"])?)?);
+        let changed = gallery.is_some() && requested["recipe"] != recipe;
+        ensure!(
+            gallery.is_none() || requested["source"] == source,
+            "The original changed since proofing: {name}"
+        );
+        let entry = json!({"path":name,"id":row["id"],"recipe":recipe,"source":source,"revision":row["revision"],"stamp":row["stamp"]});
+        if changed {
+            review.push(json!({"path":name,"version":row["name"]}));
+        }
+        records.push(entry);
+        versions.push(row);
+    }
+    let plan = hash(&serde_json::to_vec(&(
+        &dir, &out, &gallery, &opt.proof, edge, &records,
+    ))?);
+    let mut report = json!({"plan":plan,"output":out,"count":count,"changed":review,"gallery":gallery,"edge":edge,"written":false});
+    if !opt.write {
+        // Returned names belong to the gallery, never the file system. Give
+        // the desktop only verified references to the local versions.
+        if gallery.is_some() {
+            report["returned"]=Value::Array(records.iter().map(|r|json!({"path":r["path"],"id":r["id"],"revision":r["revision"],"stamp":r["stamp"]})).collect());
+        }
+        return Ok(report);
+    }
+    ensure!(
+        opt.expect.as_deref() == Some(&plan),
+        "The reviewed delivery changed. Check it again."
+    );
+    let stage = tempfile::Builder::new()
+        .prefix(".kehpt-delivery-")
+        .tempdir_in(parent)?;
+    let mut entries = Vec::with_capacity(count);
+    let mut issued = BTreeMap::new();
+    let mut bytes = 0;
+    for (i, (v, record)) in versions.iter().zip(&records).enumerate() {
+        checkpoint(&stop)?;
+        transfer::progress("Rendering JPEGs", i, count, bytes);
+        let mut version = (*v).clone();
+        version["source"] = record["source"].clone();
+        let data = render_version(&dir, &version, None, edge)
+            .with_context(|| format!("Could not render {}", text(&v["path"])))?;
+        let id = i + 1;
+        let name = format!("photo-{id:06}.jpg");
+        let target = stage.path().join(&name);
+        atomic(&target, &data, false)?;
+        let sha = hash(&data);
+        ensure!(digest(&target)? == sha, "JPEG verification failed");
+        bytes += data.len() as u64;
+        entries.push(json!({"file":name,"id":id,"sha256":sha}));
+        issued.insert(name, record);
+        transfer::progress("Rendering JPEGs", id, count, bytes);
+    }
+    checkpoint(&stop)?;
+    let mut manifest = json!({"completed":true,"entries":entries});
+    let mut private = None;
+    if let Some(title) = opt.proof {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let page = edit::proof_page(&title, &manifest["entries"], &id, None)?;
+        atomic(&stage.path().join("index.html"), page.as_bytes(), false)?;
+        manifest["gallery_id"] = json!(id);
+        manifest["title"] = json!(title);
+        report["gallery"] = json!(id);
+        let path = receipt(&dir, &id)?;
+        let data =
+            serde_json::to_vec(&json!({"format":"kehpt.proof/1","gallery_id":id,"issued":issued}))?;
+        ensure!(data.len() <= 64 << 20, "Too many photos for one gallery");
+        private = Some((path, data));
+    }
+    write_json(&stage.path().join("manifest.json"), &manifest, false)?;
+    checkpoint(&stop)?;
+    if let Some((path, data)) = &private {
+        fs::create_dir_all(path.parent().unwrap())?;
+        atomic(path, data, false)?;
+    }
+    if let Err(error) = publish(stage, &out) {
+        if let Some((path, data)) = private {
+            if fs::read(&path).is_ok_and(|v| v == data) {
+                let _ = fs::remove_file(path);
+            }
+        }
+        return Err(error);
+    }
+    report["written"] = json!(true);
+    report["bytes"] = json!(bytes);
+    Ok(report)
+}

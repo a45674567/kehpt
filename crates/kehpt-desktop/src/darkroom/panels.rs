@@ -278,6 +278,16 @@ impl Room {
                 next = Some(source);
             }
         }
+        if !self.client.is_empty()
+            && ui
+                .selectable_label(
+                    self.source == Source::Client,
+                    format!("Client favourites  ·  {}", self.client.len()),
+                )
+                .clicked()
+        {
+            next = Some(Source::Client);
+        }
         for (key, title) in [("folders", "Folders"), ("collections", "Collections")] {
             if let Some(items) = self.info[key].as_array().filter(|a| !a.is_empty()) {
                 ui.separator();
@@ -481,12 +491,18 @@ impl Room {
     }
     fn inspector(&mut self, ui: &mut Ui) {
         if self.visible.is_empty() {
-            ui.weak("Select a photo to inspect it.");
+            if self.module == Module::Deliver {
+                self.delivery_panel(ui);
+            } else {
+                ui.weak("Select a photo to inspect it.");
+            }
             return;
         }
         let i = self.active;
         let v = &self.photos[i];
-        self.pictures.histogram(ui, i);
+        if self.module != Module::Deliver {
+            self.pictures.histogram(ui, i);
+        }
         ui.horizontal_wrapped(|ui| {
             ui.strong(base(string(v, "path")));
             ui.weak(string(v, "name"));
@@ -502,7 +518,7 @@ impl Room {
             });
         }
         ui.separator();
-        if v["legacy"] == true {
+        if v["legacy"] == true && self.module != Module::Deliver {
             ui.label("This photo has a classic project edit. Use Classic Review for local adjustments and delivery.");
             if ui.button("Open classic tools").clicked() {
                 self.tools_page = Some(1)
@@ -511,30 +527,7 @@ impl Room {
         }
         match self.module {
             Module::Develop => self.adjustments(ui),
-            Module::Deliver => {
-                section(ui, "Export current version");
-                ui.label("JPEG   ·   Full size   ·   sRGB");
-                ui.weak("Exports the current edits to a new file. Existing files are protected.");
-                if theme::action(ui, "Export JPEG…", self.ready(), true) {
-                    if let Some(p) = rfd::FileDialog::new()
-                        .set_file_name("Select.jpg")
-                        .add_filter("JPEG", &["jpg", "jpeg"])
-                        .save_file()
-                    {
-                        self.start(
-                            ui.ctx(),
-                            Task::Export,
-                            vec!["export".into(), self.root.clone(), p.display().to_string()],
-                            Some(self.photos[i].clone()),
-                        );
-                    }
-                }
-                ui.separator();
-                ui.weak("Classic proofs, film and batch delivery use your classic shoot database.");
-                if theme::action(ui, "Open classic delivery", self.ready(), false) {
-                    self.tools_page = Some(2)
-                }
-            }
+            Module::Deliver => self.delivery_panel(ui),
             _ => {
                 section(ui, "Photograph");
                 for (key, title) in [

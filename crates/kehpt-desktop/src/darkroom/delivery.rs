@@ -1,0 +1,365 @@
+use super::*;
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    #[default]
+    Single,
+    Jpegs,
+    Proof,
+    Returns,
+}
+
+#[derive(Default)]
+pub(super) struct Delivery {
+    mode: Mode,
+    picks: bool,
+    output: String,
+    title: String,
+    favourites: String,
+    edge: u32,
+    plan: Value,
+    generation: u64,
+    pub(super) finished: Value,
+}
+
+impl Delivery {
+    pub(super) fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.plan = Value::Null;
+    }
+    pub(super) fn checked(&mut self, generation: u64, plan: Value) {
+        if generation == self.generation {
+            self.plan = plan;
+        }
+    }
+    fn args(&self, root: &str, write: bool) -> Vec<String> {
+        let mut a = vec!["deliver".into(), root.into(), self.output.clone()];
+        if self.mode == Mode::Returns {
+            a.extend(["--favourites".into(), self.favourites.clone()]);
+        } else {
+            a.push("--selection".into());
+            if self.mode == Mode::Proof {
+                a.extend(["--proof".into(), self.title.trim().into()]);
+            }
+        }
+        if self.edge != 0 {
+            a.extend(["--edge".into(), self.edge.to_string()]);
+        }
+        if write {
+            a.extend([
+                "--write".into(),
+                "--expect".into(),
+                string(&self.plan, "plan").into(),
+            ]);
+        }
+        a
+    }
+    fn controls(&mut self, ui: &mut Ui) {
+        let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            for (mode, label) in [
+                (Mode::Single, "Single"),
+                (Mode::Jpegs, "Batch"),
+                (Mode::Proof, "Proof"),
+                (Mode::Returns, "Returns"),
+            ] {
+                if ui.selectable_value(&mut self.mode, mode, label).changed() {
+                    self.edge = if mode == Mode::Proof { 2048 } else { 0 };
+                    self.output.clear();
+                    self.finished = Value::Null;
+                    changed = true;
+                }
+            }
+        });
+        match self.mode {
+            Mode::Single => {}
+            Mode::Returns => {
+                section(ui, "Client favourites");
+                ui.label("Load the list your client saved from a Kehpt proof gallery. Library filters are ignored.");
+                if ui.button("Load saved list…").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Saved favourites", &["json"])
+                        .pick_file()
+                    {
+                        self.favourites = path.display().to_string();
+                        changed = true;
+                    }
+                }
+                if !self.favourites.is_empty() {
+                    ui.strong(base(&self.favourites))
+                        .on_hover_text(&self.favourites);
+                }
+            }
+            _ => {
+                if self.mode == Mode::Proof {
+                    section(ui, "Gallery title");
+                    changed |= ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.title)
+                                .hint_text("Client proofs")
+                                .char_limit(120)
+                                .desired_width(f32::INFINITY),
+                        )
+                        .changed();
+                }
+                section(ui, "Include");
+                ui.horizontal_wrapped(|ui| {
+                    changed |= ui
+                        .selectable_value(&mut self.picks, false, "In view")
+                        .changed();
+                    changed |= ui
+                        .selectable_value(&mut self.picks, true, "Picks in view")
+                        .changed();
+                });
+            }
+        }
+        if self.mode != Mode::Single {
+            section(ui, "JPEG size");
+            ui.horizontal_wrapped(|ui| {
+                for (edge, name) in [(0, "Full"), (1600, "1600"), (2048, "2048"), (3840, "3840")] {
+                    if self.mode == Mode::Proof && edge == 0 {
+                        continue;
+                    }
+                    changed |= ui
+                        .selectable_value(&mut self.edge, edge, name)
+                        .on_hover_text("Maximum long edge in pixels")
+                        .changed();
+                }
+            });
+        }
+        if changed {
+            self.invalidate();
+        }
+    }
+}
+
+impl Room {
+    fn batch_indices(&self) -> impl Iterator<Item = usize> + '_ {
+        self.visible.iter().copied().filter(|&i| {
+            let flag = val(&self.photos[i], "flag");
+            flag >= 0 && (!self.delivery.picks || flag == 1)
+        })
+    }
+    fn show_returned(&mut self) {
+        let Some(rows) = self.delivery.plan["returned"].as_array() else {
+            return;
+        };
+        let by_key: BTreeMap<_, _> = self
+            .photos
+            .iter()
+            .enumerate()
+            .map(|(i, row)| ((string(row, "path"), string(row, "id")), i))
+            .collect();
+        let mut client = std::collections::HashSet::new();
+        for row in rows {
+            let found = by_key
+                .get(&(string(row, "path"), string(row, "id")))
+                .copied()
+                .filter(|i| {
+                    let shown = &self.photos[*i];
+                    row["revision"] == shown["revision"] && row["stamp"] == shown["stamp"]
+                });
+            let Some(index) = found else {
+                self.fault =
+                    "An edit changed on disk. Reload the folder to review the client selection."
+                        .into();
+                self.delivery.invalidate();
+                return;
+            };
+            client.insert(index);
+        }
+        self.client = client;
+        self.source = Source::Client;
+        self.query.clear();
+        self.min_star = 0;
+        let approved = self.delivery.plan.take();
+        self.filter();
+        self.delivery.plan = approved;
+        self.view = View::Grid;
+        self.before = false;
+    }
+    fn start_batch(&mut self, ctx: &Context, write: bool) {
+        let data=(self.delivery.mode!=Mode::Returns).then(||Value::Array(self.batch_indices().map(|i|{
+            let row=&self.photos[i];
+            json!({"path":row["path"],"id":row["id"],"source":row["source"],"revision":row["revision"],"stamp":row["stamp"]})
+        }).collect()));
+        let args = self.delivery.args(&self.root, write);
+        let task = if write {
+            Task::Deliver
+        } else {
+            Task::CheckBatch(self.delivery.generation)
+        };
+        self.delivery.plan = Value::Null;
+        self.delivery.finished = Value::Null;
+        self.start(ctx, task, args, data);
+    }
+    pub(super) fn delivery_panel(&mut self, ui: &mut Ui) {
+        let ready = self.ready();
+        ui.spacing_mut().button_padding = egui::vec2(7., 5.);
+        ui.spacing_mut().item_spacing = egui::vec2(4., 5.);
+        ui.add_enabled_ui(ready, |ui| self.delivery.controls(ui));
+        match self.delivery.mode {
+            Mode::Single => {
+                section(ui, "Current version");
+                ui.label("Full-size JPEG   ·   sRGB");
+                let active = !self.visible.is_empty() && self.photos[self.active]["legacy"] != true;
+                if !active {
+                    ui.weak("Select an editable version in the library.");
+                }
+                if theme::action(ui, "Export JPEG…", ready && active, true) {
+                    if let Some(p) = rfd::FileDialog::new()
+                        .set_file_name("Select.jpg")
+                        .add_filter("JPEG", &["jpg", "jpeg"])
+                        .save_file()
+                    {
+                        self.start(
+                            ui.ctx(),
+                            Task::Export,
+                            vec!["export".into(), self.root.clone(), p.display().to_string()],
+                            Some(self.photos[self.active].clone()),
+                        );
+                    }
+                }
+            }
+            _ => self.batch_panel(ui, ready),
+        }
+        ui.separator();
+        if theme::action(ui, "Classic delivery…", ready, false) {
+            self.tools_page = Some(2)
+        }
+    }
+    fn batch_panel(&mut self, ui: &mut Ui, ready: bool) {
+        let returns = self.delivery.mode == Mode::Returns;
+        let proof = self.delivery.mode == Mode::Proof;
+        let valid = if returns {
+            !self.delivery.favourites.is_empty()
+        } else {
+            let count = self.batch_indices().count();
+            ui.label(format!("{count} versions   ·   Rejects excluded"));
+            count > 0 && (!proof || !self.delivery.title.trim().is_empty())
+        };
+        let d = &mut self.delivery;
+        if d.finished["written"] == true {
+            ui.separator();
+            ui.strong(format!("{} JPEGs verified", d.finished["count"]));
+            ui.label(string(&d.finished, "output"));
+            if proof {
+                ui.label("Share the gallery folder. Your client can open index.html, select favourites and choose Save List.");
+            }
+            if ui.button("New delivery").clicked() {
+                d.finished = Value::Null;
+                d.output.clear();
+            }
+            return;
+        }
+        section(ui, "Destination");
+        ui.weak("Choose a new folder outside this project.");
+        ui.add_enabled_ui(ready, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Choose…").clicked() {
+                    if let Some(p) = rfd::FileDialog::new()
+                        .set_title("New delivery folder")
+                        .set_file_name(if proof { "Proofs" } else { "Selects" })
+                        .save_file()
+                    {
+                        d.output = p.display().to_string();
+                        d.invalidate();
+                    }
+                }
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut d.output)
+                            .hint_text("New folder path")
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed()
+                {
+                    d.invalidate();
+                }
+            });
+        });
+        let checked = d.plan["plan"].is_string();
+        if checked && returns && ui.button("Show client favourites").clicked() {
+            self.show_returned();
+            return;
+        }
+        let mut label = "Check delivery".to_string();
+        if checked {
+            let count = val(&d.plan, "count");
+            let changed = d.plan["changed"].as_array().map_or(0, Vec::len);
+            ui.separator();
+            if changed > 0 {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("{changed} of {count} edits changed since proofing."),
+                );
+                ui.collapsing("Review changed versions", |ui| {
+                    for row in d.plan["changed"].as_array().unwrap() {
+                        ui.label(format!(
+                            "{} · {}",
+                            string(row, "path"),
+                            string(row, "version")
+                        ));
+                    }
+                });
+                label = format!("Use current edits for {count}");
+            } else if proof {
+                label = format!("Create {count} proofs");
+            } else {
+                label = format!("Export {count} JPEGs");
+            }
+        }
+        if theme::action(
+            ui,
+            &label,
+            ready && valid && !d.output.trim().is_empty(),
+            true,
+        ) {
+            self.start_batch(ui.ctx(), checked);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn client_view_matches_the_exact_copy_without_changing_ratings() {
+        let rows = json!([{"path":"a.jpg","id":"original","star":3},{"path":"a.jpg","id":"copy","star":2}]);
+        let mut room = Room {
+            photos: rows.as_array().unwrap().clone(),
+            min_star: 5,
+            ..Default::default()
+        };
+        room.delivery.plan = json!({"returned":[rows[1]],"plan":"approved"});
+        room.show_returned();
+        assert_eq!(room.visible, [1]);
+        assert_eq!(room.active, 1);
+        assert_eq!(room.delivery.plan["plan"], "approved");
+        assert_eq!(room.photos, rows.as_array().unwrap().clone());
+        room.delivery.plan = json!({"returned":[{"id":"missing"}],"plan":"invalid"});
+        room.show_returned();
+        assert!(room.delivery.plan.is_null());
+        assert!(!room.fault.is_empty());
+    }
+    #[test]
+    fn only_visible_non_rejected_versions_enter_a_batch() {
+        let mut room = Room {
+            photos: vec![
+                json!({"flag":0}),
+                json!({"flag":-1}),
+                json!({"flag":1}),
+                json!({"flag":1}),
+            ],
+            visible: vec![2, 0, 1],
+            ..Default::default()
+        };
+        assert_eq!(room.batch_indices().collect::<Vec<_>>(), [2, 0]);
+        room.delivery.picks = true;
+        assert_eq!(room.batch_indices().collect::<Vec<_>>(), [2]);
+        let generation = room.delivery.generation;
+        room.filter();
+        room.delivery.checked(generation, json!({"plan":"stale"}));
+        assert_eq!(room.delivery.plan, Value::Null);
+    }
+}

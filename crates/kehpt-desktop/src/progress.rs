@@ -35,6 +35,10 @@ struct Cancel {
 impl Cancel {
     fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
         let (variable, help) = match command {
+            "delivery" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop before publishing the delivery folder",
+            ),
             "migration" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Pause between files and resume later",
@@ -98,6 +102,8 @@ impl Progress {
                 "Copying Lightroom project"
             }
             ("project", "migrate") => "Reading Lightroom catalog",
+            ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
+            ("project", "deliver") => "Checking delivery",
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
             ("project", "export") => "Exporting photograph",
@@ -145,6 +151,8 @@ impl Progress {
         let command =
             if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
                 "migration"
+            } else if command == "project" && sub == "deliver" {
+                "delivery"
             } else {
                 command
             };
@@ -154,7 +162,7 @@ impl Progress {
             title,
             mounted: matches!(
                 command,
-                "import" | "verify-import" | "library" | "migration"
+                "import" | "verify-import" | "library" | "migration" | "delivery"
             ),
             cancel: Cancel::for_command(command, check),
         }

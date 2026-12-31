@@ -308,3 +308,192 @@ fn selected_preset_is_portable_and_bad_templates_are_rejected() {
         json!({"look":"mono","exposure":0.33})
     );
 }
+
+fn write_batch(d: &Path, args: &[&str], selected: Option<&Value>, plan: &Value, ok: bool) -> Value {
+    let mut command = args.to_vec();
+    command.extend(["--write", "--expect", plan["plan"].as_str().unwrap()]);
+    invoke(d, &command, selected, ok)
+}
+#[test]
+fn portable_delivery_binds_the_review_to_visible_versions_and_destination() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let rows = invoke(d, &["open", "New"], None, true)["photos"].clone();
+    let selected = json!([rows[1], rows[0]]);
+    let args = ["deliver", "New", "Selects", "--selection"];
+    let check = invoke(d, &args, Some(&selected), true);
+    assert_eq!(check["count"], 2);
+    assert!(!d.join("Selects").exists());
+    write_batch(d, &args, Some(&rows), &check, false);
+    write_batch(
+        d,
+        &["deliver", "New", "Other", "--selection"],
+        Some(&selected),
+        &check,
+        false,
+    );
+    invoke(d, &args, Some(&json!([rows[0], rows[0]])), false);
+    invoke(d, &["deliver", "New", "New/Inside", "--all"], None, false);
+    assert!(!d.join("Selects").exists());
+    let result = write_batch(d, &args, Some(&selected), &check, true);
+    assert_eq!(result["written"], true);
+    invoke(d, &["export", "New", "film.jpg"], Some(&rows[1]), true);
+    assert_eq!(
+        fs::read(d.join("film.jpg")).unwrap(),
+        fs::read(d.join("Selects/photo-000001.jpg")).unwrap()
+    );
+    assert_ne!(
+        fs::read(d.join("film.jpg")).unwrap(),
+        fs::read(d.join("Selects/photo-000002.jpg")).unwrap()
+    );
+    write_batch(d, &args, Some(&selected), &check, false);
+    assert_eq!(
+        invoke(d, &["deliver", "New", "Picks"], None, true)["count"],
+        1
+    );
+    assert_eq!(
+        invoke(
+            d,
+            &["deliver", "New", "Stars", "--all", "--min-stars", "4"],
+            None,
+            true
+        )["count"],
+        1
+    );
+    let mut reject = rows[1].clone();
+    reject["flag"] = json!(-1);
+    invoke(d, &["save", "New"], Some(&reject), true);
+    assert_eq!(
+        invoke(d, &["deliver", "New", "Others", "--all"], None, true)["count"],
+        1
+    );
+    invoke(
+        d,
+        &["deliver", "New", "Stale", "--selection"],
+        Some(&selected),
+        false,
+    );
+}
+#[test]
+fn portable_proofs_keep_versions_private_and_review_changed_edits_after_a_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let args = [
+        "deliver",
+        "New",
+        "Proofs",
+        "--all",
+        "--proof",
+        "<script>unsafe</script>",
+    ];
+    let check = invoke(d, &args, None, true);
+    let proof = write_batch(d, &args, None, &check, true);
+    let manifest = fs::read_to_string(d.join("Proofs/manifest.json")).unwrap();
+    let page = fs::read_to_string(d.join("Proofs/index.html")).unwrap();
+    for content in [&manifest, &page] {
+        for private in ["Root-10", "a.JPG", "Travel", "Weddings", "lr-5", "Day 1"] {
+            assert!(!content.contains(private));
+        }
+    }
+    assert!(!page.contains("<script>unsafe</script>"));
+    assert!(page.contains(proof["gallery"].as_str().unwrap()));
+    assert_eq!(proof["edge"], 2048);
+    fs::rename(d.join("New"), d.join("Moved")).unwrap();
+    let reply = d.join("client.json");
+    let select = |files: Value| {
+        fs::write(
+            &reply,
+            json!({"gallery_id":proof["gallery"],"favourites":files}).to_string(),
+        )
+        .unwrap()
+    };
+    let back = ["deliver", "Moved", "Final", "--favourites", "client.json"];
+    for invalid in [
+        json!([]),
+        json!(["photo-000002.jpg", "photo-000002.jpg"]),
+        json!(["../a.JPG"]),
+        json!(["photo-000003.jpg"]),
+    ] {
+        select(invalid);
+        invoke(d, &back, None, false);
+    }
+    select(json!(["photo-000002.jpg"]));
+    let clean = invoke(d, &back, None, true);
+    assert_eq!(clean["count"], 1);
+    assert_eq!(clean["returned"][0]["id"], "lr-6");
+    assert_eq!(clean["changed"], json!([]));
+    let mut row = invoke(d, &["open", "Moved"], None, true)["photos"][1].clone();
+    row["settings"] = json!({"exposure":-0.75});
+    invoke(d, &["save", "Moved"], Some(&row), true);
+    write_batch(d, &back, None, &clean, false);
+    assert!(!d.join("Final").exists());
+    let revised = invoke(d, &back, None, true);
+    assert_eq!(revised["changed"][0]["version"], "Film");
+    select(json!(["photo-000001.jpg"]));
+    write_batch(d, &back, None, &revised, false);
+    select(json!(["photo-000002.jpg"]));
+    write_batch(d, &back, None, &revised, true);
+    invoke(d, &["export", "Moved", "expected.jpg"], Some(&row), true);
+    assert_eq!(
+        fs::read(d.join("Final/photo-000001.jpg")).unwrap(),
+        fs::read(d.join("expected.jpg")).unwrap()
+    );
+    assert!(!d.join("Final/photo-000002.jpg").exists());
+    assert!(!d.join("Moved/.kehpt.db").exists());
+}
+#[test]
+fn failed_or_cancelled_delivery_never_publishes_a_partial_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    fs::write(d.join("photos/z.jpg"), b"not an image").unwrap();
+    let args = ["deliver", "photos", "Output", "--all", "--proof", "Gallery"];
+    let check = invoke(d, &args, None, true);
+    write_batch(d, &args, None, &check, false);
+    assert!(!d.join("Output").exists());
+    assert!(!d.join("photos/.kehpt/proofs").exists());
+    assert!(!fs::read_dir(d).unwrap().flatten().any(|f| f
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".kehpt-delivery-")));
+    fs::write(d.join("stop"), b"stop").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("KEHPT_IMPORT_CANCEL", d.join("stop"))
+        .arg("project")
+        .args(args)
+        .args(["--write", "--expect", check["plan"].as_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Stopped before publishing"));
+    assert!(!d.join("Output").exists());
+}

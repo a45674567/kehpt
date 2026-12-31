@@ -1,5 +1,6 @@
 //! A single selection lives through library, culling, editing and delivery.
 //! Only the engine reads or changes project files. Texture work is bounded.
+mod delivery;
 mod panels;
 mod pictures;
 mod welcome;
@@ -8,7 +9,7 @@ use egui::{Color32, Context, Key, RichText, Ui};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
-    io::Write,
+    io::{Seek, Write},
     path::PathBuf,
     process::Stdio,
     sync::mpsc::{self, Receiver},
@@ -40,6 +41,7 @@ enum Source {
     Review,
     Picked,
     Rejected,
+    Client,
 }
 enum Task {
     Discover,
@@ -47,6 +49,8 @@ enum Task {
     Plan,
     Copy,
     Save(usize),
+    CheckBatch(u64),
+    Deliver,
     Export,
     Presets,
 }
@@ -79,6 +83,8 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    delivery: delivery::Delivery,
+    client: std::collections::HashSet<usize>,
     active: usize,
     reference: Option<usize>,
     visible: Vec<usize>,
@@ -153,6 +159,15 @@ fn call(
         let mut cmd = engine()?;
         cmd.args(args);
         if let Some(row) = data {
+            // An anonymous input file lets Progress drain stderr concurrently
+            // even for a selection larger than a pipe buffer.
+            if args.get(1).is_some_and(|sub| sub == "deliver") {
+                let mut refs = tempfile::tempfile()?;
+                serde_json::to_writer(&mut refs, row)?;
+                refs.rewind()?;
+                cmd.stdin(refs);
+                return status.run(&mut cmd);
+            }
             let mut child = cmd
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -271,6 +286,8 @@ impl Room {
             self.info["presets"].as_array().map_or(0, Vec::len)
         );
         self.migration = Default::default();
+        self.delivery = Default::default();
+        self.client.clear();
     }
     fn poll(&mut self, ctx: &Context) {
         let event = self.job.as_ref().and_then(|j| match j.rx.try_recv() {
@@ -306,6 +323,11 @@ impl Room {
                         self.info["presets"] = value["presets"].clone();
                         self.preset_filter.clear();
                         self.message = "Presets saved in this project".into();
+                    }
+                    Task::CheckBatch(generation) => self.delivery.checked(generation, value),
+                    Task::Deliver => {
+                        self.message = format!("{} JPEGs verified", value["count"]);
+                        self.delivery.finished = value;
                     }
                     Task::Export => self.message = format!("Saved {}", string(&value, "output")),
                     Task::Plan => self.migration.plan = value,
@@ -343,18 +365,20 @@ impl Room {
         }
     }
     fn filter(&mut self) {
+        self.delivery.invalidate();
         let query = self.query.to_lowercase();
         self.visible = self
             .photos
             .iter()
             .enumerate()
-            .filter(|(_, v)| {
+            .filter(|(i, v)| {
                 let matches = match &self.source {
                     Source::All => true,
                     Source::Folder(f) => string(v, "path").starts_with(&format!("{f}/")),
                     Source::Album(name) => v["collections"]
                         .as_array()
                         .is_some_and(|a| a.iter().any(|s| s == name)),
+                    Source::Client => self.client.contains(i),
                     Source::Review => v["status"].is_string(),
                     Source::Picked => val(v, "flag") == 1,
                     Source::Rejected => val(v, "flag") == -1,
@@ -397,6 +421,7 @@ impl Room {
         }
     }
     fn dirty(&mut self) {
+        self.delivery.invalidate();
         self.last_change = Some(Instant::now());
         if !self.pending.contains(&self.active) {
             self.pending.push_back(self.active);

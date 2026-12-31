@@ -1,5 +1,6 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod classic;
+mod deliver;
 mod migrate;
 mod presets;
 use crate::{edit, photo, storage::*, transfer};
@@ -33,6 +34,8 @@ enum Action {
     },
     /// Read one native photo version from standard input.
     Save { folder: PathBuf },
+    /// Review a batch or publish the verified selection to a new folder.
+    Deliver(deliver::Options),
     /// Read a photo version on stdin and write a new JPEG.
     Export { folder: PathBuf, output: PathBuf },
     #[command(hide = true)]
@@ -56,6 +59,7 @@ pub fn run(options: Options) -> Result<Value> {
             std::io::stdout().write_all(&bytes)?;
             Ok(Value::Null)
         }
+        Action::Deliver(options) => deliver::run(options),
         Action::Export { folder, output } => {
             let bytes = render(&root(&folder)?, input()?, None)?;
             atomic(&destination(&output)?, &bytes, false)?;
@@ -94,7 +98,15 @@ fn settings(v: &Value) -> Result<Value> {
     edit::validate(&base)
 }
 fn render(dir: &Path, row: Value, edge: Option<u32>) -> Result<Vec<u8>> {
-    let path = original(dir, &row)?;
+    render_version(dir, &row, edge, None)
+}
+fn render_version(
+    dir: &Path,
+    row: &Value,
+    edge: Option<u32>,
+    delivery_edge: Option<u32>,
+) -> Result<Vec<u8>> {
+    let path = original(dir, row)?;
     let before = stamp(&path)?;
     if edge.is_none() {
         ensure!(
@@ -132,6 +144,9 @@ fn render(dir: &Path, row: Value, edge: Option<u32>) -> Result<Vec<u8>> {
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {
         check()?;
+        if let Some(max) = delivery_edge {
+            image = photo::resize(image, max);
+        }
         photo::delivery_jpeg(&image)
     } else {
         photo::jpeg(&image, 90)

@@ -41,3 +41,4 @@ tiff = { version = "0.11", default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 oml-convert = { path = "../oml-convert" }
+rustix = { version = "1", features = ["fs"] }

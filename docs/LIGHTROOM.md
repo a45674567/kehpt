@@ -41,6 +41,18 @@ In **Cull**, pin a reference or advance automatically after each decision. In **
 
 Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
 
+## Deliver a set and collect favourites
+
+Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search or minimum stars. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.
+
+1. For **Proof**, enter a client-facing gallery title. Select the maximum long edge in pixels. Full resolution is available for batch JPEGs and returns.
+2. Choose a new folder outside the project. **Check delivery** verifies the selection. Confirm the count to start. You can stop between photos. Kehpt publishes the new folder only after rendering and checking the JPEGs.
+3. Share the proof folder. The client opens `index.html` offline, selects favourites and chooses **Save List**. Proofs have numbered filenames. The private link to original paths and edits stays in `.kehpt/proofs` in your project.
+4. In **Returns**, load the client's list and choose a new destination. Check the delivery. **Show client favourites** lets you inspect the exact versions in the grid without changing any ratings. This selection is available for the current session.
+5. If edits have changed, review the listed versions before approving current edits. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after any further edits. The final JPEGs follow the order of the returned list.
+
+For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks. Add `--all` to include unflagged photos, `--min-stars 4` to set a threshold, `--proof "Gallery title"` to make a gallery or `--favourites FILE` for a returned list. Repeat the same command with `--write --expect PLAN_VALUE` using the plan from the check.
+
 ## What carries over
 
 | Input | Behavior in this preview |
@@ -50,7 +62,7 @@ Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` fil
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, crop, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |
-| Earlier Kehpt shoots | Use the menu for classic AI culling, review, masks, proofs, film and batch output. These still use the classic database and some open a browser. Existing database edits stay protected. Portable edits are separate and are exported from native Deliver. |
+| Earlier Kehpt shoots | Use the menu for classic AI culling, review, masks, older proof returns, film and database-based output. These still use the classic database and some open a browser. Existing database edits stay protected. Portable edits are separate and are exported from native Deliver. |
 
 ## Check a migration from the command line
 
