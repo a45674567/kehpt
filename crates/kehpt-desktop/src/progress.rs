@@ -35,9 +35,9 @@ struct Cancel {
 impl Cancel {
     fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
         let (variable, help) = match command {
-            "oml" => (
+            "migration" => (
                 "KEHPT_IMPORT_CANCEL",
-                "Stop between files before publication",
+                "Pause between files and resume later",
             ),
             "film" => ("KEHPT_IMPORT_CANCEL", "Stop before publishing the film"),
             "studio" => ("KEHPT_STUDIO_CANCEL", "Stop at the next safe point"),
@@ -94,6 +94,13 @@ impl Progress {
         let sub = args.get(1).map_or("", String::as_str);
         let check = args.iter().any(|a| a == "--dry-run");
         let title = match (command, sub) {
+            ("project", "migrate") if args.iter().any(|a| a == "--write") => {
+                "Copying Lightroom project"
+            }
+            ("project", "migrate") => "Reading Lightroom catalog",
+            ("project", "presets") => "Importing presets",
+            ("project", "open") => "Opening photographs",
+            ("project", "export") => "Exporting photograph",
             ("import", _) if check => "Checking import",
             ("import", _) => "Importing photos",
             ("verify-import", _) => "Verifying import",
@@ -104,12 +111,7 @@ impl Progress {
             ("relink-renamed", _) => "Reconnecting renamed photos",
             ("relink", _) | ("library", "relink") if check => "Checking new location",
             ("relink", _) | ("library", "relink") => "Reconnecting files",
-            ("library", "export-oml") | ("oml", "export") if check => "Checking export",
-            ("library", "export-oml") | ("oml", "export") => "Exporting media",
-            ("oml", "restore") if check => "Checking restore",
-            ("oml", "restore") => "Restoring media",
-            ("oml", "verify") => "Verifying media",
-            ("oml", "plan") => "Reading media list",
+
             ("library", "scan") => "Scanning media",
             ("library", "index-photos") => "Indexing photos",
             ("library", "index-videos") => "Indexing video frames",
@@ -140,16 +142,20 @@ impl Progress {
             ("studio", _) => "Rendering Studio image",
             _ => "Processing media",
         };
-        let command = match (command, sub) {
-            ("library", "export-oml") => "oml",
-            ("oml", "plan") => "plan",
-            _ => command,
-        };
+        let command =
+            if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
+                "migration"
+            } else {
+                command
+            };
         Self {
             state: Default::default(),
             started: Instant::now(),
             title,
-            mounted: matches!(command, "import" | "verify-import" | "library" | "oml"),
+            mounted: matches!(
+                command,
+                "import" | "verify-import" | "library" | "migration"
+            ),
             cancel: Cancel::for_command(command, check),
         }
     }
@@ -342,7 +348,7 @@ mod tests {
         assert!(Progress::new(&["cull".into()]).cancel.is_none());
         for (command, variable) in [
             ("studio", "KEHPT_STUDIO_CANCEL"),
-            ("oml", "KEHPT_IMPORT_CANCEL"),
+            ("migration", "KEHPT_IMPORT_CANCEL"),
             ("import", "KEHPT_IMPORT_CANCEL"),
             ("verify-import", "KEHPT_IMPORT_CANCEL"),
         ] {

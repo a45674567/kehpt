@@ -63,7 +63,7 @@ pub fn parse(xml: &str) -> Result<Value> {
     .context("Invalid XMP document")?;
     let mut curves = BTreeMap::new();
     let mut fields = BTreeMap::new();
-    let mut skipped = BTreeSet::new();
+
     for node in doc.descendants().filter(|n| {
         n.has_tag_name((RDF, "Description"))
             && n.parent().is_some_and(|p| p.has_tag_name((RDF, "RDF")))
@@ -106,6 +106,15 @@ pub fn parse(xml: &str) -> Result<Value> {
             }
         }
     }
+    translate(xml, fields, curves)
+}
+
+pub(crate) fn translate<'a>(
+    xml: &str,
+    mut fields: BTreeMap<&'a str, &'a str>,
+    mut curves: BTreeMap<&'a str, Value>,
+) -> Result<Value> {
+    let mut skipped = BTreeSet::new();
     let mut changes = json!({});
     if curves.contains_key("ToneCurvePV2012") && curves.remove("ToneCurve").is_some() {
         skipped.insert("ToneCurve");

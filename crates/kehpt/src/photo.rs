@@ -387,7 +387,13 @@ pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Re
             stamp(path)? == (len, mtime),
             "Original changed during preview"
         );
-        atomic(&dest, &bytes, false)?;
+        // Two versions of the same photo can request one cached thumbnail
+        // concurrently. Accept only an identical result from the other writer.
+        if let Err(e) = atomic(&dest, &bytes, false) {
+            if dest.is_symlink() || !fs::read(&dest).is_ok_and(|existing| existing == bytes) {
+                return Err(e);
+            }
+        }
     }
     Ok(dest)
 }

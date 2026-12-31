@@ -1,5 +1,7 @@
 # Kehpt desktop and command-line guide
 
+**Building from main?** Start with the [native workspace and Lightroom migration guide](docs/LIGHTROOM.md). The RC 10 instructions below apply to the released installers. The classic tools are also available from the menu in the new workspace.
+
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
 See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.

@@ -1,0 +1,387 @@
+//! A project is a folder. No catalogue, cull or renderer is required to list it.
+mod classic;
+mod migrate;
+mod presets;
+use crate::{edit, photo, storage::*, transfer};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+#[derive(clap::Args)]
+pub struct Options {
+    #[command(subcommand)]
+    action: Action,
+}
+#[derive(clap::Subcommand)]
+enum Action {
+    /// Find local catalogues and user preset folders.
+    Discover,
+    /// Read photo versions directly from a folder.
+    Open { folder: PathBuf },
+    /// Check a closed Lightroom Classic catalog. Use --write for a verified copy.
+    Migrate(migrate::Options),
+    /// Preserve selected user presets in the project and reload available looks.
+    Presets {
+        folder: PathBuf,
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
+    /// Read one native photo version from standard input.
+    Save { folder: PathBuf },
+    /// Read a photo version on stdin and write a new JPEG.
+    Export { folder: PathBuf, output: PathBuf },
+    #[command(hide = true)]
+    Preview {
+        folder: PathBuf,
+        #[arg(long, default_value_t = 1600)]
+        edge: u32,
+    },
+}
+
+pub fn run(options: Options) -> Result<Value> {
+    match options.action {
+        Action::Discover => presets::discover(),
+        Action::Open { folder } => open(&root(&folder)?),
+        Action::Migrate(opts) => migrate::run(opts),
+        Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
+        Action::Save { folder } => save(&root(&folder)?, input()?),
+        Action::Preview { folder, edge } => {
+            ensure!((64..=4096).contains(&edge), "Invalid preview size");
+            let bytes = render(&root(&folder)?, input()?, Some(edge))?;
+            std::io::stdout().write_all(&bytes)?;
+            Ok(Value::Null)
+        }
+        Action::Export { folder, output } => {
+            let bytes = render(&root(&folder)?, input()?, None)?;
+            atomic(&destination(&output)?, &bytes, false)?;
+            Ok(json!({"output":output,"bytes":bytes.len()}))
+        }
+    }
+}
+fn input() -> Result<Value> {
+    Ok(serde_json::from_reader(std::io::stdin().take(16 << 20))?)
+}
+fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+fn sidecar(p: &Path) -> Result<PathBuf> {
+    Ok(p.with_file_name(format!("{}.kehpt.json", file_name(p)?)))
+}
+fn relative(p: &Path) -> Result<String> {
+    Ok(p.components()
+        .map(|c| c.as_os_str().to_str().context("Invalid path"))
+        .collect::<Result<Vec<_>>>()?
+        .join("/"))
+}
+fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
+    let path = within(folder, &folder.join(text(&row["path"])))?;
+    ensure!(
+        photo::photo(&path) && path.is_file(),
+        "Original unavailable"
+    );
+    Ok(path)
+}
+fn settings(v: &Value) -> Result<Value> {
+    let mut base = edit::defaults();
+    for (k, v) in v.as_object().context("Expected adjustments")? {
+        base[k] = v.clone()
+    }
+    edit::validate(&base)
+}
+fn render(dir: &Path, row: Value, edge: Option<u32>) -> Result<Vec<u8>> {
+    let path = original(dir, &row)?;
+    let before = stamp(&path)?;
+    if edge.is_none() {
+        ensure!(
+            row["stamp"] == json!(before),
+            "Original changed. Reopen the project before exporting."
+        );
+    }
+    let check = || -> Result<()> {
+        if let Some(h) = row["source"].as_str() {
+            ensure!(
+                digest(&path)? == h,
+                "The original changed. Reopen the project."
+            )
+        }
+        Ok(())
+    };
+    if edge.is_none() {
+        check()?
+    }
+    if let Some(n) = edge {
+        // Neutral grid cells can use the cached JPEG directly.
+        if row["settings"].as_object().is_some_and(|s| s.is_empty()) {
+            let path = photo::thumbnail(&path, &home()?.join("darkroom"), n, None)?;
+            return Ok(fs::read(path)?);
+        }
+    }
+    let mut image = if let Some(n) = edge {
+        let cache = home()?.join("darkroom");
+        let cached = photo::thumbnail(&path, &cache, n, None)?;
+        image::open(cached)?.into_rgb8()
+    } else {
+        photo::decode(&path)?
+    };
+    edit::render(&mut image, &settings(&row["settings"])?, None)?;
+    ensure!(stamp(&path)? == before, "Original changed during render");
+    if edge.is_none() {
+        check()?;
+        photo::delivery_jpeg(&image)
+    } else {
+        photo::jpeg(&image, 90)
+    }
+}
+fn initial() -> Value {
+    json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})
+}
+fn validate_version(v: &Value) -> Result<()> {
+    settings(&v["settings"])?;
+    if let Some(items) = v.get("snapshots") {
+        for item in items.as_object().context("Invalid snapshots")?.values() {
+            settings(item)?;
+        }
+    }
+    if let Some(items) = v.get("history") {
+        for item in items.as_array().context("Invalid history")? {
+            settings(&item["settings"])?;
+        }
+    }
+    Ok(())
+}
+fn document(path: &Path) -> Result<Value> {
+    let doc = read_json(path, 16 << 20)?;
+    ensure!(
+        doc["format"] == "kehpt.photo/1"
+            && doc["source"].as_str().is_some_and(|s| s.len() == 64)
+            && doc["versions"].as_array().is_some_and(|v| !v.is_empty()),
+        "Unrecognised photo sidecar"
+    );
+    let mut ids = std::collections::HashSet::new();
+    for v in doc["versions"].as_array().unwrap() {
+        ensure!(
+            ids.insert(v["id"].as_str().context("Missing version identity")?),
+            "Repeated version identity"
+        );
+        validate_version(v)?;
+    }
+    Ok(doc)
+}
+fn open(dir: &Path) -> Result<Value> {
+    let mut rows = vec![];
+    let mut warnings = vec![];
+    let mut folders = std::collections::BTreeSet::new();
+    let mut groups = std::collections::BTreeSet::new();
+    let files = walk(dir)?;
+    let mut used = std::collections::HashSet::new();
+    let old = legacy(dir)?;
+    for p in files.iter().filter(|p| photo::photo(p)) {
+        let name = relative(p.strip_prefix(dir)?)?;
+        let side = sidecar(p)?;
+        let mut doc = if side.try_exists()? {
+            used.insert(side.clone());
+            match document(&side) {
+                Ok(v) => v,
+                Err(e) => {
+                    warnings.push(format!("{name}: {e}"));
+                    continue;
+                }
+            }
+        } else {
+            let mut v = old.get(&name).cloned().unwrap_or_else(initial);
+            if v["id"] == "master" && !old.contains_key(&name) {
+                if let Some(x) = presets::companion(p) {
+                    presets::apply_xmp(&mut v, &x);
+                }
+            }
+            json!({"versions":[v]})
+        };
+        let parent = relative(p.parent().unwrap().strip_prefix(dir)?)?;
+        if !parent.is_empty() {
+            folders.insert(parent);
+        }
+        let source = doc["source"].clone();
+        for v in doc["versions"].as_array_mut().unwrap() {
+            if let Some(names) = v["collections"].as_array() {
+                groups.extend(names.iter().filter_map(Value::as_str).map(str::to_owned))
+            }
+            let mut row = std::mem::take(v);
+            let fingerprint = hash(&serde_json::to_vec(&row)?);
+            row["revision"] = json!(fingerprint);
+            row["source"] = source.clone();
+            row["path"] = json!(name);
+            row["stamp"] = json!(stamp(p)?);
+            rows.push(row);
+        }
+    }
+    for p in &files {
+        if file_name(p)?.ends_with(".kehpt.json") && !used.contains(p) {
+            warnings.push(format!(
+                "Missing original for {}",
+                p.strip_prefix(dir)?.display()
+            ));
+        }
+    }
+    let metadata = within(dir, &dir.join(".kehpt/project.json"))?;
+    let project = if metadata.is_file() {
+        read_json(&metadata, 16 << 20)?
+    } else {
+        Value::Null
+    };
+    if project["complete"] == false {
+        warnings
+            .push("Migration incomplete. Resume the copy before relying on this folder.".into());
+    }
+    let presets = presets::library(dir, &mut warnings)?;
+    Ok(
+        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"project":project,"defaults":edit::defaults()}),
+    )
+}
+
+// The old database is only read when no portable version exists. Local masks
+// and repairs still need the classic editor and must not disappear on save.
+fn legacy(dir: &Path) -> Result<std::collections::HashMap<String, Value>> {
+    let mut map = std::collections::HashMap::new();
+    if !dir.join(".kehpt.db").is_file() {
+        return Ok(map);
+    }
+    let db = crate::recovery::existing(dir, false, true)?;
+    for r in rows(&db,"SELECT i.id,i.path,s.star,s.pick_flag,s.colour_label FROM images i LEFT JOIN selections s ON s.image_id=i.id",[])?{
+        let Ok(rel)=Path::new(text(&r["path"])).strip_prefix(dir)else{continue};
+        let mut v=initial();
+        v["star"]=json!(int(&r["star"]));
+        v["flag"]=json!(match text(&r["pick_flag"]){"pick"=>1,"reject"=>-1,_=>0});
+        v["label"]=r["colour_label"].clone();
+        let edit=meta(&db,&edit::key(int(&r["id"])))?;
+        if !edit.is_null(){
+            if edit["settings"].is_object(){v["settings"]=edit["settings"].clone()}
+            v["legacy"]=json!(true);
+        }
+        map.insert(relative(rel)?,v);
+    }
+    Ok(map)
+}
+fn commit(dir: &Path, path: &Path, doc: &Value) -> Result<()> {
+    let data = serde_json::to_vec_pretty(doc)?;
+    ensure!(data.len() <= 16 << 20, "Photo history exceeds 16 MiB");
+    let existed = path.try_exists()?;
+    if existed {
+        document(path)?;
+        let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
+        fs::create_dir_all(&recovery)?;
+        let previous = fs::read(path)?;
+        let backup = within(dir, &recovery.join(format!("{}.json", hash(&previous))))?;
+        copy_verified(path, &backup, &hash(&previous))?;
+    }
+    atomic(path, &data, existed)
+}
+fn lock(dir: &Path) -> Result<fs::File> {
+    let folder = within(dir, &dir.join(".kehpt"))?;
+    fs::create_dir_all(&folder)?;
+    let p = within(dir, &folder.join("write.lock"))?;
+    let guard = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(p)?;
+    guard
+        .try_lock()
+        .context("Project is being written by another session. Try again.")?;
+    Ok(guard)
+}
+fn save(dir: &Path, mut row: Value) -> Result<Value> {
+    let path = original(dir, &row)?;
+    let _lock = lock(dir)?;
+    ensure!(row["legacy"]!=true,"This photo has an existing database edit. Use the classic editor to preserve all local adjustments.");
+    let before = stamp(&path)?;
+    ensure!(
+        row["stamp"] == json!(before),
+        "Photo changed. Reopen the folder."
+    );
+    let h = digest(&path)?;
+    ensure!(
+        row["source"].is_null() || row["source"] == h,
+        "Photo has changed"
+    );
+    validate_version(&row)?;
+    let sc = sidecar(&path)?;
+    let mut doc = if sc.try_exists()? {
+        document(&sc)?
+    } else {
+        ensure!(
+            row["source"].is_null(),
+            "Sidecar is missing. Reopen the folder."
+        );
+        ensure!(row["new"] != true, "Save the original version first");
+        let original = legacy(dir)?
+            .remove(&relative(path.strip_prefix(dir)?)?)
+            .unwrap_or_else(|| {
+                let mut v = initial();
+                if let Some(x) = presets::companion(&path) {
+                    presets::apply_xmp(&mut v, &x);
+                }
+                v
+            });
+        ensure!(
+            original["legacy"] != true,
+            "Use the classic editor for this photo"
+        );
+        json!({"format":"kehpt.photo/1","source":h,"versions":[original]})
+    };
+    ensure!(
+        doc["source"] == h,
+        "Sidecar belongs to a different original"
+    );
+    let rev = row["revision"].clone();
+    let fresh = row["new"] == true;
+    let o = row.as_object_mut().context("Invalid version")?;
+    for k in ["revision", "source", "path", "stamp", "new"] {
+        o.remove(k);
+    }
+    ensure!(
+        row["id"].is_string()
+            && row["star"].as_i64().is_some_and(|x| (0..=5).contains(&x))
+            && row["flag"].as_i64().is_some_and(|x| (-1..=1).contains(&x)),
+        "Invalid photo decision"
+    );
+    let versions = doc["versions"].as_array_mut().unwrap();
+    if let Some(old) = versions.iter_mut().find(|v| v["id"] == row["id"]) {
+        ensure!(
+            !fresh && rev == hash(&serde_json::to_vec(&old)?),
+            "Edit changed on disk. Reopen the project before saving."
+        );
+        if row["settings"] != old["settings"] {
+            let mut history = old["history"].as_array().cloned().unwrap_or_default();
+            let changes = row["settings"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(k, val)| old[*k] != **val)
+                .map(|(k, _)| k.replace('_', " "))
+                .collect::<Vec<_>>();
+            let name = match changes.as_slice() {
+                [] => "Before reset".to_string(),
+                [key] => format!("Before {key}"),
+                _ => "Previous adjustments".to_string(),
+            };
+            history.push(json!({"name":name,"settings":old["settings"]}));
+            if history.len() > 40 {
+                history.drain(..history.len() - 40);
+            }
+            row["history"] = json!(history);
+        }
+        *old = row.clone()
+    } else {
+        ensure!(fresh || versions.is_empty(), "Version changed on disk");
+        versions.push(row.clone());
+    }
+    ensure!(stamp(&path)? == before, "Photo changed");
+    commit(dir, &sc, &doc)?;
+    Ok(json!({"revision":hash(&serde_json::to_vec(&row)?),"source":h,"history":row["history"]}))
+}

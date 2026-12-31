@@ -6,13 +6,19 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 [Download Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10) · [First shoot](#your-first-shoot) · [User guide](NATIVE.md) · [Feature coverage](GOALS.md)
 
-## Open Media List and photography tools
+## Continue from Lightroom Classic
 
-[Open Media List](standards/open-media-list/README.md) · [Native handover](docs/OML-HANDOVER.md) · [Find a frame and export metadata](docs/OML-MEDIA.md) · [Run the review demo](services/studio/README.md) · [Implementation status](docs/IMPLEMENTATION-STATUS.md) · [Combined roadmap](docs/KEHPT-OML-ROADMAP.md)
+The [source build](#build-from-source) has a new native workspace. Open a photo folder, or choose **Continue from Lightroom Classic** to copy a closed catalog's available originals, versions, ratings and presets into a new project. Kehpt leaves your Lightroom library intact.
 
-In **Develop**, compare named snapshots and check colour or clipping inside a mask. [Recover a photo with its Greycard and XMP edits](docs/GREYCARD.md) using the optional package tools.
+**Library → Cull → Develop → Deliver** keeps the same frame selected in one window. Press **P** to pick it, **1–5** to rate it and **D** to edit. The project travels with the folder. Changes save beside each photo.
 
-You can export a pinned album directly from **Library → Open Media List**, review the files before copying and resume an interrupted restore. The recipient can [verify and recover the result offline](docs/OML-PACKAGES.md) with one Rust executable. The [Rust Studio CLI](docs/RUST-PORT.md) can pin, edit, index, search, stream and deliver packages on Linux. Editors can [queue changes offline and resume a transfer](docs/OML-SYNC.md) with the same Rust executable. It can also [host a local review](docs/RUST-PORT.md#review-a-clip-in-a-browser) with comments and approvals. Recipients can [verify a handover offline](docs/OML-FEEDBACK.md#deliver-and-verify-offline) with a standalone Rust executable. Studio adds [reviewed video tags](docs/OML-VIDEO-TAGS.md). Editors can [gather a timeline and audit the restored media](docs/OML-TIMELINES.md). The [Rust archive converter](docs/OML-CONVERSION.md) exchanges BagIt, RO-Crate and ASC MHL directories and measures round-trip losses. It also converts original 0.1 and 0.2 packages and switches between native versions 0.3 through 0.5. Developers can compare it with the [offline Python SDK](standards/open-media-list/SDK.md).
+[Migration guide and shortcuts](docs/LIGHTROOM.md) · [What carries over](docs/LIGHTROOM.md#what-carries-over) · [Roadmap](ROADMAP.md)
+
+**Preview on main.** Lightroom rendering is approximate. Check a backed-up shoot before switching. The RC 10 downloads below use the earlier interface.
+
+![Native Develop workspace with Lightroom presets, a filmstrip and the light and colour controls](docs/native-develop.jpg)
+
+*Public [NASA Apollo 11](https://images.nasa.gov/search?q=Apollo%2011) photographs in a synthetic Lightroom Classic catalog.*
 
 ## Install Kehpt
 
@@ -37,7 +43,6 @@ The desktop preview includes the Rust app, command-line tools and LibRaw. You ca
 ## New in RC 9
 
 - **Develop** keeps named snapshots and offers mask-specific scopes, focus peaking and clipping warnings. Name a mask and adjust warmth, tint or opacity.
-- **Library** can export a selection to Open Media List and verify or resume recovery.
 - **Import** can resume a specific selection. Proof returns check for changed edits before delivery.
 
 ### Also available
@@ -53,6 +58,8 @@ See the [Studio and Library guide](docs/studio.md) for setup, examples and limit
 *Photographs from [NASA’s Apollo 11 archive](https://images.nasa.gov/search?q=Apollo%2011). Your own photos appear when you open a folder.*
 
 ## Your first shoot
+
+These steps describe the RC 10 installers. For the new native workspace on main, use the [folder and Lightroom guide](docs/LIGHTROOM.md).
 
 Start with a backed-up copy of a shoot. If you’re upgrading, [save the project and catalogue first](NATIVE.md#upgrade-or-restore-the-desktop-app).
 

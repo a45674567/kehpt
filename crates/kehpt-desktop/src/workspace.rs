@@ -583,12 +583,6 @@ impl Workspace {
     }
 
     fn library(&mut self, ui: &mut Ui) {
-        ui.collapsing("Open Media List", |ui| {
-            if let Some(args) = self.handover.controls(ui, &self.strip.albums) {
-                self.launch(&args.iter().map(String::as_str).collect::<Vec<_>>(), false);
-            }
-        });
-        ui.separator();
         folder(ui, "Scan location", &mut self.volume);
         field(
             ui,

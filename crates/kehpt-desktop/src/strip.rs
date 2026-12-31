@@ -23,12 +23,6 @@ pub enum Mode {
 }
 
 #[derive(Deserialize)]
-pub struct Album {
-    pub name: String,
-    pub files: usize,
-}
-
-#[derive(Deserialize)]
 pub struct Drive {
     pub name: String,
     pub root: String,
@@ -53,8 +47,6 @@ struct Summary {
     kept: Option<usize>,
     #[serde(default)]
     drives: Vec<Drive>,
-    #[serde(default)]
-    albums: Vec<Album>,
     frames: Vec<Cached>,
 }
 
@@ -244,7 +236,6 @@ pub struct Strip {
     pub kept: Option<usize>,
     pub pairs: usize,
     pub drives: Vec<Drive>,
-    pub albums: Vec<Album>,
     pub error: Option<String>,
 }
 
@@ -275,7 +266,6 @@ impl Strip {
         self.kept = summary.kept;
         self.pairs = summary.pairs;
         self.drives = summary.drives;
-        self.albums = summary.albums;
         true
     }
 

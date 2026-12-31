@@ -24,6 +24,7 @@ mod people;
 mod photo;
 mod places;
 mod preset;
+mod project;
 mod recovery;
 mod registration_check;
 mod reports;
@@ -54,6 +55,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Open a portable photo folder or copy a Lightroom Classic catalog.
+    Project(project::Options),
     /// Install into a dedicated folder, update it or restore the previous build.
     Install {
         directory: PathBuf,
@@ -349,6 +352,7 @@ fn guided() -> Result<Value> {
 }
 fn run(command: Command) -> Result<Value> {
     match command {
+        Command::Project(request) => project::run(request),
         Command::Install {
             directory,
             sha256,

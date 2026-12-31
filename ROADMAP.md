@@ -1,8 +1,17 @@
 # Kehpt Roadmap
 
-See the [combined product and standards roadmap](docs/KEHPT-OML-ROADMAP.md) for the proposed handover, search, collaboration and storage work. The photography acceptance checks below remain active.
+## Current priority
 
-Tracks releases against the feature parity map in `GOALS.md` section 3.
+The [native workspace and Lightroom migration](docs/LIGHTROOM.md) are in source preview. The first release should let photographers open a project, compare frames, apply familiar presets and export a finished photo without leaving the window.
+
+| Stage | Available on main | Before release |
+| --- | --- | --- |
+| Lightroom Classic migration | Catalog discovery, preview, drive mapping, verified copy, resume, project presets and manual refresh with separate versions | Test multiple real catalog generations, interrupted drives and large libraries on macOS, Windows and Linux. Check the report against Lightroom metadata and reference renders. |
+| Folder-based editing | Portable sidecars, versions, snapshots, history and safe preservation of XMP and Greycard files | Validate round trips after moving, renaming and restoring real projects. Expand recovery for changed originals and external edits. |
+| Library and Cull | Shared selection, filmstrip, grid, loupe, comparison, survey and rating shortcuts | Bring assisted culling and existing database decisions into the same version model. Profile large projects and accessibility. |
+| Develop and Deliver | Native global controls, preset import and single JPEG export | Bring masks, RAW colour controls, repairs, batch delivery and proof returns into the native workflow. Compare results against independent reference edits. |
+
+The [feature map](GOALS.md) tracks earlier milestones. Advanced work follows the core photography workflow.
 
 ## Completed
 
@@ -72,7 +81,6 @@ These features require a [source build](README.md#build-from-source). Each row i
 | RC 13 · Library | Exact scoring reuses fixed-size buffers for FP16 and FP32. CI exercises 100k and 1M synthetic assets. In **Reconnect → Shoot**, find missing verified photos by checksum and review the proposed names. | Check disk-backed cold starts, relevance and memory on real catalogues. Test recovery across disconnected drives and conflicting sidecars. |
 | RC 14 · Processing | Exposure fusion and HDR use the reference near moving edges across tile boundaries. | Test handheld brackets, parallax and moving people. Check GPU output and fallback across physical adapters before expanding GPU coverage. |
 | RC 15 · Film | The [shot timeline](docs/FILM.md#shot-timeline-on-main) shows overlaps and lets you choose an export range. | Validate playback, track editing and sound on long, mixed-rate timelines. |
-| RC 16 · Handover | [Transfer a photo film](docs/FILM.md#send-an-editable-film-on-main) through Open Media List and reopen it after a selective restore. | Verify handoffs with independent editors. Test authenticated client feedback and recovery before offering hosted proofs. |
 
 ### Reproduce the search check
 

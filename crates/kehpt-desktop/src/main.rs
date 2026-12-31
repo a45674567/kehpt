@@ -15,7 +15,7 @@ mod film;
 mod theme;
 mod workspace;
 use theme::{action, choice, label, note};
-mod oml;
+mod darkroom;
 mod progress;
 mod search;
 mod selection;
@@ -84,11 +84,7 @@ fn run(
             status.run(&mut cmd)
         })
         .map_err(|e| e.to_string())?;
-    if !output.status.success()
-        && !(output.status.code() == Some(2)
-            && args.first().is_some_and(|s| s == "oml")
-            && !output.stdout.is_empty())
-    {
+    if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         return Err(if detail.trim().is_empty() {
             output.status.to_string()
@@ -103,9 +99,6 @@ fn run(
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
     if let Some(text) = film::summary(v) {
-        return Ok(text);
-    }
-    if let Some(text) = oml::summary(v) {
         return Ok(text);
     }
     if v["engine"] == "Kehpt Studio" {
@@ -489,7 +482,7 @@ struct Workspace {
     examples: Vec<(String, String)>,
     test_pairs: Vec<(String, String)>,
     adaptive: bool,
-    handover: oml::Handover,
+    room: darkroom::Room,
     remote: String,
     library_grade: Grade,
     search: search::Search,
@@ -746,7 +739,7 @@ impl Workspace {
             examples: Vec::new(),
             test_pairs: Vec::new(),
             adaptive: true,
-            handover: Default::default(),
+            room: darkroom::Room::new(ctx),
             remote: String::new(),
             library_grade: Grade::default(),
             search: search::Search::default(),
@@ -794,11 +787,7 @@ impl Workspace {
         } else {
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
-            self.task = if args[0] == "film" && args.get(1).is_some_and(|v| v == "package") {
-                "oml".into()
-            } else {
-                args[0].clone()
-            };
+            self.task = args[0].clone();
             if self.task == "relink-renamed" {
                 self.rename_plan = None;
             }
@@ -839,7 +828,7 @@ impl Workspace {
             self.stopped = result.is_err()
                 && matches!(
                     self.task.as_str(),
-                    "import" | "verify-import" | "oml" | "library" | "film"
+                    "import" | "verify-import" | "library" | "film"
                 )
                 && self
                     .progress
@@ -863,8 +852,6 @@ impl Workspace {
                     self.message = result.text;
                     if self.task == "relink-renamed" && result.data["dry_run"] == true {
                         self.rename_plan = Some(result.data);
-                    } else if result.data["oml"].is_string() {
-                        self.handover.completed(result.data);
                     } else if self.task == "import"
                         && result.data["completed"] == true
                         && result.data["files"].as_u64().unwrap_or(0) > 0
@@ -1309,7 +1296,32 @@ impl eframe::App for Workspace {
             ctx.request_repaint();
         }
         self.poll(ctx);
-        self.show(ctx);
+        if self.room.tools {
+            egui::TopBottomPanel::top("back-to-photos").show(ctx, |ui| {
+                if ui
+                    .add_enabled(
+                        self.job.is_none() && self.session.is_none(),
+                        egui::Button::new("Back to photographs"),
+                    )
+                    .clicked()
+                {
+                    self.room.tools = false;
+                    if !self.shoot.is_empty() {
+                        self.room.open(ctx, self.shoot.clone());
+                    }
+                }
+            });
+            self.show(ctx);
+        } else {
+            if !self.smoke {
+                self.assistant.update(ctx);
+            }
+            if let Some(page) = self.room.show(ctx, self.assistant.offer().is_some()) {
+                self.page = page;
+                self.select_shoot(self.room.root.clone());
+                self.room.tools = true;
+            }
+        }
     }
 }
 

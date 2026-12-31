@@ -1,0 +1,65 @@
+# Continue a shoot in Kehpt
+
+The [source build](../README.md#build-from-source) opens a photo folder or a Lightroom Classic catalog in one native window. This preview has been tested with synthetic catalogs. Keep the original library and backups while you check your work. The RC 10 installers still have the previous workspace.
+
+## Choose how to start
+
+**Already have a photo folder?** Choose **Open Folder** or drop the folder onto Kehpt. You can start rating immediately. The first change writes a small `filename.ext.kehpt.json` next to that original. You need write access to save. Opening a folder this way edits in place and does not make a second copy of the photos.
+
+**Moving from Lightroom Classic?**
+
+1. Close Lightroom. Choose **Continue from Lightroom Classic** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
+2. Keep installed presets selected to take them with you. Add a custom preset directory if needed. **Check migration** reads a private snapshot and lists file counts, size, missing originals, unsupported files and edits to check. Allow extra disk space for metadata, future changes and previews.
+3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
+4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you stop, select the same catalog and **Resume an interrupted migration** with the existing destination and the same preset choices.
+5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
+
+Use **Open Folder** on the new project from now on. Kehpt can reopen it after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
+
+### Changes after the move
+
+With the new project open, choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions or track renames.
+
+## Work through a shoot
+
+![Kehpt Library showing a migrated test catalog with collections, picks, ratings and a filmstrip](native-library.jpg)
+
+*Public Apollo 11 photographs from [NASA](https://images.nasa.gov/search?q=Apollo%2011). The example catalog, presets and ratings are synthetic.*
+
+| Action | Keys |
+| --- | --- |
+| Grid, loupe, compare, survey | G, E, C, N |
+| Move between photos | Left and right arrows |
+| Pick, reject, clear flag | P, X, U |
+| Set or clear stars | 1–5, 0 |
+| Red, yellow, green, blue label | 6–9 |
+| Develop, see original | D, backslash |
+| Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
+| Hide side panels, lights out, fullscreen | Tab, L, F |
+
+In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
+
+Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
+
+## What carries over
+
+| Input | Behavior in this preview |
+| --- | --- |
+| Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette and grain. Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, crop, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
+| Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
+| Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |
+| Earlier Kehpt shoots | Use the menu for classic AI culling, review, masks, proofs, film and batch output. These still use the classic database and some open a browser. Existing database edits stay protected. Portable edits are separate and are exported from native Deliver. |
+
+## Check a migration from the command line
+
+Run the first command without `--write`. Use the returned plan value for the second command. Repeat the same options for both. Add `--root '10=/Volumes/Photos'` to map a root shown in the report, or `--presets PATH` to include an additional folder.
+
+```sh
+kehpt project migrate "/path/Library.lrcat" "/path/New project"
+kehpt project migrate "/path/Library.lrcat" "/path/New project" --write --expect PLAN_VALUE
+kehpt project open "/path/New project"
+```
+
+For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
