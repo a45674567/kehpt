@@ -36,6 +36,9 @@ impl Room {
         {
             self.undo(true)
         }
+        if self.module == Module::Develop && consume(Key::O) {
+            self.local.toggle_overlay();
+        }
         if consume(Key::D) {
             self.select_module(Module::Develop)
         }
@@ -105,6 +108,7 @@ impl Room {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.lightbox));
         }
         if consume(Key::Escape) {
+            self.local.reset();
             self.hidden = false;
             self.zoom = 1.;
             self.before = false;
@@ -534,7 +538,7 @@ impl Room {
             return;
         }
         match self.module {
-            Module::Develop => self.adjustments(ui),
+            Module::Develop => self.develop(ui),
             Module::Deliver => self.delivery_panel(ui),
             _ => {
                 if self.module == Module::Cull {
@@ -587,7 +591,7 @@ impl Room {
             }
         }
     }
-    fn adjustments(&mut self, ui: &mut Ui) {
+    pub(super) fn adjustments(&mut self, ui: &mut Ui) {
         ui.spacing_mut().interact_size.y = 22.;
         ui.spacing_mut().button_padding = vec2(6., 3.);
         ui.spacing_mut().item_spacing = vec2(5., 5.);
@@ -670,6 +674,17 @@ impl Room {
         high: f64,
     ) {
         let default = self.info["defaults"][key].as_f64().unwrap_or_default();
+        Self::slider(ui, settings, key, name, low..=high, default);
+    }
+    pub(super) fn slider(
+        ui: &mut Ui,
+        settings: &mut Value,
+        key: &str,
+        name: &str,
+        range: std::ops::RangeInclusive<f64>,
+        default: f64,
+    ) {
+        let (low, high) = range.into_inner();
         let prior = settings[key].as_f64().unwrap_or(default);
         let mut value = prior;
         let step = if high <= 4. { 0.01 } else { 1. };

@@ -4,7 +4,12 @@ mod deliver;
 mod migrate;
 mod presets;
 mod suggest;
-use crate::{edit, photo, storage::*, transfer};
+use crate::{
+    edit, photo,
+    retouch::{self, gradient},
+    storage::*,
+    transfer,
+};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -46,6 +51,8 @@ enum Action {
         folder: PathBuf,
         #[arg(long, default_value_t = 1600)]
         edge: u32,
+        #[arg(long)]
+        overlay: Option<usize>,
     },
 }
 
@@ -57,15 +64,19 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
         Action::Save { folder } => save(&root(&folder)?, input()?),
-        Action::Preview { folder, edge } => {
+        Action::Preview {
+            folder,
+            edge,
+            overlay,
+        } => {
             ensure!((64..=4096).contains(&edge), "Invalid preview size");
-            let bytes = render(&root(&folder)?, input()?, Some(edge))?;
+            let bytes = render_version(&root(&folder)?, &input()?, Some(edge), None, overlay)?;
             std::io::stdout().write_all(&bytes)?;
             Ok(Value::Null)
         }
         Action::Deliver(options) => deliver::run(options),
         Action::Export { folder, output } => {
-            let bytes = render(&root(&folder)?, input()?, None)?;
+            let bytes = render_version(&root(&folder)?, &input()?, None, None, None)?;
             atomic(&destination(&output)?, &bytes, false)?;
             Ok(json!({"output":output,"bytes":bytes.len()}))
         }
@@ -94,21 +105,53 @@ fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
     );
     Ok(path)
 }
-fn settings(v: &Value) -> Result<Value> {
-    let mut base = edit::defaults();
-    for (k, v) in v.as_object().context("Expected adjustments")? {
-        base[k] = v.clone()
-    }
-    edit::validate(&base)
+struct Recipe {
+    global: Value,
+    spots: Vec<retouch::Spot>,
+    masks: Vec<gradient::Gradient>,
 }
-fn render(dir: &Path, row: Value, edge: Option<u32>) -> Result<Vec<u8>> {
-    render_version(dir, &row, edge, None)
+impl Recipe {
+    // Keep the existing fingerprint for previously issued galleries. Mask
+    // selection and visibility in the inspector never enter the photo recipe.
+    fn fingerprint(mut self) -> Result<String> {
+        if !self.spots.is_empty() {
+            self.global["spots"] = json!(self.spots);
+        }
+        if !self.masks.is_empty() {
+            self.global["gradients"] = json!(self.masks);
+        }
+        Ok(hash(&serde_json::to_vec(&self.global)?))
+    }
+}
+fn settings(v: &Value) -> Result<Recipe> {
+    let mut base = edit::defaults();
+    for (k, value) in v.as_object().context("Expected adjustments")? {
+        if !matches!(k.as_str(), "gradients" | "spots") {
+            base[k] = value.clone()
+        }
+    }
+    // Portable v1 masks use normalised geometry. Reject embedded raster
+    // masks before decompressing untrusted history and snapshot entries.
+    if let Some(layers) = v["gradients"].as_array() {
+        ensure!(
+            layers
+                .iter()
+                .all(|layer| layer.get("matte").is_none() && layer["shape"] != "matte"),
+            "Embedded mattes require the classic editor"
+        );
+    }
+    Ok(Recipe {
+        global: edit::validate(&base)?,
+        spots: retouch::read(v)?,
+        masks: gradient::read(v)?,
+    })
 }
 fn render_version(
     dir: &Path,
     row: &Value,
     edge: Option<u32>,
     delivery_edge: Option<u32>,
+    overlay: Option<usize>,
 ) -> Result<Vec<u8>> {
     let path = original(dir, row)?;
     let before = stamp(&path)?;
@@ -130,6 +173,11 @@ fn render_version(
     if edge.is_none() {
         check()?
     }
+    let recipe = settings(&row["settings"])?;
+    ensure!(
+        overlay.is_none_or(|i| edge.is_some() && i < recipe.masks.len()),
+        "Choose a mask to preview"
+    );
     if let Some(n) = edge {
         // Neutral grid cells can use the cached JPEG directly.
         if row["settings"].as_object().is_some_and(|s| s.is_empty()) {
@@ -144,7 +192,25 @@ fn render_version(
     } else {
         photo::decode(&path)?
     };
-    edit::render(&mut image, &settings(&row["settings"])?, None)?;
+    retouch::apply(&mut image, &recipe.spots);
+    // Inspect coverage on the same repaired image used for subject selection.
+    let coverage = overlay
+        .map(|i| -> Result<_> {
+            let mut mask = image.clone();
+            gradient::apply(&mut mask, &recipe.masks[i..=i], Some(0))?;
+            Ok(mask)
+        })
+        .transpose()?;
+    gradient::apply(&mut image, &recipe.masks, None)?;
+    edit::render(&mut image, &recipe.global, None)?;
+    if let Some(mask) = coverage {
+        for (p, m) in image.pixels_mut().zip(mask.pixels()) {
+            let alpha = f32::from(m[0]) / 255. * 0.55;
+            for (c, tint) in p.0.iter_mut().zip([255., 44., 92.]) {
+                *c = (f32::from(*c) * (1. - alpha) + tint * alpha).round() as u8;
+            }
+        }
+    }
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {
         check()?;
@@ -394,6 +460,8 @@ fn save(dir: &Path, mut row: Value) -> Result<Value> {
                     Some((control @ ("hue" | "saturation" | "luminance"), band)) => {
                         format!("Before {band} {control}")
                     }
+                    _ if key.as_str() == "gradients" => "Before mask edit".into(),
+                    _ if key.as_str() == "spots" => "Before spot repair".into(),
                     _ => format!("Before {}", key.replace('_', " ")),
                 }
             } else {

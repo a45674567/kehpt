@@ -3,6 +3,7 @@
 mod assisted;
 mod colour;
 mod delivery;
+mod local;
 mod panels;
 mod pictures;
 mod welcome;
@@ -89,6 +90,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    local: local::Local,
     colour: colour::Panel,
     assisted: assisted::Assisted,
     delivery: delivery::Delivery,
@@ -412,6 +414,7 @@ impl Room {
         self.grid_scroll = true;
     }
     fn select_module(&mut self, m: Module) {
+        self.local.reset();
         self.module = m;
         self.view = if m == Module::Library {
             View::Grid
@@ -423,6 +426,9 @@ impl Room {
         self.before = false;
     }
     fn select(&mut self, i: usize) {
+        if i != self.active {
+            self.local.reset();
+        }
         self.active = i;
         self.before = false;
         self.scroll = true;

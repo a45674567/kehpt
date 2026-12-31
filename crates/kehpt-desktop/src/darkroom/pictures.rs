@@ -2,19 +2,21 @@ use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
 use std::collections::HashMap;
 
+type ImageKey = (usize, u32, String, Option<usize>);
 type Tile = Result<(TextureHandle, [u32; 128]), String>;
 #[derive(Default)]
 pub(super) struct Cache {
-    ready: HashMap<(usize, u32, String), Tile>,
-    order: VecDeque<(usize, u32, String)>,
+    ready: HashMap<ImageKey, Tile>,
+    order: VecDeque<ImageKey>,
     live: Vec<Render>,
     tick: Option<Instant>,
 }
 struct Render {
-    key: (usize, u32, String),
+    key: ImageKey,
     rx: Receiver<Tile>,
 }
 impl Cache {
+    #[allow(clippy::too_many_arguments)]
     fn fetch(
         &mut self,
         ctx: &Context,
@@ -23,13 +25,14 @@ impl Cache {
         row: &Value,
         edge: u32,
         before: bool,
+        overlay: Option<usize>,
     ) -> Option<&Tile> {
         let settings = if before {
             json!({})
         } else {
             row["settings"].clone()
         };
-        let key = (i, edge, settings.to_string());
+        let key = (i, edge, settings.to_string(), overlay);
         self.live.retain(|r| match r.rx.try_recv() {
             Ok(image) => {
                 self.order.push_back(r.key.clone());
@@ -61,13 +64,16 @@ impl Cache {
             });
             let wake = ctx.clone();
             let payload = json!({"path":row["path"],"source":row["source"],"settings":settings});
-            let args = vec![
+            let mut args = vec![
                 "project".into(),
                 "preview".into(),
                 root.to_owned(),
                 "--edge".into(),
                 edge.to_string(),
             ];
+            if let Some(index) = overlay {
+                args.extend(["--overlay".into(), index.to_string()]);
+            }
             std::thread::spawn(move || {
                 let result = call(&args, Some(&payload), &progress::Progress::new(&args)).and_then(
                     |bytes| {
@@ -110,10 +116,12 @@ impl Cache {
         rect: Rect,
         detail: bool,
         original: bool,
-    ) {
+        overlay: Option<usize>,
+    ) -> Option<Rect> {
+        let mut displayed = None;
         let edge = if detail { 1600 } else { 300 };
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
-        let tile = self.fetch(ui.ctx(), dir, i, v, edge, original);
+        let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let mut loading = tile.is_none();
         let image = match tile {
             Some(Ok((texture, _))) => Some(texture.clone()),
@@ -129,7 +137,7 @@ impl Cache {
                     egui::FontId::proportional(12.),
                     Color32::LIGHT_GRAY,
                 );
-                return;
+                return None;
             }
             None => None,
         };
@@ -137,13 +145,14 @@ impl Cache {
             self.order
                 .iter()
                 .rev()
-                .find(|k| k.0 == i && (k.1 == edge || detail))
+                .find(|k| k.0 == i && k.3.is_none() && (k.1 == edge || detail))
                 .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
         });
         if let Some(texture) = image {
             let size = texture.size_vec2();
             let fit = (rect.width() / size.x).min(rect.height() / size.y);
             let target = Rect::from_center_size(rect.center(), size * fit);
+            displayed = Some(target);
             paint.image(
                 texture.id(),
                 target,
@@ -166,6 +175,7 @@ impl Cache {
                 Color32::WHITE,
             );
         }
+        displayed
     }
     pub(super) fn histogram(&self, ui: &mut Ui, i: usize) {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 74.), Sense::hover());
@@ -181,7 +191,7 @@ impl Cache {
             .order
             .iter()
             .rev()
-            .find(|k| k.0 == i)
+            .find(|k| k.0 == i && k.3.is_none())
             .and_then(|k| self.ready.get(k)?.as_ref().ok())
         else {
             return;
@@ -227,7 +237,7 @@ impl Room {
         let mut photo = rect.shrink(if compact { 5. } else { 10. });
         photo.max.y -= if compact { 14. } else { 34. };
         self.pictures
-            .image(ui, &self.root, i, v, photo, false, false);
+            .image(ui, &self.root, i, v, photo, false, false, None);
         let name = base(string(v, "path"));
         let painter = ui
             .painter()
@@ -387,20 +397,51 @@ impl Room {
                 size,
             )
             .shrink(4.);
-            let rsp = ui.interact(rect, ui.id().with(("photo", n)), Sense::click());
+            let editing = self.module == Module::Develop
+                && self.view == View::Loupe
+                && !self.before
+                && self.local.drawing(i)
+                && self.photos[i]["legacy"] != true;
+            let sense = if editing {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            };
+            let rsp = ui.interact(rect, ui.id().with(("photo", n)), sense);
             let before = self.before && i == self.active;
             let zoom = self.zoom.max(1.);
             let mut picture = rect;
             picture.max.y -= 22.;
-            let anchor = rsp.hover_pos().unwrap_or(picture.center());
+            let anchor = if editing {
+                picture.center()
+            } else {
+                rsp.hover_pos().unwrap_or(picture.center())
+            };
             let big = Rect::from_center_size(
                 picture.center() + (picture.center() - anchor) * (zoom - 1.),
                 picture.size() * zoom,
             );
             ui.scope(|ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(picture));
-                self.pictures
-                    .image(ui, &self.root, i, &self.photos[i], big, true, before);
+                let overlay = if editing {
+                    self.local.overlay(&self.photos[i]["settings"])
+                } else {
+                    None
+                };
+                if let Some(target) = self.pictures.image(
+                    ui,
+                    &self.root,
+                    i,
+                    &self.photos[i],
+                    big,
+                    true,
+                    before,
+                    overlay,
+                ) {
+                    if editing {
+                        self.on_photo(ui, target, &rsp);
+                    }
+                }
             });
             let v = &self.photos[i];
             let caption = format!(
@@ -415,6 +456,9 @@ impl Room {
                 egui::FontId::proportional(12.),
                 Color32::from_gray(192),
             );
+            if editing {
+                continue;
+            }
             if rsp.double_clicked() {
                 self.zoom = if self.zoom > 1. { 1. } else { 2. };
             } else if rsp.clicked() {

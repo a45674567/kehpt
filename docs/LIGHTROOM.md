@@ -51,6 +51,27 @@ Open **Point curve** to adjust the overall RGB curve or a single channel. Click 
 
 A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Before** to compare with the original or save a snapshot before trying a different preset.
 
+## Mask and repair a photo
+
+In **Develop**, choose **Masks** and drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to check the pink overlay. It shows coverage before opacity. The markers and overlay never appear in your exports.
+
+![A two-point subject mask in the native Develop workspace](native-masks.jpg)
+
+*Public Apollo 11 photo from NASA. The overlay shows the selected areas before refinement.*
+
+| Tool | Gesture |
+| --- | --- |
+| Linear | Drag from the area you want to adjust toward the area to leave unchanged. |
+| Radial | Drag from the centre to the edge of a circle. |
+| Brush | Click for one dab or drag a stroke. Radius is a percentage of the short image edge. |
+| Subject | Drag from the subject to a nearby background colour. Check the overlay and try Fine edges, Patterned background or Solid background. |
+
+Choose an existing mask in the list. Use **Paint** or **Erase** for corrections. **Invert** switches the adjustment to the other side. Adjust exposure, saturation, warmth, tint, feather and opacity independently for each mask. **Reposition** replaces the two markers. **Done** hides the guides. Each version holds up to eight masks with a shared limit of 96 strokes and 1,200 points.
+
+In **Repair**, select **Heal** to blend colours at the edge or **Clone** to copy the sample. Drag from the blemish to a clean sample. Select a saved repair to change its size, opacity or position. Undo reverses a whole stroke or repair. Each version holds up to 96 repairs.
+
+Kehpt saves local edits with the photo version. Preview, full-size JPEG, batch and proof exports apply repairs first, then masks, then global adjustments. Check subject edges at export size because the preview uses fewer pixels. Recheck favourites after changing a mask or repair.
+
 ## Review suggested picks
 
 ![Cull shows five suggestions, three Second Look frames and a burst to compare](native-cull.jpg)

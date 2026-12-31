@@ -635,3 +635,114 @@ fn imported_mixer_and_point_curves_survive_portable_edits_and_export() {
     let result = invoke(d, &["save", "photos"], Some(&reset), true);
     assert_eq!(result["history"][2]["name"], "Before point curves");
 }
+
+fn preview(d: &Path, row: &Value, args: &[&str]) -> image::RgbImage {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .args(["project", "preview", "photos", "--edge", "128"])
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    cmd.stdin
+        .take()
+        .unwrap()
+        .write_all(row.to_string().as_bytes())
+        .unwrap();
+    let out = cmd.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    image::load_from_memory(&out.stdout).unwrap().into_rgb8()
+}
+#[test]
+fn portable_masks_and_repairs_render_in_previews_exports_and_proof_returns() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    seed(d);
+    let path = d.join("photos/Day 1/a.JPG");
+    let mut sky = image::RgbImage::from_pixel(256, 128, image::Rgb([80, 80, 80]));
+    for y in 48..80 {
+        for x in 185..215 {
+            sky.put_pixel(x, y, image::Rgb([220, 220, 220]));
+        }
+    }
+    sky.save(&path).unwrap();
+    let source = fs::read(&path).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    let mask = json!({"shape":"linear","start":[0.2,0.5],"end":[0.5,0.5],"invert":false,
+                    "feather":100,"exposure":1.0,"saturation":0});
+    let spot = json!({"mode":"clone","x":0.58,"y":0.5,"source_x":0.78,"source_y":0.5,"radius":0.08,"opacity":1.0});
+    row["settings"] = json!({"gradients":[mask],"spots":[spot]});
+    row["snapshots"] = json!({"Dawn":row["settings"]});
+    for bad in [
+        json!({"gradients":vec![mask.clone();9]}),
+        json!({"spots":[{"mode":"invalid"}]}),
+        json!({"gradients":[{"shape":"matte"}]}),
+    ] {
+        let mut copy = row.clone();
+        copy["settings"] = bad;
+        invoke(d, &["save", "photos"], Some(&copy), false);
+    }
+    assert!(!d.join("photos/Day 1/a.JPG.kehpt.json").exists());
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let mut saved = open();
+    assert_eq!(saved["settings"], row["settings"]);
+    assert_eq!(saved["snapshots"], row["snapshots"]);
+    let check_pixels = |im: &image::RgbImage| {
+        let px = |x: f32| im[((x * im.width() as f32) as u32, im.height() / 2)][0];
+        assert!(px(0.1) > 100 && px(0.58) > 180 && px(0.94) < 90);
+    };
+    check_pixels(&preview(d, &saved, &[]));
+    let overlay = preview(d, &saved, &["--overlay", "0"]);
+    let c = overlay[(10, 32)];
+    assert!(c[0] > c[1] + 70);
+    invoke(d, &["export", "photos", "full.jpg"], Some(&saved), true);
+    let im = image::open(d.join("full.jpg")).unwrap().into_rgb8();
+    check_pixels(&im);
+    assert!(im[(20, 64)][0].abs_diff(im[(20, 64)][1]) < 4);
+    let args = ["deliver", "photos", "Gallery", "--all", "--proof", "Dawn"];
+    let check = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &check, true);
+    check_pixels(
+        &image::open(d.join("Gallery/photo-000001.jpg"))
+            .unwrap()
+            .into_rgb8(),
+    );
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
+    assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
+    saved["settings"]["gradients"][0]["invert"] = json!(true);
+    invoke(d, &["save", "photos"], Some(&saved), true);
+    assert_eq!(
+        invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let mut saved = open();
+    saved["settings"]["gradients"][0]["invert"] = json!(false);
+    saved["settings"]["spots"][0]["mode"] = json!("heal");
+    invoke(d, &["save", "photos"], Some(&saved), true);
+    assert_eq!(
+        invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(fs::read(&path).unwrap(), source);
+    assert!(!d.join("photos/.kehpt.db").exists());
+}

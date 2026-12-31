@@ -190,7 +190,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                 && (row["source"].is_null() || row["source"] == source),
             "Original changed: {name}"
         );
-        let recipe = hash(&serde_json::to_vec(&settings(&row["settings"])?)?);
+        let recipe = settings(&row["settings"])?.fingerprint()?;
         let changed = gallery.is_some() && requested["recipe"] != recipe;
         ensure!(
             gallery.is_none() || requested["source"] == source,
@@ -230,7 +230,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         transfer::progress("Rendering JPEGs", i, count, bytes);
         let mut version = (*v).clone();
         version["source"] = record["source"].clone();
-        let data = render_version(&dir, &version, None, edge)
+        let data = render_version(&dir, &version, None, edge, None)
             .with_context(|| format!("Could not render {}", text(&v["path"])))?;
         let id = i + 1;
         let name = format!("photo-{id:06}.jpg");
