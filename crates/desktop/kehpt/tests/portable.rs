@@ -1149,3 +1149,161 @@ fn reconnect_never_follows_a_destination_symlink() {
     assert_eq!(fs::read_to_string(external).unwrap(), "keep");
     assert!(d.join("photos/Day 1/a.JPG.kehpt.json").is_file());
 }
+
+#[test]
+fn concurrent_edits_require_review_and_can_keep_both_without_losing_history() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let read = || invoke(d, &["open", "photos"], None, true)["photos"].clone();
+    let mut local = read()[0].clone();
+    let mut disk = local.clone();
+    local["star"] = json!(5);
+    local["settings"] = json!({"exposure":1.25});
+    local["snapshots"] = json!({"Warm":{"exposure":0.5}});
+    disk["star"] = json!(2);
+    disk["settings"] = json!({"exposure":-0.5});
+    invoke(d, &["save", "photos"], Some(&disk), true);
+    let sc = d.join("photos/Day 1/a.JPG.kehpt.json");
+    let before = fs::read(&sc).unwrap();
+    let save = |args: &[&str], ok| invoke(d, args, Some(&local), ok);
+    save(&["save", "photos"], false);
+    let review = save(&["save", "photos", "--review-conflicts"], true);
+    assert_eq!(review["disk"], read()[0]);
+    assert_eq!(review["written"], false);
+    assert_eq!(fs::read(&sc).unwrap(), before);
+
+    // A newer save between preview and confirmation requires a fresh decision.
+    let mut newer = read()[0].clone();
+    newer["star"] = json!(1);
+    invoke(d, &["save", "photos"], Some(&newer), true);
+    let changed = fs::read(&sc).unwrap();
+    let again = save(
+        &[
+            "save",
+            "photos",
+            "--keep-both",
+            review["conflict"].as_str().unwrap(),
+        ],
+        true,
+    );
+    assert_ne!(again["conflict"], review["conflict"]);
+    assert_eq!(again["disk"]["star"], 1);
+    assert_eq!(fs::read(&sc).unwrap(), changed);
+
+    let token = again["conflict"].as_str().unwrap();
+    let mut unreviewed = local.clone();
+    unreviewed["star"] = json!(3);
+    let reconsider = invoke(
+        d,
+        &["save", "photos", "--use-disk", token],
+        Some(&unreviewed),
+        true,
+    );
+    assert_ne!(reconsider["conflict"], again["conflict"]);
+    assert!(reconsider["resolved"].is_null());
+    assert_eq!(fs::read(&sc).unwrap(), changed);
+    let adopt = save(&["save", "photos", "--use-disk", token], true);
+    assert_eq!(adopt["resolved"], "disk");
+    assert_eq!(adopt["disk"], read()[0]);
+    assert_eq!(fs::read(&sc).unwrap(), changed);
+    let keep = ["save", "photos", "--keep-both", token];
+    let result = save(&keep, true);
+    let both = read();
+    assert_eq!(both.as_array().unwrap().len(), 2);
+    assert_eq!(result["disk"], both[0]);
+    assert_eq!(result["local"], both[1]);
+    assert_eq!(both[0]["settings"]["exposure"], -0.5);
+    assert_eq!(both[0]["star"], 1);
+    assert_eq!(both[1]["settings"]["exposure"], 1.25);
+    assert_eq!(both[1]["star"], 5);
+    assert_eq!(both[1]["snapshots"], local["snapshots"]);
+    assert_ne!(both[0]["id"], both[1]["id"]);
+    let repeated = save(&keep, true);
+    assert_eq!(repeated["local"], both[1]);
+    assert_eq!(repeated["written"], false);
+    assert_eq!(read(), both);
+    assert!(fs::read_dir(d.join("photos/.kehpt/recovery"))
+        .unwrap()
+        .flatten()
+        .any(|p| fs::read(p.path()).unwrap() == changed));
+
+    let mut follow = both[1].clone();
+    follow["settings"]["exposure"] = json!(0.25);
+    invoke(
+        d,
+        &["save", "photos", "--review-conflicts"],
+        Some(&follow),
+        true,
+    );
+    assert_eq!(read()[0], both[0]);
+    assert_eq!(read()[1]["history"][0]["settings"]["exposure"], 1.25);
+    save(&keep, false);
+    assert_eq!(read()[1]["settings"]["exposure"], 0.25);
+    fs::write(d.join("photos/Day 1/a.JPG"), b"changed").unwrap();
+    save(&keep, false);
+}
+
+#[test]
+fn concurrent_lightroom_copy_stays_independent_on_refresh() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "Shoot",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let read = || invoke(d, &["open", "Shoot"], None, true)["photos"].clone();
+    let mut local = read()[0].clone();
+    local["star"] = json!(5);
+    let refresh = |rating: i64| {
+        Connection::open(d.join("work.lrcat"))
+            .unwrap()
+            .execute(
+                "UPDATE Adobe_images SET rating=? WHERE id_local=5",
+                [rating],
+            )
+            .unwrap();
+        invoke(
+            d,
+            &["migrate", "work.lrcat", "Shoot", "--refresh", "--write"],
+            None,
+            true,
+        );
+    };
+    refresh(1);
+    let review = invoke(
+        d,
+        &["save", "Shoot", "--review-conflicts"],
+        Some(&local),
+        true,
+    );
+    let result = invoke(
+        d,
+        &[
+            "save",
+            "Shoot",
+            "--keep-both",
+            review["conflict"].as_str().unwrap(),
+        ],
+        Some(&local),
+        true,
+    );
+    assert_eq!(result["disk"]["star"], 1);
+    assert!(result["local"].get("imported").is_none());
+    assert!(result["local"].get("baseline").is_none());
+    refresh(2);
+    let rows = read();
+    assert_eq!(rows.as_array().unwrap().len(), 3);
+    assert_eq!(rows[0]["star"], 2);
+    assert_eq!(rows[2], result["local"]);
+}

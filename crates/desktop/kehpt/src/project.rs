@@ -6,6 +6,7 @@ mod masks;
 mod migrate;
 mod presets;
 mod reconnect;
+mod save;
 mod suggest;
 use crate::{
     edit, photo,
@@ -50,7 +51,7 @@ enum Action {
     /// Create a portable subject mask from a photo version on standard input.
     Mask(masks::Options),
     /// Read one native photo version from standard input.
-    Save { folder: PathBuf },
+    Save(save::Options),
     /// Review a batch or publish the verified selection to a new folder.
     Deliver(deliver::Options),
     /// Read a photo version on stdin and write a new JPEG.
@@ -82,7 +83,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Suggest(opts) => suggest::run(opts),
         Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
-        Action::Save { folder } => save(&root(&folder)?, input()?),
+        Action::Save(options) => save::run(options, input()?),
         Action::Detail { folder, overlay } => {
             let frame = render_pixels(&root(&folder)?, &input()?, None, overlay)?;
             let mut stream = std::io::stdout().lock();
@@ -398,19 +399,35 @@ fn legacy(dir: &Path) -> Result<std::collections::HashMap<String, Value>> {
     }
     Ok(map)
 }
-fn commit(dir: &Path, path: &Path, doc: &Value) -> Result<()> {
+// A writer that ignores the project lock can still change a sidecar during
+// rendering. Verify the document we read and back up its exact bytes before
+// publishing. New files must never replace a sidecar that arrived meanwhile.
+fn commit(dir: &Path, path: &Path, doc: &Value, previous: Option<&Value>) -> Result<()> {
     let data = serde_json::to_vec_pretty(doc)?;
     ensure!(data.len() <= 16 << 20, "Photo history exceeds 16 MiB");
-    let existed = path.try_exists()?;
-    if existed {
-        document(path)?;
-        let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
-        fs::create_dir_all(&recovery)?;
-        let previous = fs::read(path)?;
-        let backup = within(dir, &recovery.join(format!("{}.json", hash(&previous))))?;
-        copy_verified(path, &backup, &hash(&previous))?;
-    }
-    atomic(path, &data, existed)
+    let Some(previous) = previous else {
+        return atomic(path, &data, false);
+    };
+    let pending = stage(path, &data)?;
+    ensure!(
+        !path.is_symlink() && path.is_file(),
+        "Expected a regular edit file"
+    );
+    let fingerprint = digest(path)?;
+    ensure!(
+        document(path)? == *previous,
+        "Edits changed while saving. Check the folder again."
+    );
+    let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
+    fs::create_dir_all(&recovery)?;
+    let backup = within(dir, &recovery.join(format!("{fingerprint}.json")))?;
+    copy_verified(path, &backup, &fingerprint)?;
+    ensure!(
+        !path.is_symlink() && digest(path)? == fingerprint,
+        "Edits changed during backup. Try again."
+    );
+    pending.persist(path)?;
+    Ok(())
 }
 fn lock(dir: &Path) -> Result<fs::File> {
     let folder = within(dir, &dir.join(".kehpt"))?;
@@ -426,108 +443,4 @@ fn lock(dir: &Path) -> Result<fs::File> {
         .try_lock()
         .context("Project is being written by another session. Try again.")?;
     Ok(guard)
-}
-fn save(dir: &Path, mut row: Value) -> Result<Value> {
-    let path = original(dir, &row)?;
-    let _lock = lock(dir)?;
-    ensure!(row["legacy"]!=true,"This photo has an existing database edit. Use the classic editor to preserve all local adjustments.");
-    let before = stamp(&path)?;
-    ensure!(
-        row["stamp"] == json!(before),
-        "Photo changed. Reopen the folder."
-    );
-    let h = digest(&path)?;
-    ensure!(
-        row["source"].is_null() || row["source"] == h,
-        "Photo has changed"
-    );
-    validate_version(&row)?;
-    masks::load(dir, &mut gradient::portable(&row["settings"])?)?;
-    let sc = sidecar(&path)?;
-    let mut doc = if sc.try_exists()? {
-        document(&sc)?
-    } else {
-        ensure!(
-            row["source"].is_null(),
-            "Sidecar is missing. Reopen the folder."
-        );
-        ensure!(row["new"] != true, "Save the original version first");
-        let original = legacy(dir)?
-            .remove(&relative(path.strip_prefix(dir)?)?)
-            .unwrap_or_else(|| {
-                let mut v = initial();
-                if let Some(x) = presets::companion(&path) {
-                    presets::apply_xmp(&mut v, &x);
-                }
-                v
-            });
-        ensure!(
-            original["legacy"] != true,
-            "Use the classic editor for this photo"
-        );
-        json!({"format":"kehpt.photo/1","source":h,"versions":[original]})
-    };
-    ensure!(
-        doc["source"] == h,
-        "Sidecar belongs to a different original"
-    );
-    let rev = row["revision"].clone();
-    let fresh = row["new"] == true;
-    let o = row.as_object_mut().context("Invalid version")?;
-    for k in ["revision", "source", "path", "stamp", "new"] {
-        o.remove(k);
-    }
-    ensure!(
-        row["id"].is_string()
-            && row["star"].as_i64().is_some_and(|x| (0..=5).contains(&x))
-            && row["flag"].as_i64().is_some_and(|x| (-1..=1).contains(&x)),
-        "Invalid photo decision"
-    );
-    let versions = doc["versions"].as_array_mut().unwrap();
-    if let Some(old) = versions.iter_mut().find(|v| v["id"] == row["id"]) {
-        ensure!(
-            !fresh && rev == hash(&serde_json::to_vec(&old)?),
-            "Edit changed on disk. Reopen the project before saving."
-        );
-        if row["settings"] != old["settings"] {
-            let mut history = old["history"].as_array().cloned().unwrap_or_default();
-            let before = old["settings"]
-                .as_object()
-                .context("Invalid saved adjustments")?;
-            let after = row["settings"].as_object().context("Invalid adjustments")?;
-            let changed = before
-                .keys()
-                .chain(after.keys())
-                .filter(|key| before.get(*key) != after.get(*key))
-                .collect::<std::collections::BTreeSet<_>>();
-            let name = if after.is_empty() {
-                "Before reset".to_owned()
-            } else if changed.len() == 1 {
-                let key = changed.first().unwrap();
-                match key.split_once('_') {
-                    Some((control @ ("hue" | "saturation" | "luminance"), band)) => {
-                        format!("Before {band} {control}")
-                    }
-                    _ if key.as_str() == "gradients" => "Before mask edit".into(),
-                    _ if key.as_str() == "linear" => "Before linear colour edit".into(),
-                    _ if key.as_str() == "spots" => "Before spot repair".into(),
-                    _ => format!("Before {}", key.replace('_', " ")),
-                }
-            } else {
-                "Previous adjustments".to_owned()
-            };
-            history.push(json!({"name":name,"settings":old["settings"]}));
-            if history.len() > 40 {
-                history.drain(..history.len() - 40);
-            }
-            row["history"] = json!(history);
-        }
-        *old = row.clone()
-    } else {
-        ensure!(fresh || versions.is_empty(), "Version changed on disk");
-        versions.push(row.clone());
-    }
-    ensure!(stamp(&path)? == before, "Photo changed");
-    commit(dir, &sc, &doc)?;
-    Ok(json!({"revision":hash(&serde_json::to_vec(&row)?),"source":h,"history":row["history"]}))
 }

@@ -407,7 +407,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             }
         }
         let sc = within(&out, &sidecar(&target)?)?;
-        let mut doc = if sc.try_exists()? {
+        let existed = sc.try_exists()?;
+        let mut doc = if existed {
             document(&sc)?
         } else {
             json!({"format":"kehpt.photo/1","source":h,"versions":[]})
@@ -416,7 +417,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         let before = doc.clone();
         conflicts += merge(&mut doc, &photo.versions)?;
         if doc != before {
-            commit(&out, &sc, &doc)?;
+            commit(&out, &sc, &doc, existed.then_some(&before))?;
         }
         done += 1;
         copied += samples[index].1 .0;

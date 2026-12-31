@@ -11,7 +11,7 @@ recursive-include services/studio *.rs *.toml *.sql *.html *.js
 include standards/open-media-list/legacy/profiles/0.1.html standards/open-media-list/legacy/profiles/0.2.html
 include examples/prices.json
 recursive-include test_data *.rs
-include docs/native-*.jpg docs/native-reconnect.png
+include docs/native-*.jpg docs/native-*.png
 # Native CLI path dependency for a source checkout. Keep the research corpus separate.
 include standards/open-media-list/rust/Cargo.toml
 recursive-include standards/open-media-list/rust/src *.rs

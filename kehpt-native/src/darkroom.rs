@@ -5,6 +5,7 @@ mod assisted;
 mod automatic;
 mod balance;
 mod colour;
+mod conflict;
 mod delivery;
 mod detail;
 mod icons;
@@ -112,6 +113,7 @@ pub(super) struct Room {
     recent: Vec<String>,
     migration: Migration,
     reconnect: Option<reconnect::Review>,
+    conflict: Option<conflict::Review>,
     local: local::Local,
     colour: colour::Panel,
     assisted: assisted::Assisted,
@@ -305,6 +307,7 @@ impl Room {
             }
         }
         self.reconnect = None;
+        self.conflict = None;
         self.info = info;
         self.pictures = Default::default();
         self.detail = Default::default();
@@ -378,6 +381,8 @@ impl Room {
                         };
                     }
                     Task::Discover => self.discovered = value,
+                    Task::Save(i) if value["conflict"].is_string() => self.review_save(i, value),
+                    Task::Save(i) if value["resolved"].is_string() => self.accept_save(i, value),
                     Task::Save(i) => {
                         self.photos[i]["source"] = value["source"].clone();
                         self.photos[i]["revision"] = value["revision"].clone();
@@ -416,7 +421,11 @@ impl Room {
                 self.start(
                     ctx,
                     Task::Save(i),
-                    vec!["save".into(), self.root.clone()],
+                    vec![
+                        "save".into(),
+                        self.root.clone(),
+                        "--review-conflicts".into(),
+                    ],
                     Some(self.photos[i].clone()),
                 );
             }

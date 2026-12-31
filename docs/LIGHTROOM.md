@@ -36,6 +36,19 @@ Kehpt requires a single matching photo with the same extension and a single edit
 
 On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` and `skipped`, then run `kehpt project reconnect "My Shoot" --write --expect PLAN`, replacing `PLAN` with the returned `plan` value. If matches change, preview again.
 
+### Keep both versions after a save conflict
+
+If another session saves changes to the same version while you edit, Kehpt pauses autosave and shows your changes beside the saved version. Compare the previews, flags, ratings and adjustments.
+
+- **Keep both** saves your work as a separate version called **Local copy** alongside the saved edit. Your undo history follows the copy. Both versions use the same original photo. Later Lightroom refreshes follow the imported version.
+- **Use version on disk…** asks you to confirm before discarding your pending changes to this version. Press **Esc** to cancel that confirmation.
+
+Other photos stay in the save queue. If either edit changes during review, compare again before confirming. Missing or damaged edit files and replaced originals require separate recovery.
+
+![Comparing two edits to the same Apollo 11 photograph](native-conflict.png)
+
+For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by default. Add `--review-conflicts` to save normally or receive a `conflict` token and the `disk` version on a mismatch. After review, resubmit the same photo JSON on standard input with **either** `--keep-both TOKEN` or `--use-disk TOKEN` in place of `--review-conflicts`. Check for `resolved` or a new `conflict` before continuing.
+
 ## Work through a shoot
 
 ![Kehpt Library showing a migrated test catalog with collections, picks and ratings](native-library.jpg)

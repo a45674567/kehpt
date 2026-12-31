@@ -260,6 +260,30 @@ impl Cache {
         }
         displayed
     }
+    pub(super) fn comparison_preview(
+        &mut self,
+        ui: &mut Ui,
+        root: &str,
+        index: usize,
+        row: &Value,
+        height: f32,
+    ) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+        ui.painter().rect_filled(rect, 4., Color32::from_gray(25));
+        if ui.is_rect_visible(rect) && !root.is_empty() {
+            self.image(
+                ui,
+                root,
+                index,
+                row,
+                rect.shrink(4.),
+                Placement::Grid,
+                false,
+                None,
+            );
+        }
+    }
+
     pub(super) fn thumbnail(&mut self, ui: &mut Ui, root: &str, index: usize, path: &str) {
         let (rect, _) = ui.allocate_exact_size(vec2(98., 78.), Sense::hover());
         if ui.is_rect_visible(rect) {
