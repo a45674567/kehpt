@@ -22,6 +22,54 @@ fn search_id() -> egui::Id {
 }
 
 impl Room {
+    fn review_key(&mut self, event: &egui::Event) -> bool {
+        let egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            repeat,
+            ..
+        } = event
+        else {
+            return false;
+        };
+        if !modifiers.matches_logically(egui::Modifiers::NONE) || self.visible.is_empty() {
+            return false;
+        }
+        match key {
+            Key::Home if self.view == View::Grid => self.select(self.visible[0]),
+            Key::End if self.view == View::Grid => self.select(*self.visible.last().unwrap()),
+            Key::ArrowUp if self.view == View::Grid => self.step_row(-1),
+            Key::ArrowDown if self.view == View::Grid => self.step_row(1),
+            Key::ArrowRight => self.step(1),
+            Key::ArrowLeft => self.step(-1),
+            _ => {
+                let (field, value) = match key {
+                    Key::P => ("flag", json!(1)),
+                    Key::X => ("flag", json!(-1)),
+                    Key::U => ("flag", json!(0)),
+                    Key::Num0 => ("star", json!(0)),
+                    Key::Num1 => ("star", json!(1)),
+                    Key::Num2 => ("star", json!(2)),
+                    Key::Num3 => ("star", json!(3)),
+                    Key::Num4 => ("star", json!(4)),
+                    Key::Num5 => ("star", json!(5)),
+                    Key::Num6 => ("label", json!("Red")),
+                    Key::Num7 => ("label", json!("Yellow")),
+                    Key::Num8 => ("label", json!("Green")),
+                    Key::Num9 => ("label", json!("Blue")),
+                    _ => return false,
+                };
+                // Holding a rating key must not mark subsequent photos as
+                // the review advances, including after a filter removes one.
+                if !repeat {
+                    self.decision(field, value);
+                }
+            }
+        }
+        true
+    }
+
     pub(super) fn shortcuts(&mut self, ctx: &Context) {
         if self.migration.open {
             return;
@@ -79,58 +127,9 @@ impl Room {
         if consume(Key::C) {
             self.view = View::Compare
         }
-        if self.view == View::Grid {
-            if consume(Key::Home) {
-                self.select(self.visible[0]);
-            }
-            if consume(Key::End) {
-                self.select(*self.visible.last().unwrap());
-            }
-            if consume(Key::ArrowUp) {
-                self.step_row(-1);
-            }
-            if consume(Key::ArrowDown) {
-                self.step_row(1);
-            }
-        }
-        if consume(Key::ArrowRight) {
-            self.step(1)
-        }
-        if consume(Key::ArrowLeft) {
-            self.step(-1)
-        }
-        if consume(Key::P) {
-            self.decision("flag", json!(1))
-        }
-        if consume(Key::X) {
-            self.decision("flag", json!(-1))
-        }
-        if consume(Key::U) {
-            self.decision("flag", json!(0))
-        }
-        for (n, k) in [
-            Key::Num0,
-            Key::Num1,
-            Key::Num2,
-            Key::Num3,
-            Key::Num4,
-            Key::Num5,
-            Key::Num6,
-            Key::Num7,
-            Key::Num8,
-            Key::Num9,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if consume(k) {
-                if n <= 5 {
-                    self.decision("star", json!(n))
-                } else {
-                    self.decision("label", json!(["Red", "Yellow", "Green", "Blue"][n - 6]))
-                }
-            }
-        }
+        // A slow frame can contain several key presses. Keep their order
+        // so a rating between two arrow presses goes to the right version.
+        ctx.input_mut(|input| input.events.retain(|event| !self.review_key(event)));
         if consume(Key::Backslash) || consume(Key::Y) {
             self.before = !self.before;
             self.view = View::Loupe;
@@ -585,6 +584,48 @@ mod tests {
             repeat: false,
             modifiers,
         }
+    }
+
+    #[test]
+    fn a_burst_of_keys_keeps_decisions_in_order_and_repeats_only_navigation() {
+        let mut room = Room {
+            photos: (0..40)
+                .map(|i| json!({"path": format!("{i}.jpg")}))
+                .collect(),
+            ..Default::default()
+        };
+        room.filter();
+        let ctx = Context::default();
+        let press = |k| key(k, egui::Modifiers::NONE);
+        let mut events = vec![press(Key::End)];
+        events.extend((0..26).map(|_| press(Key::ArrowLeft)));
+        events.extend([
+            press(Key::P),
+            press(Key::Num4),
+            press(Key::ArrowLeft),
+            press(Key::Num8),
+        ]);
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| room.shortcuts(ctx));
+        assert_eq!(room.active, 12);
+        assert_eq!(room.pending, [13, 12]);
+        assert_eq!(room.photos[13]["flag"], 1);
+        assert_eq!(room.photos[13]["star"], 4);
+        assert_eq!(room.photos[12]["label"], "Green");
+
+        room.auto = true;
+        let mut held = press(Key::X);
+        assert!(room.review_key(&held));
+        if let egui::Event::Key { repeat, .. } = &mut held {
+            *repeat = true;
+        }
+        assert!(room.review_key(&held));
+        assert_eq!(room.active, 13);
+        assert_eq!(room.photos[13]["flag"], 1);
+        assert!(!room.review_key(&key(Key::ArrowRight, egui::Modifiers::COMMAND)));
     }
 
     #[test]

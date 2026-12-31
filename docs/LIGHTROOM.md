@@ -4,7 +4,7 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 
 ## Choose how to start
 
-**Already have a photo folder?** Choose **Open Folder** or drop the folder onto Kehpt. You can start rating immediately. The first change writes a small `filename.ext.kehpt.json` next to that original. You need write access to save. Opening a folder this way edits in place and does not make a second copy of the photos.
+**Already have a photo folder?** Choose **Open Folder** or drop the folder onto Kehpt. Kehpt lists JPEG, TIFF and supported camera RAW files in the folder and its subfolders. You can start rating immediately. The first change writes a small `filename.ext.kehpt.json` next to that original. You need write access to save. Opening a folder this way edits in place and does not make a second copy of the photos.
 
 **Moving from Lightroom Classic?**
 
@@ -91,7 +91,7 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 
 Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and star filter.
 
-When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo.
+When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo. Hold an arrow key to move quickly. Press a rating or flag key once per photo. Holding it down won’t mark the next shot.
 
 Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 

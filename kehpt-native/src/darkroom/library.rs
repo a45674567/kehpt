@@ -3,9 +3,40 @@ use super::*;
 use egui::vec2;
 use icons::Icon;
 use panels::surfaces;
+const SOURCE_HEIGHT: f32 = 28.;
+
+// Both lists share the sidebar scroll area with the project actions. Reserve
+// the full height and widget IDs, but shape text only around the viewport.
+fn source_rows(ui: &mut Ui, items: &[Value], mut draw: impl FnMut(&mut Ui, &str)) {
+    let pitch = SOURCE_HEIGHT + ui.spacing().item_spacing.y;
+    let top = ui.cursor().top();
+    let clip = ui.clip_rect();
+    let first = (((clip.top() - top) / pitch) as usize)
+        .saturating_sub(1)
+        .min(items.len());
+    let end = (((clip.bottom() - top) / pitch).ceil() as usize)
+        .saturating_add(1)
+        .clamp(first, items.len());
+    let skip = |ui: &mut Ui, count: usize| {
+        ui.add_space(pitch * count as f32);
+        ui.skip_ahead_auto_ids(count);
+    };
+    skip(ui, first);
+    for item in &items[first..end] {
+        if let Some(name) = item.as_str() {
+            draw(ui, name);
+        } else {
+            skip(ui, 1);
+        }
+    }
+    skip(ui, items.len() - end);
+}
+
 fn source_row(ui: &mut Ui, icon: Icon, name: &str, selected: bool, count: Option<usize>) -> bool {
-    let (r, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 28.), egui::Sense::click());
+    let (r, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), SOURCE_HEIGHT),
+        egui::Sense::click(),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, name)
     });
@@ -111,7 +142,7 @@ impl Room {
             if let Some(items) = self.info[key].as_array().filter(|a| !a.is_empty()) {
                 ui.add_space(10.);
                 section(ui, title);
-                for s in items.iter().filter_map(Value::as_str) {
+                source_rows(ui, items, |ui, s| {
                     let source = if key == "folders" {
                         Source::Folder(s.into())
                     } else {
@@ -130,7 +161,7 @@ impl Room {
                     ) {
                         next = Some(source)
                     }
-                }
+                });
             }
         }
         if let Some(source) = next {
@@ -467,5 +498,50 @@ impl Room {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrolling_sources_keeps_project_actions_and_row_ids_stable() {
+        let ctx = Context::default();
+        let items: Vec<_> = (0..1000).map(|i| json!(format!("Album {i}"))).collect();
+        let mut last = None;
+        let mut middle = None;
+        for first in [0, 497, 500, 995, 1002] {
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    let top = ui.cursor().top();
+                    let y = top + first as f32 * 30.;
+                    ui.set_clip_rect(egui::Rect::from_min_size(
+                        egui::pos2(0., y),
+                        vec2(240., 180.),
+                    ));
+                    let mut drawn = Vec::new();
+                    source_rows(ui, &items, |ui, name| {
+                        if name == "Album 500" {
+                            let id = ui.next_auto_id();
+                            assert_eq!(*middle.get_or_insert(id), id);
+                        }
+                        drawn.push(name.to_owned());
+                        source_row(ui, Icon::Folder, name, false, None);
+                    });
+                    assert!(drawn.len() <= 8);
+                    if first < 1000 {
+                        assert!(drawn.contains(&format!("Album {first}")));
+                    } else {
+                        assert!(drawn.is_empty());
+                    }
+                    assert_eq!(ui.cursor().top() - top, 30_000.);
+                    let id = ui.next_auto_id();
+                    assert_eq!(*last.get_or_insert(id), id);
+                });
+            });
+        }
+        assert!(middle.is_some());
     }
 }

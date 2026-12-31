@@ -1,0 +1,447 @@
+//! Justified contact sheet layout, navigation and scroll position.
+use super::*;
+
+// Preview indices are dense positions in the current project. Keep a single
+// ratio per version after texture eviction. Zero means no preview yet.
+#[derive(Default)]
+pub(super) struct Aspects(Vec<f32>);
+impl Aspects {
+    fn get(&self, i: usize) -> f32 {
+        match self.0.get(i) {
+            Some(&ratio) if ratio > 0. => ratio,
+            _ => 1.,
+        }
+    }
+
+    fn observe(&mut self, i: usize, ratio: f32) -> bool {
+        if self.0.len() <= i {
+            self.0.resize(i + 1, 0.);
+        }
+        if self.0[i] != 0. {
+            return false;
+        }
+        self.0[i] = ratio.clamp(0.12, 8.);
+        self.0[i] != 1.
+    }
+}
+
+const GUTTER: f32 = 5.;
+#[derive(Default)]
+pub(super) struct GridLayout {
+    width: f32,
+    cell: f32,
+    rows: Vec<GridRow>,
+    changed: Option<usize>,
+    anchor: Option<ScrollAnchor>,
+    height: f32,
+}
+struct ScrollAnchor {
+    position: usize,
+    centre_y: f32,
+}
+#[derive(Clone, Debug, PartialEq)]
+struct GridRow {
+    span: std::ops::Range<usize>,
+    top: f32,
+    height: f32,
+}
+impl GridLayout {
+    fn row(&self, pos: usize) -> Option<&GridRow> {
+        self.rows
+            .get(self.rows.partition_point(|r| r.span.end <= pos))
+    }
+
+    // Remember the selected photo's screen position. If the user scrolled
+    // away from it, keep the middle row in view instead.
+    fn remember_scroll(&mut self, offset: f32, height: f32, active: Option<usize>) {
+        if offset <= 0. {
+            self.anchor = None;
+            return;
+        }
+        let centre = |r: &GridRow| r.top + r.height * 0.5 - offset;
+        self.anchor = active
+            .and_then(|pos| {
+                let y = centre(self.row(pos)?);
+                (0.0..=height).contains(&y).then_some(ScrollAnchor {
+                    position: pos,
+                    centre_y: y,
+                })
+            })
+            .or_else(|| {
+                let mid = offset + height * 0.5;
+                let row = self
+                    .rows
+                    .get(self.rows.partition_point(|r| r.top + r.height < mid))?;
+                Some(ScrollAnchor {
+                    position: row.span.start,
+                    centre_y: centre(row),
+                })
+            });
+    }
+
+    fn update(
+        &mut self,
+        indices: &[usize],
+        aspects: &Aspects,
+        width: f32,
+        cell: f32,
+    ) -> Option<f32> {
+        let changed = self.changed.take();
+        if self.width != width || self.cell != cell {
+            self.rows.clear();
+            self.width = width;
+            self.cell = cell;
+            self.height = 0.;
+        } else {
+            let index = changed?;
+            // The visible list is sorted in project order. All rows before
+            // the earliest arriving preview retain their shape and position.
+            let pos = indices.partition_point(|&i| i < index);
+            let keep = self.rows.partition_point(|row| row.span.end <= pos);
+            self.height = self.rows.get(keep)?.top;
+            self.rows.truncate(keep);
+        }
+        let mut start = self.rows.last().map_or(0, |row| row.span.end);
+        let mut sum = 0.;
+        for (i, &k) in indices.iter().enumerate().skip(start) {
+            sum += aspects.get(k);
+            let height = (width - GUTTER * (i - start) as f32) / sum;
+            if height <= cell * 1.16 || i + 1 == indices.len() {
+                let height = height.min(cell * 1.16);
+                self.rows.push(GridRow {
+                    span: start..i + 1,
+                    top: self.height,
+                    height,
+                });
+                self.height += height + GUTTER;
+                sum = 0.;
+                start = i + 1;
+            }
+        }
+        let anchor = self.anchor.take()?;
+        let row = self.row(anchor.position)?;
+        Some(row.top + row.height * 0.5 - anchor.centre_y)
+    }
+
+    pub(super) fn observe_preview(&mut self, aspects: &mut Aspects, i: usize, ratio: f32) -> bool {
+        if !aspects.observe(i, ratio) {
+            return false;
+        }
+        self.changed = Some(self.changed.map_or(i, |old| old.min(i)));
+        true
+    }
+}
+impl Cache {
+    pub(in crate::darkroom) fn invalidate_grid(&mut self) {
+        self.grid.anchor = None;
+        self.grid.width = 0.;
+    }
+    fn aspect(&self, i: usize) -> f32 {
+        self.aspects.get(i)
+    }
+}
+
+impl Room {
+    // Use the actual tile centres. Portrait and landscape frames can make
+    // adjacent rows have different numbers of photos.
+    pub(in crate::darkroom) fn step_row(&mut self, delta: isize) {
+        let Ok(pos) = self.visible.binary_search(&self.active) else {
+            return;
+        };
+        let rows = &self.pictures.grid.rows;
+        let index = rows.partition_point(|row| row.span.end <= pos);
+        let Some(target) = index.checked_add_signed(delta).and_then(|i| rows.get(i)) else {
+            return;
+        };
+        let Some(row) = rows.get(index) else { return };
+        if row.span.end > self.visible.len() || target.span.end > self.visible.len() {
+            return;
+        }
+        let pictures = &self.pictures;
+        let visible = &self.visible;
+        let centres = |r: &GridRow| {
+            let height = r.height;
+            r.span.clone().scan(0., move |x, i| {
+                let width = pictures.aspect(visible[i]) * height;
+                let centre = *x + width * 0.5;
+                *x += width + GUTTER;
+                Some((i, centre))
+            })
+        };
+        let Some((_, x)) = centres(row).find(|(i, _)| *i == pos) else {
+            return;
+        };
+        if let Some((i, _)) =
+            centres(target).min_by(|(_, a), (_, b)| (a - x).abs().total_cmp(&(b - x).abs()))
+        {
+            self.select(self.visible[i]);
+        }
+    }
+
+    pub(super) fn photo_grid(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let title = match &self.source {
+                Source::All => "All photos",
+                Source::Picked => "Picks",
+                Source::Rejected => "Rejected",
+                Source::Review => "Check imported edits",
+                Source::Suggested => "Suggested picks",
+                Source::SecondLook => "Second Look",
+                Source::Client => "Client favourites",
+                Source::Burst(_) => "Burst",
+                Source::Folder(f) | Source::Album(f) => f,
+            };
+            ui.add_space(6.);
+            ui.allocate_ui_with_layout(
+                vec2((ui.available_width() - 156.).max(10.), 32.),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(title).font(theme::bold(15.))).truncate(),
+                    );
+                },
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(8.);
+                let n = self.visible.len();
+                let total = self.photos.len();
+                let count = if n < total {
+                    format!("{n} of {total} photos")
+                } else if n == 1 {
+                    "1 photo".to_owned()
+                } else {
+                    format!("{n} photos")
+                };
+                ui.label(RichText::new(count).color(theme::sub(ui)).size(12.));
+            });
+        });
+        let width = ui.available_width();
+        let cell = self.cell.max(120.);
+        let layout = &mut self.pictures.grid;
+        let preserved = layout.update(&self.visible, &self.pictures.aspects, width, cell);
+        ui.spacing_mut().item_spacing = vec2(GUTTER, GUTTER);
+        let mut grid = egui::ScrollArea::vertical().id_salt("library-grid");
+        let height = ui.available_height();
+        let selected = self.visible.binary_search(&self.active).ok();
+        let offset = if self.grid_scroll {
+            self.grid_scroll = false;
+            selected
+                .and_then(|i| layout.row(i))
+                .map(|r| r.top - (height - r.height) * 0.5)
+        } else {
+            preserved
+        };
+        if let Some(offset) = offset {
+            grid = grid.vertical_scroll_offset(offset.clamp(0., (layout.height - height).max(0.)));
+        }
+        let output = grid.show_viewport(ui, |ui, view| {
+            let rows = &self.pictures.grid.rows;
+            let start = rows.partition_point(|r| r.top + r.height < view.top());
+            let end = rows.partition_point(|r| r.top <= view.bottom());
+            // Loading one tile can complete another preview. Freeze widths for the
+            // visible rows so a new aspect ratio can't widen a half-drawn row.
+            let visible: Vec<Vec<_>> = rows[start..end]
+                .iter()
+                .map(|row| {
+                    row.span
+                        .clone()
+                        .map(|k| {
+                            let i = self.visible[k];
+                            (i, vec2(self.pictures.aspect(i) * row.height, row.height))
+                        })
+                        .collect()
+                })
+                .collect();
+            ui.set_min_height(self.pictures.grid.height);
+            if let Some(first) = rows.get(start) {
+                ui.add_space(first.top);
+            }
+            ui.skip_ahead_auto_ids(start);
+            for row in visible {
+                ui.horizontal(|ui| {
+                    for (index, size) in row {
+                        self.tile(ui, index, size, false);
+                    }
+                });
+            }
+        });
+        self.pictures.grid.remember_scroll(
+            output.state.offset.y,
+            output.inner_rect.height(),
+            selected,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_partial_update_matches_full_layout_for_filtered_and_late_previews() {
+        let mut cache = Cache::default();
+        let visible: Vec<_> = (0..2000).step_by(2).collect();
+        cache.grid.update(&visible, &cache.aspects, 1120., 190.);
+        for arrivals in [
+            [1988, 1984],
+            [1270, 1184],
+            [890, 1282],
+            [1700, 1699],
+            [2001, 2003],
+            [0, 2],
+        ] {
+            for (i, aspect) in arrivals.into_iter().zip([0.7, 1.8]) {
+                cache.grid.observe_preview(&mut cache.aspects, i, aspect);
+            }
+            cache.grid.update(&visible, &cache.aspects, 1120., 190.);
+            let mut full = GridLayout::default();
+            full.update(&visible, &cache.aspects, 1120., 190.);
+            assert_eq!(cache.grid.rows, full.rows);
+            assert_eq!(cache.grid.height, full.height);
+        }
+        assert!(!cache.aspects.observe(0, 1.1));
+        assert_eq!(cache.aspect(0), 0.7);
+        assert!(!cache.aspects.observe(5, 1.0));
+    }
+
+    #[test]
+    fn reflow_follows_the_visible_selection_or_the_scrolled_viewport() {
+        let mut grid = GridLayout::default();
+        let visible: Vec<_> = (0..500).collect();
+        let mut aspects = Aspects::default();
+        grid.update(&visible, &aspects, 815., 200.);
+        let at = |grid: &GridLayout, pos| {
+            let row = grid.row(pos).unwrap();
+            row.top + row.height * 0.5
+        };
+        let offset = at(&grid, 254) - 190.;
+        grid.remember_scroll(offset, 600., Some(254));
+        aspects.observe(252, 0.5);
+        grid.changed = Some(252);
+        let adjusted = grid.update(&visible, &aspects, 815., 200.).unwrap();
+        assert!((at(&grid, 254) - adjusted - 190.).abs() < 0.01);
+        grid.remember_scroll(adjusted, 600., Some(254));
+        let resized = grid.update(&visible, &aspects, 615., 200.).unwrap();
+        assert!((at(&grid, 254) - resized - 190.).abs() < 0.01);
+        let away = at(&grid, 90) - 300.;
+        grid.remember_scroll(away, 600., Some(254));
+        let adjusted = grid.update(&visible, &aspects, 815., 200.).unwrap();
+        assert!((at(&grid, 90) - adjusted - 300.).abs() < 0.01);
+        grid.remember_scroll(0., 600., Some(0));
+        assert!(grid.update(&visible, &aspects, 715., 200.).is_none());
+    }
+
+    #[test]
+    #[ignore = "manual frame timing with synthetic project and preview arrivals"]
+    fn large_grid_profile() {
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let mut room = Room {
+            root: "Synthetic".into(),
+            left: true,
+            cell: 180.,
+            photos: (0..20_000)
+                .map(|i| json!({"path":format!("Day {}/Frame {i:05}.nef", i/20), "name":"Original","settings":{}}))
+                .collect(),
+            ..Default::default()
+        };
+        room.filter();
+        // Hold both decoder slots open. Supply textures directly so the
+        // timing covers input, layout and tessellation without any file I/O.
+        let mut pending = Vec::new();
+        for i in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            pending.push(tx);
+            room.pictures.live.push(Render {
+                key: (i, 300, "{}".into(), None),
+                rx,
+            });
+        }
+        let frame = |room: &mut Room, i: usize| {
+            let size = if i.is_multiple_of(3) { [2, 3] } else { [3, 2] };
+            let texture = ctx.load_texture(
+                "fixture",
+                egui::ColorImage::new(size, Color32::WHITE),
+                Default::default(),
+            );
+            let (tx, rx) = mpsc::channel();
+            assert!(tx.send(Ok((texture, [0; 128]))).is_ok());
+            room.pictures.live.push(Render {
+                key: (i, 300, "{}".into(), None),
+                rx,
+            });
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280., 800.))),
+                events: vec![egui::Event::Key {
+                    key: Key::ArrowRight,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            let start = Instant::now();
+            let output = ctx.run(raw, |ctx| {
+                room.show(ctx, false);
+            });
+            std::hint::black_box(ctx.tessellate(output.shapes, output.pixels_per_point));
+            start.elapsed()
+        };
+        for i in 0..3 {
+            frame(&mut room, i);
+        }
+        for folders in [0, 1000] {
+            room.info =
+                json!({"folders": (0..folders).map(|i|format!("Day {i}")).collect::<Vec<_>>()});
+            let start = room.active;
+            let mut times: Vec<_> = (start..start + 50).map(|i| frame(&mut room, i)).collect();
+            assert_eq!(room.active, start + 50);
+            assert_eq!(room.pictures.live.len(), 2);
+            times.sort_unstable();
+            eprintln!(
+                "20,000 versions | {folders} folders | median {:?} | p95 {:?}",
+                times[24], times[47]
+            );
+        }
+    }
+
+    #[test]
+    fn grid_fits_mixed_orientations_without_stretching_the_last_row() {
+        let mut layout = GridLayout::default();
+        let mut aspects = Aspects::default();
+        aspects.observe(7, 0.5);
+        aspects.observe(2, 1.5);
+        layout.update(&[7, 2, 3], &aspects, 405., 200.);
+        assert_eq!(layout.rows.len(), 2);
+        assert_eq!(layout.rows[0].span, 0..2);
+        assert_eq!(layout.rows[0].height, 200.);
+        assert_eq!(layout.rows[1].top, 205.);
+        assert!(layout.rows[1].height < 233.);
+        layout.width = 0.;
+        layout.update(&[3], &aspects, 405., 200.);
+        assert_eq!(layout.rows[0].span, 0..1);
+    }
+    #[test]
+    fn row_keys_choose_the_closest_tile_in_a_filtered_grid() {
+        let mut room = Room {
+            visible: vec![0, 2, 5, 6, 9],
+            active: 2,
+            ..Default::default()
+        };
+        room.pictures.aspects.observe(0, 0.5);
+        room.pictures.aspects.observe(2, 1.5);
+        room.pictures
+            .grid
+            .update(&room.visible, &room.pictures.aspects, 405., 200.);
+        room.step_row(-1);
+        assert_eq!(room.active, 2);
+        room.step_row(1);
+        assert_eq!(room.active, 6);
+        room.step_row(1);
+        assert_eq!(room.active, 9);
+        room.step_row(1);
+        assert_eq!(room.active, 9);
+        room.step_row(-1);
+        assert_eq!(room.active, 5);
+    }
+}

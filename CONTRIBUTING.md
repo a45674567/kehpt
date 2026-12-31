@@ -9,7 +9,7 @@ The [Cargo workspace](Cargo.toml) builds the native app and the engine as separa
 | Change | Start here |
 | --- | --- |
 | Window startup and engine discovery | [kehpt-native/src/main.rs](kehpt-native/src/main.rs) |
-| Native Library, Cull and Develop | [darkroom.rs](kehpt-native/src/darkroom.rs) owns the session. [Navigation](kehpt-native/src/darkroom/navigation.rs), [library](kehpt-native/src/darkroom/library.rs), [panels](kehpt-native/src/darkroom/panels.rs) and [adjustments](kehpt-native/src/darkroom/adjustments.rs) handle the views. |
+| Native Library, Cull and Develop | [darkroom.rs](kehpt-native/src/darkroom.rs) owns the session. [Navigation](kehpt-native/src/darkroom/navigation.rs), [library](kehpt-native/src/darkroom/library.rs), [contact sheet](kehpt-native/src/darkroom/pictures/grid.rs), [panels](kehpt-native/src/darkroom/panels.rs) and [adjustments](kehpt-native/src/darkroom/adjustments.rs) handle the views. |
 | Card import, delivery, library tools and background work | [workspace.rs](kehpt-native/src/workspace.rs) routes to [workflow modules](kehpt-native/src/workspace). |
 | Fonts, colours or launcher icons | [Theme](kehpt-native/src/theme.rs) · [fonts](kehpt-native/assets/fonts) · [peregrine artwork and export instructions](kehpt-native/assets/app-icon) |
 | Photo operations and CLI dispatch | [Engine entry point](crates/desktop/kehpt/src/main.rs) · [engine source](crates/desktop/kehpt/src) |
@@ -38,6 +38,12 @@ To compare Library performance, run the same build profile on the same machine b
 
 ```sh
 cargo test --locked -p kehpt-desktop --bin kehpt-desktop large_library_profile -- --ignored --nocapture
+```
+
+To measure keyboard response as previews arrive, run the grid test. It simulates 50 right-arrow presses with 20,000 versions at 1280 × 800, first with no folders in the sidebar and then with 1,000. It reports median and 95th percentile times from input to prepared draw commands. It uses synthetic textures and excludes decoding, GPU work and display latency.
+
+```sh
+cargo test --locked -p kehpt-desktop --bin kehpt-desktop large_grid_profile -- --ignored --nocapture
 ```
 
 Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).

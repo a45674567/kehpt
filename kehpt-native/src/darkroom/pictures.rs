@@ -1,5 +1,7 @@
+mod grid;
 use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
+use grid::{Aspects, GridLayout};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,55 +27,8 @@ pub(super) struct Cache {
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     tick: Option<Instant>,
-    aspects: HashMap<usize, f32>,
+    aspects: Aspects,
     grid: GridLayout,
-}
-const GUTTER: f32 = 5.;
-#[derive(Default)]
-struct GridLayout {
-    width: f32,
-    cell: f32,
-    rows: Vec<GridRow>,
-    height: f32,
-}
-#[derive(Clone)]
-struct GridRow {
-    span: std::ops::Range<usize>,
-    top: f32,
-    height: f32,
-}
-impl GridLayout {
-    fn rebuild(&mut self, indices: &[usize], aspects: &HashMap<usize, f32>, width: f32, cell: f32) {
-        self.rows.clear();
-        self.width = width;
-        self.cell = cell;
-        self.height = 0.;
-        let mut start = 0;
-        let mut sum = 0.;
-        for (i, k) in indices.iter().enumerate() {
-            sum += aspects.get(k).copied().unwrap_or(1.);
-            let height = (width - GUTTER * (i - start) as f32) / sum;
-            if height <= cell * 1.16 || i + 1 == indices.len() {
-                let height = height.min(cell * 1.16);
-                self.rows.push(GridRow {
-                    span: start..i + 1,
-                    top: self.height,
-                    height,
-                });
-                self.height += height + GUTTER;
-                sum = 0.;
-                start = i + 1;
-            }
-        }
-    }
-}
-impl Cache {
-    pub(super) fn invalidate_grid(&mut self) {
-        self.grid.width = 0.;
-    }
-    fn aspect(&self, i: usize) -> f32 {
-        self.aspects.get(&i).copied().unwrap_or(1.)
-    }
 }
 struct Render {
     key: ImageKey,
@@ -124,10 +79,13 @@ impl Cache {
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
                 if let Ok((texture, _)) = &image {
                     let [w, h] = texture.size();
-                    self.aspects.entry(r.key.0).or_insert_with(|| {
-                        self.grid.width = 0.;
-                        (w as f32 / h as f32).clamp(0.12, 8.)
-                    });
+                    let i = r.key.0;
+                    if self
+                        .grid
+                        .observe_preview(&mut self.aspects, i, w as f32 / h as f32)
+                    {
+                        ctx.request_repaint();
+                    }
                 }
                 self.order.push_back(r.key.clone());
                 self.ready.insert(r.key.clone(), image);
@@ -510,41 +468,6 @@ impl Room {
         }
         response.on_hover_text(title);
     }
-    // Use the actual tile centres. Portrait and landscape frames can make
-    // adjacent rows have different numbers of photos.
-    pub(super) fn step_row(&mut self, delta: isize) {
-        let Ok(pos) = self.visible.binary_search(&self.active) else {
-            return;
-        };
-        let rows = &self.pictures.grid.rows;
-        let index = rows.partition_point(|row| row.span.end <= pos);
-        let Some(target) = index.checked_add_signed(delta).and_then(|i| rows.get(i)) else {
-            return;
-        };
-        let Some(row) = rows.get(index) else { return };
-        if row.span.end > self.visible.len() || target.span.end > self.visible.len() {
-            return;
-        }
-        let pictures = &self.pictures;
-        let visible = &self.visible;
-        let centres = |r: &GridRow| {
-            let height = r.height;
-            r.span.clone().scan(0., move |x, i| {
-                let width = pictures.aspect(visible[i]) * height;
-                let centre = *x + width * 0.5;
-                *x += width + GUTTER;
-                Some((i, centre))
-            })
-        };
-        let Some((_, x)) = centres(row).find(|(i, _)| *i == pos) else {
-            return;
-        };
-        if let Some((i, _)) =
-            centres(target).min_by(|(_, a), (_, b)| (a - x).abs().total_cmp(&(b - x).abs()))
-        {
-            self.select(self.visible[i]);
-        }
-    }
     pub(super) fn filmstrip(&mut self, ui: &mut Ui) {
         let h = ui.available_height().clamp(48., 165.);
         let w = (h - 6.).max(76.);
@@ -611,7 +534,13 @@ impl Room {
             ui.add_space((ui.available_height() / 2. - 54.).max(0.));
             ui.vertical_centered(|ui| {
                 if self.photos.is_empty() {
-                    ui.label("No readable photographs in this folder");
+                    ui.heading("No supported photos found");
+                    ui.add_space(6.);
+                    ui.label("Choose a folder with JPEG, TIFF or supported camera RAW files.");
+                    ui.add_space(10.);
+                    if theme::action(ui, "Open Folder…", self.ready(), true) {
+                        self.choose_folder(ui.ctx());
+                    }
                 } else {
                     ui.heading("No photos match these filters");
                     ui.add_space(6.);
@@ -634,92 +563,7 @@ impl Room {
             return;
         }
         if self.view == View::Grid {
-            ui.horizontal(|ui| {
-                let title = match &self.source {
-                    Source::All => "All photos",
-                    Source::Picked => "Picks",
-                    Source::Rejected => "Rejected",
-                    Source::Review => "Check imported edits",
-                    Source::Suggested => "Suggested picks",
-                    Source::SecondLook => "Second Look",
-                    Source::Client => "Client favourites",
-                    Source::Burst(_) => "Burst",
-                    Source::Folder(f) | Source::Album(f) => f,
-                };
-                ui.add_space(6.);
-                ui.allocate_ui_with_layout(
-                    vec2((ui.available_width() - 156.).max(10.), 32.),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(title).font(theme::bold(15.)))
-                                .truncate(),
-                        );
-                    },
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(8.);
-                    let n = self.visible.len();
-                    let total = self.photos.len();
-                    let count = if n < total {
-                        format!("{n} of {total} photos")
-                    } else if n == 1 {
-                        "1 photo".to_owned()
-                    } else {
-                        format!("{n} photos")
-                    };
-                    ui.label(RichText::new(count).color(theme::sub(ui)).size(12.));
-                });
-            });
-            let width = ui.available_width();
-            let cell = self.cell.max(120.);
-            let layout = &mut self.pictures.grid;
-            if layout.width != width || layout.cell != cell {
-                layout.rebuild(&self.visible, &self.pictures.aspects, width, cell);
-            }
-            ui.spacing_mut().item_spacing = vec2(GUTTER, GUTTER);
-            let mut grid = egui::ScrollArea::vertical().id_salt("library-grid");
-            if self.grid_scroll {
-                if let Ok(index) = self.visible.binary_search(&self.active) {
-                    let pos = layout.rows.partition_point(|row| row.span.end <= index);
-                    if let Some(row) = layout.rows.get(pos) {
-                        grid = grid.vertical_scroll_offset(
-                            (row.top - (ui.available_height() - row.height) * 0.5).max(0.),
-                        );
-                    }
-                }
-                self.grid_scroll = false;
-            }
-            grid.show_viewport(ui, |ui, view| {
-                let rows = &self.pictures.grid.rows;
-                let start = rows.partition_point(|r| r.top + r.height < view.top());
-                let end = rows.partition_point(|r| r.top <= view.bottom());
-                // Loading one tile can complete another preview. Freeze widths for the
-                // visible rows so a new aspect ratio can't widen a half-drawn row.
-                let visible: Vec<Vec<_>> = rows[start..end]
-                    .iter()
-                    .map(|row| {
-                        row.span
-                            .clone()
-                            .map(|k| {
-                                let i = self.visible[k];
-                                (i, vec2(self.pictures.aspect(i) * row.height, row.height))
-                            })
-                            .collect()
-                    })
-                    .collect();
-                ui.set_min_height(self.pictures.grid.height);
-                if let Some(first) = rows.get(start) {
-                    ui.add_space(first.top);
-                }
-                for row in visible {
-                    ui.horizontal(|ui| {
-                        for (index, size) in row {
-                            self.tile(ui, index, size, false);
-                        }
-                    });
-                }
-            });
+            self.photo_grid(ui);
             return;
         }
         let pos = self.visible.binary_search(&self.active).unwrap_or_default();
@@ -853,42 +697,6 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn grid_fits_mixed_orientations_without_stretching_the_last_row() {
-        let mut layout = GridLayout::default();
-        let aspects = HashMap::from([(7, 0.5), (2, 1.5), (3, 1.)]);
-        layout.rebuild(&[7, 2, 3], &aspects, 405., 200.);
-        assert_eq!(layout.rows.len(), 2);
-        assert_eq!(layout.rows[0].span, 0..2);
-        assert_eq!(layout.rows[0].height, 200.);
-        assert_eq!(layout.rows[1].top, 205.);
-        assert!(layout.rows[1].height < 233.);
-        layout.rebuild(&[3], &aspects, 405., 200.);
-        assert_eq!(layout.rows[0].span, 0..1);
-    }
-    #[test]
-    fn row_keys_choose_the_closest_tile_in_a_filtered_grid() {
-        let mut room = Room {
-            visible: vec![0, 2, 5, 6, 9],
-            active: 2,
-            ..Default::default()
-        };
-        room.pictures.aspects = HashMap::from([(0, 0.5), (2, 1.5), (5, 1.), (6, 1.), (9, 1.)]);
-        room.pictures
-            .grid
-            .rebuild(&room.visible, &room.pictures.aspects, 405., 200.);
-        room.step_row(-1);
-        assert_eq!(room.active, 2);
-        room.step_row(1);
-        assert_eq!(room.active, 6);
-        room.step_row(1);
-        assert_eq!(room.active, 9);
-        room.step_row(1);
-        assert_eq!(room.active, 9);
-        room.step_row(-1);
-        assert_eq!(room.active, 5);
-    }
-
     #[test]
     fn loupe_eviction_keeps_older_grid_previews_within_the_total_budget() {
         let mut cache = Cache::default();
