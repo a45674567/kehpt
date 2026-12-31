@@ -6,6 +6,7 @@ mod masks;
 mod migrate;
 mod presets;
 mod reconnect;
+mod restore;
 mod save;
 mod suggest;
 use crate::{
@@ -36,6 +37,8 @@ enum Action {
     Open { folder: PathBuf },
     /// Review edits separated from renamed or moved originals.
     Reconnect(reconnect::Options),
+    /// Find verified backups for missing or damaged photo edit files.
+    Restore(restore::Options),
     /// Check a closed Lightroom Classic catalog. Use --write for a verified copy.
     Migrate(migrate::Options),
     /// Preserve selected user presets in the project and reload available looks.
@@ -78,6 +81,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
         Action::Reconnect(opts) => reconnect::run(opts),
+        Action::Restore(opts) => restore::run(opts),
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
@@ -285,6 +289,10 @@ fn validate_version(v: &Value) -> Result<()> {
 }
 fn document(path: &Path) -> Result<Value> {
     let doc = read_json(path, 16 << 20)?;
+    validate_document(&doc)?;
+    Ok(doc)
+}
+fn validate_document(doc: &Value) -> Result<()> {
     ensure!(
         doc["format"] == "kehpt.photo/1"
             && doc["source"].as_str().is_some_and(|s| s.len() == 64)
@@ -299,7 +307,7 @@ fn document(path: &Path) -> Result<Value> {
         );
         validate_version(v)?;
     }
-    Ok(doc)
+    Ok(())
 }
 fn open(dir: &Path) -> Result<Value> {
     let mut rows = vec![];
@@ -348,6 +356,7 @@ fn open(dir: &Path) -> Result<Value> {
             rows.push(row);
         }
     }
+    let damaged = warnings.len();
     let mut orphaned = 0;
     for p in &files {
         if file_name(p)?.ends_with(".kehpt.json") && !used.contains(p) {
@@ -372,7 +381,7 @@ fn open(dir: &Path) -> Result<Value> {
     }
     let presets = presets::library(dir, &mut warnings)?;
     Ok(
-        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"project":project,"defaults":edit::defaults()}),
+        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"project":project,"defaults":edit::defaults()}),
     )
 }
 
@@ -405,10 +414,17 @@ fn legacy(dir: &Path) -> Result<std::collections::HashMap<String, Value>> {
 fn commit(dir: &Path, path: &Path, doc: &Value, previous: Option<&Value>) -> Result<()> {
     let data = serde_json::to_vec_pretty(doc)?;
     ensure!(data.len() <= 16 << 20, "Photo history exceeds 16 MiB");
-    let Some(previous) = previous else {
-        return atomic(path, &data, false);
-    };
     let pending = stage(path, &data)?;
+    let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
+    fs::create_dir_all(&recovery)?;
+    // Keep the first and most recent edit recoverable, too. Staging the
+    // backup before publication avoids reporting a failed save after commit.
+    let revision = hash(&data);
+    let next = within(dir, &recovery.join(format!("{revision}.json")))?;
+    let Some(previous) = previous else {
+        copy_verified(pending.path(), &next, &revision)?;
+        return publish_new(pending.into_temp_path(), path);
+    };
     ensure!(
         !path.is_symlink() && path.is_file(),
         "Expected a regular edit file"
@@ -418,10 +434,9 @@ fn commit(dir: &Path, path: &Path, doc: &Value, previous: Option<&Value>) -> Res
         document(path)? == *previous,
         "Edits changed while saving. Check the folder again."
     );
-    let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
-    fs::create_dir_all(&recovery)?;
     let backup = within(dir, &recovery.join(format!("{fingerprint}.json")))?;
     copy_verified(path, &backup, &fingerprint)?;
+    copy_verified(pending.path(), &next, &revision)?;
     ensure!(
         !path.is_symlink() && digest(path)? == fingerprint,
         "Edits changed during backup. Try again."

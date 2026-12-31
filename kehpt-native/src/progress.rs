@@ -47,6 +47,7 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop before publishing the delivery folder",
             ),
+            "restore" => ("KEHPT_IMPORT_CANCEL", "Stop before restoring edits"),
             "reconnect" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
@@ -110,6 +111,10 @@ impl Progress {
         let sub = args.get(1).map_or("", String::as_str);
         let check = args.iter().any(|a| a == "--dry-run");
         let title = match (command, sub) {
+            ("project", "restore") if args.iter().any(|a| a == "--write") => {
+                "Verifying selected backup"
+            }
+            ("project", "restore") => "Finding edit backups",
             ("project", "reconnect") if args.iter().any(|a| a == "--write") => "Reconnecting edits",
             ("project", "reconnect") => "Finding renamed photos",
             ("project", "migrate") if args.iter().any(|a| a == "--write") => {
@@ -168,8 +173,8 @@ impl Progress {
         let command =
             if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
                 "migration"
-            } else if command == "project" && sub == "reconnect" {
-                "reconnect"
+            } else if command == "project" && matches!(sub, "reconnect" | "restore") {
+                sub
             } else if command == "project" && sub == "mask" {
                 "mask"
             } else if command == "project" && sub == "suggest" {
@@ -192,6 +197,7 @@ impl Progress {
                     | "delivery"
                     | "suggestions"
                     | "reconnect"
+                    | "restore"
             ),
             cancel: Cancel::for_command(command, check),
         }

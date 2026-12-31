@@ -20,6 +20,10 @@ impl Room {
             self.conflict_panel(ctx);
             return None;
         }
+        if self.restore.is_some() {
+            self.restore_panel(ctx);
+            return None;
+        }
         if self.reconnect.is_some() {
             self.reconnect_panel(ctx);
             return None;

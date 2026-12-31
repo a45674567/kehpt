@@ -38,6 +38,22 @@ For a new move, Kehpt requires a single matching photo with the same extension a
 
 On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` and `skipped`. A match with `finish_archive` set to `true` has already been copied. Run `kehpt project reconnect "My Shoot" --write --expect PLAN`, replacing `PLAN` with the returned `plan` value. If matches change, preview again.
 
+### Restore missing or damaged edits
+
+If the photo still opens but your adjustments have disappeared, check for a backup **before making another edit**. If you renamed the photo without its edits, [reconnect it first](#reconnect-edits-after-a-rename).
+
+1. Open the whole project, then choose **☰ → Restore Edits…**. For an unreadable edit file you can also start from **Library → Project**. The scan reads the originals to match their contents. It can take time on a large drive.
+2. Choose a backup by date, rating and preview. The up and down arrows move through backups. The preview shows the first version. Restoring brings back every version in that backup, including saved adjustments, snapshots and history.
+3. Choose **Restore this backup…** and check the photo and date. **Esc** cancels confirmation. Choose **Restore edits** to recheck the files, restore that photo and reopen it in Library.
+
+![Restore Edits showing three saved adjustments for a single Apollo 11 photo](native-restore.png)
+
+Kehpt preserves damaged bytes in `.kehpt/recovery/damaged-<digest>.bin`. The original photo, XMP and Greycard files stay in place. Kehpt skips readable edit files, unsupported formats, ambiguous duplicates and photos with classic project records. If a required mask is missing or damaged, restore the project's `.kehpt/masks` folder from an independent backup and check again.
+
+**Keep an independent backup of the whole folder.** New saves stage a verified recovery copy alongside earlier edits under `.kehpt/recovery`. Each distinct edit file takes space, including copies prepared just before an interrupted save. The date shows when the backup file was written. Older projects may only have earlier saves available. These copies cannot recover a lost original or a failed drive.
+
+For scripts, run `kehpt project restore "My Shoot"`. Review `choices` and `skipped`, then pass one choice's `plan` to `kehpt project restore "My Shoot" --write --expect TOKEN`. A stale choice requires a new scan. The result includes the relative path of any preserved damaged file.
+
 ### Keep both versions after a save conflict
 
 If another session saves changes to the same version while you edit, Kehpt pauses autosave and shows your changes beside the saved version. Compare the previews, flags, ratings and adjustments.
@@ -45,7 +61,7 @@ If another session saves changes to the same version while you edit, Kehpt pause
 - **Keep both** saves your work as a separate version called **Local copy** alongside the saved edit. Your undo history follows the copy. Both versions use the same original photo. Later Lightroom refreshes follow the imported version.
 - **Use version on disk…** asks you to confirm before discarding your pending changes to this version. Press **Esc** to cancel that confirmation.
 
-Other photos stay in the save queue. If either edit changes during review, compare again before confirming. Missing or damaged edit files and replaced originals require separate recovery.
+Other photos stay in the save queue. If either edit changes during review, compare again before confirming. For a missing or damaged edit file, [check for a verified backup](#restore-missing-or-damaged-edits). Replaced originals require the original photo from an independent backup.
 
 ![Comparing two edits to the same Apollo 11 photograph](native-conflict.png)
 

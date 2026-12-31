@@ -202,7 +202,7 @@ impl Room {
     }
 }
 
-fn decision_summary(row: &Value) -> String {
+pub(super) fn decision_summary(row: &Value) -> String {
     let flag = match val(row, "flag") {
         1 => "Picked",
         -1 => "Rejected",

@@ -15,6 +15,7 @@ mod navigation;
 mod panels;
 mod pictures;
 mod reconnect;
+mod restore;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
@@ -72,6 +73,8 @@ enum Task {
     Mask(usize, Option<usize>, Value),
     Setup,
     Open,
+    Restore,
+    Restored(String),
     Reconnect,
     Reconnected(usize),
     Plan,
@@ -112,6 +115,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    restore: Option<restore::Review>,
     reconnect: Option<reconnect::Review>,
     conflict: Option<conflict::Review>,
     local: local::Local,
@@ -306,6 +310,7 @@ impl Room {
                 }
             }
         }
+        self.restore = None;
         self.reconnect = None;
         self.conflict = None;
         self.info = info;
@@ -359,6 +364,25 @@ impl Room {
                     }
                     Task::Setup => self.message = "Mask model verified".into(),
                     Task::Open => self.loaded(value),
+                    Task::Restore if value["written"] == true => {
+                        self.start(
+                            ctx,
+                            Task::Restored(string(&value, "path").to_owned()),
+                            vec!["open".into(), self.root.clone()],
+                            None,
+                        );
+                    }
+                    Task::Restore => self.restore = Some(restore::Review::new(value)),
+                    Task::Restored(path) => {
+                        self.loaded(value);
+                        if let Some(i) = self.photos.iter().position(|p| p["path"] == path) {
+                            self.select(i);
+                            self.message = format!("Restored edits for {path}");
+                        } else {
+                            self.fault =
+                                format!("The restored photo is unavailable. Check {path}.");
+                        }
+                    }
                     Task::Reconnect => {
                         if value["written"] == true {
                             let count = value["matches"].as_array().map_or(0, Vec::len);

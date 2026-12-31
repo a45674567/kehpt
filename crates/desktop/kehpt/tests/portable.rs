@@ -276,7 +276,7 @@ fn versions_history_and_snapshots_survive_reopening() {
         fs::read_dir(d.join("photos/.kehpt/recovery"))
             .unwrap()
             .count(),
-        1
+        2
     );
 }
 #[test]
@@ -859,6 +859,21 @@ fn stored_subject_assets_are_portable_verified_and_model_independent() {
         false,
     );
     assert!(!d.join("damaged.jpg").exists());
+    fs::remove_file(d.join("Relocated/Day 1/a.JPG.kehpt.json")).unwrap();
+    let check = || invoke(d, &["restore", "Relocated"], None, true);
+    assert_eq!(check()["choices"], json!([]));
+    assert_eq!(check()["invalid"], 1);
+    fs::write(d.join("Relocated").join(&rel), &data).unwrap();
+    let usable = check();
+    let token = usable["choices"][0]["plan"].as_str().unwrap();
+    fs::remove_file(d.join("Relocated").join(&rel)).unwrap();
+    invoke(
+        d,
+        &["restore", "Relocated", "--write", "--expect", token],
+        None,
+        false,
+    );
+    assert!(!d.join("Relocated/Day 1/a.JPG.kehpt.json").exists());
 }
 
 #[test]
@@ -1394,4 +1409,153 @@ fn reconnect_finishes_only_a_recorded_unchanged_interrupted_archive() {
     apply(&before_copy, true);
     assert_eq!(fs::read(&dst).unwrap(), content);
     assert!(!marker.exists() && !src.exists());
+}
+
+#[test]
+fn restore_latest_or_an_older_edit_without_overwriting_healthy_work() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let scan = || invoke(d, &["restore", "photos"], None, true);
+    let apply = |plan: &Value, ok| {
+        invoke(
+            d,
+            &[
+                "restore",
+                "photos",
+                "--write",
+                "--expect",
+                plan.as_str().unwrap(),
+            ],
+            None,
+            ok,
+        )
+    };
+    let read = || invoke(d, &["open", "photos"], None, true);
+    let sc = d.join("photos/Day 1/a.JPG.kehpt.json");
+    let mut row = read()["photos"][0].clone();
+    row["star"] = json!(3);
+    row["settings"] = json!({"exposure":1.25});
+    row["snapshots"] = json!({"Sky":{"exposure":0.25}});
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let first = fs::read(&sc).unwrap();
+    assert_eq!(scan()["choices"], json!([]));
+    fs::remove_file(&sc).unwrap();
+    let preview = scan();
+    assert_eq!(preview["choices"][0]["star"], 3);
+    assert_eq!(preview["choices"][0]["companions"], true);
+    assert_eq!(preview["choices"][0]["settings"], row["settings"]);
+    assert!(!sc.exists());
+    let plan = &preview["choices"][0]["plan"];
+    invoke(d, &["restore", "photos", "--write"], None, false);
+    assert_eq!(apply(plan, true)["written"], true);
+    assert_eq!(fs::read(&sc).unwrap(), first);
+    apply(plan, false);
+    let mut next = read()["photos"][0].clone();
+    next["id"] = json!("second");
+    next["new"] = json!(true);
+    next["name"] = json!("Second");
+    next["star"] = json!(5);
+    invoke(d, &["save", "photos"], Some(&next), true);
+    let versions = read()["photos"].clone();
+    let latest = fs::read(&sc).unwrap();
+    let damaged = b"{\"format\":\"kehpt.photo/1\",";
+    fs::write(&sc, damaged).unwrap();
+    assert_eq!(read()["damaged"], 1);
+    let options = scan();
+    let choices = options["choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 2);
+    let both = choices.iter().find(|c| c["versions"] == 2).unwrap();
+    assert!(both["damaged"].is_string());
+    apply(plan, false);
+    assert_eq!(fs::read(&sc).unwrap(), damaged);
+    fs::write(&sc, b"damaged again").unwrap();
+    apply(&both["plan"], false);
+    assert_eq!(fs::read(&sc).unwrap(), b"damaged again");
+    fs::write(&sc, damaged).unwrap();
+    let restored = apply(&both["plan"], true);
+    assert_eq!(
+        fs::read(
+            d.join("photos")
+                .join(restored["preserved"].as_str().unwrap())
+        )
+        .unwrap(),
+        damaged
+    );
+    assert_eq!(fs::read(&sc).unwrap(), latest);
+    assert_eq!(read()["photos"], versions);
+    assert_eq!(read()["damaged"], 0);
+    fs::remove_file(&sc).unwrap();
+    let choices = scan();
+    let old = choices["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["versions"] == 1)
+        .unwrap();
+    apply(&old["plan"], true);
+    assert_eq!(fs::read(&sc).unwrap(), first);
+    assert_eq!(fs::read(d.join("photos/Day 1/a.xmp")).unwrap(), b"foreign");
+}
+
+#[test]
+fn restore_refuses_ambiguous_changed_or_unverified_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let src = photos.join("Day 1/a.JPG");
+    let sc = photos.join("Day 1/a.JPG.kehpt.json");
+    let row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let contents = fs::read(&sc).unwrap();
+    fs::remove_file(&sc).unwrap();
+    let scan = || invoke(d, &["restore", "photos"], None, true);
+    let preview = scan();
+    let choice = &preview["choices"][0];
+    let reject = || {
+        assert_eq!(scan()["choices"], json!([]));
+        invoke(
+            d,
+            &[
+                "restore",
+                "photos",
+                "--write",
+                "--expect",
+                choice["plan"].as_str().unwrap(),
+            ],
+            None,
+            false,
+        );
+    };
+    fs::copy(&src, photos.join("copy.jpg")).unwrap();
+    reject();
+    fs::rename(photos.join("copy.jpg"), d.join("copy.jpg")).unwrap();
+    fs::write(&src, b"replacement").unwrap();
+    reject();
+    fs::copy(d.join("copy.jpg"), &src).unwrap();
+    let orphan = photos.join("old.jpg.kehpt.json");
+    fs::write(&orphan, &contents).unwrap();
+    reject();
+    fs::remove_file(orphan).unwrap();
+    fs::write(&sc, br#"{"format":"kehpt.photo/2"}"#).unwrap();
+    reject();
+    assert_eq!(fs::read(&sc).unwrap(), br#"{"format":"kehpt.photo/2"}"#);
+    fs::remove_file(&sc).unwrap();
+    #[cfg(unix)]
+    {
+        let external = d.join("external");
+        fs::write(&external, b"do not touch").unwrap();
+        std::os::unix::fs::symlink(&external, &sc).unwrap();
+        reject();
+        assert_eq!(fs::read(&external).unwrap(), b"do not touch");
+        fs::remove_file(&sc).unwrap();
+    }
+    let backup = photos
+        .join(".kehpt/recovery")
+        .join(format!("{}.json", choice["revision"].as_str().unwrap()));
+    fs::write(&backup, [contents, vec![b' ']].concat()).unwrap();
+    reject();
+    assert_eq!(scan()["invalid"], 1);
+    assert!(!sc.exists());
 }

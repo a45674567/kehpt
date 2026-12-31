@@ -158,6 +158,20 @@ impl Room {
                 self.scan_edits(ui.ctx());
             }
         }
+        let damaged = val(&self.info, "damaged");
+        if damaged > 0 {
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                if damaged == 1 {
+                    "1 unreadable edit file".into()
+                } else {
+                    format!("{damaged} unreadable edit files")
+                },
+            );
+            if theme::action(ui, "Restore Edits…", self.ready(), false) {
+                self.scan_backups(ui.ctx());
+            }
+        }
         if let Some(w) = self.info["warnings"].as_array().filter(|a| !a.is_empty()) {
             let title = if w.len() == 1 {
                 "1 notice".into()

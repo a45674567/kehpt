@@ -519,6 +519,18 @@ impl Room {
         self.detail.sync(self.view, self.visible.is_empty());
         let actual = self.detail.enabled;
         if self.visible.is_empty() {
+            if self.photos.is_empty() && val(&self.info, "damaged") > 0 {
+                ui.add_space((ui.available_height() / 2. - 54.).max(0.));
+                ui.vertical_centered(|ui| {
+                    ui.heading("Kehpt couldn’t read the photo edits");
+                    ui.label("Check the project for a saved copy of your work.");
+                    ui.add_space(8.);
+                    if theme::action(ui, "Restore Edits…", self.ready(), true) {
+                        self.scan_backups(ui.ctx());
+                    }
+                });
+                return;
+            }
             ui.centered_and_justified(|ui| {
                 ui.label(if self.photos.is_empty() {
                     "No readable photographs in this folder"
