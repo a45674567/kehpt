@@ -1307,3 +1307,91 @@ fn concurrent_lightroom_copy_stays_independent_on_refresh() {
     assert_eq!(rows[0]["star"], 2);
     assert_eq!(rows[2], result["local"]);
 }
+
+#[test]
+fn reconnect_finishes_only_a_recorded_unchanged_interrupted_archive() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let mut v = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    v["star"] = json!(5);
+    invoke(d, &["save", "photos"], Some(&v), true);
+    let src = photos.join("Day 1/a.JPG.kehpt.json");
+    let dst = photos.join("b.JPG.kehpt.json");
+    let content = fs::read(&src).unwrap();
+    fs::rename(photos.join("Day 1/a.JPG"), photos.join("b.JPG")).unwrap();
+    let scan = || invoke(d, &["reconnect", "photos"], None, true);
+    let apply = |plan: &Value, success| {
+        invoke(
+            d,
+            &[
+                "reconnect",
+                "photos",
+                "--write",
+                "--expect",
+                plan["plan"].as_str().unwrap(),
+            ],
+            None,
+            success,
+        )
+    };
+    let first = scan();
+    assert_eq!(first["matches"][0]["finish_archive"], false);
+    apply(&first, true);
+
+    // Replay the actual files on disk at each boundary of an interrupted move.
+    let recovery = photos.join(".kehpt/recovery");
+    let record = walkdir::WalkDir::new(&recovery)
+        .into_iter()
+        .flatten()
+        .find(|p| p.file_name() == "move.json")
+        .unwrap()
+        .into_path();
+    let data: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let id = format!("{:x}", Sha256::digest(serde_json::to_vec(&data).unwrap()));
+    let marker = recovery.join(format!("reconnect-{id}.pending"));
+    fs::rename(record.parent().unwrap().join("a.JPG.kehpt.json"), &src).unwrap();
+    // Identical copies without a valid pending record must never be collapsed.
+    assert_eq!(scan()["matches"], json!([]));
+    fs::write(&marker, "damaged").unwrap();
+    assert_eq!(scan()["matches"], json!([]));
+    fs::remove_file(&marker).unwrap();
+    fs::rename(&record, &marker).unwrap();
+    let resume = scan();
+    assert_eq!(resume["matches"][0]["finish_archive"], true);
+    assert_ne!(resume["plan"], first["plan"]);
+    apply(&first, false);
+    assert_eq!(fs::read(&src).unwrap(), content);
+    assert_eq!(fs::read(&dst).unwrap(), content);
+    let changed = [content.clone(), vec![b' ']].concat();
+    fs::write(&dst, &changed).unwrap();
+    assert_eq!(scan()["matches"], json!([]));
+    apply(&resume, false);
+    assert_eq!(fs::read(&dst).unwrap(), changed);
+    assert_eq!(fs::read(&src).unwrap(), content);
+    fs::write(&dst, &content).unwrap();
+    fs::write(photos.join("b.xmp"), "other edits").unwrap();
+    assert_eq!(scan()["matches"], json!([]));
+    fs::rename(photos.join("b.xmp"), d.join("saved.xmp")).unwrap();
+    let existing = fs::hard_link(&dst, d.join("published")).is_ok();
+    apply(&resume, true);
+    assert!(!marker.exists() && !src.exists());
+    assert_eq!(fs::read(&dst).unwrap(), content);
+    if existing {
+        assert!(same_file::is_same_file(&dst, d.join("published")).unwrap());
+    }
+    assert_eq!(scan()["matches"], json!([]));
+    assert_eq!(invoke(d, &["open", "photos"], None, true)["orphaned"], 0);
+    apply(&resume, false);
+
+    // If copying had not yet started, a new review can still perform the copy.
+    fs::rename(&dst, &src).unwrap();
+    fs::write(&marker, serde_json::to_vec(&data).unwrap()).unwrap();
+    let before_copy = scan();
+    assert_eq!(before_copy["matches"][0]["finish_archive"], false);
+    apply(&before_copy, true);
+    assert_eq!(fs::read(&dst).unwrap(), content);
+    assert!(!marker.exists() && !src.exists());
+}

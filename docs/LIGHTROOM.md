@@ -32,9 +32,11 @@ Move or rename the photo and its `filename.ext.kehpt.json` together whenever pos
 
 *The review shows a renamed [NASA Apollo 11 photograph](https://images.nasa.gov/search?q=Apollo%2011) and a second edit file whose original is missing.*
 
-Kehpt requires a single matching photo with the same extension and a single edit file. Kehpt skips duplicate copies, photos with existing edits, XMP or Greycard files, classic catalog records, changed originals and missing files. If you replaced a photo, restore the exact original from backup. Keep any new work separately. If you moved a photo outside the project, bring it back into the project folder before checking again.
+**If archiving stops halfway**, reopen the project and choose **Reconnect Edits…** again. When the review says **Already copied and verified**, you can finish archiving without replacing the new edit file. This requires a pending move recorded by Kehpt, one matching original and two byte-identical edit files at the recorded paths. If either copy changed, back up both versions and compare them before moving anything.
 
-On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` and `skipped`, then run `kehpt project reconnect "My Shoot" --write --expect PLAN`, replacing `PLAN` with the returned `plan` value. If matches change, preview again.
+For a new move, Kehpt requires a single matching photo with the same extension and a single edit file. Kehpt skips duplicate copies, photos with existing edits, XMP or Greycard files, classic catalog records, changed originals and missing files. If you replaced a photo, restore the exact original from backup. Keep any new work separately. If you moved a photo outside the project, bring it back into the project folder before checking again.
+
+On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` and `skipped`. A match with `finish_archive` set to `true` has already been copied. Run `kehpt project reconnect "My Shoot" --write --expect PLAN`, replacing `PLAN` with the returned `plan` value. If matches change, preview again.
 
 ### Keep both versions after a save conflict
 

@@ -13,7 +13,7 @@ The [Cargo workspace](Cargo.toml) builds the native app and the engine as separa
 | Card import, delivery, library tools and background work | [workspace.rs](kehpt-native/src/workspace.rs) routes to [workflow modules](kehpt-native/src/workspace). |
 | Fonts, colours or launcher icons | [Theme](kehpt-native/src/theme.rs) · [fonts](kehpt-native/assets/fonts) · [peregrine artwork and export instructions](kehpt-native/assets/app-icon) |
 | Photo operations and CLI dispatch | [Engine entry point](crates/desktop/kehpt/src/main.rs) · [engine source](crates/desktop/kehpt/src) |
-| Folder projects and Lightroom | [Sidecar handling](crates/desktop/kehpt/src/project.rs) · [catalog reader](crates/desktop/kehpt/src/project/classic.rs) · [migration](crates/desktop/kehpt/src/project/migrate.rs) · [portable workflow tests](crates/desktop/kehpt/tests/portable.rs) |
+| Folder projects and Lightroom | [Folder projects](crates/desktop/kehpt/src/project.rs) · [sidecar saves](crates/desktop/kehpt/src/project/save.rs) · [reconnect](crates/desktop/kehpt/src/project/reconnect.rs) · [catalog reader](crates/desktop/kehpt/src/project/classic.rs) · [migration](crates/desktop/kehpt/src/project/migrate.rs) · [portable workflow tests](crates/desktop/kehpt/tests/portable.rs) |
 | Image processing | [Shared renderer](crates/lib/kehpt-render/src) · [linear processing](crates/desktop/kehpt/src/project/linear.rs) |
 | Browser review and proof pages | [Shared UI files](kehpt/ui) are embedded by Rust and shipped in the [Python reference](docs/python-reference.md). [Browser tests](frontend/browser) run against the Rust engine. |
 | Media interchange | [Converter](crates/lib/oml-convert) · [Studio service](services/studio) · [standalone standard](standards/open-media-list) |

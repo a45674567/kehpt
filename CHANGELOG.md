@@ -3,7 +3,7 @@
 ## Unreleased
 
 - [Compare conflicting edits](docs/LIGHTROOM.md#keep-both-versions-after-a-save-conflict) side by side. Save both versions or use the one on disk without discarding edits to other photos.
-- [Reconnect edits after a rename](docs/LIGHTROOM.md#reconnect-edits-after-a-rename) in a folder project. Check for replaced originals and review exact matches before moving edits. Lightroom refresh follows recovered versions.
+- [Reconnect edits after a rename](docs/LIGHTROOM.md#reconnect-edits-after-a-rename) in a folder project. Check for replaced originals, review exact matches and resume interrupted archiving. Lightroom refresh follows recovered versions.
 
 - [Import selected photos and resume a saved plan](docs/studio.md#import-a-selection-and-resume-it) from the CLI. The desktop resets the contact sheet when it detects a changed card during paging.
 - Compare grouping limits with actual cull recall and profile exact offline search.

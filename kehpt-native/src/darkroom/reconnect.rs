@@ -142,7 +142,7 @@ fn review(
         }
     } else {
         ui.heading("Review matched originals");
-        ui.label("Each match has the same file contents as the original. Kehpt will copy all versions beside the photo and archive the previous edit file in the project recovery folder.");
+        ui.label("Each photo matches the original. Kehpt will copy any missing edits and archive the previous edit files in the project recovery folder.");
         ui.add_space(12.);
         let width = ui.available_width();
         for (index, pair) in matches.iter().enumerate() {
@@ -164,6 +164,9 @@ fn review(
                             format!("{n} versions")
                         };
                         ui.colored_label(theme::success(ui), format!("Exact match  ·  {count}"));
+                        if pair["finish_archive"] == true {
+                            ui.label("Already copied and verified. Finish archiving the previous edit file.");
+                        }
                     });
                 });
             });

@@ -28,12 +28,38 @@ struct Match {
     versions: usize,
     source: String,
     revision: String,
+    finish_archive: bool,
 }
 
-fn available(dir: &Path, photo: &Path, old: &HashMap<String, Value>) -> Result<bool> {
-    let sc = within(dir, &sidecar(photo)?)?;
-    Ok(!sc.try_exists()?
-        && !old.contains_key(&relative(photo.strip_prefix(dir)?)?)
+impl Match {
+    // Only derive paths from the live scan. A record on disk can corroborate
+    // the proposed move, never supply a path or authorize a write by itself.
+    fn intent(&self, dir: &Path) -> Result<(PathBuf, Value)> {
+        let record = json!({
+            "format":"kehpt.reconnect/1", "from":self.from, "to":self.to,
+            "source":self.source, "revision":self.revision
+        });
+        let id = hash(&serde_json::to_vec(&record)?);
+        let marker = within(
+            dir,
+            &dir.join(format!(".kehpt/recovery/reconnect-{id}.pending")),
+        )?;
+        Ok((marker, record))
+    }
+
+    fn interrupted(&self, dir: &Path, target: &Path) -> Result<bool> {
+        let (marker, record) = self.intent(dir)?;
+        let dst = within(dir, &sidecar(target)?)?;
+        Ok(marker.try_exists()?
+            && read_json(&marker, 64 << 10).is_ok_and(|v| v == record)
+            && dst.is_file()
+            && dst.metadata()?.len() <= 16 << 20
+            && digest(&dst)? == self.revision)
+    }
+}
+
+fn unclaimed(dir: &Path, photo: &Path, old: &HashMap<String, Value>) -> Result<bool> {
+    Ok(!old.contains_key(&relative(photo.strip_prefix(dir)?)?)
         && migrate::companions(photo)?.is_empty())
 }
 
@@ -135,21 +161,35 @@ pub(super) fn run(opts: Options) -> Result<Value> {
         let candidates = found.get(&source).map_or(&[][..], Vec::as_slice);
         let reason = match candidates {
             [] => "No matching original in this folder",
-            _ if wanted[&source] != 1 => "Several edit files match the same original",
             [target] if photo::ext(Path::new(&from)) != photo::ext(target) => {
                 "File extension changed"
             }
-            [target] if !available(&dir, target, &old)? => {
+            [target] if !unclaimed(&dir, target, &old)? => {
                 "The matching photo already has edits or metadata"
             }
             [target] => {
-                matches.push(Match {
-                    from,
+                let side = within(&dir, &sidecar(target)?)?;
+                let mut pair = Match {
+                    from: from.clone(),
                     to: relative(target.strip_prefix(&dir)?)?,
                     versions,
-                    source,
+                    finish_archive: false,
                     revision,
-                });
+                    source,
+                };
+                let count = wanted[&pair.source];
+                if count == 2 && pair.interrupted(&dir, target)? {
+                    pair.finish_archive = true;
+                } else if count != 1 {
+                    skipped.push(
+                        json!({"from":from,"reason":"Several edit files match the same original"}),
+                    );
+                    continue;
+                } else if side.try_exists()? {
+                    skipped.push(json!({"from":from,"reason":"The matching photo already has edits or metadata"}));
+                    continue;
+                }
+                matches.push(pair);
                 continue;
             }
             _ => "Several photos have identical contents",
@@ -193,32 +233,59 @@ fn publish(dir: &Path, pair: &Match, old: &HashMap<String, Value>) -> Result<()>
     let dst = within(dir, &sidecar(&after)?)?;
     ensure!(
         !before.try_exists()?
-            && available(dir, &after, old)?
+            && unclaimed(dir, &after, old)?
             && digest(&after)? == pair.source
             && digest(&src)? == pair.revision,
         "Photo or edits changed since the preview"
     );
     let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
     fs::create_dir_all(&recovery)?;
-    // A private, unique directory prevents an archive collision. Publish and
-    // verify the new copy first. If archiving fails, both copies are retained.
+    let (marker, record) = pair.intent(dir)?;
+    if pair.finish_archive {
+        ensure!(
+            pair.interrupted(dir, &after)?,
+            "Recovery record or copied edits changed"
+        );
+    } else {
+        ensure!(!dst.try_exists()?, "Destination already exists");
+        if marker.try_exists()? {
+            ensure!(
+                read_json(&marker, 64 << 10)? == record,
+                "Unexpected recovery record"
+            );
+        } else {
+            write_json(&marker, &record, false)?;
+        }
+        ensure!(
+            copy_verified(&src, &dst, &pair.revision)?,
+            "Destination already exists"
+        );
+    }
+    // A private, unique directory prevents an archive collision. The marker
+    // makes the interval between publishing and archiving recoverable.
     let archive = tempfile::Builder::new()
         .prefix("reconnect-")
         .tempdir_in(recovery)?;
     ensure!(
-        copy_verified(&src, &dst, &pair.revision)?,
-        "Destination already exists"
-    );
-    ensure!(
-        !before.try_exists()? && digest(&src)? == pair.revision && digest(&dst)? == pair.revision,
+        !before.try_exists()?
+            && !after.is_symlink()
+            && digest(&after)? == pair.source
+            && !src.is_symlink()
+            && digest(&src)? == pair.revision
+            && !dst.is_symlink()
+            && digest(&dst)? == pair.revision,
         "Edit files changed during recovery"
     );
-    let backup = archive.keep().join(file_name(&src)?);
+    let archive = archive.keep();
+    let backup = archive.join(file_name(&src)?);
     fs::rename(&src, &backup)?;
     ensure!(
         digest(&backup)? == pair.revision,
         "Check archived edits in {}",
         backup.display()
     );
+    if read_json(&marker, 64 << 10).is_ok_and(|v| v == record) {
+        fs::rename(marker, archive.join("move.json"))?;
+    }
     Ok(())
 }
