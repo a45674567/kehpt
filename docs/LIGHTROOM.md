@@ -29,6 +29,7 @@ With the new project open, choose **☰ → Refresh from Lightroom** to read the
 | Action | Keys |
 | --- | --- |
 | Grid, loupe, compare, survey | G, E, C, N |
+| Actual pixels, return to Fit | Z, Esc |
 | Move between photos | Left and right arrows |
 | Pick, reject, clear flag | P, X, U |
 | Set or clear stars | 1–5, 0 |
@@ -40,6 +41,16 @@ With the new project open, choose **☰ → Refresh from Lightroom** to read the
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
 
 Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
+
+## Inspect focus at 1:1
+
+![Kehpt at actual pixel size with the navigator showing the crop on NASA photograph AS11-40-5875](native-detail.jpg)
+
+Double-click the area you want to check in **Loupe**, or press **Z** to start at the centre. In **1:1**, one photo pixel occupies one physical screen pixel. Drag the photo to pan. The white rectangle in the navigator shows the visible area. Click or drag in the navigator to move while using a brush, mask or repair tool. Use **Fit** or press **Z** again to return. **2×** enlarges the fitted preview for a quick look.
+
+Press **C** for **Compare**. In **1:1**, drag either photo to inspect the same relative position on both frames. Each frame keeps its own resolution, so a face may look larger on a higher-resolution camera. Use the arrow keys to keep checking that area through a burst. In Cull, choose **Pin as reference** to keep that frame on the left. Kehpt selects the next available frame on the right and skips the reference as you step through the others.
+
+The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders.
 
 ## Refine a preset in Develop
 

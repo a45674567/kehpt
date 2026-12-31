@@ -12,7 +12,7 @@ The [source build](#build-from-source) has a new native workspace. Open a photo 
 
 **Library → Cull → Develop → Deliver** keeps the same frame selected in one window. Press **P** to pick it, **1–5** to rate it and **D** to edit. The project travels with the folder. Changes save beside each photo.
 
-[Migration guide and shortcuts](docs/LIGHTROOM.md) · [Assisted culling](docs/LIGHTROOM.md#review-suggested-picks) · [RAW and white balance](docs/LIGHTROOM.md#set-white-balance-from-the-original) · [Colour and curves](docs/LIGHTROOM.md#refine-a-preset-in-develop) · [Masks and repairs](docs/LIGHTROOM.md#mask-and-repair-a-photo) · [Batch delivery and proof returns](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) · [What carries over](docs/LIGHTROOM.md#what-carries-over) · [Roadmap](ROADMAP.md)
+[Migration guide and shortcuts](docs/LIGHTROOM.md) · [Assisted culling](docs/LIGHTROOM.md#review-suggested-picks) · [1:1 inspection](docs/LIGHTROOM.md#inspect-focus-at-11) · [RAW and white balance](docs/LIGHTROOM.md#set-white-balance-from-the-original) · [Colour and curves](docs/LIGHTROOM.md#refine-a-preset-in-develop) · [Masks and repairs](docs/LIGHTROOM.md#mask-and-repair-a-photo) · [Batch delivery and proof returns](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) · [What carries over](docs/LIGHTROOM.md#what-carries-over) · [Roadmap](ROADMAP.md)
 
 **Preview on main.** Lightroom rendering is approximate. Check a backed-up shoot before switching. The RC 10 downloads below use the earlier interface.
 

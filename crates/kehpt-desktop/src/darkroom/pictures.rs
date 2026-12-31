@@ -355,7 +355,32 @@ impl Room {
             });
         });
     }
+    pub(super) fn detail_navigator(&mut self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 108.), Sense::hover());
+        ui.painter().rect_filled(rect, 3., Color32::from_gray(23));
+        let i = self.active;
+        let placement = if self.view == View::Loupe {
+            Placement::ActiveStrip
+        } else {
+            Placement::Grid
+        };
+        if let Some(target) = self.pictures.image(
+            ui,
+            &self.root,
+            i,
+            &self.photos[i],
+            rect.shrink(3.),
+            placement,
+            false,
+            None,
+        ) {
+            self.detail.navigator(ui, target);
+        }
+        ui.weak("1:1   ·   Drag above to move");
+    }
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
+        self.detail.sync(self.view, self.visible.is_empty());
+        let actual = self.detail.enabled;
         if self.visible.is_empty() {
             ui.centered_and_justified(|ui| {
                 ui.label(if self.photos.is_empty() {
@@ -403,11 +428,7 @@ impl Room {
             .position(|i| *i == self.active)
             .unwrap_or_default();
         let ids = match self.view {
-            View::Compare => vec![
-                self.reference
-                    .unwrap_or(self.visible[(pos + 1) % self.visible.len()]),
-                self.active,
-            ],
+            View::Compare => self.comparison(pos),
             View::Survey => self
                 .visible
                 .iter()
@@ -419,6 +440,10 @@ impl Room {
             _ => vec![self.active],
         };
         let area = ui.available_rect_before_wrap();
+        let paired = self.view == View::Compare && ids.len() == 2;
+        if !paired && actual {
+            self.detail.single();
+        }
         let cols = ids.len().min(2);
         let size = vec2(
             area.width() / cols as f32,
@@ -435,7 +460,7 @@ impl Room {
                 && !self.before
                 && self.local.drawing(i)
                 && self.photos[i]["legacy"] != true;
-            let sense = if editing {
+            let sense = if editing || actual {
                 Sense::click_and_drag()
             } else {
                 Sense::click()
@@ -454,8 +479,15 @@ impl Room {
                 picture.center() + (picture.center() - anchor) * (zoom - 1.),
                 picture.size() * zoom,
             );
+            let mut displayed = None;
             ui.scope(|ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(picture));
+                if actual {
+                    // Keep the active photo in slot zero across Loupe and Compare.
+                    let pane = usize::from(paired && n == 0);
+                    self.detail_view(ui, pane, i, picture, &rsp, editing);
+                    return;
+                }
                 let overlay = if editing {
                     self.local.overlay(&self.photos[i]["settings"])
                 } else {
@@ -471,6 +503,7 @@ impl Room {
                     before,
                     overlay,
                 ) {
+                    displayed = Some(target);
                     if editing {
                         self.on_photo(ui, target, &rsp);
                     }
@@ -480,7 +513,13 @@ impl Room {
             let caption = format!(
                 "{}     ·     {}",
                 base(string(v, "path")),
-                if before { "Before" } else { string(v, "name") }
+                if before {
+                    "Before"
+                } else if paired && n == 0 && self.reference == Some(i) {
+                    "Reference"
+                } else {
+                    string(v, "name")
+                }
             );
             ui.painter().text(
                 rect.center_bottom(),
@@ -493,7 +532,16 @@ impl Room {
                 continue;
             }
             if rsp.double_clicked() {
-                self.zoom = if self.zoom > 1. { 1. } else { 2. };
+                if !actual && self.view != View::Survey {
+                    let centre = displayed
+                        .zip(rsp.interact_pointer_pos())
+                        .filter(|(r, p)| r.contains(*p))
+                        .map(|(r, p)| (p - r.min) / r.size());
+                    self.detail.toggle(centre);
+                    self.zoom = 1.;
+                } else if !actual {
+                    self.zoom = if self.zoom > 1. { 1. } else { 2. };
+                }
             } else if rsp.clicked() {
                 self.select(i)
             }

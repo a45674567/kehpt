@@ -637,11 +637,18 @@ fn imported_mixer_and_point_curves_survive_portable_edits_and_export() {
 }
 
 fn preview(d: &Path, row: &Value, args: &[&str]) -> image::RgbImage {
+    let mut flags = vec!["--edge", "128"];
+    flags.extend_from_slice(args);
+    image::load_from_memory(&pixels(d, row, "preview", &flags))
+        .unwrap()
+        .into_rgb8()
+}
+fn pixels(d: &Path, row: &Value, sub: &str, args: &[&str]) -> Vec<u8> {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"))
         .current_dir(d)
         .env("HOME", d)
         .env("USERPROFILE", d)
-        .args(["project", "preview", "photos", "--edge", "128"])
+        .args(["project", sub, "photos"])
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -659,7 +666,49 @@ fn preview(d: &Path, row: &Value, args: &[&str]) -> image::RgbImage {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    image::load_from_memory(&out.stdout).unwrap().into_rgb8()
+    out.stdout
+}
+#[test]
+fn detail_pixels_match_the_entire_delivery_before_jpeg_encoding() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let path = d.join("photos/texture.tif");
+    let source = image::RgbImage::from_fn(1801, 253, |x, y| {
+        image::Rgb([
+            (x % 255) as u8,
+            (y % 255) as u8,
+            if x % 2 == 0 { 10 } else { 240 },
+        ])
+    });
+    source.save(&path).unwrap();
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let before = pixels(d, &row, "detail", &[]);
+    assert_eq!(&before[..4], b"KHP1");
+    assert_eq!(&before[4..8], &1801_u32.to_le_bytes());
+    assert_eq!(&before[8..12], &253_u32.to_le_bytes());
+    assert_eq!(&before[12..], source.as_raw());
+    row["settings"] = json!({"linear":{"tint":-4,"rolloff":71},"contrast":1.2,"grain":38,"gradients":[{"shape":"linear","start":[0.2,0.5],"end":[0.5,0.5],"invert":false,"feather":100,"exposure":1.0,"saturation":0}],
+        "spots":[{"mode":"clone","x":0.58,"y":0.5,"source_x":0.78,"source_y":0.5,"radius":0.08,"opacity":1.0}]});
+    let rgb = pixels(d, &row, "detail", &[]);
+    let overlay = pixels(d, &row, "detail", &["--overlay", "0"]);
+    assert_ne!(rgb, overlay);
+    assert_ne!(rgb, before);
+    invoke(d, &["export", "photos", "export.jpg"], Some(&row), true);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 93)
+        .encode(&rgb[12..], 1801, 253, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    assert_eq!(jpeg, fs::read(d.join("export.jpg")).unwrap());
+    assert!(!d.join("photos/texture.tif.kehpt.json").exists());
+    invoke(
+        d,
+        &["detail", "photos", "--overlay", "1"],
+        Some(&row),
+        false,
+    );
+    row["source"] = json!("outdated");
+    invoke(d, &["detail", "photos"], Some(&row), false);
 }
 #[test]
 fn portable_masks_and_repairs_render_in_previews_exports_and_proof_returns() {

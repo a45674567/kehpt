@@ -39,6 +39,13 @@ impl Room {
         if self.module == Module::Develop && consume(Key::O) {
             self.local.toggle_overlay();
         }
+        if consume(Key::Z) {
+            if self.view != View::Compare {
+                self.view = View::Loupe;
+            }
+            self.zoom = 1.;
+            self.detail.toggle(None);
+        }
         if consume(Key::D) {
             self.select_module(Module::Develop)
         }
@@ -108,6 +115,7 @@ impl Room {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.lightbox));
         }
         if consume(Key::Escape) {
+            self.detail = Default::default();
             self.local.reset();
             self.hidden = false;
             self.zoom = 1.;
@@ -511,10 +519,14 @@ impl Room {
             return;
         }
         let i = self.active;
-        let v = &self.photos[i];
         if self.module != Module::Deliver {
-            self.pictures.histogram(ui, i);
+            if self.detail.enabled && matches!(self.view, View::Loupe | View::Compare) {
+                self.detail_navigator(ui);
+            } else {
+                self.pictures.histogram(ui, i);
+            }
         }
+        let v = &self.photos[i];
         ui.horizontal_wrapped(|ui| {
             ui.strong(base(string(v, "path")));
             ui.weak(string(v, "name"));
@@ -577,8 +589,7 @@ impl Room {
                 section(ui, "Culling");
                 ui.checkbox(&mut self.auto, "Advance after rating");
                 if ui.button("Pin as reference").clicked() {
-                    self.reference = Some(i);
-                    self.view = View::Compare;
+                    self.pin_reference();
                 }
                 if self.reference.is_some() && ui.button("Clear reference").clicked() {
                     self.reference = None;
@@ -815,10 +826,30 @@ impl Room {
                     .on_hover_text("Thumbnail size");
             } else {
                 ui.toggle_value(&mut self.before, "Before");
-                if ui.selectable_label(self.zoom <= 1., "Fit").clicked() {
+                if ui
+                    .selectable_label(!self.detail.enabled && self.zoom <= 1., "Fit")
+                    .clicked()
+                {
+                    self.detail = Default::default();
                     self.zoom = 1.;
                 }
-                if ui.selectable_label(self.zoom > 1., "2×").clicked() {
+                if self.view != View::Survey
+                    && ui
+                        .selectable_label(self.detail.enabled, "1:1")
+                        .on_hover_text(
+                            "Actual pixels · Z. Drag to pan or use the navigator in the inspector.",
+                        )
+                        .clicked()
+                {
+                    self.detail.toggle(None);
+                    self.zoom = 1.;
+                }
+                if ui
+                    .selectable_label(!self.detail.enabled && self.zoom > 1., "2×")
+                    .on_hover_text("Enlarge the fitted preview")
+                    .clicked()
+                {
+                    self.detail = Default::default();
                     self.zoom = 2.;
                 }
             }

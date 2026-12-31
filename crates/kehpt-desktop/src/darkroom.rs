@@ -5,6 +5,7 @@ mod automatic;
 mod balance;
 mod colour;
 mod delivery;
+mod detail;
 mod local;
 mod panels;
 mod pictures;
@@ -113,6 +114,7 @@ pub(super) struct Room {
     last_change: Option<Instant>,
     blocked: bool,
     pictures: pictures::Cache,
+    detail: detail::Detail,
     zoom: f32,
     before: bool,
     cell: f32,
@@ -295,6 +297,7 @@ impl Room {
         }
         self.info = info;
         self.pictures = Default::default();
+        self.detail = Default::default();
         self.active = 0;
         self.reference = None;
         self.changes.clear();
@@ -456,9 +459,36 @@ impl Room {
         self.scroll = true;
         self.grid_scroll = true;
     }
+    fn pin_reference(&mut self) {
+        self.reference = Some(self.active);
+        self.view = View::Compare;
+        if let Some(pos) = self.visible.iter().position(|&i| i == self.active) {
+            self.select(self.visible[(pos + 1) % self.visible.len()]);
+        }
+    }
+    fn comparison(&self, pos: usize) -> Vec<usize> {
+        let reference = self
+            .reference
+            .unwrap_or_else(|| self.visible[(pos + 1) % self.visible.len()]);
+        if reference == self.active {
+            vec![self.active]
+        } else {
+            vec![reference, self.active]
+        }
+    }
     fn step(&mut self, delta: isize) {
         if let Some(pos) = self.visible.iter().position(|&i| i == self.active) {
-            self.select(self.visible[pos.saturating_add_signed(delta).min(self.visible.len() - 1)]);
+            let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
+            if self.view == View::Compare && Some(self.visible[next]) == self.reference {
+                let Some(candidate) = next
+                    .checked_add_signed(delta)
+                    .filter(|&n| n < self.visible.len())
+                else {
+                    return;
+                };
+                next = candidate;
+            }
+            self.select(self.visible[next]);
         }
     }
     fn dirty(&mut self) {
@@ -542,6 +572,23 @@ mod tests {
         };
         room.filter();
         room
+    }
+    #[test]
+    fn compare_keeps_a_distinct_pinned_reference() {
+        let mut r = room();
+        r.select(1);
+        r.pin_reference();
+        assert_eq!(r.comparison(2), [1, 2]);
+        r.step(-1);
+        assert_eq!(r.comparison(0), [1, 0]);
+        r.step(1);
+        assert_eq!(r.active, 2);
+        r.pin_reference();
+        assert_eq!(r.comparison(0), [2, 0]);
+        r.visible = vec![2];
+        r.select(2);
+        assert_eq!(r.comparison(0), [2]);
+        assert!(r.pending.is_empty());
     }
     #[test]
     fn modules_keep_the_selection_and_queue_the_correct_version() {

@@ -52,6 +52,13 @@ enum Action {
     Deliver(deliver::Options),
     /// Read a photo version on stdin and write a new JPEG.
     Export { folder: PathBuf, output: PathBuf },
+    /// Stream uncompressed display pixels to the desktop's private scratch file.
+    #[command(hide = true)]
+    Detail {
+        folder: PathBuf,
+        #[arg(long)]
+        overlay: Option<usize>,
+    },
     #[command(hide = true)]
     Preview {
         folder: PathBuf,
@@ -72,6 +79,16 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save { folder } => save(&root(&folder)?, input()?),
+        Action::Detail { folder, overlay } => {
+            let frame = render_pixels(&root(&folder)?, &input()?, None, overlay)?;
+            let mut stream = std::io::stdout().lock();
+            stream.write_all(b"KHP1")?;
+            stream.write_all(&frame.width().to_le_bytes())?;
+            stream.write_all(&frame.height().to_le_bytes())?;
+            stream.write_all(frame.as_raw())?;
+            stream.flush()?;
+            Ok(Value::Null)
+        }
         Action::Preview {
             folder,
             edge,
@@ -156,6 +173,32 @@ fn render_version(
     delivery_edge: Option<u32>,
     overlay: Option<usize>,
 ) -> Result<Vec<u8>> {
+    if let Some(n) = edge {
+        // Neutral grid cells can use the cached JPEG directly.
+        if overlay.is_none() && row["settings"].as_object().is_some_and(|s| s.is_empty()) {
+            let path = photo::thumbnail(&original(dir, row)?, &home()?.join("darkroom"), n, None)?;
+            return Ok(fs::read(path)?);
+        }
+    }
+    let image = render_pixels(dir, row, edge, overlay)?;
+    if edge.is_some() {
+        return photo::jpeg(&image, 90);
+    }
+    let image = match delivery_edge {
+        Some(max) => photo::resize(image, max),
+        None => image,
+    };
+    photo::delivery_jpeg(&image)
+}
+
+// At native resolution apply spatial edits and global contrast to the full
+// frame first. Cropping before these operations changes the visible result.
+fn render_pixels(
+    dir: &Path,
+    row: &Value,
+    edge: Option<u32>,
+    overlay: Option<usize>,
+) -> Result<image::RgbImage> {
     let path = original(dir, row)?;
     let before = stamp(&path)?;
     if edge.is_none() {
@@ -179,16 +222,9 @@ fn render_version(
     let mut recipe = settings(&row["settings"])?;
     masks::load(dir, &mut recipe.masks)?;
     ensure!(
-        overlay.is_none_or(|i| edge.is_some() && i < recipe.masks.len()),
+        overlay.is_none_or(|i| i < recipe.masks.len()),
         "Choose a mask to preview"
     );
-    if let Some(n) = edge {
-        // Neutral grid cells can use the cached JPEG directly.
-        if row["settings"].as_object().is_some_and(|s| s.is_empty()) {
-            let path = photo::thumbnail(&path, &home()?.join("darkroom"), n, None)?;
-            return Ok(fs::read(path)?);
-        }
-    }
     let mut image = if let Some(linear) = &recipe.linear {
         let ev = number(&recipe.global["exposure"]) as f32;
         recipe.global["exposure"] = json!(0.);
@@ -222,13 +258,8 @@ fn render_version(
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {
         check()?;
-        if let Some(max) = delivery_edge {
-            image = photo::resize(image, max);
-        }
-        photo::delivery_jpeg(&image)
-    } else {
-        photo::jpeg(&image, 90)
     }
+    Ok(image)
 }
 fn initial() -> Value {
     json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})
