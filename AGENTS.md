@@ -19,7 +19,7 @@ and [gtk](https://lobehub.com/skills/iannelsondev-adc-gtk/skill.md) with GTK 4 a
 Apply the same interaction patterns in egui and HTML. Check compact and wide
 windows, keyboard navigation, light and dark modes, and increased contrast.
 
-Run `python3 tools/install-ui-skills.py` to verify and install the four
+Run `python3 script/install-ui-skills.py` to verify and install the four
 reviewed Markdown files locally. The first is a registry snapshot of
 mhagrelius/dotfiles. The fourth is the published 1.0.1 guide, excluding
 marketplace registration. The original GitHub paths for those two returned

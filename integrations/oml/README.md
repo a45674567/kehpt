@@ -1,6 +1,6 @@
 # Export a gathered Kehpt album
 
-For the embedded package, use the [new native workflow](../../docs/OML-HANDOVER.md). This developer prototype reads the [native gather receipt](../../crates/kehpt/src/transfer.rs) produced by [the album command](../../crates/kehpt/src/library.rs). It exports a detached **file inventory**. Media stay where Kehpt gathered them. Run on Linux with Python 3.10+ from the repository root. Use a trusted local receipt and stable directories. Never accept a receipt from a remote client.
+For the embedded package, use the [new native workflow](../../docs/oml/OML-HANDOVER.md). This developer prototype reads the [native gather receipt](../../crates/desktop/kehpt/src/transfer.rs) produced by [the album command](../../crates/desktop/kehpt/src/library.rs). It exports a detached **file inventory**. Media stay where Kehpt gathered them. Run on Linux with Python 3.10+ from the repository root. Use a trusted local receipt and stable directories. Never accept a receipt from a remote client.
 
 ## Sender
 

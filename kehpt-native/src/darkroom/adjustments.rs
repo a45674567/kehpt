@@ -1,0 +1,316 @@
+//! Develop sections and shared numeric adjustment controls.
+use super::*;
+use egui::{vec2, Align, Button, Layout};
+use icons::Icon;
+fn fold(ui: &mut Ui, title: &str, nested: bool, body: impl FnOnce(&mut Ui)) {
+    let id = ui.make_persistent_id(("develop", title));
+    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+        ui.ctx(),
+        id,
+        matches!(title, "Light" | "Effects"),
+    );
+    let (r, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), if nested { 30. } else { 38. }),
+        egui::Sense::click(),
+    );
+    if response.clicked() {
+        state.toggle(ui);
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::CollapsingHeader,
+            true,
+            state.is_open(),
+            title,
+        )
+    });
+    let p = ui.painter();
+    if nested || response.hovered() || response.has_focus() {
+        p.rect_filled(
+            r.expand2(vec2(5., 0.)),
+            4.,
+            if response.hovered() || response.has_focus() {
+                ui.visuals().widgets.active.bg_fill
+            } else {
+                theme::raised(ui)
+            },
+        );
+    }
+    if nested {
+        icons::paint(
+            p,
+            egui::Rect::from_center_size(r.left_center() + vec2(10., 0.), vec2(19., 19.)),
+            Icon::Curve,
+            theme::sub(ui),
+        );
+    } else {
+        p.hline(r.expand(22.).x_range(), r.top(), (1., theme::raised(ui)));
+    }
+    let arrow = r.left_center() + vec2(if nested { r.width() - 9. } else { 6. }, 0.);
+    let points = if state.is_open() {
+        [(-4., -2.), (0., 2.), (4., -2.)]
+    } else {
+        [(-2., -4.), (2., 0.), (-2., 4.)]
+    };
+    p.add(egui::Shape::line(
+        points
+            .into_iter()
+            .map(|(x, y)| arrow + vec2(x, y))
+            .collect(),
+        (1.2, theme::sub(ui)),
+    ));
+    p.text(
+        r.left_center() + vec2(if nested { 29. } else { 20. }, 0.),
+        egui::Align2::LEFT_CENTER,
+        title,
+        theme::bold(if nested { 13. } else { 14. }),
+        theme::paper(ui),
+    );
+    state.show_body_unindented(ui, body);
+}
+impl Room {
+    pub(super) fn adjustments(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().interact_size.y = 22.;
+        ui.spacing_mut().button_padding = vec2(6., 3.);
+        ui.spacing_mut().item_spacing = vec2(5., 5.);
+        let mut settings = self.photos[self.active]["settings"].clone();
+        ui.add_space(10.);
+        ui.label(RichText::new("Edit").font(theme::bold(16.)));
+        ui.horizontal(|ui| {
+            for (title, redo) in [("Undo", false), ("Redo", true)] {
+                let available = if redo { &self.redo } else { &self.changes };
+                if ui
+                    .add_enabled(
+                        available.iter().any(|(i, _)| *i == self.active),
+                        Button::new(RichText::new(title).font(theme::bold(11.))),
+                    )
+                    .clicked()
+                {
+                    self.undo(redo);
+                    settings = self.photos[self.active]["settings"].clone();
+                }
+            }
+            let mono = settings["look"] == "mono";
+            if ui
+                .add(Button::new(RichText::new("B&W").font(theme::bold(11.))).selected(mono))
+                .clicked()
+            {
+                settings["look"] = json!(if mono { "neutral" } else { "mono" });
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .button(RichText::new("Reset").font(theme::bold(11.)))
+                    .clicked()
+                {
+                    settings = json!({})
+                }
+            });
+        });
+        ui.add_space(6.);
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Profile").color(theme::sub(ui)));
+            let look = settings["look"].as_str().unwrap_or("neutral").to_owned();
+            let options = [("neutral", "Colour"), ("warm", "Warm"), ("mono", "B&W")];
+            egui::ComboBox::from_id_salt("profile")
+                .width(95.)
+                .selected_text(
+                    options
+                        .iter()
+                        .find(|(key, _)| *key == look)
+                        .map_or(look.as_str(), |(_, name)| *name),
+                )
+                .show_ui(ui, |ui| {
+                    for (key, name) in options {
+                        if ui.selectable_label(key == look, name).clicked() {
+                            settings["look"] = json!(key);
+                        }
+                    }
+                });
+        });
+        ui.add_space(4.);
+        for (title, controls) in [
+            (
+                "Light",
+                &[
+                    ("exposure", "Exposure", -4., 4.),
+                    ("contrast", "Contrast", 0., 2.),
+                    ("highlights", "Highlights", -100., 100.),
+                    ("shadows", "Shadows", -100., 100.),
+                    ("lights", "Lights", -100., 100.),
+                    ("darks", "Darks", -100., 100.),
+                ][..],
+            ),
+            (
+                "Colour",
+                &[
+                    ("vibrance", "Vibrance", -100., 100.),
+                    ("saturation", "Saturation", 0., 2.),
+                ][..],
+            ),
+            (
+                "Effects",
+                &[
+                    ("vignette", "Vignette", -100., 100.),
+                    ("midpoint", "Midpoint", 0., 100.),
+                    ("feather", "Feather", 0., 100.),
+                    ("roundness", "Roundness", -100., 100.),
+                    ("protect", "Protect", 0., 100.),
+                    ("grain", "Grain", 0., 100.),
+                    ("grain_size", "Size", 0., 100.),
+                    ("roughness", "Roughness", 0., 100.),
+                ][..],
+            ),
+        ] {
+            fold(ui, title, false, |ui| {
+                if title == "Colour" {
+                    self.balance_panel(ui, &mut settings);
+                }
+                for &(key, name, low, high) in controls {
+                    self.adjustment(ui, &mut settings, key, name, low, high);
+                }
+                if title == "Light" {
+                    ui.add_space(4.);
+                    fold(ui, "Curve", true, |ui| self.colour.curve(ui, &mut settings));
+                }
+                if title == "Colour" {
+                    self.colour_controls(ui, &mut settings);
+                }
+                ui.add_space(6.);
+            });
+        }
+        self.adjust(settings);
+    }
+    pub(super) fn adjustment(
+        &self,
+        ui: &mut Ui,
+        settings: &mut Value,
+        key: &str,
+        name: &str,
+        low: f64,
+        high: f64,
+    ) {
+        let default = self.info["defaults"][key].as_f64().unwrap_or_default();
+        Self::slider(ui, settings, key, name, low..=high, default);
+    }
+    pub(super) fn slider(
+        ui: &mut Ui,
+        settings: &mut Value,
+        key: &str,
+        name: &str,
+        range: std::ops::RangeInclusive<f64>,
+        default: f64,
+    ) {
+        let (low, high) = range.into_inner();
+        let prior = settings[key].as_f64().unwrap_or(default);
+        let mut value = prior;
+        let step = if high <= 4. { 0.01 } else { 1. };
+        let mut changed = false;
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.;
+            ui.spacing_mut().interact_size.y = 20.;
+            ui.spacing_mut().button_padding = vec2(2., 1.);
+            ui.horizontal(|ui| {
+                let label = ui
+                    .add(
+                        egui::Label::new(RichText::new(name).size(12.5))
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_text("Double-click to reset");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let w = &mut ui.visuals_mut().widgets.inactive;
+                    w.weak_bg_fill = Color32::TRANSPARENT;
+                    w.bg_stroke = egui::Stroke::NONE;
+                    let number = ui.add(
+                        egui::DragValue::new(&mut value)
+                            .speed(step)
+                            .range(low..=high)
+                            .clamp_existing_to_range(false)
+                            .fixed_decimals(if step < 1. { 2 } else { 0 })
+                            .custom_formatter(move |n, _| {
+                                let precision = if step < 1. { 2 } else { 0 };
+                                if n > 0. && low < 0. {
+                                    format!("+{n:.precision$}")
+                                } else {
+                                    format!("{n:.precision$}")
+                                }
+                            }),
+                    );
+                    changed = number.changed();
+                });
+                if label.double_clicked() {
+                    value = default;
+                    changed = true;
+                }
+            });
+            // Preserve egui's keyboard and pointer handling under the thin custom track.
+            let slider = ui
+                .scope(|ui| {
+                    ui.set_opacity(0.);
+                    ui.spacing_mut().slider_width = ui.available_width();
+                    ui.add(
+                        egui::Slider::new(&mut value, low..=high)
+                            .clamping(egui::SliderClamping::Edits)
+                            .step_by(step)
+                            .show_value(false),
+                    )
+                })
+                .inner;
+            changed |= slider.changed();
+            if slider.double_clicked() {
+                value = default;
+                changed = true;
+            }
+            let r = slider.rect;
+            let x = egui::lerp(
+                r.shrink2(vec2(r.height() / 2.5, 0.)).x_range(),
+                ((value - low) / (high - low)).clamp(0., 1.) as f32,
+            );
+            let active = slider.hovered() || slider.has_focus() || slider.dragged();
+            let ink = if active { accent(ui) } else { theme::sub(ui) };
+            ui.painter()
+                .hline(r.x_range(), r.center().y, (1.5, ink.gamma_multiply(0.48)));
+            ui.painter().circle(
+                egui::pos2(x, r.center().y),
+                if active { 8.5 } else { 7.5 },
+                theme::bg(ui),
+                (1.65, ink),
+            );
+        });
+        // Egui may round while laying out a stepped slider. A passive
+        // visit to Develop must never dirty a Lightroom version.
+        let rounded = (value / step).round() * step;
+        if changed && (rounded - prior).abs() > 1e-8 {
+            settings[key] = if step == 1. {
+                json!(rounded as i64)
+            } else {
+                json!((rounded * 100.).round() / 100.)
+            };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn showing_develop_does_not_save_a_spurious_edit() {
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106});
+        let mut room = Room {
+            photos: vec![json!({"settings":settings})],
+            ..Default::default()
+        };
+        for _ in 0..3 {
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(260.);
+                    room.adjustments(ui);
+                });
+            });
+        }
+        assert_eq!(room.photos[0]["settings"], settings);
+        assert!(room.pending.is_empty());
+    }
+}

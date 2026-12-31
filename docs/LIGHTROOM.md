@@ -8,7 +8,7 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 
 **Moving from Lightroom Classic?**
 
-1. Close Lightroom. Choose **Continue from Lightroom Classic** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
+1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
 2. Keep installed presets selected to take them with you. Add a custom preset directory if needed. **Check migration** reads a private snapshot and lists file counts, size, missing originals, unsupported files and edits to check. Allow extra disk space for metadata, future changes and previews.
 3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
 4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you stop, select the same catalog and **Resume an interrupted migration** with the existing destination and the same preset choices.

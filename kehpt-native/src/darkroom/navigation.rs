@@ -1,0 +1,506 @@
+//! Keyboard shortcuts, project menu, search and photo controls.
+use super::*;
+use egui::{vec2, Align, Button, Frame, Layout, Margin};
+use icons::{button, Icon};
+use panels::surfaces;
+fn tab(ui: &mut Ui, title: &str, on: bool) -> bool {
+    let fg = if on { accent(ui) } else { theme::sub(ui) };
+    ui.add(
+        Button::new(RichText::new(title).font(theme::bold(12.)).color(fg))
+            .frame(on)
+            .fill(if on {
+                ui.visuals().widgets.active.bg_fill
+            } else {
+                Color32::TRANSPARENT
+            })
+            .stroke(egui::Stroke::NONE),
+    )
+    .clicked()
+}
+impl Room {
+    pub(super) fn shortcuts(&mut self, ctx: &Context) {
+        if ctx.wants_keyboard_input() || self.migration.open || self.visible.is_empty() {
+            return;
+        }
+        let consume = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
+            self.undo(false)
+        }
+        if ctx
+            .input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z))
+        {
+            self.undo(true)
+        }
+        if self.module == Module::Develop && consume(Key::O) {
+            self.local.toggle_overlay();
+        }
+        if consume(Key::Z) {
+            if self.view != View::Compare {
+                self.view = View::Loupe;
+            }
+            self.zoom = 1.;
+            self.detail.toggle(None);
+        }
+        if consume(Key::D) {
+            self.select_module(Module::Develop)
+        }
+        if consume(Key::G) {
+            self.select_module(Module::Library)
+        }
+        if consume(Key::E) {
+            self.view = View::Loupe;
+        }
+        if consume(Key::N) {
+            self.view = View::Survey
+        }
+        if consume(Key::C) {
+            self.view = View::Compare
+        }
+        if consume(Key::ArrowRight) {
+            self.step(1)
+        }
+        if consume(Key::ArrowLeft) {
+            self.step(-1)
+        }
+        if consume(Key::P) {
+            self.decision("flag", json!(1))
+        }
+        if consume(Key::X) {
+            self.decision("flag", json!(-1))
+        }
+        if consume(Key::U) {
+            self.decision("flag", json!(0))
+        }
+        for (n, k) in [
+            Key::Num0,
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+            Key::Num8,
+            Key::Num9,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if consume(k) {
+                if n <= 5 {
+                    self.decision("star", json!(n))
+                } else {
+                    self.decision("label", json!(["Red", "Yellow", "Green", "Blue"][n - 6]))
+                }
+            }
+        }
+        if consume(Key::Backslash) || consume(Key::Y) {
+            self.before = !self.before;
+            self.view = View::Loupe;
+        }
+        if consume(Key::Tab) {
+            if self.left || self.right {
+                self.left = false;
+                self.right = false;
+            } else {
+                self.left = matches!(self.module, Module::Library | Module::Cull);
+                self.right = self.module != Module::Library;
+            }
+        }
+        if consume(Key::L) || ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, Key::Tab)) {
+            self.hidden = !self.hidden
+        }
+        if consume(Key::F) {
+            self.lightbox = !self.lightbox;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.lightbox));
+        }
+        if consume(Key::Escape) {
+            self.detail = Default::default();
+            self.local.reset();
+            self.hidden = false;
+            self.zoom = 1.;
+            self.before = false;
+            if self.lightbox {
+                self.lightbox = false;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            }
+        }
+    }
+    pub(super) fn header(&mut self, ui: &mut Ui, card: bool) {
+        let ctx = ui.ctx().clone();
+        let compact = ui.available_width() < 840.;
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            ui.spacing_mut().interact_size.y = 26.;
+            ui.spacing_mut().button_padding = vec2(8., 4.);
+            ui.menu_button("☰", |ui| {
+                ui.spacing_mut().button_padding = vec2(7., 3.);
+                ui.spacing_mut().interact_size.y = 23.;
+                ui.spacing_mut().item_spacing.y = 3.;
+                ui.add_enabled_ui(self.ready(), |ui| {
+                    if ui.button("Open Folder…").clicked() {
+                        self.choose_folder(&ctx);
+                        ui.close_menu()
+                    }
+                    if !self.recent.is_empty() {
+                        ui.menu_button("Open Recent", |ui| {
+                            for path in self.recent.clone() {
+                                if ui.button(base(&path)).on_hover_text(&path).clicked() {
+                                    self.open(&ctx, path);
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    }
+                    if ui.button("Continue from Lightroom…").clicked() {
+                        self.choose_catalog();
+                        ui.close_menu()
+                    }
+                    if self.info["project"]["catalog"].is_string()
+                        && ui.button("Refresh from Lightroom…").clicked()
+                    {
+                        self.migration = Migration {
+                            open: true,
+                            refresh: true,
+                            path: string(&self.info["project"], "catalog").to_owned(),
+                            destination: self.root.clone(),
+                            ..Default::default()
+                        };
+                        ui.close_menu()
+                    }
+                    if !self.root.is_empty() && ui.button("Reload from Folder").clicked() {
+                        self.open(&ctx, self.root.clone());
+                        ui.close_menu()
+                    }
+                    if ui.button("Import from Card…").clicked() {
+                        self.tools_page = Some(3);
+                        ui.close_menu()
+                    }
+                    ui.separator();
+                    ui.menu_button("More tools", |ui| {
+                        for (title, page) in [
+                            ("AI Culling", 0),
+                            ("Classic Review and Studio", 1),
+                            ("Proofs, Film and Batch Delivery", 2),
+                            ("Drive Search and Indexing", 4),
+                            ("Reconnect Files", 5),
+                        ] {
+                            if ui.button(title).clicked() {
+                                self.tools_page = Some(page);
+                                ui.close_menu()
+                            }
+                        }
+                    });
+                });
+                ui.separator();
+                egui::widgets::global_theme_preference_buttons(ui);
+                if ui.checkbox(&mut self.high, "High contrast").changed() {
+                    theme::appearance(&ctx, self.high)
+                }
+                if ui.checkbox(&mut self.left, "Show sources").changed()
+                    && self.left
+                    && ctx.screen_rect().width() < 980.
+                {
+                    self.right = false;
+                }
+                if ui.checkbox(&mut self.right, "Show inspector").changed()
+                    && self.right
+                    && ctx.screen_rect().width() < 980.
+                {
+                    self.left = false;
+                }
+                if !self.root.is_empty() && ui.button("Lights out   L").clicked() {
+                    self.hidden = true;
+                    ui.close_menu()
+                }
+            });
+            if card && self.ready() && ui.button("Card detected").clicked() {
+                self.tools_page = Some(3);
+            }
+            if self.root.is_empty() || self.migration.open {
+                ui.label(RichText::new("Kehpt").font(theme::bold(15.)));
+                return;
+            }
+            if button(ui, Icon::Sidebar, "Toggle sidebar", self.left, 28.) {
+                self.left = !self.left;
+                if self.left && ctx.screen_rect().width() < 980. {
+                    self.right = false;
+                }
+            }
+            if !compact {
+                ui.add_enabled_ui(self.changes.iter().any(|(i, _)| *i == self.active), |ui| {
+                    if button(ui, Icon::Back, "Undo", false, 28.) {
+                        self.undo(false)
+                    }
+                });
+                ui.add_enabled_ui(self.redo.iter().any(|(i, _)| *i == self.active), |ui| {
+                    if button(ui, Icon::Forward, "Redo", false, 28.) {
+                        self.undo(true)
+                    }
+                });
+            }
+            if ui.available_width() > 880. {
+                ui.add_space(10.);
+                ui.add_sized(
+                    [115., 23.],
+                    egui::Label::new(RichText::new(base(&self.root)).color(theme::sub(ui)))
+                        .truncate(),
+                )
+                .on_hover_text(&self.root);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if button(
+                    ui,
+                    Icon::Share,
+                    "Deliver",
+                    self.module == Module::Deliver && !self.info_open,
+                    28.,
+                ) {
+                    self.select_module(Module::Deliver);
+                }
+                for (m, name) in [
+                    (Module::Develop, "Develop"),
+                    (Module::Cull, "Cull"),
+                    (Module::Library, "Library"),
+                ] {
+                    if tab(ui, name, self.module == m) {
+                        self.select_module(m);
+                    }
+                }
+                let avail = ui.available_rect_before_wrap();
+                let width = (ctx.screen_rect().width() * 0.4).min(avail.width() - 48.);
+                if width > 70. {
+                    let pad = (avail.right() - ctx.screen_rect().center().x - width / 2. - 34.)
+                        .max(0.)
+                        .min(avail.width() - width - 38.);
+                    ui.add_space(pad);
+                    let filter = ui
+                        .menu_button(
+                            if self.min_star == 0 {
+                                "  ".to_owned()
+                            } else {
+                                format!("{} ★", self.min_star)
+                            },
+                            |ui| {
+                                ui.set_min_width(128.);
+                                for n in 0..=5 {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.min_star,
+                                            n,
+                                            if n == 0 {
+                                                "All ratings".to_owned()
+                                            } else {
+                                                format!("{n} ★ and up")
+                                            },
+                                        )
+                                        .clicked()
+                                    {
+                                        self.filter();
+                                        ui.close_menu();
+                                    }
+                                }
+                            },
+                        )
+                        .response
+                        .on_hover_text("Filter by rating");
+                    if self.min_star == 0 {
+                        icons::paint(
+                            ui.painter(),
+                            filter.rect.shrink(3.),
+                            Icon::Filter,
+                            theme::sub(ui),
+                        );
+                    }
+                    let width = width.min(ui.available_width() - 4.);
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 28.),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            let rect = ui.max_rect();
+                            ui.painter().rect(
+                                rect,
+                                4.,
+                                theme::raised(ui),
+                                (1., theme::line(ui)),
+                                egui::StrokeKind::Inside,
+                            );
+                            ui.add_space(8.);
+                            let edit = ui.add(
+                                egui::TextEdit::singleline(&mut self.query)
+                                    .frame(false)
+                                    .desired_width((width - 20.).max(28.)),
+                            );
+                            if edit.changed() {
+                                self.filter();
+                            }
+                            if self.query.is_empty() && !edit.has_focus() {
+                                let centre = rect.center();
+                                if width > 140. {
+                                    ui.painter().text(
+                                        centre + vec2(10., 0.),
+                                        egui::Align2::CENTER_CENTER,
+                                        "Search Photos",
+                                        egui::FontId::proportional(13.),
+                                        theme::sub(ui),
+                                    );
+                                }
+                                let icon = egui::Rect::from_center_size(
+                                    centre - vec2(if width > 140. { 49. } else { 0. }, 0.),
+                                    vec2(18., 18.),
+                                );
+                                icons::paint(ui.painter(), icon, Icon::Search, theme::sub(ui));
+                            }
+                            edit.on_hover_text("Search photos and keywords");
+                        },
+                    );
+                }
+            });
+        });
+    }
+    fn ratings(&mut self, ui: &mut Ui, small: bool) {
+        ui.add_enabled_ui(self.can_decide(), |ui| {
+            let flag = val(&self.photos[self.active], "flag");
+            let stars = val(&self.photos[self.active], "star");
+            Frame::new()
+                .fill(surfaces(ui.ctx()))
+                .corner_radius(15.)
+                .inner_margin(Margin::symmetric(5, 2))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.;
+                    for n in 1..=5 {
+                        if button(
+                            ui,
+                            if n <= stars {
+                                Icon::StarFilled
+                            } else {
+                                Icon::Star
+                            },
+                            &format!("Rate {n} stars"),
+                            false,
+                            if small { 19. } else { 22. },
+                        ) {
+                            self.decision("star", json!(if stars == n { 0 } else { n }));
+                        }
+                    }
+                    ui.add_space(6.);
+                    for (n, icon, title) in [
+                        (1, Icon::FlagPick, "Pick   P"),
+                        (-1, Icon::FlagReject, "Reject   X"),
+                    ] {
+                        if button(ui, icon, title, flag == n, if small { 20. } else { 22. }) {
+                            self.decision("flag", json!(if flag == n { 0 } else { n }));
+                        }
+                    }
+                });
+        });
+    }
+    pub(super) fn toolbar(&mut self, ui: &mut Ui) {
+        let width = ui.available_width();
+        let small = width < 600.;
+        let size = if small { 24. } else { 30. };
+        ui.spacing_mut().interact_size.y = 24.;
+        ui.spacing_mut().item_spacing.x = 2.;
+        ui.spacing_mut().button_padding = vec2(6., 3.);
+        ui.horizontal_centered(|ui| {
+            for (view, icon, title) in [
+                (View::Grid, Icon::GridPhoto, "Grid"),
+                (View::Survey, Icon::Survey, "Survey   N"),
+                (View::Loupe, Icon::Single, "Loupe   E"),
+                (View::Compare, Icon::Compare, "Compare   C"),
+            ] {
+                if button(ui, icon, title, self.view == view, size) {
+                    self.view = view;
+                    self.before = false;
+                }
+            }
+            if width > 690. && self.view != View::Grid {
+                ui.add_space(10.);
+                ui.label(
+                    RichText::new(format!("{} of {}", self.visible.len(), self.photos.len()))
+                        .size(11.)
+                        .color(theme::sub(ui)),
+                );
+            }
+            if !self.visible.is_empty() {
+                if width < 370. {
+                    ui.menu_button("★", |ui| {
+                        ui.horizontal(|ui| self.ratings(ui, false));
+                    })
+                    .response
+                    .on_hover_text("Rate or flag this photo");
+                } else {
+                    ui.add_space(
+                        (ui.available_width() - width / 2. - if small { 77. } else { 92. }).max(0.),
+                    );
+                    self.ratings(ui, small);
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.view == View::Grid {
+                    ui.spacing_mut().slider_width = ui.available_width().clamp(55., 130.);
+                    ui.add(egui::Slider::new(&mut self.cell, 120.0..=300.0).show_value(false))
+                        .on_hover_text("Thumbnail size");
+                } else {
+                    if ui.available_width() > 147.
+                        && button(
+                            ui,
+                            Icon::BeforeAfter,
+                            "Show original   Y",
+                            self.before,
+                            size,
+                        )
+                    {
+                        self.before = !self.before;
+                    }
+                    if button(
+                        ui,
+                        Icon::Filmstrip,
+                        "Toggle filmstrip",
+                        !self.hide_strip,
+                        size,
+                    ) {
+                        self.hide_strip = !self.hide_strip;
+                        self.scroll = true;
+                    }
+                    let current = if self.detail.enabled {
+                        "1:1"
+                    } else if self.zoom > 1. {
+                        "2×"
+                    } else {
+                        "Fit"
+                    };
+                    egui::ComboBox::from_id_salt("zoom")
+                        .width(54.)
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for zoom in ["Fit", "1:1", "2×"] {
+                                if zoom == "1:1" && self.view == View::Survey {
+                                    continue;
+                                }
+                                if ui.selectable_label(current == zoom, zoom).clicked() {
+                                    self.detail = Default::default();
+                                    self.zoom = if zoom == "2×" { 2. } else { 1. };
+                                    if zoom == "1:1" {
+                                        self.detail.toggle(None);
+                                    }
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text("Zoom · Z for actual pixels");
+                }
+                if ui.available_width() > 150. {
+                    ui.add_space(8.);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&self.message).size(11.).color(theme::sub(ui)),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(&self.message);
+                }
+            });
+        });
+    }
+}

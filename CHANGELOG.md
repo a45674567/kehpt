@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [Import selected photos and resume a saved plan](docs/studio.md#changes-on-main-after-rc-8) from the CLI. The desktop resets the contact sheet when it detects a changed card during paging.
+- [Import selected photos and resume a saved plan](docs/studio.md#import-a-selection-and-resume-it) from the CLI. The desktop resets the contact sheet when it detects a changed card during paging.
 - Compare grouping limits with actual cull recall and profile exact offline search.
 - Check album files against the original selection after a rescan. Review changed or unverifiable proof edits before delivery.
 - Use export-aligned AI previews, opt into colour-guided matte edges, and inspect alignment warnings on stacks and panoramas. Uncertain stacks require an explicit fixed-tripod override.

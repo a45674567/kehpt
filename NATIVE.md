@@ -32,7 +32,7 @@ For the portable Linux version, follow the [AppImage steps](#run-the-linux-appim
 2. In **Review**, choose **Open Contact Sheet**. Review, editing and library browsing use the default browser on a local connection. Save edits before choosing **End session**. Select **Write XMP & CSV** to export decisions.
 3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create Delivery**.
 
-The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `tools/desktop` in the order shown in the Tests workflow to package it.
+The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `packaging` in the order shown in the Tests workflow to package it.
 
 See [selective import](docs/studio.md#desktop-selection-in-rc-10) and [Deliver → Film](docs/FILM.md) for the new desktop workflows.
 

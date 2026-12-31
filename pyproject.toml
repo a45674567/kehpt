@@ -76,4 +76,4 @@ version = { attr = "kehpt.__version__" }
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-"kehpt.ui" = ["templates/*.html", "theme.css", "favicon.svg", "land.path"]
+"kehpt.ui" = ["templates/*.html", "templates/*.js", "theme.css", "favicon.svg", "land.path"]

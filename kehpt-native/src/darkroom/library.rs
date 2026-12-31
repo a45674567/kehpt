@@ -1,0 +1,436 @@
+//! Sources, collections, versions, presets and the photo inspector.
+use super::*;
+use egui::vec2;
+use icons::Icon;
+use panels::surfaces;
+fn source_row(ui: &mut Ui, icon: Icon, name: &str, selected: bool, count: Option<usize>) -> bool {
+    let (r, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 28.), egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, name)
+    });
+    let p = ui.painter();
+    if selected || response.hovered() || response.has_focus() {
+        p.rect_filled(
+            r,
+            4.,
+            if selected {
+                surfaces(ui.ctx())
+            } else {
+                ui.visuals().widgets.active.bg_fill
+            },
+        );
+    }
+    let ink = if selected {
+        accent(ui)
+    } else {
+        theme::paper(ui)
+    };
+    icons::paint(
+        p,
+        egui::Rect::from_center_size(r.left_center() + vec2(16., 0.), vec2(17., 17.)),
+        icon,
+        if selected { ink } else { theme::sub(ui) },
+    );
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        name.to_owned(),
+        egui::FontId::proportional(12.5),
+        ink,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(
+        (r.width() - if count.is_some() { 88. } else { 36. }).max(20.),
+    );
+    let label = ui.fonts(|f| f.layout_job(job));
+    p.galley(
+        r.left_center() + vec2(32., -label.size().y / 2.),
+        label,
+        ink,
+    );
+    if let Some(n) = count {
+        p.text(
+            r.right_center() - vec2(8., 0.),
+            egui::Align2::RIGHT_CENTER,
+            n,
+            egui::FontId::proportional(11.),
+            theme::sub(ui),
+        );
+    }
+    response.on_hover_text(name).clicked()
+}
+impl Room {
+    pub(super) fn left_panel(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().interact_size.y = 24.;
+        ui.spacing_mut().button_padding = vec2(9., 5.);
+        ui.spacing_mut().item_spacing.y = 5.;
+        if self.module == Module::Develop && !self.visible.is_empty() {
+            self.preset_panel(ui);
+            return;
+        }
+        if self.module == Module::Cull {
+            let running = self
+                .job
+                .as_ref()
+                .is_some_and(|j| matches!(j.kind, Task::Suggest));
+            ui.add_enabled_ui(!running, |ui| self.assist_controls(ui));
+            if running {
+                ui.label("Rating resumes when analysis ends.");
+            }
+        }
+        ui.spacing_mut().item_spacing.y = 2.;
+        ui.spacing_mut().interact_size.y = 28.;
+        let mut next = self.assisted.queues(ui, &self.source);
+        section(ui, "My photos");
+        for (source, icon, title) in [
+            (Source::All, Icon::GridPhoto, "All photos"),
+            (Source::Picked, Icon::FlagPick, "Picks"),
+            (Source::Rejected, Icon::FlagReject, "Rejected"),
+            (Source::Review, Icon::Info, "Check imported edits"),
+        ] {
+            let count = if source == Source::All {
+                Some(self.photos.len())
+            } else if self.source == source {
+                Some(self.visible.len())
+            } else {
+                None
+            };
+            if source_row(ui, icon, title, self.source == source, count) {
+                next = Some(source);
+            }
+        }
+        if !self.client.is_empty()
+            && ui
+                .selectable_label(
+                    self.source == Source::Client,
+                    format!("Client favourites  ·  {}", self.client.len()),
+                )
+                .clicked()
+        {
+            next = Some(Source::Client);
+        }
+        for (key, title) in [("folders", "Folders"), ("collections", "Collections")] {
+            if let Some(items) = self.info[key].as_array().filter(|a| !a.is_empty()) {
+                ui.add_space(10.);
+                section(ui, title);
+                for s in items.iter().filter_map(Value::as_str) {
+                    let source = if key == "folders" {
+                        Source::Folder(s.into())
+                    } else {
+                        Source::Album(s.into())
+                    };
+                    if source_row(
+                        ui,
+                        if key == "folders" {
+                            Icon::Folder
+                        } else {
+                            Icon::Versions
+                        },
+                        s,
+                        self.source == source,
+                        None,
+                    ) {
+                        next = Some(source)
+                    }
+                }
+            }
+        }
+        if let Some(source) = next {
+            self.source = source;
+            self.filter()
+        }
+        ui.add_space(18.);
+        ui.separator();
+        section(ui, "Project");
+        let missing = self.info["project"]["missing"]
+            .as_array()
+            .map_or(0, Vec::len);
+        if missing > 0 {
+            ui.label(format!("{missing} unavailable originals"));
+            ui.weak("Reconnect the drive and refresh from Lightroom.");
+        }
+        if let Some(w) = self.info["warnings"].as_array().filter(|a| !a.is_empty()) {
+            ui.collapsing(format!("{} notices", w.len()), |ui| {
+                for item in w {
+                    ui.label(item.as_str().unwrap_or_default());
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            if theme::action(ui, "Open Folder…", self.ready(), false) {
+                self.choose_folder(ui.ctx())
+            }
+            if theme::action(ui, "Import…", self.ready(), false) {
+                self.tools_page = Some(3)
+            }
+        });
+    }
+    fn preset_panel(&mut self, ui: &mut Ui) {
+        let editable = self.photos[self.active]["legacy"] != true;
+        if self.drawer == Drawer::Versions {
+            section(ui, "Versions");
+            let path = string(&self.photos[self.active], "path").to_owned();
+            let mut next = None;
+            for (i, v) in self
+                .photos
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| string(v, "path") == path)
+            {
+                if ui
+                    .selectable_label(i == self.active, string(v, "name"))
+                    .clicked()
+                {
+                    next = Some(i)
+                }
+            }
+            if let Some(i) = next {
+                self.source = Source::All;
+                self.min_star = 0;
+                self.query.clear();
+                self.filter();
+                self.select(i)
+            }
+            if theme::action(ui, "+  New version", editable && self.ready(), false) {
+                let mut v = self.photos[self.active].clone();
+                // Persist the starting version first, even in a previously untouched folder.
+                if v["source"].is_null() {
+                    self.dirty();
+                }
+                let id = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos();
+                v["id"] = json!(format!("local-{id}"));
+                v["name"] = json!(format!(
+                    "Copy {}",
+                    self.photos
+                        .iter()
+                        .filter(|v| string(v, "path") == path)
+                        .count()
+                ));
+                v["new"] = json!(true);
+                self.photos.push(v);
+                self.select(self.photos.len() - 1);
+                self.dirty();
+                self.source = Source::All;
+                self.query.clear();
+                self.filter();
+            }
+        }
+        if self.drawer == Drawer::Presets {
+            section(ui, "Presets");
+            if theme::action(ui, "Import presets…", self.ready(), false) {
+                if let Some(paths) = rfd::FileDialog::new()
+                    .add_filter("Lightroom presets", &["xmp", "lrtemplate"])
+                    .pick_files()
+                {
+                    let mut args = vec!["presets".into(), self.root.clone()];
+                    args.extend(paths.into_iter().map(|p| p.display().to_string()));
+                    self.start(ui.ctx(), Task::Presets, args, None)
+                }
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut self.preset_filter)
+                    .hint_text("Find a preset")
+                    .desired_width(f32::INFINITY),
+            );
+            let mut updates = None;
+            let mut last = "";
+            for v in self.info["presets"].as_array().into_iter().flatten() {
+                let name = string(v, "name");
+                if !name
+                    .to_lowercase()
+                    .contains(&self.preset_filter.to_lowercase())
+                {
+                    continue;
+                }
+                if last != string(v, "group") {
+                    last = string(v, "group");
+                    ui.add_space(4.);
+                    ui.strong(last);
+                }
+                let skipped = &v["skipped"];
+                let hint = if skipped.as_array().is_none_or(Vec::is_empty) {
+                    "Uses Kehpt rendering".into()
+                } else {
+                    format!("Skipped {skipped}")
+                };
+                if ui
+                    .selectable_label(false, name)
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    updates = Some(v["settings"].clone())
+                }
+            }
+            if let Some(p) = updates {
+                let mut settings = self.photos[self.active]["settings"].clone();
+                colour::apply_preset(&mut settings, &p);
+                self.adjust(settings);
+            }
+            if self.info["presets"].as_array().is_none_or(Vec::is_empty) {
+                ui.weak("Installed Lightroom presets will appear here.");
+            }
+            return;
+        }
+        if self.drawer == Drawer::Versions {
+            ui.separator();
+            section(ui, "Snapshots");
+            let mut snapshot = None;
+            if let Some(o) = self.photos[self.active]["snapshots"].as_object() {
+                for (k, v) in o {
+                    if ui.selectable_label(false, k).clicked() {
+                        snapshot = Some(v.clone())
+                    }
+                }
+            }
+            if let Some(s) = snapshot {
+                self.adjust(s)
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut self.snapshot)
+                    .hint_text("Snapshot name")
+                    .char_limit(48),
+            );
+            if theme::action(
+                ui,
+                "Save snapshot",
+                editable && !self.snapshot.trim().is_empty(),
+                false,
+            ) {
+                let v = &mut self.photos[self.active];
+                let name = self.snapshot.trim().to_owned();
+                if v["snapshots"].get(&name).is_none() {
+                    v["snapshots"][name] = v["settings"].clone();
+                    self.snapshot.clear();
+                    self.dirty()
+                } else {
+                    self.fault = "Choose a different snapshot name".into()
+                }
+            }
+            return;
+        }
+        section(ui, "History");
+        if self.photos[self.active]["history"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+        {
+            ui.weak("No saved history for this version.");
+        }
+        let mut previous = None;
+        for item in self.photos[self.active]["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .rev()
+        {
+            if ui.selectable_label(false, string(item, "name")).clicked() {
+                previous = Some(item["settings"].clone())
+            }
+        }
+        if let Some(p) = previous {
+            self.adjust(p)
+        }
+    }
+    pub(super) fn inspector(&mut self, ui: &mut Ui) {
+        let mode = if self.info_open {
+            Module::Library
+        } else {
+            self.module
+        };
+        if self.visible.is_empty() {
+            if mode == Module::Deliver {
+                self.delivery_panel(ui);
+            } else {
+                ui.weak("Select a photo to inspect it.");
+            }
+            return;
+        }
+        let i = self.active;
+        if mode != Module::Deliver {
+            if self.detail.enabled && matches!(self.view, View::Loupe | View::Compare) {
+                self.detail_navigator(ui);
+            } else {
+                self.pictures.histogram(ui, i);
+            }
+        }
+        let v = &self.photos[i];
+        if mode != Module::Develop {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(base(string(v, "path")));
+                ui.weak(string(v, "name"));
+            });
+        }
+        if let Some(state) = v["status"].as_str() {
+            ui.collapsing(state, |ui| {
+                ui.weak("Lightroom and Kehpt can render this photo differently.");
+                if let Some(a) = v["skipped"].as_array() {
+                    for p in a {
+                        ui.label(p.as_str().unwrap_or_default());
+                    }
+                }
+            });
+        }
+        if mode != Module::Develop {
+            ui.separator();
+        }
+        if v["legacy"] == true && mode != Module::Deliver {
+            ui.label("This photo has a classic project edit. Use Classic Review for local adjustments and delivery.");
+            if ui.button("Open classic tools").clicked() {
+                self.tools_page = Some(1)
+            }
+            return;
+        }
+        match mode {
+            Module::Develop => self.develop(ui),
+            Module::Deliver => self.delivery_panel(ui),
+            _ => {
+                if mode == Module::Cull {
+                    if let Some(group) = self.assisted.explain(ui, i) {
+                        self.source = Source::Burst(group);
+                        self.query.clear();
+                        self.min_star = 0;
+                        self.view = View::Survey;
+                        self.filter();
+                        return;
+                    }
+                }
+                section(ui, "Photograph");
+                for (key, title) in [
+                    ("title", "Title"),
+                    ("caption", "Caption"),
+                    ("time", "Capture time"),
+                    ("label", "Label"),
+                ] {
+                    if let Some(s) = v[key].as_str().filter(|s| !s.is_empty()) {
+                        ui.weak(title);
+                        ui.label(s);
+                    }
+                }
+                if let Some(words) = v["keywords"].as_array().filter(|v| !v.is_empty()) {
+                    section(ui, "Keywords");
+                    for w in words {
+                        ui.label(w.as_str().unwrap_or_default());
+                    }
+                }
+                if let Some(stack) = v["stack"].as_i64() {
+                    ui.label(format!("Stack {stack}"));
+                }
+                ui.weak(string(v, "path"));
+                ui.separator();
+                section(ui, "Culling");
+                ui.checkbox(&mut self.auto, "Advance after rating");
+                if ui.button("Pin as reference").clicked() {
+                    self.pin_reference();
+                }
+                if self.reference.is_some() && ui.button("Clear reference").clicked() {
+                    self.reference = None;
+                }
+                ui.weak("P   Pick      X   Reject      U   Clear");
+                ui.weak("1–5   Rate      6–9   Label");
+                if theme::action(ui, "Develop   D", true, true) {
+                    self.select_module(Module::Develop)
+                }
+            }
+        }
+    }
+}

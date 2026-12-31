@@ -15,7 +15,7 @@ Picks stay in memory as you browse pages or switch tabs. A changed source or car
 
 ## Changes in RC 9
 
-See the [Develop guide](GREYCARD.md) for snapshots and scopes and [Open Media List handovers](OML-HANDOVER.md) for verified exports.
+See the [Develop guide](GREYCARD.md) for snapshots and scopes and [Open Media List handovers](oml/OML-HANDOVER.md) for verified exports.
 
 ### Import a selection and resume it
 

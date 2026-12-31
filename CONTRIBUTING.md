@@ -1,0 +1,51 @@
+# Contributing to Kehpt
+
+Start with the [build instructions](README.md#build-from-source) and use a small backed-up folder or generated test images. Keep original photos, catalog snapshots, personal paths, tokens and model files out of commits.
+
+## Where to make a change
+
+The [Cargo workspace](Cargo.toml) builds the native app and the engine as separate binaries. The desktop launches the adjacent `kehpt` executable. Keep the package names, command arguments and response formats compatible when changing either side.
+
+| Change | Start here |
+| --- | --- |
+| Window startup and engine discovery | [kehpt-native/src/main.rs](kehpt-native/src/main.rs) |
+| Native Library, Cull and Develop | [darkroom.rs](kehpt-native/src/darkroom.rs) owns the session. [Navigation](kehpt-native/src/darkroom/navigation.rs), [library](kehpt-native/src/darkroom/library.rs), [panels](kehpt-native/src/darkroom/panels.rs) and [adjustments](kehpt-native/src/darkroom/adjustments.rs) handle the views. |
+| Card import, delivery, library tools and background work | [workspace.rs](kehpt-native/src/workspace.rs) routes to [workflow modules](kehpt-native/src/workspace). |
+| Fonts, colours or launcher icons | [Theme](kehpt-native/src/theme.rs) · [fonts](kehpt-native/assets/fonts) · [peregrine artwork and export instructions](kehpt-native/assets/app-icon) |
+| Photo operations and CLI dispatch | [Engine entry point](crates/desktop/kehpt/src/main.rs) · [engine source](crates/desktop/kehpt/src) |
+| Folder projects and Lightroom | [Sidecar handling](crates/desktop/kehpt/src/project.rs) · [catalog reader](crates/desktop/kehpt/src/project/classic.rs) · [migration](crates/desktop/kehpt/src/project/migrate.rs) · [portable workflow tests](crates/desktop/kehpt/tests/portable.rs) |
+| Image processing | [Shared renderer](crates/lib/kehpt-render/src) · [linear processing](crates/desktop/kehpt/src/project/linear.rs) |
+| Browser review and proof pages | [Shared UI files](kehpt/ui) are embedded by Rust and shipped in the [Python reference](docs/python-reference.md). [Browser tests](frontend/browser) run against the Rust engine. |
+| Media interchange | [Converter](crates/lib/oml-convert) · [Studio service](services/studio) · [standalone standard](standards/open-media-list) |
+| Generated camera files | [Shared DNG fixture](test_data/image) for the RAW, installer, AppImage and Docker tests |
+| Installers and upgrades | [Packaging](packaging) · [distribution scripts](script/rust) · [CI](.github/workflows/tests.yml) |
+
+For a change to a Develop control, follow its value from the native panel through the project settings to the renderer. Check the preview, reopen the folder and compare an exported file. For migrations, cover missing files and interrupted copies as well as a successful run.
+
+## Local checks
+
+Use a current stable Rust toolchain from the repository root.
+
+```sh
+cargo fmt --all --check
+cargo build --locked -p kehpt -p kehpt-desktop
+./target/debug/kehpt-desktop --check-install
+cargo test --locked -p kehpt-desktop --all-targets
+cargo test --locked -p kehpt --test portable
+```
+
+Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).
+
+```sh
+cargo test --locked --release --workspace
+cargo clippy --locked --release --workspace --all-targets -- -D warnings
+```
+
+Browser checks use Node.js, npm, Chrome or Chromium and a built engine. Adjust the browser path for your machine.
+
+```sh
+npm ci --prefix frontend/browser --ignore-scripts --no-audit --no-fund
+KEHPT_BIN="$PWD/target/debug/kehpt" CHROME_BIN=/usr/bin/chromium npm test --prefix frontend/browser
+```
+
+For native UI changes, attach a screenshot with non-sensitive images and include the platform and display scale. Check the keyboard path and compact window size. For packaging changes, use the [release checks](RELEASE.md) on each affected platform. Keep [license notices](LICENSES-THIRD-PARTY.md) up to date when bringing in code, fonts or models.

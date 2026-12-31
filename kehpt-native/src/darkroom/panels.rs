@@ -1,0 +1,196 @@
+//! Compose the native workspace and adapt panel visibility to window size.
+use super::*;
+use egui::{Frame, Margin, ScrollArea, SidePanel, TopBottomPanel};
+pub(super) fn surfaces(ctx: &Context) -> Color32 {
+    if ctx.style().visuals.dark_mode {
+        Color32::from_gray(29)
+    } else {
+        Color32::from_gray(220)
+    }
+}
+fn side(ctx: &Context) -> Frame {
+    Frame::new()
+        .fill(ctx.style().visuals.panel_fill)
+        .inner_margin(Margin::symmetric(12, 8))
+}
+impl Room {
+    pub(crate) fn show(&mut self, ctx: &Context, card: bool) -> Option<usize> {
+        self.poll(ctx);
+        if self.hidden && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.hidden = false;
+        }
+        if self.ready() && !self.migration.open {
+            if let Some(path) =
+                ctx.input(|i| i.raw.dropped_files.first().and_then(|d| d.path.clone()))
+            {
+                if path.is_dir() {
+                    self.open(ctx, path.display().to_string())
+                } else if path
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("lrcat"))
+                {
+                    self.migration.begin(path)
+                } else {
+                    self.fault = "Drop a folder or Lightroom Classic catalog here.".into()
+                }
+            }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::O)) {
+                self.choose_folder(ctx)
+            }
+        }
+        let loading = matches!(self.job.as_ref().map(|j| &j.kind), Some(Task::Open));
+        if !loading {
+            self.shortcuts(ctx)
+        }
+        let setup = self.migration.open || self.root.is_empty() || loading;
+        if !self.hidden || setup {
+            TopBottomPanel::top("workspace")
+                .exact_height(42.)
+                .frame(side(ctx).inner_margin(Margin::symmetric(12, 0)))
+                .show(ctx, |ui| self.header(ui, card));
+        }
+        if !self.fault.is_empty() {
+            TopBottomPanel::top("issues")
+                .frame(side(ctx))
+                .show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(ui.visuals().error_fg_color, &self.fault);
+                        if self.blocked {
+                            if ui.button("Retry save").clicked() {
+                                self.blocked = false;
+                                self.fault.clear()
+                            }
+                            if ui.button("Discard pending edits…").clicked()
+                                && rfd::MessageDialog::new()
+                                    .set_title("Discard unsaved edits?")
+                                    .set_description(
+                                        "Reload the folder and lose all pending changes?",
+                                    )
+                                    .set_buttons(rfd::MessageButtons::YesNo)
+                                    .show()
+                                    == rfd::MessageDialogResult::Yes
+                            {
+                                self.pending.clear();
+                                self.blocked = false;
+                                self.open(ctx, self.root.clone());
+                            }
+                        } else if ui.button("Dismiss").clicked() {
+                            self.fault.clear()
+                        }
+                    });
+                });
+        }
+        if setup {
+            egui::CentralPanel::default()
+                .frame(side(ctx))
+                .show(ctx, |ui| {
+                    if loading {
+                        ui.centered_and_justified(|ui| ui.spinner());
+                    } else if self.migration.open {
+                        self.migration(ui)
+                    } else {
+                        self.welcome(ui)
+                    }
+                });
+        } else {
+            if !self.hidden {
+                if ctx.screen_rect().width() < 980. && self.left && self.right {
+                    if self.module == Module::Cull {
+                        self.right = false;
+                    } else {
+                        self.left = false;
+                    }
+                }
+                SidePanel::right("tool-rail")
+                    .resizable(false)
+                    .exact_width(46.)
+                    .frame(
+                        Frame::new()
+                            .fill(ctx.style().visuals.panel_fill)
+                            .inner_margin(Margin::symmetric(6, 10)),
+                    )
+                    .show(ctx, |ui| self.rail(ui));
+                if self.left {
+                    SidePanel::left("sources")
+                        .default_width(222.)
+                        .width_range(180.0..=(ctx.screen_rect().width() - 390.).clamp(222., 360.))
+                        .frame(side(ctx))
+                        .show(ctx, |ui| {
+                            ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .id_salt((self.module as u8, self.drawer as u8))
+                                .show(ui, |ui| self.left_panel(ui));
+                        });
+                }
+                if self.right {
+                    SidePanel::right("inspector")
+                        .default_width(270.)
+                        .width_range(
+                            250.0..=(ctx.available_rect().width() - 265.).clamp(270., 410.),
+                        )
+                        .frame(side(ctx).inner_margin(Margin::symmetric(21, 0)))
+                        .show(ctx, |ui| {
+                            ScrollArea::vertical()
+                                .id_salt((self.module as u8, self.info_open, self.local.panel_id()))
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| self.inspector(ui));
+                        });
+                }
+                TopBottomPanel::bottom("controls")
+                    .exact_height(46.)
+                    .frame(side(ctx).inner_margin(Margin::symmetric(10, 7)))
+                    .show(ctx, |ui| self.toolbar(ui));
+                if !self.hide_strip && self.view != View::Grid {
+                    let max_strip = (ctx.available_rect().height() * 0.27).clamp(70., 180.);
+                    TopBottomPanel::bottom("film")
+                        .default_height(if ctx.screen_rect().height() < 720. {
+                            96.
+                        } else {
+                            136.
+                        })
+                        .height_range(70.0..=max_strip)
+                        .resizable(true)
+                        .frame(
+                            Frame::new()
+                                .fill(surfaces(ctx))
+                                .inner_margin(Margin::symmetric(6, 4)),
+                        )
+                        .show(ctx, |ui| self.filmstrip(ui));
+                }
+            }
+            egui::CentralPanel::default()
+                .frame(
+                    Frame::new()
+                        .fill(surfaces(ctx))
+                        .inner_margin(if self.view == View::Grid { 8 } else { 18 }),
+                )
+                .show(ctx, |ui| self.canvas(ui));
+        }
+        if self.ready() {
+            self.tools_page.take()
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn switching_modules_restores_the_expected_panels() {
+        let mut room = Room::default();
+        for (module, left, right) in [
+            (Module::Library, true, false),
+            (Module::Develop, false, true),
+            (Module::Cull, true, true),
+            (Module::Deliver, false, true),
+        ] {
+            room.info_open = true;
+            room.select_module(module);
+            assert_eq!((room.left, room.right), (left, right));
+            assert!(!room.info_open);
+            assert_eq!(room.view == View::Grid, module == Module::Library);
+        }
+    }
+}

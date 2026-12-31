@@ -53,4 +53,4 @@ The base image omits FFmpeg, GPU drivers, model weights and optional AI runtimes
 
 ## Build locally
 
-After the Linux packaging steps in [Tests](../.github/workflows/tests.yml) have populated `build/unpacked/usr/lib/kehpt`, run `bash tools/docker/package.sh` from the checkout. It uses Docker with BuildKit, Rust, FFmpeg, jq and curl. The test generates a DNG, imports with both XMP naming styles, rechecks both copies, repeats the import, renders proofs and fetches the review page. The resulting archive is in `build/installers`.
+After the Linux packaging steps in [Tests](../.github/workflows/tests.yml) have populated `build/unpacked/usr/lib/kehpt`, run `bash packaging/docker/package.sh` from the checkout. It uses Docker with BuildKit, Rust, FFmpeg, jq and curl. The test generates a DNG, imports with both XMP naming styles, rechecks both copies, repeats the import, renders proofs and fetches the review page. The resulting archive is in `build/installers`.

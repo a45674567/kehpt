@@ -61,7 +61,7 @@ An explicit active OTIO reference becomes a requirement. A distinct available in
 
 ### Create an inventory or rebuild a complete package
 
-The combined Kehpt repository includes a standalone Rust implementation of these operations. See `docs/OML-PACKAGES.md` in that repository. The examples below use the Python reference in this kit.
+The combined Kehpt repository includes a standalone Rust implementation of these operations. See `docs/oml/OML-PACKAGES.md` in that repository. The examples below use the Python reference in this kit.
 
 ```sh
 python tools/pack.py inventory examples/complete/data inventory

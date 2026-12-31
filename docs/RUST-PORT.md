@@ -32,15 +32,15 @@ studio backup "$work/recovery"
 For an edit, run `studio access person alice enable` and then
 `studio edit begin "$rev" data/Captions.srt --editor alice`. Change the restored captions with a text editor. Use the returned ID in `studio edit save ID "$work/restored/data/Captions.srt"`. Run `studio compare "$rev" NEW_REVISION` using the returned revision to inspect the replacement and updated dependencies. The original remains available.
 
-A prepared save survives loss of the working copy. Check `studio edit status ID` and run `studio edit recover ID` to finish a prepared save or retrieve a receipt. An open edit still needs the working copy. A late save can leave a conflict. Compare the revisions before using `studio choose NEW_REVISION EXPECTED_HEAD`. The expected head prevents replacing someone else's more recent work. See [local editing](OML-EDITS.md).
+A prepared save survives loss of the working copy. Check `studio edit status ID` and run `studio edit recover ID` to finish a prepared save or retrieve a receipt. An open edit still needs the working copy. A late save can leave a conflict. Compare the revisions before using `studio choose NEW_REVISION EXPECTED_HEAD`. The expected head prevents replacing someone else's more recent work. See [local editing](oml/OML-EDITS.md).
 
 ## Work with an offline editor
 
-Follow the [two-terminal example](OML-SYNC.md#try-a-manual-exchange) with a fresh project. The coordinator issues a private ticket for one sidecar or document up to 16 MiB. The editor fetches it, queues a change offline and pushes after reconnecting. If another editor has already advanced the project, compare the competing revisions. The coordinator preserves both.
+Follow the [two-terminal example](oml/OML-SYNC.md#try-a-manual-exchange) with a fresh project. The coordinator issues a private ticket for one sidecar or document up to 16 MiB. The editor fetches it, queues a change offline and pushes after reconnecting. If another editor has already advanced the project, compare the competing revisions. The coordinator preserves both.
 
-For larger files or originals, the coordinator can specify [a media limit](OML-MEDIA-SYNC.md) up to 64 GiB. The largest test used 1 GiB of audio. Two changes required an 8 MiB upload and a repeated push sent zero file bytes. Each new revision still needs space for a complete local package.
+For larger files or originals, the coordinator can specify [a media limit](oml/OML-MEDIA-SYNC.md) up to 64 GiB. The largest test used 1 GiB of audio. Two changes required an 8 MiB upload and a repeated push sent zero file bytes. Each new revision still needs space for a complete local package.
 
-Keep the ticket outside the project and protect it like a password. Use [mutual TLS](OML-SECURE-SYNC.md) on a private network. Backups omit queued drafts, so keep a separate working copy or use `sync export` to recover one.
+Keep the ticket outside the project and protect it like a password. Use [mutual TLS](oml/OML-SECURE-SYNC.md) on a private network. Backups omit queued drafts, so keep a separate working copy or use `sync export` to recover one.
 
 ## Index the example and find a frame
 
@@ -67,8 +67,8 @@ The last command previews the exact fields that a shared view could show. Inspec
 
 - Indexing commits each completed asset separately. A failed decoder leaves successful siblings available. A retry checks the recipe and hashes of the generated files before reusing them. Cached media and the SQLite catalogue remain local. Rebuilding a video with a different frame map removes its appearance permissions.
 - Each frame record holds the original and proxy presentation timestamps. The reader verifies the frame map and proxy, then searches the timestamp pairs using exact fractional clocks. The PNG export decodes the original in presentation order and only accepts a new external filename.
-- Search includes local metadata, transcript text, shot boundaries and approved tags. Visual comparison ranks 8×8 RGB samples from up to 120 shot starts. See [media and search](OML-MEDIA.md) for limits.
-- Appearance search requires documented permission for a specific revision, clip and pseudonym, followed by manual review of each interval. It stores no biometric template. Withdrawal removes the dependent marks. Expiry is enforced on the next appearance command. See [video permissions](OML-VIDEO-TAGS.md).
+- Search includes local metadata, transcript text, shot boundaries and approved tags. Visual comparison ranks 8×8 RGB samples from up to 120 shot starts. See [media and search](oml/OML-MEDIA.md) for limits.
+- Appearance search requires documented permission for a specific revision, clip and pseudonym, followed by manual review of each interval. It stores no biometric template. Withdrawal removes the dependent marks. Expiry is enforced on the next appearance command. See [video permissions](oml/OML-VIDEO-TAGS.md).
 - Work on trusted media in this pilot. External codecs run with the operator's local privileges. Long recordings need temporary disk space for timestamp streams. Extracted metadata depends on the installed version of ExifTool.
 
 ## Review a clip in a browser
@@ -90,7 +90,7 @@ The executable includes the current HTML and JavaScript client. The server runs 
 
 ## Read media and verify a handover
 
-The [drive guide](OML-DRIVE.md) shows how to read part of a remote clip. To try the same commands offline, use the pinned example from the first section. The map stores a copy of the list and hashes of the media blocks. Keep it separate from the package. The `.ml` bytes stay unchanged.
+The [drive guide](oml/OML-DRIVE.md) shows how to read part of a remote clip. To try the same commands offline, use the pinned example from the first section. The map stores a copy of the list and hashes of the media blocks. Keep it separate from the package. The `.ml` bytes stay unchanged.
 
 ```sh
 studio drive-map examples/oml-review/Project.ml "$work/map.json" --block-bytes 65536
@@ -109,7 +109,7 @@ sha256sum "$work/delivery/Receipt.json"
 "$(dirname "$studio_bin")/kehpt-verify-delivery" "$work/delivery"
 ```
 
-This checks internal consistency. For a delivery you receive, pass `--receipt-sha256 "$EXPECTED"` with the sender's digest obtained through an independent trusted channel. Check `attachmentsOmitted` in the result. See [feedback and handover](OML-FEEDBACK.md) for the review workflow.
+This checks internal consistency. For a delivery you receive, pass `--receipt-sha256 "$EXPECTED"` with the sender's digest obtained through an independent trusted channel. Check `attachmentsOmitted` in the result. See [feedback and handover](oml/OML-FEEDBACK.md) for the review workflow.
 
 ## What runs where
 
@@ -139,7 +139,7 @@ Commands write JSON on success. A failed pin check or an index with failed files
 - Use one trusted local operator environment per vault. The vault root must belong to the operator, with no group or other access. Edits require one local Linux mount with ext4, XFS, Btrfs, ZFS or overlay and readable mount data in /proc. Test on a disposable copy first.
 - Rust embeds [schema.sql](../services/studio/schema.sql). The Python implementation reads that file alongside its modules. Both use the same publication lock, SQLite transactions, package seals and edit receipts. Keep schema.sql with any separately copied Python installation.
 - Backup copies verified revisions and selected metadata. It excludes active grants, credentials, sessions, unfinished edits, private appearance records and sync queues. Keep the backup private. Use the completion marker and verify the copy before relying on it. Reindex previews after restore.
-- Remote reads are explicit. A pull dry run reads the manifest and can incur charges. Configure rates before the first read to enforce a modeled limit. Failed operations retain their reservations. The byte budget covers declared media. Provider bills, local scratch space and mount traffic require separate controls. A mount is a streaming view. Use pin-status for offline assurance. See [storage](OML-STORAGE.md).
+- Remote reads are explicit. A pull dry run reads the manifest and can incur charges. Configure rates before the first read to enforce a modeled limit. Failed operations retain their reservations. The byte budget covers declared media. Provider bills, local scratch space and mount traffic require separate controls. A mount is a streaming view. Use pin-status for offline assurance. See [storage](oml/OML-STORAGE.md).
 
 ## Reproduce the checks
 
@@ -194,15 +194,15 @@ This compares the command inventory, then runs 16 scenarios with the Rust coordi
 
 ## Recover with a standalone executable
 
-Use [the offline guide](OML-PACKAGES.md) to inventory a folder, detach a list, inspect its graph or recover a verified selection. The bundled Rust executable also accepts a parent list and can rebuild a fully embedded package. Linux checks cover all 85 manifest cases and 21 fault scenarios from the kit.
+Use [the offline guide](oml/OML-PACKAGES.md) to inventory a folder, detach a list, inspect its graph or recover a verified selection. The bundled Rust executable also accepts a parent list and can rebuild a fully embedded package. Linux checks cover all 85 manifest cases and 21 fault scenarios from the kit.
 
 ## Prepare a timeline for handover
 
-The [Rust timeline guide](OML-TIMELINES.md) covers OTIO and MLT discovery, trusted Blender scan reports, offline package creation and an independent OTIO audit during restore. The standalone tool can inspect and gather edits with an empty PATH.
+The [Rust timeline guide](oml/OML-TIMELINES.md) covers OTIO and MLT discovery, trusted Blender scan reports, offline package creation and an independent OTIO audit during restore. The standalone tool can inspect and gather edits with an empty PATH.
 
 ## Convert a package for an archive
 
-Use [the archive guide](OML-CONVERSION.md) for the standalone Rust converter and `kehpt oml convert`. BagIt, RO-Crate and ASC MHL each support plan, export, import and round-trip reports. The reframe command switches between native versions 0.3, 0.4 and 0.5 without rewriting records. The legacy commands import and export 0.1 and 0.2 packages. They preserve file identities and create fresh verification evidence for each new local copy. All conversions work without the Studio vault, Python or Git. The Python bridges remain independent interoperability checks.
+Use [the archive guide](oml/OML-CONVERSION.md) for the standalone Rust converter and `kehpt oml convert`. BagIt, RO-Crate and ASC MHL each support plan, export, import and round-trip reports. The reframe command switches between native versions 0.3, 0.4 and 0.5 without rewriting records. The legacy commands import and export 0.1 and 0.2 packages. They preserve file identities and create fresh verification evidence for each new local copy. All conversions work without the Studio vault, Python or Git. The Python bridges remain independent interoperability checks.
 
 ## Remaining migration
 

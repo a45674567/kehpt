@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Kehpt peregrine</title>
+  <defs><clipPath id="tile"><rect width="128" height="128" rx="28"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+    <rect width="128" height="128" fill="#0edbc7"/>
+    <path fill="#101012" d="M13 83C4 75 4 56 20 47Q17 40 29 30C55 5 106 0 128 48V128H22L36 89Q38 82 26 71L13 75Z"/>
+    <path fill="#fff5dd" d="M24 128L36 98 35 106Q41 91 35 80L40 85 31 71Q38 65 54 68L49 65Q72 68 85 80L80 74 93 79Q78 70 81 63L84 66Q84 57 98 56L94 60Q107 55 124 62L117 57 128 62V128Z"/>
+    <path fill="#101012" d="M82 128Q105 81 128 83V128Z"/>
+    <path fill="#fff5dd" d="M93 128Q99 116 110 110L104 117Q117 107 128 108V119L118 115 122 120 109 119 100 128Z"/>
+    <path fill="#101012" d="M40 88Q51 93 51 103L47 99 48 107ZM56 85Q67 88 70 101L64 96 65 103ZM61 110Q70 113 72 125L67 121 68 127ZM83 89Q92 92 91 102Z"/>
+    <path fill="#fff5dd" d="M9 72Q7 53 25 46C32 44 40 48 47 55L55 63Q42 58 34 65L30 57 31 66Q15 68 12 78Q10 67 22 57Q13 60 9 72Z"/>
+    <path fill="#101012" d="M23 53Q26 48 30 54Q25 58 23 53Z"/>
+    <path fill="#fff5dd" d="M21 46Q26 35 39 31L32 38Q52 24 72 26L58 30 89 29Q73 32 70 42C69 57 43 57 39 43Z"/>
+    <path fill="#101012" d="M46 40L66 35C69 54 44 55 46 40Z"/>
+    <circle cx="55" cy="41" r="3" fill="#fff5dd"/>
+    <path d="M45 26Q60 16 79 16M73 21Q90 17 105 28M84 34Q103 28 119 44M81 41L95 38M79 46L86 45M101 100L121 90" stroke="#fff5dd" stroke-width="2" fill="none"/>
+  </g>
+</svg>

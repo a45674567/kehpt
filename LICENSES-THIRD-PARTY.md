@@ -43,10 +43,10 @@ Optional [FFprobe](https://ffmpeg.org/ffprobe.html) is invoked as a user-install
 
 The native workspace adapts vector drawing primitives and a subset of the hand-drawn icons from [LightCraft icons.rs](https://github.com/storytold/lightcraft/blob/main/crates/ui-egui/src/icons.rs) under the MIT option below. Kehpt supplies its own controls, layout and additional icons.
 
-The Rust editor stage in `crates/kehpt-render/src/lightcraft.rs` adapts the following upstream source under the MIT option. Changes isolate the SDR stages, use Kehpt's setting ranges and RGB8 row input, convert sRGB to linear light for the vignette and implement a fixed-seed value grain pass. No upstream branding, photographs, camera tables or model weights are included.
+The Rust editor stage in `crates/lib/kehpt-render/src/lightcraft.rs` adapts the following upstream source under the MIT option. Changes isolate the SDR stages, use Kehpt's setting ranges and RGB8 row input, convert sRGB to linear light for the vignette and implement a fixed-seed value grain pass. No upstream branding, photographs, camera tables or model weights are included.
 
 - [LightCraft 1d18535, pipeline finish.rs](https://github.com/storytold/lightcraft/blob/1d185351734aef04deafa9804d3748249a745082/crates/pipeline/src/finish.rs) for smooth interpolation, vignette shape, highlight protection and the two-octave value grain path.
-- [LightCraft b752b5f, pipeline colorops.rs](https://github.com/storytold/lightcraft/blob/b752b5f0501d4a4b956d245e9b40757821c8f2e8/crates/pipeline/src/colorops.rs) and [craft-libs b2d2a1e, colorops.rs](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/colorops.rs) for vibrance, warm-hue protection and eight-band colour mixing. [Band centres](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop-model/src/settings.rs) use the same hue anchors. Kehpt’s `crates/kehpt-render/src/colour.rs` converts sRGB directly to Oklab, interpolates between the two adjacent bands and clips the SDR output to sRGB.
+- [LightCraft b752b5f, pipeline colorops.rs](https://github.com/storytold/lightcraft/blob/b752b5f0501d4a4b956d245e9b40757821c8f2e8/crates/pipeline/src/colorops.rs) and [craft-libs b2d2a1e, colorops.rs](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/colorops.rs) for vibrance, warm-hue protection and eight-band colour mixing. [Band centres](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop-model/src/settings.rs) use the same hue anchors. Kehpt’s `crates/lib/kehpt-render/src/colour.rs` converts sRGB directly to Oklab, interpolates between the two adjacent bands and clips the SDR output to sRGB.
 - LightCraft's pinned craft-libs revision b2d2a1e. [ParametricCurve](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/curve.rs) and [grain_noise](https://github.com/storytold/craft-libs/blob/b2d2a1e948c43d95aa769d4f0a06fe6b869edc39/crates/develop/src/finish.rs).
 
 ```
@@ -98,7 +98,7 @@ SOFTWARE.
 
 ## Rust application
 
-The native build includes Rust dependencies pinned in Cargo.lock and bundled SQLite. Native workflow packages include a dependency inventory and license texts from Cargo sources. The face, eye and smile classifier data in crates/kehpt/assets are numerical conversions of OpenCV 4.14.0 Haar cascade files. The original classifier notices are in OPENCV-LICENSES.txt and embedded in the licenses command.
+The native build includes Rust dependencies pinned in Cargo.lock and bundled SQLite. Native workflow packages include a dependency inventory and license texts from Cargo sources. The face, eye and smile classifier data in crates/desktop/kehpt/assets are numerical conversions of OpenCV 4.14.0 Haar cascade files. The original classifier notices are in OPENCV-LICENSES.txt and embedded in the licenses command.
 
 The native program optionally loads separately installed LibRaw, MediaPipe Tasks 1.4.0 and ONNX Runtime libraries and invokes FFmpeg, FFprobe, curl and whisper.cpp command-line tools. These programs and the CLIP and Whisper weights are separate downloads. Speech setup pins the ggml-tiny.bin conversion from ggerganov/whisper.cpp at revision 5359861c739e955e79d9a303bcbc70fb988958b1.
 
@@ -108,7 +108,7 @@ The optional cloud browser invokes a separately installed [rclone](https://rclon
 
 [Importal’s feature list](https://github.com/f3torrents/Importal/blob/0575f06c5e7463d130fed1a15d1c6bdf76067888/README.md) (GPL-3.0-or-later) inspired the optional JPEG filter and import naming controls. Kehpt uses its own Rust pairing, file naming and sidecar routines. No Importal code or artwork is included.
 
-The Docker archive includes an Ubuntu 24.04 base. System packages retain their own terms under `/usr/share/doc/*/copyright`. The [Dockerfile](tools/docker/Dockerfile) pins the base image digest. The Kehpt engine, LibRaw source, build scripts and notices come from the same Linux package as the desktop release. See `/opt/kehpt/notices` in the container.
+The Docker archive includes an Ubuntu 24.04 base. System packages retain their own terms under `/usr/share/doc/*/copyright`. The [Dockerfile](packaging/docker/Dockerfile) pins the base image digest. The Kehpt engine, LibRaw source, build scripts and notices come from the same Linux package as the desktop release. See `/opt/kehpt/notices` in the container.
 
 ## Desktop packages
 
@@ -116,9 +116,9 @@ The Linux AppImage includes the [AppImage type 2 runtime](https://github.com/App
 
 The desktop uses the default fonts from [epaint_default_fonts 0.31.1](https://docs.rs/crate/epaint_default_fonts/0.31.1/source/fonts/). Redistributors must retain the accompanying notices for Hack Regular (MIT and Bitstream Vera), Noto Emoji (SIL Open Font License 1.1), Ubuntu Light (Ubuntu Font Licence 1.0) and the emoji icon font (MIT). The browser pages use system fonts.
 
-The desktop embeds Inter Regular and SemiBold from the Inter project under the [SIL Open Font License 1.1](crates/kehpt-desktop/fonts/OFL-Inter.txt). The fonts are unmodified. Desktop packages include `licenses/OFL-Inter.txt`.
+The desktop embeds Inter Regular and SemiBold from the Inter project under the [SIL Open Font License 1.1](kehpt-native/assets/fonts/OFL-Inter.txt). The fonts are unmodified. Desktop packages include `licenses/OFL-Inter.txt`.
 
-The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. Kehpt adds a C interface for the camera white balance option to LibRaw on 2026-12-15. The notices directory includes LibRaw's copyright file, license, unmodified upstream source archive, the complete LGPL 2.1 extension `camera-wb.inc` and build scripts. The script `tools/desktop/raw.sh` appends that file to `src/libraw_c_api.cpp` before compilation on all platforms. Windows completes compilation with `tools/desktop/windows.ps1`. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.
+The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. Kehpt adds a C interface for the camera white balance option to LibRaw on 2026-12-15. The notices directory includes LibRaw's copyright file, license, unmodified upstream source archive, the complete LGPL 2.1 extension `camera-wb.inc` and build scripts. The script `packaging/common/raw.sh` appends that file to `src/libraw_c_api.cpp` before compilation on all platforms. Windows completes compilation with `packaging/windows/windows.ps1`. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.
 
 ## Offline Places map
 
@@ -126,7 +126,7 @@ Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/).
 
 ## Studio models
 
-The optional Rust command `kehpt setup --enhance` fetches two ONNX conversions. The application and installers contain no weights. See the pinned files and SHA-256 checks in [models.rs](crates/kehpt/src/models.rs). Review the model and runtime terms for your use.
+The optional Rust command `kehpt setup --enhance` fetches two ONNX conversions. The application and installers contain no weights. See the pinned files and SHA-256 checks in [models.rs](crates/desktop/kehpt/src/models.rs). Review the model and runtime terms for your use.
 
 - [SwinIR colour denoising, noise level 25](https://huggingface.co/Heliosoph/swinir-onnx/tree/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef) from [SwinIR](https://github.com/JingyunLiang/SwinIR), Apache-2.0 upstream.
 - [Real-ESRGAN general x4v3](https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/tree/c6a971706797c7502945a2b4c4274fce4900d4ab) from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3-Clause upstream.

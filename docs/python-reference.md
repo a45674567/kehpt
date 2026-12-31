@@ -290,7 +290,7 @@ With a native build from main after Desktop RC 1, run `kehpt proof Proofs` or ch
 
 Kehpt uses a small native Rust component for a four-region tone curve, highlight-protecting vignette and film grain. The OpenCV and Python parts continue to handle culling, decoding and the basic editor. Choose one of the following ways to enable the advanced controls.
 
-- **From source** with Rust 1.83 or newer. From the repository root run `cargo install --locked --offline --path crates/kehpt-render`. The crate has no external dependencies. Kehpt looks in Cargo's default installation directory (`$CARGO_HOME/bin` or `~/.cargo/bin`).
+- **From source** with Rust 1.83 or newer. From the repository root run `cargo install --locked --offline --path crates/lib/kehpt-render`. The crate has no external dependencies. Kehpt looks in Cargo's default installation directory (`$CARGO_HOME/bin` or `~/.cargo/bin`).
 - **From GitHub Actions** for a matching build on [main](https://github.com/a45674567/kehpt/actions/workflows/reference.yml). Select a successful push for the same commit as your checkout, then download the `kehpt-render` artifact for your operating system and architecture. These are unsigned test builds retained for 30 days. After extracting, compare the executable's SHA-256 with the packaging step in the run log. Keep the notices with the binary. Set `KEHPT_RENDERER` to its trusted absolute path. GitHub may require sign-in to download artifacts.
 
 For a downloaded binary on macOS or Linux, adapt the path below. On Windows use PowerShell and the path to the extracted executable.

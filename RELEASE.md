@@ -8,7 +8,7 @@ The [RC 9 build and tests](https://github.com/a45674567/kehpt/actions/runs/51025
 
 A separate Linux check ran the engines extracted from the verified RC 8 and RC 9 Debian packages. The generated DNG project retained its rating, adjustments, album, tag and proof return through upgrade, rollback and reinstall. The delivered JPEG had the same SHA-256 in all four phases. This covers the existing RC 8 recipe. Keep a backup before opening new mask fields in older versions. Use `KEHPT_UPGRADE_BASELINE=rc8` for this baseline.
 
-The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docs/docker.md). Run `bash tools/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
+The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docs/docker.md). Run `bash packaging/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
 
 The [RC 7 installer checks](https://github.com/a45674567/kehpt/actions/runs/49545756398) passed on all three platforms. On Linux the extracted RC 6 and RC 7 packages also passed a separate upgrade, rollback and reinstall test on a generated project. The check covers ratings, edits, catalogue labels, proof returns and rendered output. Use `KEHPT_UPGRADE_BASELINE=rc6` for this baseline.
 
@@ -34,7 +34,7 @@ Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, in
 
 ## Desktop and browser checks on main
 
-Compare the [camera icon](tools/desktop/icons/kehpt.svg) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
+Compare the [peregrine icon](kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
 
 - Check the sidebar, paths, form labels, keyboard focus, warnings and disabled actions in light and dark modes. Repeat with increased contrast.
 - Open an empty folder, a long path and a disconnected drive. Check that each state explains what to do next. Import a test card and confirm the progress text and final result stay visible.
@@ -46,7 +46,7 @@ Use a shoot with both orientations and a burst. Verify that cached previews fit 
 
 ## Native application
 
-Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash tools/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
+Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash script/rust/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
 
 The **Tests** workflow builds and checks desktop installers independently of the **Python reference** workflow. Both remain required for the legacy PyPI build. The desktop scripts rerun the Rust integration tests against the mounted macOS app, extracted Linux package and installed Windows app. Each workflow invocation starts Kehpt with an empty PATH. The package suite includes a generated DNG, reads it through the bundled LibRaw, edits and moves the shoot, compares the delivered JPEG with the editor download, checks XMP fields and verifies original bytes. The DNG has reduced red sensitivity and lacks a white balance tag. The exported middle grey must remain neutral. To reproduce after the initial workspace tests, set `KEHPT_TEST_PACKAGE` to the absolute directory containing the packaged engine and run the following command from the checkout.
 
@@ -56,7 +56,7 @@ cargo test --locked --offline --release --workspace --test installed --test work
 
 ### Linux AppImage
 
-After `bash tools/desktop/linux.sh`, run `bash tools/desktop/appimage.sh` with squashfs-tools installed. It repackages the tested amd64 DEB. Run `bash tools/desktop/test-appimage.sh` with Docker to check the CLI, engine and desktop window in Fedora 44 as an unprivileged user without FUSE. On a desktop, also launch the file normally and test the file chooser, external drives and browser handoff.
+After `bash packaging/linux/linux.sh`, run `bash packaging/linux/appimage.sh` with squashfs-tools installed. It repackages the tested amd64 DEB. Run `bash packaging/linux/test-appimage.sh` with Docker to check the CLI, engine and desktop window in Fedora 44 as an unprivileged user without FUSE. On a desktop, also launch the file normally and test the file chooser, external drives and browser handoff.
 
 For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage Kehpt-Docker-amd64.tar.gz`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
 
@@ -66,8 +66,8 @@ Build the Rust release engine, install FFmpeg with libx264 and AAC, and use Node
 
 ```sh
 cargo build --release --locked -p kehpt
-npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
-CHROME_BIN=/usr/bin/chromium npm test --prefix tools/browser
+npm ci --prefix frontend/browser --ignore-scripts --no-audit --no-fund
+CHROME_BIN=/usr/bin/chromium npm test --prefix frontend/browser
 ```
 
 This checks the Develop controls, guided subject masks, freehand strokes, linear and radial masks, keyboard navigation, exposure bracket review, synchronised detail crops and video player against the running Rust engine. The test generates a studio image, a 4,000-frame review project and an MKV clip. It checks scrolling to the last photo, returning by keyboard, filtering, changing decisions and playing across a video section boundary. It removes the catalogue after the run.
@@ -195,7 +195,7 @@ The printed times include decoding, adjustments, encoding and delivery to disk. 
 
 ### Desktop upgrade and rollback
 
-After building each installer, `tools/desktop/prepare-upgrade.sh` downloads the published Desktop RC 1, RC 3, RC 4 and RC 9 installers and verifies their pinned SHA-256 digests. It stages all four previous installers, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
+After building each installer, `packaging/common/prepare-upgrade.sh` downloads the published Desktop RC 1, RC 3, RC 4 and RC 9 installers and verifies their pinned SHA-256 digests. It stages all four previous installers, the new installer and a standalone Rust test executable under `build/upgrade`. A failed checksum stops the job before the previous package runs. Keep this baseline independent of the desktop publication manifest.
 
 The native workflow exercises upgrade, rollback and reinstallation separately for each baseline. A disposable project persists across all four phases of each cycle. The Rust check requires the expected engine version at every step. It creates a DNG, a human rating, a saved edit, a gallery and a tagged catalogue album in the starting version. Each version must preserve the original bytes, read the other version’s XMP, find the tagged album and render the returned proof selection exactly like the editor. Repeating the same version must produce the same JPEG. After removing the app, check that the photo and both databases remain.
 
@@ -209,7 +209,7 @@ Each phase also creates a fresh chart project with a sharp frame, a blurred vers
 for baseline in rc1 rc3 rc4 rc9; do
   docker run --rm -i -e KEHPT_UPGRADE_BASELINE="$baseline" \
     -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
-    bash -se < tools/desktop/upgrade-linux.sh
+    bash -se < packaging/linux/upgrade-linux.sh
 done
 ```
 
@@ -240,14 +240,14 @@ Run these only to check the legacy Python-to-Rust RGB pipe. Install Rust 1.83 or
 cargo fmt --all --check
 cargo test --locked -p kehpt-render
 cargo clippy --locked -p kehpt-render --all-targets -- -D warnings
-cargo install --locked --offline --path crates/kehpt-render
+cargo install --locked --offline --path crates/lib/kehpt-render
 python -c "from kehpt.native import executable; assert executable() is not None"
 python -m pytest -q tests/test_develop.py
 ```
 
 Open a project edited before the Rust stage was introduced. Check the saved look, exposure, contrast, saturation and face softening. Compare a browser preview and JPEG download with `--saved-edits` and try `--match-edit ID`. Test low and high resolution, both orientations, neutral settings and extreme slider values. Verify a missing helper blocks only the effects that require it. Measure memory usage with large sensor files, including the host's RGB buffers. Confirm binary hashes and license notices in the per-platform CI artifacts. The standalone Python reference still requires the renderer for advanced controls.
 
-From an installed checkout run `python tools/benchmark_renderer.py 8000 6000` and repeat with the dimensions reversed. Run each in a new process to isolate the high-water mark. The numbers include the Python process, input, output and transfer buffers. They exclude the separate Rust process, RAW decoder and JPEG encoder. Linux and macOS report peak resident memory. Record elapsed time and memory separately for an entire shoot on the target machine.
+From an installed checkout run `python script/rust/benchmark_renderer.py 8000 6000` and repeat with the dimensions reversed. Run each in a new process to isolate the high-water mark. The numbers include the Python process, input, output and transfer buffers. They exclude the separate Rust process, RAW decoder and JPEG encoder. Linux and macOS report peak resident memory. Record elapsed time and memory separately for an entire shoot on the target machine.
 
 ## Optional native model checks
 

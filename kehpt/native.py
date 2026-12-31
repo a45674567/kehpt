@@ -29,7 +29,7 @@ GROUPS = {
     "Film grain": list(CONTROLS)[9:],
 }
 DEFAULTS = {key: item[2] for key, item in CONTROLS.items()}
-INSTALL = "Install kehpt-render with cargo install --locked --path crates/kehpt-render."
+INSTALL = "Install kehpt-render with cargo install --locked --path crates/lib/kehpt-render."
 
 
 def executable():

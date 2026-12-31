@@ -44,7 +44,7 @@ catalog.sqlite3*
 .kehpt-catalog-*.bak
 
 # Browser integration test runner
-/tools/browser/node_modules/
+/frontend/browser/node_modules/
 
 # Locally verified third-party UI guides
 /.agents/skills/designing-gnome-ui/

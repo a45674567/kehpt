@@ -40,7 +40,7 @@ jobs:
           cargo fmt --all --check
           cargo test --locked -p kehpt-render
           cargo clippy --locked -p kehpt-render --all-targets -- -D warnings
-          cargo install --locked --offline --path crates/kehpt-render
+          cargo install --locked --offline --path crates/lib/kehpt-render
       - name: Install
         run: |
           python -m pip install --upgrade pip
@@ -62,7 +62,7 @@ jobs:
           python -c "from importlib.resources import files; assert all((files('kehpt.ui') / 'templates' / name).is_file() for name in ['library.html', 'proof.html', 'transcript.html', 'edit.html'])"
       - name: Package tested renderer with license notices
         if: github.event_name == 'push' && matrix.python-version == '3.12' && matrix.extras == 'dev'
-        run: python tools/package_renderer.py
+        run: python script/rust/package_renderer.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && matrix.python-version == '3.12' && matrix.extras == 'dev'
         with:
