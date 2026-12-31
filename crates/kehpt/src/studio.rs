@@ -1,5 +1,6 @@
 //! Local, non-destructive linear processing. Only publish a complete new file.
 mod balance;
+pub(crate) use balance::sample as neutral;
 mod grade;
 use crate::{enhance, panorama, photo, stack, storage, transfer::progress};
 use anyhow::{ensure, Context, Result};

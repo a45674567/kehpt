@@ -112,6 +112,7 @@ impl Progress {
             ("project", "migrate") => "Reading Lightroom catalog",
             ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
             ("project", "deliver") => "Checking delivery",
+            ("project", "neutral") => "Sampling white balance",
             ("project", "mask") => "Creating subject mask",
             ("project", "suggest") => "Finding keepers",
             ("project", "presets") => "Importing presets",

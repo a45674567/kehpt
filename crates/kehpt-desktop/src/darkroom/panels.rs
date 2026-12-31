@@ -617,6 +617,7 @@ impl Room {
                 }
             }
         });
+        self.balance_panel(ui, &mut settings);
         for (title, controls) in [
             (
                 "Light",

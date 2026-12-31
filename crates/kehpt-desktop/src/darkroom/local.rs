@@ -20,6 +20,7 @@ enum Tool {
     Paint,
     Erase,
     Fix,
+    Sample,
 }
 
 pub(super) struct Local {
@@ -112,7 +113,7 @@ impl Local {
         self.overlay = false;
     }
     pub(super) fn drawing(&self, i: usize) -> bool {
-        self.tab != Tab::Edit && self.photo == Some(i)
+        (self.tab != Tab::Edit || self.sampling()) && self.photo == Some(i)
     }
     pub(super) fn overlay(&self, s: &Value) -> Option<usize> {
         (self.tab == Tab::Masks
@@ -126,6 +127,12 @@ impl Local {
             self.overlay = !self.overlay;
         }
     }
+    pub(super) fn sampling(&self) -> bool {
+        self.tool == Tool::Sample
+    }
+    pub(super) fn sample(&mut self, enabled: bool) {
+        self.start(if enabled { Tool::Sample } else { Tool::Idle });
+    }
     fn brush(&self) -> bool {
         matches!(self.tool, Tool::New("brush") | Tool::Paint | Tool::Erase)
     }
@@ -138,6 +145,7 @@ impl Local {
             Tool::Erase => "Paint over the part to remove.",
             Tool::Position => "Drag to replace both points.",
             Tool::Fix => "Drag from the blemish to a clean sample.",
+            Tool::Sample => "Click a midtone grey on the photo. Esc cancels.",
             Tool::Idle => "",
         }
     }
@@ -706,6 +714,34 @@ impl Local {
 impl Room {
     pub(super) fn on_photo(&mut self, ui: &Ui, rect: Rect, rsp: &Response) {
         let s = &self.photos[self.active]["settings"];
+        if self.local.sampling() {
+            if let Some(pos) = rsp
+                .hover_pos()
+                .filter(|p| rect.contains(*p) && ui.clip_rect().contains(*p))
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                ui.painter()
+                    .circle_stroke(pos, 7., Stroke::new(3_f32, Color32::BLACK));
+                ui.painter()
+                    .circle_stroke(pos, 7., Stroke::new(1_f32, Color32::WHITE));
+                if rsp.clicked() && self.ready() {
+                    self.local.sample(false);
+                    let [x, y] = point(rect, pos);
+                    self.start(
+                        ui.ctx(),
+                        Task::Neutral(self.active, s.clone()),
+                        vec![
+                            "neutral".into(),
+                            self.root.clone(),
+                            x.to_string(),
+                            y.to_string(),
+                        ],
+                        Some(self.photos[self.active].clone()),
+                    );
+                }
+            }
+            return;
+        }
         if self.local.gesture(ui, rect, rsp, s) {
             let mut settings = s.clone();
             match self.local.finish(&mut settings) {

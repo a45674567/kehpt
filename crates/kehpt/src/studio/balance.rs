@@ -3,7 +3,7 @@
 use anyhow::{ensure, Result};
 use image::Rgb32FImage;
 
-pub(super) fn sample(image: &Rgb32FImage, x: f32, y: f32) -> Result<[f32; 3]> {
+pub(crate) fn sample(image: &Rgb32FImage, x: f32, y: f32) -> Result<[f32; 3]> {
     let bounds = |percent: f32, length: u32| {
         let centre = ((percent * 0.01 * length as f32) as u32).min(length - 1);
         centre.saturating_sub(4)..(centre + 5).min(length)

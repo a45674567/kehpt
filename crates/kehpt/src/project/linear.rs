@@ -1,0 +1,200 @@
+//! Scene-referred adjustments for portable versions. Keep the default path
+//! unchanged so a proof made before this pipeline still refers to the same edit.
+use super::*;
+use image::{Rgb32FImage, RgbImage};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Linear {
+    #[serde(default = "unity")]
+    gains: [f32; 3],
+    #[serde(default)]
+    warmth: i16,
+    #[serde(default)]
+    tint: i16,
+    #[serde(default)]
+    rolloff: u8,
+}
+fn unity() -> [f32; 3] {
+    [1.; 3]
+}
+impl Linear {
+    pub(super) fn read(settings: &Value) -> Result<Option<Self>> {
+        let Some(raw) = settings.get("linear") else {
+            return Ok(None);
+        };
+        ensure!(raw.is_object(), "Expected linear adjustments");
+        let v: Self = serde_json::from_value(raw.clone())?;
+        ensure!(
+            v.gains.iter().all(|n| (0.25..=4.).contains(n))
+                && (-100..=100).contains(&v.warmth)
+                && (-100..=100).contains(&v.tint)
+                && v.rolloff <= 100,
+            "Invalid white balance or highlight roll-off"
+        );
+        Ok(Some(v))
+    }
+
+    fn gain(&self, stops: f32) -> [f32; 3] {
+        // Relative channel trims in stops, normalised to preserve grey
+        // luminance. These are not camera-specific Kelvin calibrations.
+        let w = f32::from(self.warmth) / 100.;
+        let t = f32::from(self.tint) / 100.;
+        let trim = [w.exp2(), (-t).exp2(), (-w).exp2()];
+        let scale = stops.exp2() / (trim[0] * 0.2126 + trim[1] * 0.7152 + trim[2] * 0.0722);
+        std::array::from_fn(|i| self.gains[i] * trim[i] * scale)
+    }
+
+    pub(super) fn render(&self, path: &Path, stops: f32, edge: Option<u32>) -> Result<RgbImage> {
+        let source = match edge {
+            Some(edge) => preview(path, edge)?,
+            None => read(path)?,
+        };
+        let gain = self.gain(stops);
+        let knee = 1. - 0.008 * f32::from(self.rolloff);
+        Ok(RgbImage::from_fn(
+            source.width(),
+            source.height(),
+            |x, y| {
+                let rgb = source[(x, y)].0;
+                let adjusted: [f32; 3] = std::array::from_fn(|i| rgb[i] * gain[i]);
+                let peak = adjusted.into_iter().fold(0., f32::max);
+                // Compress the brightest component asymptotically and apply
+                // its scale to all channels to keep ratios through the shoulder.
+                let ratio = if self.rolloff > 0 && peak > knee {
+                    let room = 1. - knee;
+                    (knee + room * (peak - knee) / (room + peak - knee)) / peak
+                } else {
+                    1.
+                };
+                image::Rgb(adjusted.map(|v| edit::srgb(f64::from(v * ratio))))
+            },
+        ))
+    }
+}
+fn read(path: &Path) -> Result<Rgb32FImage> {
+    let rgb = photo::linear(path, 240_000_000)?;
+    ensure!(valid(&rgb), "Invalid linear image");
+    Ok(rgb)
+}
+fn valid(image: &Rgb32FImage) -> bool {
+    image.as_raw().iter().all(|v| (0.0..=65535.).contains(v))
+}
+
+pub(super) fn sample(dir: &Path, row: &Value, x: f32, y: f32) -> Result<Value> {
+    ensure!(
+        [x, y].iter().all(|v| (0.0..=1.).contains(v)),
+        "Choose a grey point on the photo"
+    );
+    let path = original(dir, row)?;
+    let before = stamp(&path)?;
+    ensure!(
+        row["legacy"] != true && row["stamp"] == json!(before),
+        "Reopen the photo before sampling"
+    );
+    transfer::progress("Sampling original", 0, 1, 0);
+    let rgb = read(&path)?;
+    let gains = crate::studio::neutral(&rgb, x * 100., y * 100.)?;
+    ensure!(
+        (row["source"].is_null() || row["source"] == digest(&path)?) && before == stamp(&path)?,
+        "Original changed. Reopen the project."
+    );
+    Ok(json!({"gains":gains}))
+}
+
+// A small, direct-mapped local cache avoids repeating a full demosaic on
+// every slider movement. A collision or corrupt entry is simply a miss.
+// Never use it to sample neutrals, generate models or deliver photographs.
+fn slot(path: &Path, edge: u32) -> Result<(PathBuf, [u8; 32])> {
+    let dir = home()?.join("linear-previews");
+    ensure!(!dir.is_symlink(), "Unsafe preview cache");
+    fs::create_dir_all(&dir)?;
+    let key: [u8; 32] = Sha256::digest(serde_json::to_vec(&(
+        "linear-v1",
+        utf(path)?,
+        stamp(path)?,
+        edge,
+    ))?)
+    .into();
+    let name = if edge <= 400 {
+        format!("grid-{}", key[0] % 16)
+    } else {
+        format!("view-{}", key[0] % 8)
+    };
+    Ok((within(&dir, &dir.join(name))?, key))
+}
+fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Rgb32FImage> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut header = [0; 72];
+    file.read_exact(&mut header).ok()?;
+    let w = u32::from_le_bytes(header[32..36].try_into().ok()?);
+    let h = u32::from_le_bytes(header[36..40].try_into().ok()?);
+    if header[..32] != key[..]
+        || w.min(h) == 0
+        || w.max(h) > edge
+        || file.metadata().ok()?.len() != 72 + 12 * u64::from(w) * u64::from(h)
+    {
+        return None;
+    }
+    let mut image = Rgb32FImage::new(w, h);
+    let pixels: &mut [u8] = bytemuck::cast_slice_mut(image.as_mut());
+    file.read_exact(pixels).ok()?;
+    let digest = Sha256::new()
+        .chain_update(&header[..40])
+        .chain_update(pixels)
+        .finalize();
+    (digest[..] == header[40..] && valid(&image)).then_some(image)
+}
+fn preview(path: &Path, edge: u32) -> Result<Rgb32FImage> {
+    let cache = (edge <= 1600).then(|| slot(path, edge).ok()).flatten();
+    if let Some((dest, key)) = &cache {
+        if let Some(rgb) = cached(dest, key, edge) {
+            return Ok(rgb);
+        }
+    }
+    let source = read(path)?;
+    let (w, h) = source.dimensions();
+    let image = if w.max(h) <= edge {
+        source
+    } else {
+        let scale = f64::from(edge) / f64::from(w.max(h));
+        let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
+        // Average linear samples without clipping floating TIFF headroom.
+        let (dw, dh) = (dim(w), dim(h));
+        let boundary = |i: u32, size: u32, out: u32| {
+            ((u64::from(i) * u64::from(size) + u64::from(out) / 2) / u64::from(out)) as u32
+        };
+        Rgb32FImage::from_fn(dw, dh, |x, y| {
+            let left = boundary(x, w, dw);
+            let right = boundary(x + 1, w, dw);
+            let top = boundary(y, h, dh);
+            let bottom = boundary(y + 1, h, dh);
+            let mut sum = [0.0_f64; 3];
+            for row in top..bottom {
+                for col in left..right {
+                    let pixel = source[(col, row)];
+                    for i in 0..3 {
+                        sum[i] += f64::from(pixel[i]);
+                    }
+                }
+            }
+            let n = f64::from((right - left) * (bottom - top));
+            image::Rgb(sum.map(|v| (v / n) as f32))
+        })
+    };
+    if let Some((dest, key)) = cache {
+        let mut bytes = key.to_vec();
+        bytes.extend(image.width().to_le_bytes());
+        bytes.extend(image.height().to_le_bytes());
+        let pixels: &[u8] = bytemuck::cast_slice(image.as_raw());
+        let digest = Sha256::new()
+            .chain_update(&bytes)
+            .chain_update(pixels)
+            .finalize();
+        bytes.extend(digest);
+        bytes.extend_from_slice(pixels);
+        let _ = atomic(&dest, &bytes, true);
+    }
+    Ok(image)
+}

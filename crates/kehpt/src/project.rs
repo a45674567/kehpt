@@ -1,6 +1,7 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod classic;
 mod deliver;
+mod linear;
 mod masks;
 mod migrate;
 mod presets;
@@ -41,6 +42,8 @@ enum Action {
     },
     /// Suggest a shortlist from original captures, leaving all decisions untouched.
     Suggest(suggest::Options),
+    /// Sample a grey patch in the full-resolution original (x and y from 0 to 1).
+    Neutral { folder: PathBuf, x: f32, y: f32 },
     /// Create a portable subject mask from a photo version on standard input.
     Mask(masks::Options),
     /// Read one native photo version from standard input.
@@ -66,6 +69,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
+        Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save { folder } => save(&root(&folder)?, input()?),
         Action::Preview {
@@ -111,6 +115,7 @@ fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
 }
 struct Recipe {
     global: Value,
+    linear: Option<linear::Linear>,
     spots: Vec<retouch::Spot>,
     masks: Vec<gradient::Gradient>,
 }
@@ -118,6 +123,9 @@ impl Recipe {
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
+        if let Some(linear) = &self.linear {
+            self.global["linear"] = json!(linear);
+        }
         if !self.spots.is_empty() {
             self.global["spots"] = json!(self.spots);
         }
@@ -130,12 +138,13 @@ impl Recipe {
 fn settings(v: &Value) -> Result<Recipe> {
     let mut base = edit::defaults();
     for (k, value) in v.as_object().context("Expected adjustments")? {
-        if !matches!(k.as_str(), "gradients" | "spots") {
+        if !matches!(k.as_str(), "gradients" | "spots" | "linear") {
             base[k] = value.clone()
         }
     }
     Ok(Recipe {
         global: edit::validate(&base)?,
+        linear: linear::Linear::read(v)?,
         spots: retouch::read(v)?,
         masks: gradient::portable(v)?,
     })
@@ -180,7 +189,11 @@ fn render_version(
             return Ok(fs::read(path)?);
         }
     }
-    let mut image = if let Some(n) = edge {
+    let mut image = if let Some(linear) = &recipe.linear {
+        let ev = number(&recipe.global["exposure"]) as f32;
+        recipe.global["exposure"] = json!(0.);
+        linear.render(&path, ev, edge)?
+    } else if let Some(n) = edge {
         let cache = home()?.join("darkroom");
         let cached = photo::thumbnail(&path, &cache, n, None)?;
         image::open(cached)?.into_rgb8()
@@ -457,6 +470,7 @@ fn save(dir: &Path, mut row: Value) -> Result<Value> {
                         format!("Before {band} {control}")
                     }
                     _ if key.as_str() == "gradients" => "Before mask edit".into(),
+                    _ if key.as_str() == "linear" => "Before linear colour edit".into(),
                     _ if key.as_str() == "spots" => "Before spot repair".into(),
                     _ => format!("Before {}", key.replace('_', " ")),
                 }

@@ -2,6 +2,21 @@ use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
 use std::collections::HashMap;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Grid,
+    ActiveStrip,
+    Loupe,
+}
+impl Placement {
+    fn edge(self) -> u32 {
+        match self {
+            Self::Grid => 300,
+            Self::ActiveStrip | Self::Loupe => 1600,
+        }
+    }
+}
+
 type ImageKey = (usize, u32, String, Option<usize>);
 type Tile = Result<(TextureHandle, [u32; 128]), String>;
 #[derive(Default)]
@@ -55,7 +70,10 @@ impl Cache {
             return self.ready.get(&key);
         }
         if self.live.len() < if edge > 400 { 3 } else { 2 }
-            && !self.live.iter().any(|r| r.key == key)
+            // A drag may change settings every frame. Let the in-flight
+            // render finish, then request only the latest settings for this
+            // version and size. Never queue a backlog of full RAW decodes.
+            && !self.live.iter().any(|r| r.key.0 == i && r.key.1 == edge)
         {
             let (tx, rx) = mpsc::channel();
             self.live.push(Render {
@@ -113,12 +131,13 @@ impl Cache {
         i: usize,
         v: &Value,
         rect: Rect,
-        detail: bool,
+        placement: Placement,
         original: bool,
         overlay: Option<usize>,
     ) -> Option<Rect> {
         let mut displayed = None;
-        let edge = if detail { 1600 } else { 300 };
+        let edge = placement.edge();
+        let detail = placement == Placement::Loupe;
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let mut loading = tile.is_none();
@@ -144,7 +163,9 @@ impl Cache {
             self.order
                 .iter()
                 .rev()
-                .find(|k| k.0 == i && k.3.is_none() && (k.1 == edge || detail))
+                .find(|k| {
+                    k.0 == i && k.3.is_none() && (k.1 == edge || placement != Placement::Grid)
+                })
                 .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
         });
         if let Some(texture) = image {
@@ -166,7 +187,13 @@ impl Cache {
                 .get_or_insert_with(Instant::now)
                 .elapsed()
                 .as_secs_f32();
-            let center = rect.center();
+            let center = if detail && displayed.is_some() {
+                let corner = paint.clip_rect().left_top() + vec2(16., 16.);
+                paint.circle_filled(corner, 12., Color32::from_black_alpha(188));
+                corner
+            } else {
+                rect.center()
+            };
             paint.circle_stroke(center, 8., Stroke::new(1_f32, Color32::from_gray(110)));
             paint.circle_filled(
                 center + egui::Vec2::angled(tick * 4.) * 8.,
@@ -235,8 +262,15 @@ impl Room {
         }
         let mut photo = rect.shrink(if compact { 5. } else { 10. });
         photo.max.y -= if compact { 14. } else { 34. };
+        // The filmstrip is built before the canvas. Share its active
+        // texture with the loupe instead of demosaicing the same file twice.
+        let placement = if active && compact && self.view == View::Loupe {
+            Placement::ActiveStrip
+        } else {
+            Placement::Grid
+        };
         self.pictures
-            .image(ui, &self.root, i, v, photo, false, false, None);
+            .image(ui, &self.root, i, v, photo, placement, false, None);
         let name = base(string(v, "path"));
         let painter = ui
             .painter()
@@ -433,7 +467,7 @@ impl Room {
                     i,
                     &self.photos[i],
                     big,
-                    true,
+                    Placement::Loupe,
                     before,
                     overlay,
                 ) {
@@ -464,5 +498,26 @@ impl Room {
                 self.select(i)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn slider_changes_wait_for_the_current_loupe_render() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let (_tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),
+            rx,
+        });
+        let row = json!({"settings":{"linear":{"warmth":42}}});
+        assert!(cache
+            .fetch(&ctx, "", 2, &row, Placement::Loupe.edge(), false, None)
+            .is_none());
+        assert_eq!(cache.live.len(), 1);
+        assert_eq!(cache.live[0].key.2, "{}");
     }
 }

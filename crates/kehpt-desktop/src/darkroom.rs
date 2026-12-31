@@ -2,6 +2,7 @@
 //! Only the engine reads or changes project files. Texture work is bounded.
 mod assisted;
 mod automatic;
+mod balance;
 mod colour;
 mod delivery;
 mod local;
@@ -53,6 +54,7 @@ enum Source {
 enum Task {
     Discover,
     Suggest,
+    Neutral(usize, Value),
     Mask(usize, Option<usize>, Value),
     Setup,
     Open,
@@ -335,6 +337,7 @@ impl Room {
                 }
                 Ok(value) => match job.kind {
                     Task::Suggest => self.receive_suggestions(value),
+                    Task::Neutral(i, previous) => self.receive_balance(i, previous, value),
                     Task::Mask(i, refine, previous) => {
                         self.receive_mask(i, refine, previous, value)
                     }

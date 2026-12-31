@@ -51,6 +51,19 @@ Open **Point curve** to adjust the overall RGB curve or a single channel. Click 
 
 A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Before** to compare with the original or save a snapshot before trying a different preset.
 
+## Set white balance from the original
+
+In **Develop → Edit**, turn on **Linear colour** for the current version. For RAW files, Kehpt uses LibRaw’s 16-bit linear output with camera white balance and automatic brightening off. A photo may look darker at first. Adjust **Light → Exposure** to taste. You can use the same controls on JPEGs and TIFFs.
+
+1. Click **Sample grey** and choose a midtone on a neutral surface in the photo. Sampling also switches on linear colour. Press **Esc** to cancel.
+2. Kehpt checks a 9 × 9 patch on the full-size original. If it is too dark, clipped or strongly coloured, choose a different area. A successful sample resets Warmth and Tint and saves the correction in the version.
+3. Raise **Warmth** to move towards amber or lower it to cool the image. Raise **Tint** for magenta or lower it for green. **As shot** resets the sample and both trims.
+4. Increase **Roll-off** to soften bright highlights as exposure rises. It cannot recover detail already clipped in the source. **As shot** keeps this control and your exposure setting.
+
+Turning off **Linear colour** removes these adjustments and restores the previous rendering method. **Undo** restores them. Existing versions stay on their original processing path until you opt in. These controls use relative colour changes. Lightroom temperature, tint and camera profiles still need a visual check.
+
+Kehpt applies white balance, exposure and roll-off in floating point before converting to 8-bit sRGB for repairs, masks, creative adjustments and JPEG output. The preview uses reduced linear data and can differ in fine detail. Sampling and delivery always read the original. For high-bit TIFF output, use [Studio](studio.md) separately.
+
 ## Mask and repair a photo
 
 In **Develop**, choose **Masks** and drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to check the pink overlay. It shows coverage before opacity. The markers and overlay never appear in your exports.
@@ -133,3 +146,11 @@ kehpt project open "/path/New project"
 ```
 
 For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
+
+## Linear colour checks on Linux
+
+The source build rendered 300-pixel previews for the [ten public RAW samples](../RELEASE.md#mixed-camera-and-pairing-trials) using the Linux LibRaw library from RC 8. Each preview used +0.5 EV, Warmth 15, Tint −5 and Roll-off 40. All ten source hashes stayed unchanged.
+
+A separate check used the system LibRaw library and NASA image ISS030-E-122639. After sampling a grey point, changing Warmth and Roll-off and reopening the folder, the 1,600-pixel preview and the 4,284 × 2,844 JPEG resized to match had a normalized root mean square error of 0.0121. This measures consistency on one image. Camera accuracy still needs calibrated reference shots.
+
+Run `cargo test --locked -p kehpt --test portable linear_colour` to check the 16-bit grey patch, preview cache recovery, single export, proof JPEG and changed favourite detection without downloading any photographs.

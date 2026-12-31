@@ -82,7 +82,12 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
         "The original has changed."
     );
     checkpoint("Reading photograph", 1)?;
-    let mut rgb = photo::resize(photo::decode(&path)?, 1600);
+    let original = if let Some(linear) = &recipe.linear {
+        linear.render(&path, number(&recipe.global["exposure"]) as f32, None)?
+    } else {
+        photo::decode(&path)?
+    };
+    let mut rgb = photo::resize(original, 1600);
     retouch::apply(&mut rgb, &recipe.spots);
     checkpoint(
         if selected.is_some() {

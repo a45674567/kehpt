@@ -805,3 +805,106 @@ fn stored_subject_assets_are_portable_verified_and_model_independent() {
     );
     assert!(!d.join("damaged.jpg").exists());
 }
+
+#[test]
+fn linear_colour_samples_full_precision_and_survives_delivery() {
+    let temp = tempfile::tempdir().unwrap();
+    let d = temp.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let path = d.join("photos/grey.tiff");
+    // The grey patch is just nine pixels across in the original. Sampling
+    // a 128px proof instead would include the surrounding black.
+    let image = image::ImageBuffer::from_fn(512, 256, |x, y| {
+        image::Rgb(
+            if (252..=260).contains(&x) && (124..=132).contains(&y) || x < 128 {
+                [42000u16, 30000, 26000]
+            } else if x >= 384 {
+                [65535; 3]
+            } else {
+                [0; 3]
+            },
+        )
+    });
+    image.save(&path).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    for x in ["0.4", "1", "1.1", "NaN"] {
+        invoke(d, &["neutral", "photos", x, "0.5"], Some(&row), false);
+    }
+    let sampled = invoke(d, &["neutral", "photos", "0.5", "0.5"], Some(&row), true);
+    let gains = &sampled["gains"];
+    assert!(gains[0].as_f64().unwrap() < 0.7 && gains[2].as_f64().unwrap() > 1.4);
+    for invalid in [
+        json!(null),
+        json!({"gains":[1.,0.,1.]}),
+        json!({"tint":105}),
+        json!({"warmth":1.2}),
+        json!({"rolloff":101}),
+        json!({"file":"other.tif"}),
+    ] {
+        row["settings"] = json!({"linear":invalid});
+        invoke(d, &["save", "photos"], Some(&row), false);
+    }
+    assert!(!d.join("photos/grey.tiff.kehpt.json").exists());
+    row["settings"] = json!({"linear":sampled,"exposure":1.0});
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let mut saved = open();
+    assert_eq!(saved["settings"], row["settings"]);
+    let check = |rgb: image::RgbImage| {
+        let [r, g, b] = rgb[(rgb.width() / 8, rgb.height() / 2)].0;
+        // Original linear Y is about 0.22. One stop gives sRGB ~176.
+        assert!(
+            (168..=183).contains(&r) && r.abs_diff(g) < 4 && r.abs_diff(b) < 4,
+            "{r} {g} {b}"
+        );
+    };
+    check(preview(d, &saved, &[]));
+    let cache = fs::read_dir(d.join(".kehpt/linear-previews"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let mut data = fs::read(&cache).unwrap();
+    data[72..].fill(0);
+    fs::write(&cache, &data).unwrap();
+    check(preview(d, &saved, &[]));
+    assert_ne!(fs::read(cache).unwrap(), data);
+    invoke(d, &["export", "photos", "full.jpg"], Some(&saved), true);
+    check(image::open(d.join("full.jpg")).unwrap().into_rgb8());
+    let args = ["deliver", "photos", "Print", "--all", "--proof", "Grey"];
+    let plan = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &plan, true);
+    check(
+        image::open(d.join("Print/photo-000001.jpg"))
+            .unwrap()
+            .into_rgb8(),
+    );
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
+    assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
+    saved["settings"]["linear"]["warmth"] = json!(65);
+    saved["settings"]["linear"]["tint"] = json!(30);
+    saved["settings"]["linear"]["rolloff"] = json!(96);
+    let im = preview(d, &saved, &[]);
+    let [r, g, b] = im[(16, 32)].0;
+    assert!(r > g && g > b);
+    assert!(im[(112, 32)][0] < 248);
+    invoke(d, &["save", "photos"], Some(&saved), true);
+    assert_eq!(
+        invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(open()["history"][1]["name"], "Before linear colour edit");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    fs::write(path, "changed").unwrap();
+    invoke(d, &["neutral", "photos", "0.5", "0.5"], Some(&saved), false);
+}
