@@ -80,6 +80,27 @@ struct Render {
     rx: Receiver<Tile>,
 }
 impl Cache {
+    // Browsing in the loupe should not evict the contact sheet just because
+    // its thumbnails were loaded before the oldest full preview.
+    fn trim_cache(&mut self) {
+        let mut large = self.order.iter().filter(|k| k.1 > 400).count();
+        if large > 6 {
+            self.order.retain(|key| {
+                if large > 6 && key.1 > 400 {
+                    large -= 1;
+                    self.ready.remove(key);
+                    return false;
+                }
+                true
+            });
+        }
+        while self.order.len() > 180 {
+            if let Some(key) = self.order.pop_front() {
+                self.ready.remove(&key);
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn fetch(
         &mut self,
@@ -97,6 +118,7 @@ impl Cache {
             row["settings"].clone()
         };
         let key = (i, edge, settings.to_string(), overlay);
+        let previous_len = self.order.len();
         self.live.retain(|r| match r.rx.try_recv() {
             Ok(image) => {
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
@@ -114,10 +136,8 @@ impl Cache {
             Err(mpsc::TryRecvError::Empty) => true,
             Err(_) => false,
         });
-        while self.order.len() > 180 || self.order.iter().filter(|k| k.1 > 400).count() > 6 {
-            if let Some(k) = self.order.pop_front() {
-                self.ready.remove(&k);
-            }
+        if self.order.len() > previous_len {
+            self.trim_cache();
         }
         if self.ready.contains_key(&key) {
             if self.order.back() != Some(&key) {
@@ -454,7 +474,33 @@ impl Room {
             );
             painter.galley(anchor, label, Color32::WHITE);
         }
-        let title = format!("{}  ·  {}", name, string(v, "name"));
+        let mut title = format!(
+            "{}  ·  {}  ·  {}",
+            name,
+            string(v, "name"),
+            conflict::decision_summary(v)
+        );
+        let label = string(v, "label");
+        if !label.is_empty() {
+            title.push_str("  ·  ");
+            title.push_str(label);
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                ui.is_enabled(),
+                active,
+                &title,
+            )
+        });
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.shrink(1.),
+                2.,
+                Stroke::new(2.0_f32, theme::accent_bg(ui)),
+                StrokeKind::Inside,
+            );
+        }
         if response.clicked() {
             self.select(i)
         }
@@ -464,15 +510,46 @@ impl Room {
         }
         response.on_hover_text(title);
     }
+    // Use the actual tile centres. Portrait and landscape frames can make
+    // adjacent rows have different numbers of photos.
+    pub(super) fn step_row(&mut self, delta: isize) {
+        let Ok(pos) = self.visible.binary_search(&self.active) else {
+            return;
+        };
+        let rows = &self.pictures.grid.rows;
+        let index = rows.partition_point(|row| row.span.end <= pos);
+        let Some(target) = index.checked_add_signed(delta).and_then(|i| rows.get(i)) else {
+            return;
+        };
+        let Some(row) = rows.get(index) else { return };
+        if row.span.end > self.visible.len() || target.span.end > self.visible.len() {
+            return;
+        }
+        let pictures = &self.pictures;
+        let visible = &self.visible;
+        let centres = |r: &GridRow| {
+            let height = r.height;
+            r.span.clone().scan(0., move |x, i| {
+                let width = pictures.aspect(visible[i]) * height;
+                let centre = *x + width * 0.5;
+                *x += width + GUTTER;
+                Some((i, centre))
+            })
+        };
+        let Some((_, x)) = centres(row).find(|(i, _)| *i == pos) else {
+            return;
+        };
+        if let Some((i, _)) =
+            centres(target).min_by(|(_, a), (_, b)| (a - x).abs().total_cmp(&(b - x).abs()))
+        {
+            self.select(self.visible[i]);
+        }
+    }
     pub(super) fn filmstrip(&mut self, ui: &mut Ui) {
         let h = ui.available_height().clamp(48., 165.);
         let w = (h - 6.).max(76.);
         let stride = w + 5.;
-        let selected = self
-            .visible
-            .iter()
-            .position(|i| *i == self.active)
-            .unwrap_or_default();
+        let selected = self.visible.binary_search(&self.active).unwrap_or_default();
         let mut area = egui::ScrollArea::horizontal().id_salt("filmstrip");
         if self.scroll {
             area = area.horizontal_scroll_offset(
@@ -531,12 +608,28 @@ impl Room {
                 });
                 return;
             }
-            ui.centered_and_justified(|ui| {
-                ui.label(if self.photos.is_empty() {
-                    "No readable photographs in this folder"
+            ui.add_space((ui.available_height() / 2. - 54.).max(0.));
+            ui.vertical_centered(|ui| {
+                if self.photos.is_empty() {
+                    ui.label("No readable photographs in this folder");
                 } else {
-                    "No photographs match these filters"
-                })
+                    ui.heading("No photos match these filters");
+                    ui.add_space(6.);
+                    if !self.query.is_empty() {
+                        if theme::action(ui, "Clear search", true, false) {
+                            self.query.clear();
+                            self.filter();
+                        }
+                    } else if self.min_star > 0 {
+                        if theme::action(ui, "Show all ratings", true, false) {
+                            self.min_star = 0;
+                            self.filter();
+                        }
+                    } else if theme::action(ui, "Show all photos", true, false) {
+                        self.source = Source::All;
+                        self.filter();
+                    }
+                }
             });
             return;
         }
@@ -555,7 +648,7 @@ impl Room {
                 };
                 ui.add_space(6.);
                 ui.allocate_ui_with_layout(
-                    vec2((ui.available_width() - 110.).max(10.), 32.),
+                    vec2((ui.available_width() - 156.).max(10.), 32.),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.add(
@@ -566,11 +659,16 @@ impl Room {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(8.);
-                    ui.label(
-                        RichText::new(format!("{} photos", self.visible.len()))
-                            .color(theme::sub(ui))
-                            .size(12.),
-                    );
+                    let n = self.visible.len();
+                    let total = self.photos.len();
+                    let count = if n < total {
+                        format!("{n} of {total} photos")
+                    } else if n == 1 {
+                        "1 photo".to_owned()
+                    } else {
+                        format!("{n} photos")
+                    };
+                    ui.label(RichText::new(count).color(theme::sub(ui)).size(12.));
                 });
             });
             let width = ui.available_width();
@@ -582,8 +680,9 @@ impl Room {
             ui.spacing_mut().item_spacing = vec2(GUTTER, GUTTER);
             let mut grid = egui::ScrollArea::vertical().id_salt("library-grid");
             if self.grid_scroll {
-                if let Some(index) = self.visible.iter().position(|&i| i == self.active) {
-                    if let Some(row) = layout.rows.iter().find(|row| row.span.contains(&index)) {
+                if let Ok(index) = self.visible.binary_search(&self.active) {
+                    let pos = layout.rows.partition_point(|row| row.span.end <= index);
+                    if let Some(row) = layout.rows.get(pos) {
                         grid = grid.vertical_scroll_offset(
                             (row.top - (ui.available_height() - row.height) * 0.5).max(0.),
                         );
@@ -623,11 +722,7 @@ impl Room {
             });
             return;
         }
-        let pos = self
-            .visible
-            .iter()
-            .position(|i| *i == self.active)
-            .unwrap_or_default();
+        let pos = self.visible.binary_search(&self.active).unwrap_or_default();
         let ids = match self.view {
             View::Compare => self.comparison(pos),
             View::Survey => self
@@ -771,6 +866,46 @@ mod tests {
         layout.rebuild(&[3], &aspects, 405., 200.);
         assert_eq!(layout.rows[0].span, 0..1);
     }
+    #[test]
+    fn row_keys_choose_the_closest_tile_in_a_filtered_grid() {
+        let mut room = Room {
+            visible: vec![0, 2, 5, 6, 9],
+            active: 2,
+            ..Default::default()
+        };
+        room.pictures.aspects = HashMap::from([(0, 0.5), (2, 1.5), (5, 1.), (6, 1.), (9, 1.)]);
+        room.pictures
+            .grid
+            .rebuild(&room.visible, &room.pictures.aspects, 405., 200.);
+        room.step_row(-1);
+        assert_eq!(room.active, 2);
+        room.step_row(1);
+        assert_eq!(room.active, 6);
+        room.step_row(1);
+        assert_eq!(room.active, 9);
+        room.step_row(1);
+        assert_eq!(room.active, 9);
+        room.step_row(-1);
+        assert_eq!(room.active, 5);
+    }
+
+    #[test]
+    fn loupe_eviction_keeps_older_grid_previews_within_the_total_budget() {
+        let mut cache = Cache::default();
+        for i in 0..183 {
+            let edge = if i < 175 { 300 } else { 1600 };
+            let key = (i, edge, String::new(), None);
+            cache.order.push_back(key.clone());
+            cache.ready.insert(key, Err("fixture".into()));
+        }
+        cache.trim_cache();
+        assert_eq!(cache.ready.len(), 180);
+        assert_eq!(cache.order.len(), 180);
+        assert_eq!(cache.order.front().unwrap().0, 1);
+        assert_eq!(cache.order[174].0, 177);
+        assert!(cache.order.iter().all(|key| cache.ready.contains_key(key)));
+    }
+
     #[test]
     fn slider_changes_wait_for_the_current_loupe_render() {
         let ctx = Context::default();

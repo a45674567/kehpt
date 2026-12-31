@@ -34,6 +34,12 @@ cargo test --locked -p kehpt-desktop --all-targets
 cargo test --locked -p kehpt --test portable
 ```
 
+To compare Library performance, run the same build profile on the same machine before and after your change. The optional test times initial filtering (including index creation), six search updates, 20 rating changes and 2,000 navigation steps over 20,000 synthetic photo versions. It excludes file access, decoding, drawing and autosave.
+
+```sh
+cargo test --locked -p kehpt-desktop --bin kehpt-desktop large_library_profile -- --ignored --nocapture
+```
+
 Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).
 
 ```sh

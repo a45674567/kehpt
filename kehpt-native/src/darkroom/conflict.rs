@@ -29,6 +29,7 @@ impl Room {
 
     pub(super) fn accept_save(&mut self, index: usize, mut result: Value) {
         self.photos[index] = result["disk"].take();
+        self.index.replace(index, &self.photos[index]);
         let forked = result["resolved"] == "both";
         let copy = self.photos.len();
         if forked {

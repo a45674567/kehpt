@@ -11,6 +11,7 @@ mod delivery;
 mod detail;
 mod icons;
 mod library;
+mod library_index;
 mod local;
 mod navigation;
 mod panels;
@@ -91,7 +92,7 @@ enum Task {
 struct Job {
     kind: Task,
     progress: progress::Progress,
-    rx: Receiver<Result<Value, String>>,
+    rx: Receiver<Result<(Value, library_index::Index), String>>,
 }
 #[derive(Default)]
 struct Migration {
@@ -114,6 +115,7 @@ pub(super) struct Room {
     view: View,
     job: Option<Job>,
     photos: Vec<Value>,
+    index: library_index::Index,
     info: Value,
     discovered: Value,
     recent: Vec<String>,
@@ -278,9 +280,23 @@ impl Room {
         let status = progress.clone();
         let (tx, rx) = mpsc::channel();
         let wake = ctx.clone();
+        let opening = matches!(
+            kind,
+            Task::Open | Task::Restored(_) | Task::Reconnected(_) | Task::DecisionsSaved(_)
+        );
         std::thread::spawn(move || {
             let output = call(&args, data.as_ref(), &status, Some(&tools))
-                .and_then(|s| serde_json::from_slice(&s).map_err(|e| e.to_string()));
+                .and_then(|s| serde_json::from_slice::<Value>(&s).map_err(|e| e.to_string()))
+                .map(|value| {
+                    let index = if opening {
+                        library_index::Index::new(
+                            value["photos"].as_array().map_or(&[], Vec::as_slice),
+                        )
+                    } else {
+                        library_index::Index::default()
+                    };
+                    (value, index)
+                });
             let _ = tx.send(output);
             wake.request_repaint();
         });
@@ -294,7 +310,8 @@ impl Room {
     fn ready(&self) -> bool {
         self.job.is_none() && self.pending.is_empty() && !self.blocked
     }
-    fn loaded(&mut self, mut info: Value) {
+    fn loaded(&mut self, mut info: Value, index: library_index::Index) {
+        self.index = index;
         self.root = string(&info, "root").to_owned();
         self.photos = info["photos"]
             .take()
@@ -361,14 +378,14 @@ impl Room {
                     }
                     self.fault = e;
                 }
-                Ok(value) => match job.kind {
+                Ok((value, index)) => match job.kind {
                     Task::Suggest => self.receive_suggestions(value),
                     Task::Neutral(i, previous) => self.receive_balance(i, previous, value),
                     Task::Mask(i, refine, previous) => {
                         self.receive_mask(i, refine, previous, value)
                     }
                     Task::Setup => self.message = "Mask model verified".into(),
-                    Task::Open => self.loaded(value),
+                    Task::Open => self.loaded(value, index),
                     Task::Decisions if value["written"] == true => self.start(
                         ctx,
                         Task::DecisionsSaved(val(&value, "saved")),
@@ -377,7 +394,7 @@ impl Room {
                     ),
                     Task::Decisions => self.decisions = Some(decisions::Review::new(value)),
                     Task::DecisionsSaved(n) => {
-                        self.loaded(value);
+                        self.loaded(value, index);
                         self.message = if n == 1 {
                             "Saved 1 classic decision".into()
                         } else {
@@ -394,7 +411,7 @@ impl Room {
                     }
                     Task::Restore => self.restore = Some(restore::Review::new(value)),
                     Task::Restored(path) => {
-                        self.loaded(value);
+                        self.loaded(value, index);
                         if let Some(i) = self.photos.iter().position(|p| p["path"] == path) {
                             self.select(i);
                             self.message = format!("Restored edits for {path}");
@@ -417,7 +434,7 @@ impl Room {
                         }
                     }
                     Task::Reconnected(count) => {
-                        self.loaded(value);
+                        self.loaded(value, index);
                         self.message = if count == 1 {
                             "Reconnected edits for 1 photo".into()
                         } else {
@@ -487,44 +504,6 @@ impl Room {
             self.message = "Wait for pending changes before closing".into();
         }
     }
-    fn filter(&mut self) {
-        self.pictures.invalidate_grid();
-        self.delivery.invalidate();
-        let query = self.query.to_lowercase();
-        self.visible = self
-            .photos
-            .iter()
-            .enumerate()
-            .filter(|(i, v)| {
-                let matches = match &self.source {
-                    Source::All => true,
-                    Source::Folder(f) => string(v, "path").starts_with(&format!("{f}/")),
-                    Source::Album(name) => v["collections"]
-                        .as_array()
-                        .is_some_and(|a| a.iter().any(|s| s == name)),
-                    Source::Suggested => self.assisted.suggested(*i),
-                    Source::SecondLook => self.assisted.second(*i),
-                    Source::Burst(g) => self.assisted.in_group(*i, *g),
-                    Source::Client => self.client.contains(i),
-                    Source::Review => v["status"].is_string(),
-                    Source::Picked => val(v, "flag") == 1,
-                    Source::Rejected => val(v, "flag") == -1,
-                };
-                matches
-                    && val(v, "star") >= self.min_star
-                    && (query.is_empty()
-                        || ["path", "keywords", "name", "title", "caption"]
-                            .iter()
-                            .any(|k| v[*k].to_string().to_lowercase().contains(&query)))
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if !self.visible.contains(&self.active) {
-            self.active = self.visible.first().copied().unwrap_or_default()
-        }
-        self.scroll = true;
-        self.grid_scroll = true;
-    }
     fn select_module(&mut self, m: Module) {
         self.local.reset();
         self.module = m;
@@ -553,7 +532,7 @@ impl Room {
     fn pin_reference(&mut self) {
         self.reference = Some(self.active);
         self.view = View::Compare;
-        if let Some(pos) = self.visible.iter().position(|&i| i == self.active) {
+        if let Ok(pos) = self.visible.binary_search(&self.active) {
             self.select(self.visible[(pos + 1) % self.visible.len()]);
         }
     }
@@ -568,7 +547,7 @@ impl Room {
         }
     }
     fn step(&mut self, delta: isize) {
-        if let Some(pos) = self.visible.iter().position(|&i| i == self.active) {
+        if let Ok(pos) = self.visible.binary_search(&self.active) {
             let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
             if self.view == View::Compare && Some(self.visible[next]) == self.reference {
                 let Some(candidate) = next
@@ -642,7 +621,7 @@ impl Room {
         let i = self.active;
         self.photos[i][key] = value;
         self.dirty();
-        self.filter();
+        self.refilter_decision();
         if self.auto && self.active == i {
             self.step(1)
         }

@@ -78,12 +78,20 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Grid, loupe, compare, survey | G, E, C, N |
 | Actual pixels, return to Fit | Z, Esc |
 | Move between photos | Left and right arrows |
+| Move one row in the grid | Up and down arrows |
+| First or last result in the grid | Home or End |
+| Search, then return to the photos with the search applied | Ctrl/Cmd F, then Enter |
+| Clear the search while typing | Esc |
 | Pick, reject, clear flag | P, X, U |
 | Set or clear stars | 1–5, 0 |
 | Red, yellow, green, blue label | 6–9 |
 | Develop, see original | D, backslash |
 | Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
 | Hide side panels, lights out, fullscreen | Tab, L, F |
+
+Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and star filter.
+
+When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo.
 
 Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 

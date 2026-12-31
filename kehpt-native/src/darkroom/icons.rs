@@ -6,6 +6,7 @@ use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 pub(super) enum Icon {
     Sidebar,
     Search,
+    Clear,
     Filter,
     Share,
     Sliders,
@@ -131,6 +132,10 @@ pub(super) fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Sidebar => {
             pen.rect(3.0, 4.0, 17.0, 16.0, 1.5);
             pen.line(&[(8.0, 4.0), (8.0, 16.0)]);
+        }
+        Clear => {
+            pen.line(&[(5., 5.), (15., 15.)]);
+            pen.line(&[(15., 5.), (5., 15.)]);
         }
         Search => {
             pen.circle(8.5, 8.5, 5.0);

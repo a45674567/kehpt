@@ -17,9 +17,32 @@ fn tab(ui: &mut Ui, title: &str, on: bool) -> bool {
     )
     .clicked()
 }
+fn search_id() -> egui::Id {
+    egui::Id::new("folder-photo-search")
+}
+
 impl Room {
     pub(super) fn shortcuts(&mut self, ctx: &Context) {
-        if ctx.wants_keyboard_input() || self.migration.open || self.visible.is_empty() {
+        if self.migration.open {
+            return;
+        }
+        if !self.root.is_empty()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::F))
+        {
+            self.hidden = false;
+            ctx.memory_mut(|m| m.request_focus(search_id()));
+            return;
+        }
+        // egui releases focus on Escape before dispatching the key to widgets.
+        if ctx.memory(|m| m.has_focus(search_id()) || m.had_focus_last_frame(search_id()))
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            self.query.clear();
+            self.filter();
+            ctx.memory_mut(|m| m.surrender_focus(search_id()));
+            return;
+        }
+        if ctx.wants_keyboard_input() || self.visible.is_empty() {
             return;
         }
         let consume = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
@@ -55,6 +78,20 @@ impl Room {
         }
         if consume(Key::C) {
             self.view = View::Compare
+        }
+        if self.view == View::Grid {
+            if consume(Key::Home) {
+                self.select(self.visible[0]);
+            }
+            if consume(Key::End) {
+                self.select(*self.visible.last().unwrap());
+            }
+            if consume(Key::ArrowUp) {
+                self.step_row(-1);
+            }
+            if consume(Key::ArrowDown) {
+                self.step_row(1);
+            }
         }
         if consume(Key::ArrowRight) {
             self.step(1)
@@ -347,12 +384,22 @@ impl Room {
                                 egui::StrokeKind::Inside,
                             );
                             ui.add_space(8.);
+                            let clear = !self.query.is_empty();
+                            let padding = if clear { 40. } else { 20. };
                             let edit = ui.add(
                                 egui::TextEdit::singleline(&mut self.query)
+                                    .id(search_id())
                                     .frame(false)
-                                    .desired_width((width - 20.).max(28.)),
+                                    .desired_width((width - padding).max(28.)),
                             );
-                            if edit.changed() {
+                            if edit.has_focus() {
+                                ui.painter().rect_stroke(rect,4.,(1.5,accent(ui)),egui::StrokeKind::Inside);
+                            }
+                            if clear && button(ui, Icon::Clear, "Clear search", false, 22.) {
+                                self.query.clear();
+                                self.filter();
+                                edit.request_focus();
+                            } else if edit.changed() {
                                 self.filter();
                             }
                             if self.query.is_empty() && !edit.has_focus() {
@@ -372,7 +419,7 @@ impl Room {
                                 );
                                 icons::paint(ui.painter(), icon, Icon::Search, theme::sub(ui));
                             }
-                            edit.on_hover_text("Search photos and keywords");
+                            edit.on_hover_text("Search filenames, keywords, albums, labels and captions. Use quotes for an exact phrase.");
                         },
                     );
                 }
@@ -523,5 +570,79 @@ impl Room {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(key: Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn find_works_with_empty_results_and_keeps_typing_out_of_the_cull() {
+        for (width, dark) in [(640., false), (1220., true)] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            if !dark {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            let mut room = Room {
+                root: "Pictures".into(),
+                hidden: true,
+                photos: vec![
+                    json!({"path":"Day 1/portrait.jpg","star":4}),
+                    json!({"path":"Day 1/reception.jpg","star":1}),
+                ],
+                min_star: 3,
+                query: "missing".into(),
+                ..Default::default()
+            };
+            room.filter();
+            assert!(room.visible.is_empty());
+            let frame = |room: &mut Room, events: Vec<egui::Event>| {
+                let raw = egui::RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(width, 480.),
+                    )),
+                    ..Default::default()
+                };
+                let _ = ctx.run(raw, |ctx| {
+                    room.shortcuts(ctx);
+                    egui::TopBottomPanel::top("workspace")
+                        .exact_height(42.)
+                        .show(ctx, |ui| room.header(ui, false));
+                });
+            };
+            frame(&mut room, vec![key(Key::F, egui::Modifiers::COMMAND)]);
+            assert!(!room.hidden && !room.lightbox);
+            assert!(ctx.memory(|m| m.has_focus(search_id())));
+            frame(&mut room, vec![key(Key::Escape, egui::Modifiers::NONE)]);
+            assert_eq!(room.visible, [0]);
+            assert!(room.query.is_empty());
+            frame(&mut room, vec![key(Key::F, egui::Modifiers::COMMAND)]);
+            frame(
+                &mut room,
+                vec![
+                    key(Key::P, egui::Modifiers::NONE),
+                    egui::Event::Text("p".into()),
+                ],
+            );
+            assert_eq!(room.query, "p");
+            assert!(room.pending.is_empty() && room.photos[0]["flag"].is_null());
+            frame(&mut room, vec![key(Key::Enter, egui::Modifiers::NONE)]);
+            assert!(!ctx.memory(|m| m.has_focus(search_id())));
+            assert_eq!(room.query, "p");
+        }
     }
 }
