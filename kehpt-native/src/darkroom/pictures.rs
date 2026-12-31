@@ -533,7 +533,15 @@ impl Room {
             }
             ui.add_space((ui.available_height() / 2. - 54.).max(0.));
             ui.vertical_centered(|ui| {
-                if self.photos.is_empty() {
+                if self.photos.is_empty() && self.copy_incomplete() {
+                    ui.heading("Lightroom copy incomplete");
+                    ui.add_space(6.);
+                    ui.label(
+                        "Reconnect the source drives to check the files and continue copying.",
+                    );
+                    ui.add_space(10.);
+                    self.resume_button(ui);
+                } else if self.photos.is_empty() {
                     ui.heading("No supported photos found");
                     ui.add_space(6.);
                     ui.label("Choose a folder with JPEG, TIFF or supported camera RAW files.");

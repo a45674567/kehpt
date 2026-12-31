@@ -1,5 +1,16 @@
+mod checkpoint;
 use super::*;
 use std::collections::{BTreeSet, HashMap};
+
+#[derive(serde::Serialize)]
+struct Original<'a> {
+    #[serde(skip)]
+    photo: &'a classic::Photo,
+    location: PathBuf,
+    revision: (u64, i64),
+    digest: String,
+    companions: Vec<(PathBuf, String)>,
+}
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -126,7 +137,7 @@ impl Imported {
         Ok(Self(map))
     }
 
-    fn target(&self, dir: &Path, photo: &classic::Photo) -> Result<PathBuf> {
+    fn target(&self, dir: &Path, photo: &classic::Photo, fingerprint: &str) -> Result<PathBuf> {
         let mut previous = None;
         for version in &photo.versions {
             if let Some(info) = self.0.get(text(&version["id"])) {
@@ -153,12 +164,12 @@ impl Imported {
                 "The previous Lightroom location is occupied. Check {}",
                 photo.target.display()
             );
-            ensure!(
-                digest(&target)? == *source && digest(&photo.path)? == *source,
-                "Changed original for {}. Check the project before refreshing.",
-                path.display()
-            );
         }
+        ensure!(
+            source == fingerprint,
+            "Changed original for {}. Check the project before refreshing.",
+            path.display()
+        );
         Ok(path.clone())
     }
 }
@@ -212,6 +223,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     presets.extend(opt.presets);
     presets.sort();
     presets.dedup();
+    let stop = transfer::stop_token();
+    // An unreviewed CLI copy creates a resumable checkpoint before pausing.
+    // The desktop always reviews first and can cancel the check without writes.
+    let check_stop = || -> Result<()> {
+        if (!opt.write || opt.expect.is_some()) && stop() {
+            return Err(transfer::stopped("Check stopped. No project files were changed. Check the migration again when ready."));
+        }
+        Ok(())
+    };
     let mut extra = vec![];
     let mut bytes = 0u64;
     for dir in &presets {
@@ -221,6 +241,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "Keep preset sources outside the destination"
         );
         for p in walk(&base)? {
+            check_stop()?;
             let sub = match photo::ext(&p).as_str() {
                 "xmp" | "lrtemplate" => "presets",
                 "dcp" | "cube" | "icc" | "icm" => "profiles",
@@ -235,7 +256,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut missing = vec![];
     let mut unsupported = vec![];
     let mut planned = vec![];
-    let mut samples = vec![];
+    let mut verified = 0;
+    let mut checked_bytes = 0;
     let mut review = vec![];
     let mut names = BTreeSet::new();
     let mut version_count = 0;
@@ -246,7 +268,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         Imported::default()
     };
     let mut stacks = BTreeSet::new();
-    for photo in &catalog.photos {
+    let total = catalog.photos.len();
+    for (index, photo) in catalog.photos.iter().enumerate() {
+        check_stop()?;
+        transfer::progress("Checking originals", index, total, checked_bytes);
         let ext = photo::ext(&photo.path);
         if !photo::photo(&photo.path)
             && !crate::video::supported(&ext)
@@ -262,14 +287,30 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             missing.push(photo.path.clone());
             continue;
         }
-        let location = imported.target(&out, photo)?;
+        let revision = stamp(&photo.path)?;
+        let fingerprint = digest(&photo.path)?;
+        let location = imported.target(&out, photo, &fingerprint)?;
         let name = relative(&location)?;
         ensure!(
             names.insert(name.to_lowercase()),
             "Ambiguous destination {name}"
         );
-        let revision = stamp(&photo.path)?;
+        ensure!(
+            stamp(&photo.path)? == revision,
+            "Original changed while checking {name}"
+        );
+        if opt.resume || opt.refresh {
+            let target = within(&out, &out.join(&location))?;
+            if target.try_exists()? {
+                ensure!(
+                    target.is_file() && digest(&target)? == fingerprint,
+                    "The copied original differs from the source. Check {name} before continuing."
+                );
+                verified += 1;
+            }
+        }
         bytes += revision.0;
+        checked_bytes += revision.0;
         version_count += photo.versions.len();
         for v in &photo.versions {
             if v["status"].is_string() {
@@ -286,22 +327,43 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         for (c, _) in &companion {
             bytes += c.metadata()?.len();
         }
-        samples.push((name, revision, &photo.path, companion.clone()));
-        planned.push((photo, companion, location));
+        planned.push(Original {
+            photo,
+            location,
+            revision,
+            digest: fingerprint,
+            companions: companion,
+        });
     }
+    check_stop()?;
+    transfer::progress("Checking originals", total, total, checked_bytes);
+    let inventory = checkpoint::inventory(&planned, &extra, &meta)?;
+    let issues = if opt.resume {
+        checkpoint::issues(&existing, &catalog.signature, &inventory)
+    } else {
+        vec![]
+    };
+    ensure!(
+        !opt.write || issues.is_empty(),
+        "Cannot resume. {}",
+        issues.join(" ")
+    );
     ensure!(
         !opt.write || !planned.is_empty(),
         "No originals found. Reconnect the source folders."
     );
     let token = hash(&serde_json::to_vec(&(
         &catalog.signature,
+        (opt.resume, opt.refresh),
         &catalog.roots,
         &out,
-        &samples,
+        &planned,
+        &inventory,
+        verified,
         &extra,
         &existing,
     ))?);
-    let companions: usize = planned.iter().map(|(_, a, _)| a.len()).sum();
+    let companions: usize = planned.iter().map(|item| item.companions.len()).sum();
     for name in ["catalog.lrcat", "catalog.lrcat-wal"] {
         let item = catalog.snapshot.path().join(name);
         if item.is_file() {
@@ -309,6 +371,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         }
     }
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
+    report["resumeIssues"] = json!(issues);
+    report["alreadyVerified"] = json!(verified);
     if !opt.write {
         return Ok(report);
     }
@@ -325,23 +389,17 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             read_json(&info, 16 << 20)? == existing,
             "Project changed. Check again."
         );
-    }
-    if opt.refresh || opt.resume {
         let live = Imported::read(&out)?;
-        for (photo, _, location) in &planned {
+        for item in &planned {
             ensure!(
-                live.target(&out, photo)? == *location,
+                live.target(&out, item.photo, &item.digest)? == item.location,
                 "Project files moved. Check the migration again."
             );
         }
     }
     let mut record = json!({"format":"kehpt.project/1","catalog":path,"redirects":redirects,"complete":false,"signature":catalog.signature,"missing":missing});
-    if opt.resume {
-        ensure!(
-            existing["signature"] == catalog.signature,
-            "Source changed. Review a refresh instead."
-        );
-    }
+    record["inventory"] = inventory;
+    record["noInstalled"] = json!(opt.no_installed);
     write_json(&info, &record, info.try_exists()?)?;
     let archive = within(&out, &meta.join("migration").join(&catalog.signature))?;
     fs::create_dir_all(&archive)?;
@@ -351,7 +409,6 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             copy(&out, &file, &archive.join(name))?;
         }
     }
-    let stop = transfer::stop_token();
     let total = planned.len() + extra.len();
     let mut conflicts = 0;
     let mut done = 0;
@@ -366,31 +423,32 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         done += 1;
         transfer::progress("Copying presets", done, total, copied);
     }
-    for (index, (photo, companion, location)) in planned.iter().enumerate() {
+    for item in &planned {
+        let photo = item.photo;
+        let location = &item.location;
         if stop() {
             return Err(transfer::stopped(
                 "Migration paused. Resume to verify and continue.",
             ));
         }
         ensure!(
-            stamp(&photo.path)? == samples[index].1,
+            stamp(&photo.path)? == item.revision,
             "Source changed during migration"
         );
         let target = within(&out, &out.join(location))?;
         let moved = location != &photo.target;
-        let h = if moved {
+        let h = item.digest.as_str();
+        if moved {
             // Never recreate a vanished file at a relocated path.
-            let source = digest(&photo.path)?;
             let current = document(&within(&out, &sidecar(&target)?)?)?;
             ensure!(
-                current["source"] == source && digest(&target)? == source,
+                current["source"] == h && digest(&target)? == h && digest(&photo.path)? == h,
                 "Reconnected original changed during refresh"
             );
-            source
         } else {
-            copy(&out, &photo.path, &target)?
-        };
-        for (c, sha) in companion {
+            copy_verified(&photo.path, &target, h)?;
+        }
+        for (c, sha) in &item.companions {
             let relative = c.strip_prefix(photo.path.parent().unwrap())?;
             let dest = within(&out, &target.parent().unwrap().join(relative))?;
             // Retain the original companion name privately after a rename.
@@ -420,7 +478,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             commit(&out, &sc, &doc, existed.then_some(&before))?;
         }
         done += 1;
-        copied += samples[index].1 .0;
+        copied += item.revision.0;
         transfer::progress("Verifying photographs", done, total, copied);
     }
     ensure!(

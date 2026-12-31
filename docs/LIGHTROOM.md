@@ -9,12 +9,20 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 **Moving from Lightroom Classic?**
 
 1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
-2. Keep installed presets selected to take them with you. Add a custom preset directory if needed. **Check migration** reads a private snapshot and lists file counts, size, missing originals, unsupported files and edits to check. Allow extra disk space for metadata, future changes and previews.
+2. Keep installed presets selected to take them with you. Add a custom preset directory if needed. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
 3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
-4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you stop, select the same catalog and **Resume an interrupted migration** with the existing destination and the same preset choices.
+4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you need to stop, [resume the copy](#resume-a-lightroom-copy) later.
 5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
 
 Use **Open Folder** on the new project from now on. Kehpt can reopen it after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
+
+### Resume a Lightroom copy
+
+1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
+2. Use the same preset choices, including any custom folder. Choose **Check migration**. If a drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
+3. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
+
+If the catalog, originals, XMP or Greycard files, presets or profiles changed, Kehpt pauses the resume. Restore the original file set and check again. A photo that was offline at the first check can be brought in later with **Refresh from Lightroom**. If you intend to change the file set, or started the copy in an older build without saved checks, open the partial project and [review a fresh import plan](#changes-after-the-move) with **Refresh from Lightroom**. Check missing files carefully before proceeding.
 
 ### Changes after the move
 
@@ -232,7 +240,7 @@ kehpt project migrate "/path/Library.lrcat" "/path/New project" --write --expect
 kehpt project open "/path/New project"
 ```
 
-For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
+For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. Check `alreadyVerified` for the number of matching originals in the destination and `resumeIssues` for changes that prevent resuming. The review token applies only to the chosen operation. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
 
 ## Linear colour checks on Linux
 

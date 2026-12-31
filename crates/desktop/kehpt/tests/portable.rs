@@ -187,6 +187,238 @@ fn new_folder_saves_without_cull_and_rejects_replaced_original() {
     invoke(d, &["export", "photos", "replaced.jpg"], Some(&old), false);
     assert!(!d.join("replaced.jpg").exists());
 }
+fn pause_migration(d: &Path) {
+    fs::write(d.join("stop"), b"stop").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .env("KEHPT_IMPORT_CANCEL", d.join("stop"))
+        .args([
+            "project",
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let record = fs::read(d.join("New/.kehpt/project.json")).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&record).unwrap()["complete"],
+        false
+    );
+}
+
+fn replace_same_stamp(path: &Path) -> Vec<u8> {
+    let saved = fs::read(path).unwrap();
+    let modified = fs::metadata(path).unwrap().modified().unwrap();
+    let mut new = saved.clone();
+    new[0] ^= 1;
+    fs::write(path, new).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), modified);
+    saved
+}
+
+#[test]
+fn migration_plan_rejects_same_size_and_time_replacement_before_creating_a_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let args = ["migrate", "work.lrcat", "New", "--root", "10=photos"];
+    let preview = invoke(d, &args, None, true);
+    replace_same_stamp(&d.join("photos/Day 1/a.JPG"));
+    invoke(
+        d,
+        &[
+            &args[..],
+            &["--write", "--expect", preview["plan"].as_str().unwrap()],
+        ]
+        .concat(),
+        None,
+        false,
+    );
+    assert!(!d.join("New").exists());
+}
+
+#[test]
+fn migration_resume_rejects_missing_and_changed_inputs_without_touching_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let source = d.join("photos/Day 1/a.JPG");
+    let companion = d.join("photos/Day 1/a.xmp");
+    let preset = d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate");
+    let other = d.join("photos/Day 1/absent.CR3");
+    fs::write(&other, b"second photo").unwrap();
+    pause_migration(d);
+    let info = d.join("New/.kehpt/project.json");
+    let before = fs::read(&info).unwrap();
+    let args = ["migrate", "work.lrcat", "New", "--resume"];
+    let refused = |kind: &str| {
+        let plan = invoke(d, &args, None, true);
+        assert!(
+            plan["resumeIssues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|msg| msg.as_str().unwrap().contains(kind)),
+            "{plan}"
+        );
+        invoke(d, &[&args[..], &["--write"]].concat(), None, false);
+        assert_eq!(fs::read(&info).unwrap(), before);
+        assert!(!d.join("New/Root-10").exists());
+        assert!(!d.join("New/.kehpt/presets").exists());
+    };
+    fs::rename(&other, d.join("unplugged")).unwrap();
+    refused("original");
+    fs::rename(d.join("unplugged"), &other).unwrap();
+    for (file, kind) in [
+        (&source, "original"),
+        (&companion, "companion"),
+        (&preset, "preset"),
+    ] {
+        let saved = replace_same_stamp(file);
+        refused(kind);
+        fs::write(file, saved).unwrap();
+    }
+    fs::rename(d.join("photos"), d.join("reconnected")).unwrap();
+    refused("original");
+    let mapped = [&args[..], &["--root", "10=reconnected"]].concat();
+    let plan = invoke(d, &mapped, None, true);
+    assert_eq!(plan["resumeIssues"], json!([]));
+    let written = invoke(
+        d,
+        &[
+            &mapped[..],
+            &["--write", "--expect", plan["plan"].as_str().unwrap()],
+        ]
+        .concat(),
+        None,
+        true,
+    );
+    assert_eq!(written["files"], 2);
+    assert_eq!(
+        fs::read(d.join("New/Root-10/Day 1/absent.CR3")).unwrap(),
+        b"second photo"
+    );
+}
+
+#[test]
+fn migration_resume_checks_partial_copies_and_keeps_refresh_a_separate_decision() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    pause_migration(d);
+    let folder = d.join("New/Root-10/Day 1");
+    fs::create_dir_all(&folder).unwrap();
+    // Simulate a crash after publishing the original but before writing its sidecar.
+    let source = d.join("photos/Day 1/a.JPG");
+    let target = folder.join("a.JPG");
+    fs::copy(&source, &target).unwrap();
+    let args = ["migrate", "work.lrcat", "New", "--resume"];
+    let plan = invoke(d, &args, None, true);
+    assert_eq!(plan["alreadyVerified"], 1);
+    let token = plan["plan"].as_str().unwrap();
+    let info = d.join("New/.kehpt/project.json");
+    let before = fs::read(&info).unwrap();
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--refresh",
+            "--write",
+            "--expect",
+            token,
+        ],
+        None,
+        false,
+    );
+    let saved = replace_same_stamp(&target);
+    invoke(
+        d,
+        &[&args[..], &["--write", "--expect", token]].concat(),
+        None,
+        false,
+    );
+    assert_eq!(fs::read(&info).unwrap(), before);
+    assert_ne!(fs::read(&target).unwrap(), saved);
+    assert!(!folder.join("a.JPG.kehpt.json").exists());
+    fs::write(&target, saved).unwrap();
+    let mut legacy: Value = serde_json::from_slice(&before).unwrap();
+    legacy.as_object_mut().unwrap().remove("inventory");
+    fs::write(&info, legacy.to_string()).unwrap();
+    let preview = invoke(d, &args, None, true);
+    assert!(!preview["resumeIssues"].as_array().unwrap().is_empty());
+    invoke(d, &[&args[..], &["--write"]].concat(), None, false);
+    assert!(!folder.join("a.JPG.kehpt.json").exists());
+    let refresh = ["migrate", "work.lrcat", "New", "--refresh"];
+    let plan = invoke(d, &refresh, None, true);
+    invoke(
+        d,
+        &[
+            &refresh[..],
+            &["--write", "--expect", plan["plan"].as_str().unwrap()],
+        ]
+        .concat(),
+        None,
+        true,
+    );
+    assert!(folder.join("a.JPG.kehpt.json").is_file());
+    assert_eq!(fs::read(&source).unwrap(), fs::read(&target).unwrap());
+}
+
+#[test]
+fn migration_check_emits_progress_without_paths_and_stops_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let stop = d.join("stop");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"));
+    cmd.current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .env("KEHPT_IMPORT_CANCEL", &stop)
+        .env("KEHPT_IMPORT_PROGRESS", "1")
+        .args([
+            "project",
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+        ]);
+    let output = cmd.output().unwrap();
+    assert!(output.status.success());
+    let summary = String::from_utf8(output.stderr).unwrap();
+    assert!(summary.contains("Checking originals") && summary.contains("\"done\":2"));
+    assert!(!summary.contains("Day 1") && !summary.contains("a.JPG"));
+    fs::write(stop, b"stop").unwrap();
+    let preview = cmd.output().unwrap();
+    assert!(!preview.status.success());
+    assert!(String::from_utf8(preview.stderr)
+        .unwrap()
+        .contains("\"stopped\":true"));
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let stopped = cmd
+        .args(["--write", "--expect", plan["plan"].as_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!stopped.status.success());
+    assert!(!d.join("New").exists());
+}
+
 #[test]
 fn paused_copy_preserves_every_companion_and_keeps_local_xmp() {
     let tmp = tempfile::tempdir().unwrap();
@@ -202,23 +434,7 @@ fn paused_copy_preserves_every_companion_and_keeps_local_xmp() {
     ] {
         fs::write(photo.join(name), name).unwrap();
     }
-    fs::write(d.join("stop"), b"stop").unwrap();
-    let status = Command::new(env!("CARGO_BIN_EXE_kehpt"))
-        .current_dir(d)
-        .env("KEHPT_IMPORT_CANCEL", d.join("stop"))
-        .args([
-            "project",
-            "migrate",
-            "work.lrcat",
-            "New",
-            "--root",
-            "10=photos",
-            "--write",
-        ])
-        .output()
-        .unwrap();
-    assert!(!status.status.success());
-    assert!(d.join("New/.kehpt/project.json").is_file());
+    pause_migration(d);
     let report = invoke(
         d,
         &["migrate", "work.lrcat", "New", "--resume", "--write"],

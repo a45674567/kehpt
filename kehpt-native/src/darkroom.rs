@@ -370,6 +370,10 @@ impl Room {
             let job = self.job.take().unwrap();
             match outcome {
                 Err(e) => {
+                    if matches!(job.kind, Task::Plan | Task::Copy) {
+                        // A failed recheck or paused copy invalidates the previous approval.
+                        self.migration.plan["plan"] = Value::Null;
+                    }
                     if let Task::Save(i) = job.kind {
                         if !self.pending.contains(&i) {
                             self.pending.push_front(i)

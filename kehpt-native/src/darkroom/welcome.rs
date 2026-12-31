@@ -7,6 +7,17 @@ impl Migration {
             ..Default::default()
         };
     }
+    pub(super) fn resume_project(project: &Value, destination: &str) -> Self {
+        Self {
+            open: true,
+            resume: true,
+            path: string(project, "catalog").to_owned(),
+            destination: destination.to_owned(),
+            no_installed: project["noInstalled"] == true,
+            ..Default::default()
+        }
+    }
+
     fn args(&self, write: bool) -> Vec<String> {
         let mut args = vec![
             "migrate".into(),
@@ -39,6 +50,14 @@ impl Migration {
     }
 }
 impl Room {
+    pub(super) fn copy_incomplete(&self) -> bool {
+        self.info["project"]["complete"] == false && self.info["project"]["catalog"].is_string()
+    }
+    pub(super) fn resume_button(&mut self, ui: &mut Ui) {
+        if theme::action(ui, "Resume copy…", self.ready(), true) {
+            self.migration = Migration::resume_project(&self.info["project"], &self.root);
+        }
+    }
     pub(super) fn choose_folder(&mut self, ctx: &Context) {
         if let Some(p) = rfd::FileDialog::new()
             .set_title("Open photo folder")
@@ -225,7 +244,13 @@ impl Room {
                     ui.spacing_mut().button_padding=egui::vec2(10.,5.);
                     ui.horizontal(|ui|{
                         if ui.add_enabled(ready,egui::Button::new("Back")).clicked(){self.migration=Default::default();}
-                        ui.heading(if self.migration.refresh{"Refresh from Lightroom"}else{"Continue from Lightroom Classic"});
+                        ui.heading(if self.migration.refresh {
+                            "Refresh from Lightroom"
+                        } else if self.migration.resume {
+                            "Resume Lightroom copy"
+                        } else {
+                            "Continue from Lightroom Classic"
+                        });
                     });
                     ui.add_space(8.);
                     ui.label("Close Lightroom first. Your original catalog and photos stay where they are.");
@@ -251,6 +276,7 @@ impl Migration {
             if ui
                 .checkbox(&mut self.resume, "Resume an interrupted migration")
                 .changed()
+                && !self.resume
             {
                 self.destination.clear()
             }
@@ -276,12 +302,19 @@ impl Migration {
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.destination)
-                        .hint_text("Full path to a new project")
+                        .hint_text(if self.resume {
+                            "Folder containing the interrupted copy"
+                        } else {
+                            "Full path to a new project"
+                        })
                         .desired_width(f32::INFINITY),
                 );
             });
         } else {
             ui.label(format!("Update  ·  {}", self.destination));
+        }
+        if self.resume {
+            ui.label("Use the same presets and companion files. If a drive moved, check the migration and choose Locate beside its old path.");
         }
         section(ui, "Presets");
         let mut installed = !self.no_installed;
@@ -327,6 +360,7 @@ impl Migration {
             self.plan["plan"] = Value::Null;
         }
         ui.add_space(10.);
+        ui.weak("Checking reads each original. Large projects and external drives can take time.");
         if theme::action(
             ui,
             "Check migration",
@@ -336,6 +370,13 @@ impl Migration {
             return Some((Task::Plan, self.args(false)));
         }
         None
+    }
+    fn can_copy(&self) -> bool {
+        self.plan["plan"].is_string()
+            && val(&self.plan, "files") > 0
+            && self.plan["resumeIssues"]
+                .as_array()
+                .is_some_and(Vec::is_empty)
     }
     fn report(&self, ui: &mut Ui) -> Option<(Task, Vec<String>)> {
         let p = &self.plan;
@@ -354,6 +395,20 @@ impl Migration {
                 p["files"], p["virtualCopies"]
             ));
             ui.label(format!("{} collections    {} stacks    {} rated    {} presets and profiles    {} companion files",p["collections"],p["stacks"],p["rated"],p["presets"],p["companions"]));
+            if self.resume || self.refresh {
+                ui.label(format!(
+                    "{} of {} originals already verified in this project",
+                    val(p, "alreadyVerified"),
+                    val(p, "files")
+                ));
+            }
+            if let Some(issues) = p["resumeIssues"].as_array().filter(|list| !list.is_empty()) {
+                ui.add_space(8.);
+                ui.strong("Resolve these changes before resuming");
+                for issue in issues.iter().filter_map(Value::as_str) {
+                    ui.label(issue);
+                }
+            }
             for (key, title) in [
                 ("missing", "Missing originals"),
                 ("unsupported", "Unsupported files"),
@@ -387,6 +442,9 @@ impl Migration {
             }
             ui.weak("Lightroom rendering can differ. Missing files will be listed for reconnection. A private catalog copy is kept with this project.");
             ui.add_space(8.);
+            if !self.can_copy() {
+                return None;
+            }
             if theme::action(
                 ui,
                 if self.refresh {
@@ -396,12 +454,43 @@ impl Migration {
                 } else {
                     "Copy and verify"
                 },
-                val(p, "files") > 0,
+                true,
                 true,
             ) {
                 return Some((Task::Copy, self.args(true)));
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resume_requires_a_new_unblocked_preview_for_the_same_project() {
+        let mut migration =
+            Migration::resume_project(&json!({"catalog":"old.lrcat","noInstalled":true}), "Trip");
+        assert!(!migration.can_copy());
+        migration.plan = json!({"plan":"proof","files":2,"resumeIssues":["missing photo"]});
+        assert!(!migration.can_copy());
+        migration.plan["resumeIssues"] = json!([]);
+        assert!(migration.can_copy());
+        assert_eq!(
+            migration.args(true),
+            [
+                "migrate",
+                "old.lrcat",
+                "Trip",
+                "--no-installed",
+                "--resume",
+                "--write",
+                "--expect",
+                "proof"
+            ]
+        );
+        migration.plan["files"] = json!(0);
+        assert!(!migration.can_copy());
     }
 }

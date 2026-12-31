@@ -52,6 +52,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
             ),
+            "migration" if check => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop after the current file without changing the project",
+            ),
             "migration" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Pause between files and resume later",
@@ -109,7 +113,8 @@ impl Progress {
     pub fn new(args: &[String]) -> Self {
         let command = args.first().map_or("", String::as_str);
         let sub = args.get(1).map_or("", String::as_str);
-        let check = args.iter().any(|a| a == "--dry-run");
+        let check = args.iter().any(|a| a == "--dry-run")
+            || (command == "project" && sub == "migrate" && !args.iter().any(|a| a == "--write"));
         let title = match (command, sub) {
             ("project", "restore") if args.iter().any(|a| a == "--write") => {
                 "Verifying selected backup"
@@ -174,20 +179,19 @@ impl Progress {
             ("studio", _) => "Rendering Studio image",
             _ => "Processing media",
         };
-        let command =
-            if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
-                "migration"
-            } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
-                sub
-            } else if command == "project" && sub == "mask" {
-                "mask"
-            } else if command == "project" && sub == "suggest" {
-                "suggestions"
-            } else if command == "project" && sub == "deliver" {
-                "delivery"
-            } else {
-                command
-            };
+        let command = if command == "project" && sub == "migrate" {
+            "migration"
+        } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
+            sub
+        } else if command == "project" && sub == "mask" {
+            "mask"
+        } else if command == "project" && sub == "suggest" {
+            "suggestions"
+        } else if command == "project" && sub == "deliver" {
+            "delivery"
+        } else {
+            command
+        };
         Self {
             state: Default::default(),
             started: Instant::now(),
@@ -388,6 +392,19 @@ mod tests {
         ] {
             let p = Progress::new(&args.into_iter().map(String::from).collect::<Vec<_>>());
             assert_eq!(p.title, title);
+        }
+    }
+
+    #[test]
+    fn migration_checks_and_writes_both_support_stop() {
+        let mut args = vec!["project".into(), "migrate".into()];
+        for check in [true, false] {
+            let progress = Progress::new(&args);
+            assert!(progress.mounted);
+            let token = progress.cancel.as_ref().unwrap().lock().unwrap();
+            assert_eq!(token.variable, "KEHPT_IMPORT_CANCEL");
+            assert_eq!(token.help.contains("without changing"), check);
+            args.push("--write".into());
         }
     }
 

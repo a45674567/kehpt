@@ -109,6 +109,11 @@ impl Room {
         }
         ui.spacing_mut().item_spacing.y = 2.;
         ui.spacing_mut().interact_size.y = 28.;
+        if self.copy_incomplete() && !self.photos.is_empty() {
+            ui.strong("Lightroom copy incomplete");
+            self.resume_button(ui);
+            ui.add_space(8.);
+        }
         let mut next = self.assisted.queues(ui, &self.source);
         section(ui, "My photos");
         for (source, icon, title) in [
@@ -174,7 +179,7 @@ impl Room {
         let missing = self.info["project"]["missing"]
             .as_array()
             .map_or(0, Vec::len);
-        if missing > 0 {
+        if missing > 0 && !self.copy_incomplete() {
             ui.label(format!("{missing} unavailable originals"));
             ui.weak("Reconnect the drive and refresh from Lightroom.");
         }

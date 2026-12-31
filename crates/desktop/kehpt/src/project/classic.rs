@@ -167,9 +167,17 @@ pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
     }
     for pair in remap {
         let (id, folder) = pair.split_once('=').context("Expected ID=FOLDER")?;
+        // Saved mappings may be offline. Keep their IDs visible in the
+        // preview so the photographer can locate a reconnected drive.
+        let folder = Path::new(folder);
+        ensure!(folder.is_absolute(), "Expected an absolute drive mapping");
         *roots
             .get_mut(&id.parse::<i64>()?)
-            .context("Unknown catalog root")? = root(Path::new(folder))?;
+            .context("Unknown catalog root")? = if folder.try_exists()? {
+            root(folder)?
+        } else {
+            folder.to_owned()
+        };
     }
     let mut folders = HashMap::new();
     for r in read(
