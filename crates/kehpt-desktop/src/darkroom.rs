@@ -1,5 +1,6 @@
 //! A single selection lives through library, culling, editing and delivery.
 //! Only the engine reads or changes project files. Texture work is bounded.
+mod assisted;
 mod delivery;
 mod panels;
 mod pictures;
@@ -42,9 +43,13 @@ enum Source {
     Picked,
     Rejected,
     Client,
+    Suggested,
+    SecondLook,
+    Burst(i64),
 }
 enum Task {
     Discover,
+    Suggest,
     Open,
     Plan,
     Copy,
@@ -83,6 +88,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    assisted: assisted::Assisted,
     delivery: delivery::Delivery,
     client: std::collections::HashSet<usize>,
     active: usize,
@@ -288,6 +294,7 @@ impl Room {
         self.migration = Default::default();
         self.delivery = Default::default();
         self.client.clear();
+        self.assisted = assisted::Assisted::new(&self.photos);
     }
     fn poll(&mut self, ctx: &Context) {
         let event = self.job.as_ref().and_then(|j| match j.rx.try_recv() {
@@ -308,6 +315,7 @@ impl Room {
                     self.fault = e;
                 }
                 Ok(value) => match job.kind {
+                    Task::Suggest => self.receive_suggestions(value),
                     Task::Open => self.loaded(value),
                     Task::Discover => self.discovered = value,
                     Task::Save(i) => {
@@ -378,6 +386,9 @@ impl Room {
                     Source::Album(name) => v["collections"]
                         .as_array()
                         .is_some_and(|a| a.iter().any(|s| s == name)),
+                    Source::Suggested => self.assisted.suggested(*i),
+                    Source::SecondLook => self.assisted.second(*i),
+                    Source::Burst(g) => self.assisted.in_group(*i, *g),
                     Source::Client => self.client.contains(i),
                     Source::Review => v["status"].is_string(),
                     Source::Picked => val(v, "flag") == 1,
@@ -465,8 +476,16 @@ impl Room {
             self.dirty();
         }
     }
+    fn can_decide(&self) -> bool {
+        !self.visible.is_empty()
+            && self.photos[self.active]["legacy"] != true
+            && !self
+                .job
+                .as_ref()
+                .is_some_and(|j| matches!(j.kind, Task::Suggest))
+    }
     fn decision(&mut self, key: &str, value: Value) {
-        if self.visible.is_empty() || self.photos[self.active]["legacy"] == true {
+        if !self.can_decide() {
             return;
         }
         let i = self.active;

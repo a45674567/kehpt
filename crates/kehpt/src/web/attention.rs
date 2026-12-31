@@ -3,7 +3,7 @@
 use super::*;
 use std::collections::HashMap;
 
-pub(super) fn annotate(images: &mut [Value]) {
+pub(crate) fn annotate(images: &mut [Value]) {
     let mut winners = HashMap::new();
     for r in images.iter() {
         if int(&r["selected"]) == 1

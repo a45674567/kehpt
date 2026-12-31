@@ -12,6 +12,7 @@ fn invoke(dir: &Path, args: &[&str], data: Option<&Value>, ok: bool) -> Value {
         .current_dir(dir)
         .env("HOME", dir)
         .env("USERPROFILE", dir)
+        .env("KEHPT_FACE_BACKEND", "haar")
         .arg("project")
         .args(args)
         .stdin(Stdio::piped())
@@ -98,6 +99,10 @@ fn closed_catalog_copy_relocate_and_refresh() {
     let project = read();
     assert!(!d.join("Moved/.kehpt.db").exists());
     assert_eq!(project["photos"].as_array().unwrap().len(), 2);
+    let analysis = run(&["suggest", "Moved"]);
+    assert_eq!(analysis["analysis"].as_array().unwrap().len(), 1);
+    assert_eq!(analysis["analysis"][0]["protected"], true);
+    assert_eq!(analysis["analysis"][0]["suggested"], false);
     assert_eq!(project["presets"][0]["settings"]["exposure"], 0.75);
     let mut v = project["photos"][0].clone();
     assert_eq!(v["flag"], 1);
@@ -496,4 +501,95 @@ fn failed_or_cancelled_delivery_never_publishes_a_partial_folder() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("Stopped before publishing"));
     assert!(!d.join("Output").exists());
+}
+
+#[test]
+fn suggestions_protect_decisions_and_never_write_a_cull() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let folder = d.join("photos/Day 1");
+    for (name, color) in [
+        ("frame1000.jpg", [240, 110, 10]),
+        ("frame9000.jpg", [0, 40, 180]),
+    ] {
+        image::RgbImage::from_pixel(80, 50, image::Rgb(color))
+            .save(folder.join(name))
+            .unwrap();
+    }
+    let open = || invoke(d, &["open", "photos"], None, true);
+    let entries = open();
+    for (suffix, key, value) in [("a.JPG", "flag", -1), ("frame1000.jpg", "star", 2)] {
+        let mut photo = entries["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["path"].as_str().unwrap().ends_with(suffix))
+            .unwrap()
+            .clone();
+        photo[key] = json!(value);
+        invoke(d, &["save", "photos"], Some(&photo), true);
+    }
+    let before = open();
+    let bytes = fs::read(folder.join("a.JPG.kehpt.json")).unwrap();
+    let result = invoke(
+        d,
+        &[
+            "suggest", "photos", "--target", "100", "--genre", "portrait",
+        ],
+        None,
+        true,
+    );
+    let rows = result["analysis"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        let free = row["path"] == "Day 1/frame9000.jpg";
+        assert_eq!(row["suggested"], free, "{row}");
+        assert_eq!(row["protected"], !free);
+        assert!(row["sharpness"].is_number() && row["score"].is_number());
+    }
+    let rerun = invoke(
+        d,
+        &[
+            "suggest", "photos", "--target", "100", "--genre", "portrait",
+        ],
+        None,
+        true,
+    );
+    assert_eq!(rerun["analysis"], result["analysis"]);
+    assert_eq!(rerun["reused_scores"], 3);
+    let cache = fs::read_dir(d.join(".kehpt/darkroom"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|p| p.extension().is_some_and(|v| v == "json"))
+        .unwrap();
+    fs::write(cache, b"partial").unwrap();
+    let retry = invoke(
+        d,
+        &[
+            "suggest", "photos", "--target", "100", "--genre", "portrait",
+        ],
+        None,
+        true,
+    );
+    assert_eq!(retry["analysis"], result["analysis"]);
+    assert_eq!(retry["reused_scores"], 2);
+    let cancel = d.join("stop");
+    fs::write(&cancel, b"").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .env("KEHPT_IMPORT_CANCEL", cancel)
+        .args(["project", "suggest", "photos"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Analysis stopped"));
+    assert_eq!(open(), before);
+    assert_eq!(fs::read(folder.join("a.JPG.kehpt.json")).unwrap(), bytes);
+    assert_eq!(fs::read(folder.join("a.xmp")).unwrap(), b"foreign");
+    assert!(!folder.join("frame9000.jpg.kehpt.json").exists());
+    assert!(!d.join("photos/.kehpt.db").exists());
+    assert!(!d.join("photos/.kehpt_previews").exists());
 }

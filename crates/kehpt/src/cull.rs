@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -224,7 +224,26 @@ struct Frame {
     manual: Option<bool>,
     quality: Quality,
 }
+pub(crate) struct Prior {
+    pub keep: Option<bool>,
+    pub stamp: Value,
+    pub source: Value,
+}
 pub fn run(path: &Path, opt: &Options) -> Result<Value> {
+    analyze(path, opt, None)
+}
+pub(crate) fn suggest(dir: &Path, opt: &Options, prior: &HashMap<PathBuf, Prior>) -> Result<Value> {
+    ensure!(
+        opt.no_export && opt.stages.is_empty(),
+        "Suggestions must be read-only"
+    );
+    analyze(dir, opt, Some(prior))
+}
+fn analyze(
+    path: &Path,
+    opt: &Options,
+    portable: Option<&HashMap<PathBuf, Prior>>,
+) -> Result<Value> {
     let dir = root(path)?;
     ensure!(
         opt.target.is_none_or(|p| p > 0. && p <= 100.)
@@ -300,10 +319,43 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         !opt.pair_raw_jpeg || full,
         "Use a full cull to enable RAW+JPEG pairing. Staged runs reuse existing pairs."
     );
-    let mut conn = db(&dir, false, ingest)?;
+    let mut conn = if let Some(input) = portable {
+        ensure!(
+            photos.len() == input.len() && photos.iter().all(|p| input.contains_key(p)),
+            "Cannot read every photo version. Check project notices."
+        );
+        let connection = Connection::open_in_memory()?;
+        connection.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON;")?;
+        connection.execute_batch(include_str!("project.sql"))?;
+        connection
+    } else {
+        db(&dir, false, ingest)?
+    };
+    let stop = crate::transfer::stop_token();
+    let checkpoint = || -> Result<()> {
+        if portable.is_some() && stop() {
+            return Err(crate::transfer::stopped(
+                "Analysis stopped. Your picks and ratings are unchanged.",
+            ));
+        }
+        Ok(())
+    };
+    let progress = |stage: &str, done: usize| {
+        if portable.is_some()
+            && (done == photos.len() || done.is_multiple_of((photos.len() / 200).max(1)))
+        {
+            crate::transfer::progress(stage, done, photos.len(), 0);
+        }
+    };
+    let completed = std::sync::atomic::AtomicUsize::new(0);
     // Decode and score outside the writer transaction. Only small records
     // survive these bounded worker pools. Commit in stable source order.
-    let preview_dir = dir.join(".kehpt_previews");
+    let preview_dir = if portable.is_some() {
+        home()?.join("darkroom")
+    } else {
+        dir.join(".kehpt_previews")
+    };
+    progress("Reading originals", 0);
     let prepared = rayon::ThreadPoolBuilder::new()
         .num_threads(opt.workers.into())
         .build()?
@@ -311,8 +363,18 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             photos
                 .par_iter()
                 .map(|path| -> Result<_> {
+                    checkpoint()?;
                     let version = stamp(path)?;
                     let sha = digest(path)?;
+                    if let Some(input) = portable {
+                        let prior = &input[path];
+                        ensure!(
+                            prior.stamp == json!(version)
+                                && (prior.source.is_null() || prior.source == sha),
+                            "Original changed: {}",
+                            path.display()
+                        );
+                    }
                     let preview = thumbnail(path, &preview_dir, 1024, Some(&sha))?;
                     let ex = if ingest || opt.protect_brackets {
                         exif(path)
@@ -320,6 +382,10 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                         Value::Null
                     };
                     ensure!(stamp(path)? == version, "Source changed during ingest");
+                    progress(
+                        "Reading originals",
+                        completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+                    );
                     Ok((version, preview, ex, sha))
                 })
                 .collect::<Result<Vec<_>>>()
@@ -346,10 +412,28 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     } else {
         "haar-2"
     };
+    // The thumbnail name already binds path, content digest, size and decoder
+    // version. Cache only measurements for the built-in detector. A custom
+    // landmark model can be replaced at any time. Never cache user decisions.
+    let score_path = |p: &Path| p.with_extension(format!("{backend}.score-v1.json"));
+    let cache_scores = portable.is_some() && detector.is_none();
+    let mut reused = 0;
     let mut reuse = Vec::with_capacity(photos.len());
     for (path, (_, preview, _, _)) in photos.iter().zip(&prepared) {
+        checkpoint()?;
+        if detector.is_some() {
+            progress("Checking faces", reuse.len());
+        }
         let mut cached = None;
-        if scoring && !opt.force {
+        if cache_scores {
+            cached = read_json(&score_path(preview), 8192)
+                .ok()
+                .and_then(|v| serde_json::from_value::<(u64, [f64; 10], Signature)>(v).ok())
+                .map(|(hash, values, signature)| (hash, values, Some(signature)));
+            if cached.is_some() {
+                reused += 1;
+            }
+        } else if scoring && !opt.force {
             let id = conn
                 .prepare_cached("SELECT id FROM images WHERE path=?")?
                 .query_row([utf(path)?], |r| r.get::<_, i64>(0))
@@ -380,6 +464,8 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
         };
         reuse.push((cached, faces));
     }
+    completed.store(0, std::sync::atomic::Ordering::Relaxed);
+    progress("Scoring photographs", 0);
     let results = rayon::ThreadPoolBuilder::new()
         .num_threads(opt.score_workers.into())
         .build()?
@@ -388,10 +474,15 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                 .par_iter()
                 .zip(reuse)
                 .map(|((_, preview, _, _), (cache, faces))| -> Result<_> {
+                    checkpoint()?;
                     if let Some((hash, values, mut signature)) = cache {
                         if opt.protect_variations && signature.is_none() {
                             signature = Some(Signature::measure(&decode(preview)?));
                         }
+                        progress(
+                            "Scoring photographs",
+                            completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+                        );
                         return Ok((hash, values, signature));
                     }
                     if !cluster && !scoring {
@@ -399,11 +490,20 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
                     }
                     let im = decode(preview)?;
                     let signature = opt.protect_variations.then(|| Signature::measure(&im));
-                    Ok((
+                    let result = (
                         phash(&im),
                         if scoring { score(im, faces) } else { [0.; 10] },
                         signature,
-                    ))
+                    );
+                    progress(
+                        "Scoring photographs",
+                        completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+                    );
+                    if cache_scores {
+                        // Cache failures must not prevent a read-only review.
+                        let _ = write_json(&score_path(preview), &json!(result), true);
+                    }
+                    Ok(result)
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
@@ -412,6 +512,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     for ((p, ((size, mtime), preview, ex, sha)), (hash, s, signature)) in
         photos.iter().zip(prepared).zip(results)
     {
+        checkpoint()?;
         let original = utf(p)?;
         let ts = timestamp(p, &ex);
         if ingest {
@@ -458,6 +559,13 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             .iter()
             .find(|(k, _)| camera.as_deref().unwrap_or("").to_lowercase().contains(k))
             .map_or(0., |o| o.1);
+        let mut manual = if prior == Some(1) { prior_keep } else { None };
+        if let Some(input) = portable {
+            manual = input[p].keep;
+            if let Some(keep) = manual {
+                tx.prepare_cached("INSERT INTO selections(image_id,selected,reason,human_override) VALUES(?,?,'protected',1)")?.execute(params![id,keep])?;
+            }
+        }
         frames.push(Frame {
             capture: if opt.protect_brackets {
                 brackets::Capture::from_exif(&ex)
@@ -470,7 +578,7 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
             signature,
             vector: encoder.as_mut().map(|e| e.vector(&preview)).transpose()?,
             score: c,
-            manual: if prior == Some(1) { prior_keep } else { None },
+            manual,
             quality,
         });
     }
@@ -506,6 +614,8 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     if cluster {
         let mut variations = json!({});
         for (index, f) in frames.iter().enumerate() {
+            checkpoint()?;
+            progress("Comparing bursts", index);
             if protected.contains(&f.id) {
                 continue;
             }
@@ -720,6 +830,31 @@ pub fn run(path: &Path, opt: &Options) -> Result<Value> {
     set_meta(&tx, "cluster_settings", &Value::Null)?;
     tx.commit()?;
     let mut result = status(&conn, &dir)?;
+    if let Some(input) = portable {
+        checkpoint()?;
+        let mut entries = selections(&conn)?;
+        crate::web::attention::annotate(&mut entries);
+        let mut analysis = Vec::with_capacity(entries.len());
+        for row in entries {
+            let p = Path::new(text(&row["path"]));
+            let relative = crate::project::relative(p.strip_prefix(&dir)?)?;
+            let prior = input.get(p).context("Missing original after analysis")?;
+            ensure!(
+                prior.stamp == json!(stamp(p)?),
+                "Photo changed while comparing bursts"
+            );
+            analysis.push(json!({
+                "path":relative,"stamp":prior.stamp,"protected":prior.keep.is_some(),
+                "suggested":prior.keep.is_none()&&int(&row["selected"])==1,
+                "rating":row["star"],"reason":row["reason"],"group":row["group_id"],
+                "score":row["composite"],"sharpness":row["sharpness"],"exposure":row["exposure"],
+                "blink":row["blink_flag"],"faces":row["face_count"],"hint":row["review_hint"]
+            }));
+        }
+        result["reused_scores"] = json!(reused);
+        result["analysis"] = Value::Array(analysis);
+        progress("Comparing bursts", photos.len());
+    }
     if select && !opt.no_export {
         result["export"] =
             crate::transfer::export(&dir, &conn, opt.overwrite_sidecars, false, None, true)?;

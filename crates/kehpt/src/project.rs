@@ -3,6 +3,7 @@ mod classic;
 mod deliver;
 mod migrate;
 mod presets;
+mod suggest;
 use crate::{edit, photo, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -32,6 +33,8 @@ enum Action {
         #[arg(required = true)]
         files: Vec<PathBuf>,
     },
+    /// Suggest a shortlist from original captures, leaving all decisions untouched.
+    Suggest(suggest::Options),
     /// Read one native photo version from standard input.
     Save { folder: PathBuf },
     /// Review a batch or publish the verified selection to a new folder.
@@ -52,6 +55,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Open { folder } => open(&root(&folder)?),
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
+        Action::Suggest(opts) => suggest::run(opts),
         Action::Save { folder } => save(&root(&folder)?, input()?),
         Action::Preview { folder, edge } => {
             ensure!((64..=4096).contains(&edge), "Invalid preview size");
@@ -76,7 +80,7 @@ fn hash(bytes: &[u8]) -> String {
 fn sidecar(p: &Path) -> Result<PathBuf> {
     Ok(p.with_file_name(format!("{}.kehpt.json", file_name(p)?)))
 }
-fn relative(p: &Path) -> Result<String> {
+pub(crate) fn relative(p: &Path) -> Result<String> {
     Ok(p.components()
         .map(|c| c.as_os_str().to_str().context("Invalid path"))
         .collect::<Result<Vec<_>>>()?

@@ -266,7 +266,17 @@ impl Room {
             self.preset_panel(ui);
             return;
         }
-        let mut next = None;
+        if self.module == Module::Cull {
+            let running = self
+                .job
+                .as_ref()
+                .is_some_and(|j| matches!(j.kind, Task::Suggest));
+            ui.add_enabled_ui(!running, |ui| self.assist_controls(ui));
+            if running {
+                ui.label("Rating resumes when analysis ends.");
+            }
+        }
+        let mut next = self.assisted.queues(ui, &self.source);
         section(ui, "Library");
         for (source, title) in [
             (Source::All, "All photographs"),
@@ -529,6 +539,16 @@ impl Room {
             Module::Develop => self.adjustments(ui),
             Module::Deliver => self.delivery_panel(ui),
             _ => {
+                if self.module == Module::Cull {
+                    if let Some(group) = self.assisted.explain(ui, i) {
+                        self.source = Source::Burst(group);
+                        self.query.clear();
+                        self.min_star = 0;
+                        self.view = View::Survey;
+                        self.filter();
+                        return;
+                    }
+                }
                 section(ui, "Photograph");
                 for (key, title) in [
                     ("title", "Title"),
@@ -699,36 +719,38 @@ impl Room {
             }
             ui.separator();
             if !self.visible.is_empty() {
-                let flag = val(&self.photos[self.active], "flag");
-                let stars = val(&self.photos[self.active], "star");
-                for (n, label) in [(1, "Pick"), (-1, "Reject")] {
-                    if ui.selectable_label(flag == n, label).clicked() {
-                        self.decision("flag", json!(if flag == n { 0 } else { n }))
-                    }
-                }
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.;
-                    ui.spacing_mut().button_padding.x = 2.;
-                    for n in 1..=5 {
-                        let color = if n <= stars {
-                            accent(ui)
-                        } else {
-                            ui.visuals().weak_text_color()
-                        };
-                        if ui
-                            .add(
-                                Button::new(
-                                    RichText::new(if n <= stars { "★" } else { "☆" })
-                                        .color(color)
-                                        .size(19.),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
-                            self.decision("star", json!(if stars == n { 0 } else { n }))
+                ui.add_enabled_ui(self.can_decide(), |ui| {
+                    let flag = val(&self.photos[self.active], "flag");
+                    let stars = val(&self.photos[self.active], "star");
+                    for (n, label) in [(1, "Pick"), (-1, "Reject")] {
+                        if ui.selectable_label(flag == n, label).clicked() {
+                            self.decision("flag", json!(if flag == n { 0 } else { n }))
                         }
                     }
+                    ui.scope(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.;
+                        ui.spacing_mut().button_padding.x = 2.;
+                        for n in 1..=5 {
+                            let color = if n <= stars {
+                                accent(ui)
+                            } else {
+                                ui.visuals().weak_text_color()
+                            };
+                            if ui
+                                .add(
+                                    Button::new(
+                                        RichText::new(if n <= stars { "★" } else { "☆" })
+                                            .color(color)
+                                            .size(19.),
+                                    )
+                                    .frame(false),
+                                )
+                                .clicked()
+                            {
+                                self.decision("star", json!(if stars == n { 0 } else { n }))
+                            }
+                        }
+                    });
                 });
                 ui.separator();
             }

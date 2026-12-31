@@ -1,4 +1,4 @@
-mod attention;
+pub(crate) mod attention;
 use crate::{
     cull, edit, photo,
     retouch::{backdrop, gradient},

@@ -41,6 +41,20 @@ In **Cull**, pin a reference or advance automatically after each decision. In **
 
 Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
 
+## Review suggested picks
+
+![Cull shows five suggestions, three Second Look frames and a burst to compare](native-cull.jpg)
+
+*Public Apollo 11 photographs from NASA, with one repeated frame to demonstrate burst review.*
+
+In **Cull**, choose a genre and a target keep rate. The count covers the entire open project, even with a filter active. **Suggest picks** analyses each original once. Existing picks and non-rejected star ratings count toward the target. A rejection stays rejected. If a virtual copy has a decision, the original is protected too. Similar frames compete for a place and exposure brackets can take the result over the target.
+
+- **Suggested picks** shows new recommendations on the first version of each original. Press **P** to keep a frame, **X** to reject it or leave it undecided. The queue is a snapshot so you can revisit your choices.
+- **Second Look** flags close calls and possible focus, exposure or eye problems. Use **Survey burst** when available to check neighbouring frames. Scores describe the original preview. Face checks depend on the local detector.
+- Choose **All photographs** to return to every version. Run the analysis again to update the queues after making decisions. Reopening the project clears them.
+
+Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
+
 ## Deliver a set and collect favourites
 
 Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search or minimum stars. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.
