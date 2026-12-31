@@ -90,7 +90,7 @@ On Windows, launch `target\release\kehpt-desktop.exe`. For the CLI, run `target/
 | [packaging](packaging) | macOS, Windows, Linux and Docker builds |
 | [script](script) | Development tools and Rust distribution scripts |
 
-[Contributor guide](CONTRIBUTING.md) · [Feature coverage](GOALS.md) · [Release checks](RELEASE.md) · [Changelog](CHANGELOG.md)
+[Contributor guide](CONTRIBUTING.md) · [Feature coverage](docs/feature-coverage.md) · [Release checks](docs/release-checklist.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

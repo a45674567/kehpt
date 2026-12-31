@@ -4,7 +4,7 @@ This guide covers the Python implementation and its optional renderer. For the R
 
 ## Python reference installation
 
-The Python reference remains at **0.5.0rc1**. Use a backed-up test shoot before working with client originals. See [release checks](../RELEASE.md) and [feature coverage](../GOALS.md).
+The Python reference remains at **0.5.0rc1**. Use a backed-up test shoot before working with client originals. See [release checks](release-checklist.md) and [feature coverage](feature-coverage.md).
 
 Use Python 3.10–3.12 and ExifTool for RAW capture dates. The example uses macOS and Homebrew. On Linux or Windows install from a checkout with `python -m pip install .` in a fresh virtual environment. On Debian, install `libgl1`, `libglib2.0-0` and `libgles2` for native image and face processing. Avoid mixing OpenCV distributions in one environment.
 

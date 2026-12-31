@@ -22,6 +22,6 @@ Choose the guide that matches the app you’re using. The [source build](../READ
 
 ## Development and compatibility
 
-- [Source layout and test commands](../CONTRIBUTING.md) · [Release checklist](../RELEASE.md) · [Changelog](../CHANGELOG.md)
-- [Roadmap](../ROADMAP.md) · [Feature coverage](../GOALS.md) · [Greycard workflow comparison](GREYCARD.md)
+- [Source layout and test commands](../CONTRIBUTING.md) · [Release checklist](release-checklist.md) · [Changelog](../CHANGELOG.md)
+- [Roadmap](../ROADMAP.md) · [Feature coverage](feature-coverage.md) · [Greycard workflow comparison](GREYCARD.md)
 - [Python reference](python-reference.md) · [Open Media List and Studio interoperability](oml/README.md) · [Third-party notices](../LICENSES-THIRD-PARTY.md)

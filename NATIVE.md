@@ -493,7 +493,7 @@ kehpt setup --subject --matting
 kehpt review SHOOT
 ```
 
-Kehpt checks each download against a pinned SHA-256 digest. Selection and refinement run on the CPU in separate short-lived processes with a 45-second timeout per step. The longest edge of the saved mask is 512 pixels. Large prints may reveal missed detail. See the [sample checks](RELEASE.md#automatic-mask-checks-on-main).
+Kehpt checks each download against a pinned SHA-256 digest. Selection and refinement run on the CPU in separate short-lived processes with a 45-second timeout per step. The longest edge of the saved mask is 512 pixels. Large prints may reveal missed detail. See the [sample checks](docs/release-checklist.md#automatic-mask-checks-on-main).
 
 ### Replace a plain studio background
 

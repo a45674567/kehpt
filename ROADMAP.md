@@ -11,7 +11,7 @@ The [native workspace and Lightroom migration](docs/LIGHTROOM.md) are in source 
 | Library and Cull | Shared selection, filmstrip, grid, loupe, [linked 1:1 comparison](docs/LIGHTROOM.md#inspect-focus-at-11), survey, rating shortcuts, suggested picks and Second Look without changing sidecars | Validate suggested keepers on labelled shoots and reconcile existing database decisions with portable versions. Profile large projects and accessibility. |
 | Develop and Deliver | [Linear RAW colour and grey-point sampling](docs/LIGHTROOM.md#set-white-balance-from-the-original), global controls, an eight-band colour mixer, editable RGB and channel curves, guided and automatic masks, brushes, heal and clone, preset import, single and batch JPEGs, offline proof galleries and version-specific client returns | Check RAW colour against calibrated charts and camera reference renders. Validate full-size edges, repairs and 1:1 latency on real shoots. Validate large galleries and review time for changed favourites. Compare results against independent reference edits. |
 
-The [feature map](GOALS.md) tracks earlier milestones. Advanced work follows the core photography workflow.
+The [feature map](docs/feature-coverage.md) tracks earlier milestones. Advanced work follows the core photography workflow.
 
 ## Completed
 
@@ -36,7 +36,7 @@ The [feature map](GOALS.md) tracks earlier milestones. Advanced work follows the
 
 ## Release candidate 0.5.0rc1
 
-The candidate adds TIFF, brush ratings, editor hand-off, optional visual grouping, a separate offline library and verified album gathering. Interactive and batch development, style learning and static proofs with checked favourites start the editing and delivery workflow. See [release gates](RELEASE.md) before shipping.
+The candidate adds TIFF, brush ratings, editor hand-off, optional visual grouping, a separate offline library and verified album gathering. Interactive and batch development, style learning and static proofs with checked favourites start the editing and delivery workflow. See [release gates](docs/release-checklist.md) before shipping.
 
 ## Desktop progress since RC 1
 
@@ -46,15 +46,15 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Import** shows transfer progress and can recheck a destination or backup after the card is disconnected. The [card assistant](NATIVE.md#card-suggestions) suggests destinations and a date layout from successful imports. The macOS menu bar offers to review newly mounted cards while Kehpt is running.
 - **Cull** can [pair RAW and JPEG files](NATIVE.md#review-raw-and-jpeg-together) for one review decision and verified delivery of both originals.
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
-- **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), [solid and patterned background selection](RELEASE.md#subject-edge-checks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
+- **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), [solid and patterned background selection](docs/release-checklist.md#subject-edge-checks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS, M2TS, DV and M2T clips. New video thumbnails account for non-square pixels.
-- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4 and RC 9. The Linux package runs a [4,000-frame repeatability check](RELEASE.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
+- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4 and RC 9. The Linux package runs a [4,000-frame repeatability check](docs/release-checklist.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
 ### Optional tools in RC 6
 
-[Automatic masks](NATIVE.md#automatic-subject-masks-on-main) use optional BiRefNet Lite for selection and ViTMatte for edge refinement. Both run locally in the Rust editor. The [ten-composite check](RELEASE.md#automatic-mask-checks-on-main) shows lower average edge error after refinement, with substantial residual error in a busy scene. Real-hair validation and performance on target hardware remain open.
+[Automatic masks](NATIVE.md#automatic-subject-masks-on-main) use optional BiRefNet Lite for selection and ViTMatte for edge refinement. Both run locally in the Rust editor. The [ten-composite check](docs/release-checklist.md#automatic-mask-checks-on-main) shows lower average edge error after refinement, with substantial residual error in a busy scene. Real-hair validation and performance on target hardware remain open.
 
-[Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion in the first frames to a log that started up to two seconds early. [Synthetic video tests](RELEASE.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
+[Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion in the first frames to a log that started up to two seconds early. [Synthetic video tests](docs/release-checklist.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
 
 ### Seven-phase photography roadmap
 
@@ -100,14 +100,14 @@ Kehpt requires one matching file per missing original with the same extension an
 
 ## Remaining milestones
 
-1. Extend the [ten-camera checks](RELEASE.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
-2. Extend the [synthetic and portrait cutout checks](RELEASE.md#subject-edge-checks) to real hair and complex backgrounds. The [camera profile assessment](RELEASE.md#camera-profile-assessment) covers independent ICC conversion checks and DCP feasibility. Verify DCP colour stages separately before offering import. Validate ICC transforms and learned styles on held-out, colour-managed reference shoots.
-3. Extend the [initial search and speech checks](RELEASE.md#offline-library-trials) using the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
-4. Extend the [authenticated local WebDAV and anonymous Internet Archive checks](RELEASE.md#offline-library-trials) to authenticated providers, including session renewal. Test synced logs on camera clips. Validate automatic matching, then extend gyro support to clock drift, pitch, yaw, lens calibration and rolling shutter. Extend codec coverage and review vendor SDK terms for professional RAW video.
+1. Extend the [ten-camera checks](docs/release-checklist.md#local-checks-ahead-of-rc-5) to representative RAW shoots. Measure large-shoot performance and review accuracy on clean installations.
+2. Extend the [synthetic and portrait cutout checks](docs/release-checklist.md#subject-edge-checks) to real hair and complex backgrounds. The [camera profile assessment](docs/release-checklist.md#camera-profile-assessment) covers independent ICC conversion checks and DCP feasibility. Verify DCP colour stages separately before offering import. Validate ICC transforms and learned styles on held-out, colour-managed reference shoots.
+3. Extend the [initial search and speech checks](docs/release-checklist.md#offline-library-trials) using the [local library evaluation](NATIVE.md#measure-library-search-and-speech) on consented fixtures. Record search relevance, speech word errors and opt-in People ranking quality.
+4. Extend the [authenticated local WebDAV and anonymous Internet Archive checks](docs/release-checklist.md#offline-library-trials) to authenticated providers, including session renewal. Test synced logs on camera clips. Validate automatic matching, then extend gyro support to clock drift, pitch, yaw, lens calibration and rolling shutter. Extend codec coverage and review vendor SDK terms for professional RAW video.
 5. Add authenticated client feedback and provider-specific commerce only with configured hosting and service agreements.
 
-See [the coverage table](GOALS.md) for feature-level scope.
+See [the coverage table](docs/feature-coverage.md) for feature-level scope.
 
 ## Rust migration
 
-The Rust executable runs the full workflow from card import to proof return. Next compare rankings, face detection, colour and saved-edit output against reference shoots, then validate install and rollback on clean machines. Track the milestones and compatibility requirements in [RUST-01](GOALS.md#4-full-rust-migration).
+The Rust executable runs the full workflow from card import to proof return. Next compare rankings, face detection, colour and saved-edit output against reference shoots, then validate install and rollback on clean machines. Track the milestones and compatibility requirements in [RUST-01](docs/feature-coverage.md#4-full-rust-migration).

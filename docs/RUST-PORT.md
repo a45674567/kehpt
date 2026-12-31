@@ -208,4 +208,4 @@ Use [the archive guide](oml/OML-CONVERSION.md) for the standalone Rust converter
 
 - Check the remaining optional git-annex and DataLad storage adapters against the independent kit. Blender still supplies its own scan report through the host adapter.
 - The review page still uses HTML and JavaScript. Studio's vault and filesystem checks target Linux. The Windows and macOS distributions require their own verification.
-- Repeat the storage and network recovery trials on independent machines. Follow the [release gates](../GOALS.md) for installer upgrades, rollback, representative camera files and offline recovery before retiring reference code or declaring a full Rust release.
+- Repeat the storage and network recovery trials on independent machines. Follow the [release gates](feature-coverage.md) for installer upgrades, rollback, representative camera files and offline recovery before retiring reference code or declaring a full Rust release.

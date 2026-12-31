@@ -164,7 +164,7 @@ For a later check, add `--refresh` to both migration commands. For an interrupte
 
 ## Linear colour checks on Linux
 
-The source build rendered 300-pixel previews for the [ten public RAW samples](../RELEASE.md#mixed-camera-and-pairing-trials) using the Linux LibRaw library from RC 8. Each preview used +0.5 EV, Warmth 15, Tint −5 and Roll-off 40. All ten source hashes stayed unchanged.
+The source build rendered 300-pixel previews for the [ten public RAW samples](release-checklist.md#mixed-camera-and-pairing-trials) using the Linux LibRaw library from RC 8. Each preview used +0.5 EV, Warmth 15, Tint −5 and Roll-off 40. All ten source hashes stayed unchanged.
 
 A separate check used the system LibRaw library and NASA image ISS030-E-122639. After sampling a grey point, changing Warmth and Roll-off and reopening the folder, the 1,600-pixel preview and the 4,284 × 2,844 JPEG resized to match had a normalized root mean square error of 0.0121. This measures consistency on one image. Camera accuracy still needs calibrated reference shots.
 

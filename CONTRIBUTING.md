@@ -48,4 +48,4 @@ npm ci --prefix frontend/browser --ignore-scripts --no-audit --no-fund
 KEHPT_BIN="$PWD/target/debug/kehpt" CHROME_BIN=/usr/bin/chromium npm test --prefix frontend/browser
 ```
 
-For native UI changes, attach a screenshot with non-sensitive images and include the platform and display scale. Check the keyboard path and compact window size. For packaging changes, use the [release checks](RELEASE.md) on each affected platform. Keep [license notices](LICENSES-THIRD-PARTY.md) up to date when bringing in code, fonts or models.
+For native UI changes, attach a screenshot with non-sensitive images and include the platform and display scale. Check the keyboard path and compact window size. For packaging changes, use the [release checks](docs/release-checklist.md) on each affected platform. Keep [license notices](LICENSES-THIRD-PARTY.md) up to date when bringing in code, fonts or models.

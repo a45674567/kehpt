@@ -4,11 +4,11 @@ Treat this revision as a candidate for evaluation on backed-up material. A norma
 
 The [RC 10 build and tests](https://github.com/a45674567/kehpt/actions/runs/52493196917) cover all five packages. The installed engine develops a generated RAW into a photo film, verifies the project and renders a frame on upgrade and reinstall. The RC 9 proof test requires successful delivery without an override. RC 1, RC 3 and RC 4 require acknowledgement of older proofs.
 
-The [RC 9 build and tests](https://github.com/a45674567/kehpt/actions/runs/51025224197) cover the five desktop and container downloads. Use the [photo workflow](docs/GREYCARD.md) to check mask-specific scopes, snapshot recall and selective sidecar recovery.
+The [RC 9 build and tests](https://github.com/a45674567/kehpt/actions/runs/51025224197) cover the five desktop and container downloads. Use the [photo workflow](GREYCARD.md) to check mask-specific scopes, snapshot recall and selective sidecar recovery.
 
 A separate Linux check ran the engines extracted from the verified RC 8 and RC 9 Debian packages. The generated DNG project retained its rating, adjustments, album, tag and proof return through upgrade, rollback and reinstall. The delivered JPEG had the same SHA-256 in all four phases. This covers the existing RC 8 recipe. Keep a backup before opening new mask fields in older versions. Use `KEHPT_UPGRADE_BASELINE=rc8` for this baseline.
 
-The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docs/docker.md). Run `bash packaging/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
+The [RC 8 build and tests](https://github.com/a45674567/kehpt/actions/runs/49700452805) cover the desktop packages, Fedora 44 AppImage startup and the [Docker image](docker.md). Run `bash packaging/docker/package.sh` after staging the Linux package. This exercises a generated DNG and JPEGs with read-only source media, a verified backup, both XMP naming styles, a retry, gallery generation and a loopback review server. For a separate upgrade test with the RC 7 and RC 8 Linux packages, use `KEHPT_UPGRADE_BASELINE=rc7`.
 
 The [RC 7 installer checks](https://github.com/a45674567/kehpt/actions/runs/49545756398) passed on all three platforms. On Linux the extracted RC 6 and RC 7 packages also passed a separate upgrade, rollback and reinstall test on a generated project. The check covers ratings, edits, catalogue labels, proof returns and rendered output. Use `KEHPT_UPGRADE_BASELINE=rc6` for this baseline.
 
@@ -16,7 +16,7 @@ The [RC 6 installer checks](https://github.com/a45674567/kehpt/actions/runs/4953
 
 ## Studio and Library checks in RC 6
 
-Desktop RC 6 includes the [seven-phase update](docs/studio.md). Before packaging, run the regular workspace tests, Clippy, browser checks and installed suites below. The synthetic Bayer test verifies that more than 256 distinct green levels reach the float TIFF through the packaged decoder. The Studio tests cover existing-file protection, cancellation, embedded processing details, HDR headroom and detail pixels at an odd crop origin.
+Desktop RC 6 includes the [seven-phase update](studio.md). Before packaging, run the regular workspace tests, Clippy, browser checks and installed suites below. The synthetic Bayer test verifies that more than 256 distinct green levels reach the float TIFF through the packaged decoder. The Studio tests cover existing-file protection, cancellation, embedded processing details, HDR headroom and detail pixels at an odd crop origin.
 
 With a compute adapter available, run the following additional test. Record whether the driver uses hardware or software.
 
@@ -34,7 +34,7 @@ Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, in
 
 ## Desktop and browser checks on main
 
-Compare the [peregrine icon](kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
+Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
 
 - Check the sidebar, paths, form labels, keyboard focus, warnings and disabled actions in light and dark modes. Repeat with increased contrast.
 - Open an empty folder, a long path and a disconnected drive. Check that each state explains what to do next. Import a test card and confirm the progress text and final result stay visible.
@@ -46,7 +46,7 @@ Use a shoot with both orientations and a burst. Verify that cached previews fit 
 
 ## Native application
 
-Follow [NATIVE.md](NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash script/rust/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
+Follow [NATIVE.md](../NATIVE.md) on each supported platform. Run `cargo fmt --all --check`, `cargo test --locked --release --workspace` and `cargo clippy --locked --release --workspace --all-targets -- -D warnings`. Stage the release build with `bash script/rust/package_native.sh` using jq. The packaging script installs the staged binary in a temporary folder with an empty PATH, compares it byte for byte and checks startup. The Rust tests exercise an installed copy through guided culling, local review and editing, a proof return and offline browsing. They also check a project without the taste score column and with older five-control edits. Verify hashes and notices, then test the staged executable on a clean machine with no Python runtime. Repeat the media, review, export, install and recovery checks with a copy of an existing project. Record missing features and comparison results in the release evidence.
 
 The **Tests** workflow builds and checks desktop installers independently of the **Python reference** workflow. Both remain required for the legacy PyPI build. The desktop scripts rerun the Rust integration tests against the mounted macOS app, extracted Linux package and installed Windows app. Each workflow invocation starts Kehpt with an empty PATH. The package suite includes a generated DNG, reads it through the bundled LibRaw, edits and moves the shoot, compares the delivered JPEG with the editor download, checks XMP fields and verifies original bytes. The DNG has reduced red sensitivity and lacks a white balance tag. The exported middle grey must remain neutral. To reproduce after the initial workspace tests, set `KEHPT_TEST_PACKAGE` to the absolute directory containing the packaged engine and run the following command from the checkout.
 
@@ -58,7 +58,7 @@ cargo test --locked --offline --release --workspace --test installed --test work
 
 After `bash packaging/linux/linux.sh`, run `bash packaging/linux/appimage.sh` with squashfs-tools installed. It repackages the tested amd64 DEB. Run `bash packaging/linux/test-appimage.sh` with Docker to check the CLI, engine and desktop window in Fedora 44 as an unprivileged user without FUSE. On a desktop, also launch the file normally and test the file chooser, external drives and browser handoff.
 
-For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage Kehpt-Docker-amd64.tar.gz`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
+For new releases, generate `.github/desktop/SHA256SUMS` from the verified workflow artifacts in publication order with `sha256sum Kehpt-macOS-arm64.dmg Kehpt-Windows-x64.exe Kehpt-Linux-amd64.deb Kehpt-Linux-x86_64.AppImage Kehpt-Docker-amd64.tar.gz`. RC 7 added the [Fedora-tested AppImage](https://github.com/a45674567/kehpt/actions/runs/49698000617) after publication. Its [separate checksum](../.github/desktop/Kehpt-Linux-x86_64.AppImage.sha256) preserves the original three-file manifest.
 
 ### Browser integration on Linux
 
@@ -251,7 +251,7 @@ From an installed checkout run `python script/rust/benchmark_renderer.py 8000 60
 
 ## Optional native model checks
 
-1. Install the [native optional dependencies](NATIVE.md#format-and-model-dependencies) for ONNX Runtime, FFmpeg, FFprobe and whisper.cpp. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.
+1. Install the [native optional dependencies](../NATIVE.md#format-and-model-dependencies) for ONNX Runtime, FFmpeg, FFprobe and whisper.cpp. Run `kehpt setup --search --speech` online, then disconnect network access. Use a temporary catalogue via `KEHPT_CATALOG` and a copied test source. Include a few distinctly different photos renamed to neutral filenames, a spoken recording, a video with speech and a silent clip.
 2. Run `kehpt library scan SOURCE --name Test --depth light --semantic`. Repeat with `kehpt library index-photos` and verify zero additions. Search by description with `kehpt library find "a cup of coffee" --semantic --save Coffee` and rerun with `kehpt library find --bin Coffee`. Record top results and incorrect matches against known subjects.
 3. Run `kehpt library transcribe Test` twice. Verify speech and silence counts and cache reuse. Search for a known phrase. Open the corresponding transcript in the browser and check playback from a timestamp. Review word errors, alignment, memory use and processing time for long clips in the intended languages.
 4. Disconnect the source and repeat both searches. Verify transcripts and cached previews work offline. Reconnect, change a test file and rescan. Confirm its old result disappears before reindexing. Check interrupted indexing, a damaged model, a file without audio and a missing decoder.
@@ -289,7 +289,7 @@ A live read-only trial used the anonymous Internet Archive rclone backend and [B
 ## Before general availability
 
 - Confirm the Linux, macOS and Windows CI jobs for the exact release commit. Test on a clean Mac and Windows workstation, including MediaPipe setup, browser launch, file permissions and editor hand-off.
-- Use a backed-up real shoot from each supported camera family. Compare orientation, white balance, focus ranking, blink false positives and keeper recall with a photographer's delivered files. Record the camera, sample size and [strict evaluation](NATIVE.md#measure-a-shortlist-against-delivered-photos) for the same shortlist target with and without variation protection. Include low light, mixed RAW/JPEG and rotated TIFFs.
+- Use a backed-up real shoot from each supported camera family. Compare orientation, white balance, focus ranking, blink false positives and keeper recall with a photographer's delivered files. Record the camera, sample size and [strict evaluation](../NATIVE.md#measure-a-shortlist-against-delivered-photos) for the same shortlist target with and without variation protection. Include low light, mixed RAW/JPEG and rotated TIFFs.
 - Import from removable media to separate primary and backup volumes. Check the manifests against independent hashes. Exercise cancellation, unplug, duplicate filenames, case-insensitive volumes, low disk space and a resumed run. Compare source and foreign XMP hashes before and after.
 - Benchmark cold and incremental scans, peak memory, disk usage and browser latency at the largest intended library size. Check that offline browsing still works after disconnection. Test reconnection at the original mount point.
 - Open exported XMP in the target Lightroom and Capture One versions. Verify star, label and pick interpretation. Inspect developed images and proofs for colour shifts, unwanted smoothing, metadata and privacy. Review the entire client folder before sharing.
@@ -297,7 +297,7 @@ A live read-only trial used the anonymous Internet Archive rclone backend and [B
 
 ## Recovery verification
 
-Repeat [the move procedure](NATIVE.md#move-a-shoot-or-reconnect-a-drive) with a backed-up project and a deep-scanned catalogue. Compare IDs, ratings, corrections, saved edits, returned favourites, previews, albums, tags and transcripts. Replace one test file with a different file of equal size and timestamp. Confirm the check fails and stored paths are unchanged. Restore the original, reconnect, then try restoring the SQLite snapshot using a second disposable copy.
+Repeat [the move procedure](../NATIVE.md#move-a-shoot-or-reconnect-a-drive) with a backed-up project and a deep-scanned catalogue. Compare IDs, ratings, corrections, saved edits, returned favourites, previews, albums, tags and transcripts. Replace one test file with a different file of equal size and timestamp. Confirm the check fails and stored paths are unchanged. Restore the original, reconnect, then try restoring the SQLite snapshot using a second disposable copy.
 
 ## Operational limits and recovery
 

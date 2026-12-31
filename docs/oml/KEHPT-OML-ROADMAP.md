@@ -66,7 +66,7 @@ The following maps published functionality to independent implementation work. T
 | [Premiere workflows](https://academy.shade.inc/guides) and [developer tools](https://academy.shade.inc/developers) | CLI, reference readers and adapters | M2–M5. Local SDK, edit interchange, Premiere markers, scoped REST and webhooks. Validate demand for S3 compatibility and MCP |
 | [Enterprise controls](https://shade.inc/pricing) | Existing local trust boundary | M3 baseline security, M6 SAML/OIDC, SCIM, retention, recovery drills and independently assessed controls |
 
-**Product choices.** Match the outcomes users care about. Keep Kehpt's own interaction design, terms, source and models. Follow the [clean-room and local-first rules](../../GOALS.md). Add Resolve, Lightroom Classic and archive handovers as Kehpt priorities. Their inclusion is a proposed extension of the benchmark. No hosted signup, telemetry, face processing or upload is implicit in opening a file.
+**Product choices.** Match the outcomes users care about. Keep Kehpt's own interaction design, terms, source and models. Follow the [clean-room and local-first rules](../feature-coverage.md). Add Resolve, Lightroom Classic and archive handovers as Kehpt priorities. Their inclusion is a proposed extension of the benchmark. No hosted signup, telemetry, face processing or upload is implicit in opening a file.
 
 ## 4. Release sequence
 

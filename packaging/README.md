@@ -23,4 +23,4 @@ The [engine staging script](../script/rust/package_native.sh) gathers dependency
 | AppImage | [`bash packaging/linux/appimage.sh`](linux/appimage.sh) after the DEB | Run [the Fedora check](linux/test-appimage.sh) with Docker. |
 | Docker | [`bash packaging/docker/package.sh`](docker/package.sh) after the DEB | The image uses the unpacked Linux engine. [Container tests](docker/test.sh) exercise offline workflows. |
 
-See [icon sources](../kehpt-native/assets/app-icon), [upgrade baselines](common/prepare-upgrade.sh) and the [release checklist](../RELEASE.md). Building locally does not publish anything.
+See [icon sources](../kehpt-native/assets/app-icon), [upgrade baselines](common/prepare-upgrade.sh) and the [release checklist](../docs/release-checklist.md). Building locally does not publish anything.
