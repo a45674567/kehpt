@@ -168,6 +168,13 @@ impl Room {
                         };
                         ui.close_menu()
                     }
+                    if !self.root.is_empty()
+                        && !self.migration.open
+                        && ui.button("Reconnect Edits…").clicked()
+                    {
+                        self.scan_edits(&ctx);
+                        ui.close_menu()
+                    }
                     if !self.root.is_empty() && ui.button("Reload from Folder").clicked() {
                         self.open(&ctx, self.root.clone());
                         ui.close_menu()

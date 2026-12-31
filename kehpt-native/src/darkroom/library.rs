@@ -147,8 +147,24 @@ impl Room {
             ui.label(format!("{missing} unavailable originals"));
             ui.weak("Reconnect the drive and refresh from Lightroom.");
         }
+        let count = val(&self.info, "orphaned");
+        if count > 0 {
+            ui.label(if count == 1 {
+                "1 edit file has no original".into()
+            } else {
+                format!("{count} edit files have no original")
+            });
+            if theme::action(ui, "Reconnect Edits…", self.ready(), false) {
+                self.scan_edits(ui.ctx());
+            }
+        }
         if let Some(w) = self.info["warnings"].as_array().filter(|a| !a.is_empty()) {
-            ui.collapsing(format!("{} notices", w.len()), |ui| {
+            let title = if w.len() == 1 {
+                "1 notice".into()
+            } else {
+                format!("{} notices", w.len())
+            };
+            ui.collapsing(title, |ui| {
                 for item in w {
                     ui.label(item.as_str().unwrap_or_default());
                 }

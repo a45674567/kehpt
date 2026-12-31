@@ -260,6 +260,21 @@ impl Cache {
         }
         displayed
     }
+    pub(super) fn thumbnail(&mut self, ui: &mut Ui, root: &str, index: usize, path: &str) {
+        let (rect, _) = ui.allocate_exact_size(vec2(98., 78.), Sense::hover());
+        if ui.is_rect_visible(rect) {
+            self.image(
+                ui,
+                root,
+                index,
+                &json!({"path":path}),
+                rect,
+                Placement::Grid,
+                true,
+                None,
+            );
+        }
+    }
     pub(super) fn histogram(&self, ui: &mut Ui, i: usize) {
         let (bounds, _) = ui.allocate_exact_size(
             vec2(

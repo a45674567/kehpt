@@ -5,6 +5,7 @@ mod linear;
 mod masks;
 mod migrate;
 mod presets;
+mod reconnect;
 mod suggest;
 use crate::{
     edit, photo,
@@ -32,6 +33,8 @@ enum Action {
     Discover,
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
+    /// Review edits separated from renamed or moved originals.
+    Reconnect(reconnect::Options),
     /// Check a closed Lightroom Classic catalog. Use --write for a verified copy.
     Migrate(migrate::Options),
     /// Preserve selected user presets in the project and reload available looks.
@@ -73,6 +76,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
+        Action::Reconnect(opts) => reconnect::run(opts),
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
@@ -343,8 +347,12 @@ fn open(dir: &Path) -> Result<Value> {
             rows.push(row);
         }
     }
+    let mut orphaned = 0;
     for p in &files {
         if file_name(p)?.ends_with(".kehpt.json") && !used.contains(p) {
+            if reconnect::owner(p).is_some_and(|photo| !photo.exists() && !photo.is_symlink()) {
+                orphaned += 1;
+            }
             warnings.push(format!(
                 "Missing original for {}",
                 p.strip_prefix(dir)?.display()
@@ -363,7 +371,7 @@ fn open(dir: &Path) -> Result<Value> {
     }
     let presets = presets::library(dir, &mut warnings)?;
     Ok(
-        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"project":project,"defaults":edit::defaults()}),
+        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"project":project,"defaults":edit::defaults()}),
     )
 }
 

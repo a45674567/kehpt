@@ -16,6 +16,10 @@ fn side(ctx: &Context) -> Frame {
 impl Room {
     pub(crate) fn show(&mut self, ctx: &Context, card: bool) -> Option<usize> {
         self.poll(ctx);
+        if self.reconnect.is_some() {
+            self.reconnect_panel(ctx);
+            return None;
+        }
         if self.hidden && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.hidden = false;
         }

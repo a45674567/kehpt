@@ -7,6 +7,7 @@ Choose the guide that matches the app you’re using. The [source build](../READ
 | I want to… | Guide |
 | --- | --- |
 | Start with a folder or a Lightroom Classic catalog | [Choose how to start](LIGHTROOM.md#choose-how-to-start) · [Supported edits and presets](LIGHTROOM.md#what-carries-over) |
+| Recover edits after a photo moves | [Check originals and reconnect edits](LIGHTROOM.md#reconnect-edits-after-a-rename) |
 | Bring in more changes from Lightroom | [Refresh and keep both versions](LIGHTROOM.md#changes-after-the-move) |
 | Pick a set | [Keyboard shortcuts](LIGHTROOM.md#work-through-a-shoot) · [Suggested picks](LIGHTROOM.md#review-suggested-picks) |
 | Check a RAW file | [Inspect at 1:1](LIGHTROOM.md#inspect-focus-at-11) · [White balance](LIGHTROOM.md#set-white-balance-from-the-original) |

@@ -13,6 +13,7 @@ mod local;
 mod navigation;
 mod panels;
 mod pictures;
+mod reconnect;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
@@ -70,6 +71,8 @@ enum Task {
     Mask(usize, Option<usize>, Value),
     Setup,
     Open,
+    Reconnect,
+    Reconnected(usize),
     Plan,
     Copy,
     Save(usize),
@@ -108,6 +111,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    reconnect: Option<reconnect::Review>,
     local: local::Local,
     colour: colour::Panel,
     assisted: assisted::Assisted,
@@ -300,6 +304,7 @@ impl Room {
                 }
             }
         }
+        self.reconnect = None;
         self.info = info;
         self.pictures = Default::default();
         self.detail = Default::default();
@@ -351,6 +356,27 @@ impl Room {
                     }
                     Task::Setup => self.message = "Mask model verified".into(),
                     Task::Open => self.loaded(value),
+                    Task::Reconnect => {
+                        if value["written"] == true {
+                            let count = value["matches"].as_array().map_or(0, Vec::len);
+                            self.start(
+                                ctx,
+                                Task::Reconnected(count),
+                                vec!["open".into(), self.root.clone()],
+                                None,
+                            );
+                        } else {
+                            self.reconnect = Some(reconnect::Review::new(value));
+                        }
+                    }
+                    Task::Reconnected(count) => {
+                        self.loaded(value);
+                        self.message = if count == 1 {
+                            "Reconnected edits for 1 photo".into()
+                        } else {
+                            format!("Reconnected edits for {count} photos")
+                        };
+                    }
                     Task::Discover => self.discovered = value,
                     Task::Save(i) => {
                         self.photos[i]["source"] = value["source"].clone();

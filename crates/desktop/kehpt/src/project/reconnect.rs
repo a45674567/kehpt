@@ -1,0 +1,224 @@
+//! Match orphaned sidecars by the original's digest, never by filename or timestamp.
+use super::*;
+use std::collections::HashMap;
+
+const SUFFIX: &str = ".kehpt.json";
+
+#[derive(clap::Args)]
+pub(super) struct Options {
+    folder: PathBuf,
+    /// Apply the unambiguous matches from a reviewed preview.
+    #[arg(long, requires = "expect")]
+    write: bool,
+    /// Plan token from the most recent preview.
+    #[arg(long, requires = "write")]
+    expect: Option<String>,
+}
+
+pub(super) fn owner(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?.strip_suffix(SUFFIX)?;
+    let photo = path.with_file_name(name);
+    (!name.starts_with('.') && photo::photo(&photo)).then_some(photo)
+}
+
+#[derive(serde::Serialize)]
+struct Match {
+    from: String,
+    to: String,
+    versions: usize,
+    source: String,
+    revision: String,
+}
+
+fn available(dir: &Path, photo: &Path, old: &HashMap<String, Value>) -> Result<bool> {
+    let sc = within(dir, &sidecar(photo)?)?;
+    Ok(!sc.try_exists()?
+        && !old.contains_key(&relative(photo.strip_prefix(dir)?)?)
+        && migrate::companions(photo)?.is_empty())
+}
+
+fn orphan(path: &Path) -> Result<(String, String, usize)> {
+    ensure!(path.metadata()?.len() <= 16 << 20, "Edit file too large");
+    let revision = digest(path)?;
+    let doc = document(path)?;
+    ensure!(digest(path)? == revision, "Sidecar changed while reading");
+    Ok((
+        text(&doc["source"]).to_owned(),
+        revision,
+        doc["versions"].as_array().unwrap().len(),
+    ))
+}
+
+pub(super) fn run(opts: Options) -> Result<Value> {
+    let dir = root(&opts.folder)?;
+    let _guard = opts.write.then(|| lock(&dir)).transpose()?;
+    let meta = within(&dir, &dir.join(".kehpt/project.json"))?;
+    if meta.try_exists()? {
+        ensure!(
+            read_json(&meta, 16 << 20)?["complete"] != false,
+            "Resume the migration first"
+        );
+    }
+    let files = walk(&dir)?;
+    let mut missing = Vec::new();
+    let mut wanted = HashMap::<String, usize>::new();
+    let mut skipped = Vec::new();
+    let mut attached = HashMap::new();
+    let stop = transfer::stop_token();
+    for path in &files {
+        let Some(photo) = owner(path) else { continue };
+        if stop() {
+            return Err(transfer::stopped("Stopped before reconnecting edits."));
+        }
+        let from = relative(photo.strip_prefix(&dir)?)?;
+        if photo.is_symlink() || (photo.try_exists()? && !photo.is_file()) {
+            skipped.push(json!({"from":from,"reason":"The original path is not a regular file"}));
+            continue;
+        }
+        if photo.is_file() {
+            match document(path) {
+                Ok(doc) => {
+                    let source = text(&doc["source"]).to_owned();
+                    *wanted.entry(source.clone()).or_default() += 1;
+                    attached.insert(photo, source);
+                }
+                Err(_) => {
+                    skipped.push(json!({"from":from,"reason":"Unreadable or invalid edit file"}))
+                }
+            }
+            continue;
+        }
+        match orphan(path) {
+            Ok((source, revision, versions)) => {
+                *wanted.entry(source.clone()).or_default() += 1;
+                missing.push((from, source, revision, versions));
+            }
+            Err(_) => skipped.push(json!({"from":from,"reason":"Unreadable or invalid edit file"})),
+        }
+    }
+    let mut found = HashMap::<String, Vec<&Path>>::new();
+    if !missing.is_empty() || !attached.is_empty() {
+        // Count even the originals already carrying edits. Their presence makes
+        // another identical copy ambiguous, regardless of which one is editable.
+        let photos: Vec<_> = files
+            .iter()
+            .filter(|p| photo::photo(p) && (!missing.is_empty() || attached.contains_key(*p)))
+            .collect();
+        let mut bytes = 0;
+        for (i, path) in photos.iter().enumerate() {
+            if stop() {
+                return Err(transfer::stopped("Stopped before reconnecting edits."));
+            }
+            let before = stamp(path)?;
+            let source = digest(path)?;
+            ensure!(stamp(path)? == before, "Photo changed. Check again.");
+            if attached
+                .get(*path)
+                .is_some_and(|expected| expected != &source)
+            {
+                skipped.push(json!({"from":relative(path.strip_prefix(&dir)?)?,"reason":"Original changed. Restore the exact file from backup before editing."}));
+            }
+            if !missing.is_empty() && wanted.contains_key(&source) {
+                found.entry(source).or_default().push(path);
+            }
+            bytes += before.0;
+            transfer::progress("Checking original files", i + 1, photos.len(), bytes);
+        }
+    }
+    let old = if missing.is_empty() {
+        HashMap::new()
+    } else {
+        legacy(&dir)?
+    };
+    let mut matches = Vec::new();
+    for (from, source, revision, versions) in missing {
+        let candidates = found.get(&source).map_or(&[][..], Vec::as_slice);
+        let reason = match candidates {
+            [] => "No matching original in this folder",
+            _ if wanted[&source] != 1 => "Several edit files match the same original",
+            [target] if photo::ext(Path::new(&from)) != photo::ext(target) => {
+                "File extension changed"
+            }
+            [target] if !available(&dir, target, &old)? => {
+                "The matching photo already has edits or metadata"
+            }
+            [target] => {
+                matches.push(Match {
+                    from,
+                    to: relative(target.strip_prefix(&dir)?)?,
+                    versions,
+                    source,
+                    revision,
+                });
+                continue;
+            }
+            _ => "Several photos have identical contents",
+        };
+        skipped.push(json!({"from":from,"reason":reason}));
+    }
+
+    let plan = hash(&serde_json::to_vec(&(
+        "reconnect/1",
+        &dir,
+        &matches,
+        &skipped,
+    ))?);
+    if let Some(expected) = opts.expect {
+        ensure!(
+            expected == plan && !matches.is_empty(),
+            "Matches changed. Check the folder again."
+        );
+        for (i, pair) in matches.iter().enumerate() {
+            if stop() {
+                return Err(transfer::stopped(format!(
+                    "Stopped after {i} files. Reload the folder before continuing."
+                )));
+            }
+            publish(&dir, pair, &old).with_context(|| {
+                format!(
+                    "Could not finish reconnecting {}. Reload the folder before trying again.",
+                    pair.from
+                )
+            })?;
+            transfer::progress("Reconnecting edits", i + 1, matches.len(), 0);
+        }
+    }
+    Ok(json!({"root":dir,"matches":matches,"skipped":skipped,"plan":plan,"written":opts.write}))
+}
+
+fn publish(dir: &Path, pair: &Match, old: &HashMap<String, Value>) -> Result<()> {
+    let before = within(dir, &dir.join(&pair.from))?;
+    let after = within(dir, &dir.join(&pair.to))?;
+    let src = within(dir, &sidecar(&before)?)?;
+    let dst = within(dir, &sidecar(&after)?)?;
+    ensure!(
+        !before.try_exists()?
+            && available(dir, &after, old)?
+            && digest(&after)? == pair.source
+            && digest(&src)? == pair.revision,
+        "Photo or edits changed since the preview"
+    );
+    let recovery = within(dir, &dir.join(".kehpt/recovery"))?;
+    fs::create_dir_all(&recovery)?;
+    // A private, unique directory prevents an archive collision. Publish and
+    // verify the new copy first. If archiving fails, both copies are retained.
+    let archive = tempfile::Builder::new()
+        .prefix("reconnect-")
+        .tempdir_in(recovery)?;
+    ensure!(
+        copy_verified(&src, &dst, &pair.revision)?,
+        "Destination already exists"
+    );
+    ensure!(
+        !before.try_exists()? && digest(&src)? == pair.revision && digest(&dst)? == pair.revision,
+        "Edit files changed during recovery"
+    );
+    let backup = archive.keep().join(file_name(&src)?);
+    fs::rename(&src, &backup)?;
+    ensure!(
+        digest(&backup)? == pair.revision,
+        "Check archived edits in {}",
+        backup.display()
+    );
+    Ok(())
+}

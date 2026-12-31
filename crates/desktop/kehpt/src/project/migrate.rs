@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -72,7 +72,7 @@ fn copy(dir: &Path, source: &Path, dest: &Path) -> Result<String> {
 }
 // Preserve each exact companion, including Greycard conflict copies. Never
 // follow a hidden directory link or match a basename in another folder.
-fn companions(path: &Path) -> Result<Vec<(PathBuf, String)>> {
+pub(super) fn companions(path: &Path) -> Result<Vec<(PathBuf, String)>> {
     let parent = path.parent().context("Missing photo folder")?;
     let name = file_name(path)?;
     let mut paths = BTreeSet::new();
@@ -100,6 +100,69 @@ fn companions(path: &Path) -> Result<Vec<(PathBuf, String)>> {
     }
     Ok(found)
 }
+// Resolve previous imports from portable version identities, even after the
+// user moves a photo together with its edits or reconnects an orphaned file.
+#[derive(Default)]
+struct Imported(HashMap<String, (PathBuf, String)>);
+impl Imported {
+    fn read(dir: &Path) -> Result<Self> {
+        let mut map = HashMap::new();
+        for sc in walk(dir)? {
+            let Some(photo) = reconnect::owner(&sc) else {
+                continue;
+            };
+            let Ok(doc) = document(&sc) else { continue };
+            for v in doc["versions"].as_array().unwrap() {
+                let id = text(&v["id"]);
+                if id.starts_with("lr-") && v["imported"].is_string() {
+                    let info = (
+                        photo.strip_prefix(dir)?.to_owned(),
+                        text(&doc["source"]).to_owned(),
+                    );
+                    ensure!(map.insert(id.to_owned(),info).is_none(),"Multiple copies of Lightroom version {id}. Resolve duplicate edit files before refreshing.");
+                }
+            }
+        }
+        Ok(Self(map))
+    }
+
+    fn target(&self, dir: &Path, photo: &classic::Photo) -> Result<PathBuf> {
+        let mut previous = None;
+        for version in &photo.versions {
+            if let Some(info) = self.0.get(text(&version["id"])) {
+                ensure!(
+                    previous.is_none_or(|old| old == info),
+                    "Lightroom versions belong to different originals"
+                );
+                previous = Some(info);
+            }
+        }
+        let Some((path, source)) = previous else {
+            return Ok(photo.target.clone());
+        };
+        let target = within(dir, &dir.join(path))?;
+        ensure!(
+            target.is_file(),
+            "Missing original for {}. Reconnect edits before refreshing Lightroom.",
+            path.display()
+        );
+        if path != &photo.target {
+            let original = within(dir, &dir.join(&photo.target))?;
+            ensure!(
+                !original.try_exists()? && !within(dir, &sidecar(&original)?)?.try_exists()?,
+                "The previous Lightroom location is occupied. Check {}",
+                photo.target.display()
+            );
+            ensure!(
+                digest(&target)? == *source && digest(&photo.path)? == *source,
+                "Changed original for {}. Check the project before refreshing.",
+                path.display()
+            );
+        }
+        Ok(path.clone())
+    }
+}
+
 pub(super) fn run(opt: Options) -> Result<Value> {
     ensure!(!opt.catalog.is_symlink(), "Choose the original catalog");
     let path = absolute(&opt.catalog)?;
@@ -177,6 +240,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut names = BTreeSet::new();
     let mut version_count = 0;
     let mut stars = 0;
+    let imported = if opt.refresh || opt.resume {
+        Imported::read(&out)?
+    } else {
+        Imported::default()
+    };
     let mut stacks = BTreeSet::new();
     for photo in &catalog.photos {
         let ext = photo::ext(&photo.path);
@@ -194,7 +262,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             missing.push(photo.path.clone());
             continue;
         }
-        let name = relative(&photo.target)?;
+        let location = imported.target(&out, photo)?;
+        let name = relative(&location)?;
         ensure!(
             names.insert(name.to_lowercase()),
             "Ambiguous destination {name}"
@@ -218,7 +287,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             bytes += c.metadata()?.len();
         }
         samples.push((name, revision, &photo.path, companion.clone()));
-        planned.push((photo, companion));
+        planned.push((photo, companion, location));
     }
     ensure!(
         !opt.write || !planned.is_empty(),
@@ -232,7 +301,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         &extra,
         &existing,
     ))?);
-    let companions: usize = planned.iter().map(|(_, a)| a.len()).sum();
+    let companions: usize = planned.iter().map(|(_, a, _)| a.len()).sum();
     for name in ["catalog.lrcat", "catalog.lrcat-wal"] {
         let item = catalog.snapshot.path().join(name);
         if item.is_file() {
@@ -256,6 +325,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             read_json(&info, 16 << 20)? == existing,
             "Project changed. Check again."
         );
+    }
+    if opt.refresh || opt.resume {
+        let live = Imported::read(&out)?;
+        for (photo, _, location) in &planned {
+            ensure!(
+                live.target(&out, photo)? == *location,
+                "Project files moved. Check the migration again."
+            );
+        }
     }
     let mut record = json!({"format":"kehpt.project/1","catalog":path,"redirects":redirects,"complete":false,"signature":catalog.signature,"missing":missing});
     if opt.resume {
@@ -288,7 +366,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         done += 1;
         transfer::progress("Copying presets", done, total, copied);
     }
-    for (index, (photo, companion)) in planned.iter().enumerate() {
+    for (index, (photo, companion, location)) in planned.iter().enumerate() {
         if stop() {
             return Err(transfer::stopped(
                 "Migration paused. Resume to verify and continue.",
@@ -298,12 +376,26 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             stamp(&photo.path)? == samples[index].1,
             "Source changed during migration"
         );
-        let target = within(&out, &out.join(&photo.target))?;
-        let h = copy(&out, &photo.path, &target)?;
+        let target = within(&out, &out.join(location))?;
+        let moved = location != &photo.target;
+        let h = if moved {
+            // Never recreate a vanished file at a relocated path.
+            let source = digest(&photo.path)?;
+            let current = document(&within(&out, &sidecar(&target)?)?)?;
+            ensure!(
+                current["source"] == source && digest(&target)? == source,
+                "Reconnected original changed during refresh"
+            );
+            source
+        } else {
+            copy(&out, &photo.path, &target)?
+        };
         for (c, sha) in companion {
             let relative = c.strip_prefix(photo.path.parent().unwrap())?;
             let dest = within(&out, &target.parent().unwrap().join(relative))?;
-            if dest.try_exists()? && digest(&dest)? != *sha {
+            // Retain the original companion name privately after a rename.
+            // It may belong to a different photo in the new folder.
+            if moved || (dest.try_exists()? && digest(&dest)? != *sha) {
                 let archived = archive
                     .join("companions")
                     .join(sha)

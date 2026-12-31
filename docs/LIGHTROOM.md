@@ -18,7 +18,23 @@ Use **Open Folder** on the new project from now on. Kehpt can reopen it after a 
 
 ### Changes after the move
 
-With the new project open, choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions or track renames.
+With the new project open, choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
+
+### Reconnect edits after a rename
+
+Move or rename the photo and its `filename.ext.kehpt.json` together whenever possible. If you moved only the photo, keep the old edit file in the project.
+
+1. Open the whole project. In **Library → Project**, choose **Reconnect Edits…** next to the missing originals notice. You can also use **☰ → Reconnect Edits…** to check for photos replaced in place.
+2. Wait for the check to finish. Kehpt reads the contents of the photos, which can take time on a large drive. Review the previous path, new path and number of versions for each match. **Back** leaves the files unchanged.
+3. Choose **Reconnect** to apply the reviewed matches. Kehpt verifies the new copy of each edit file before archiving the old one under `.kehpt/recovery`. It leaves the photos, XMP files and Greycard files in place. If you stop partway through, reload the folder to see completed matches and check again for the rest.
+
+![Reconnect Edits showing one verified match and one missing original](native-reconnect.png)
+
+*The review shows a renamed [NASA Apollo 11 photograph](https://images.nasa.gov/search?q=Apollo%2011) and a second edit file whose original is missing.*
+
+Kehpt requires a single matching photo with the same extension and a single edit file. Kehpt skips duplicate copies, photos with existing edits, XMP or Greycard files, classic catalog records, changed originals and missing files. If you replaced a photo, restore the exact original from backup. Keep any new work separately. If you moved a photo outside the project, bring it back into the project folder before checking again.
+
+On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` and `skipped`, then run `kehpt project reconnect "My Shoot" --write --expect PLAN`, replacing `PLAN` with the returned `plan` value. If matches change, preview again.
 
 ## Work through a shoot
 

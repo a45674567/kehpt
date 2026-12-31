@@ -177,6 +177,12 @@ fn new_folder_saves_without_cull_and_rejects_replaced_original() {
     let old = read();
     assert_eq!(old["flag"], -1);
     fs::write(d.join("photos/Day 1/a.JPG"), b"changed").unwrap();
+    let check = invoke(d, &["reconnect", "photos"], None, true);
+    assert_eq!(check["matches"], json!([]));
+    assert!(check["skipped"][0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("Original changed"));
     invoke(d, &["save", "photos"], Some(&old), false);
     invoke(d, &["export", "photos", "replaced.jpg"], Some(&old), false);
     assert!(!d.join("replaced.jpg").exists());
@@ -956,4 +962,190 @@ fn linear_colour_samples_full_precision_and_survives_delivery() {
     assert_eq!(fs::read(&path).unwrap(), bytes);
     fs::write(path, "changed").unwrap();
     invoke(d, &["neutral", "photos", "0.5", "0.5"], Some(&saved), false);
+}
+
+#[test]
+fn reconnect_recovers_all_versions_and_refresh_follows_the_photo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let run = |args: &[&str]| invoke(d, args, None, true);
+    run(&[
+        "migrate",
+        "work.lrcat",
+        "New",
+        "--root",
+        "10=photos",
+        "--write",
+    ]);
+    let project = d.join("New");
+    let original = project.join("Root-10/Day 1/a.JPG");
+    let old = project.join("Root-10/Day 1/a.JPG.kehpt.json");
+    let before = fs::read(&old).unwrap();
+    let new = project.join("Edited/Portrait.jpg");
+    fs::create_dir(project.join("Edited")).unwrap();
+    fs::rename(&original, &new).unwrap();
+    let destination = project.join("Edited/Portrait.jpg.kehpt.json");
+    let refresh = ["migrate", "work.lrcat", "New", "--refresh", "--write"];
+    // Never recreate the old file while its edit file needs attention.
+    invoke(d, &refresh, None, false);
+    assert!(!original.exists());
+    assert_eq!(run(&["open", "New"])["orphaned"], 1);
+    let plan = run(&["reconnect", "New"]);
+    assert_eq!(plan["matches"][0]["from"], "Root-10/Day 1/a.JPG");
+    assert_eq!(plan["matches"][0]["to"], "Edited/Portrait.jpg");
+    assert_eq!(plan["matches"][0]["versions"], 2);
+    assert!(old.exists() && !destination.exists());
+    let apply = [
+        "reconnect",
+        "New",
+        "--write",
+        "--expect",
+        plan["plan"].as_str().unwrap(),
+    ];
+    run(&apply);
+    assert_eq!(fs::read(&destination).unwrap(), before);
+    assert!(!old.exists());
+    assert!(walkdir::WalkDir::new(project.join(".kehpt/recovery"))
+        .into_iter()
+        .flatten()
+        .any(|p| p.file_type().is_file() && fs::read(p.path()).unwrap() == before));
+    invoke(d, &apply, None, false);
+    let reopened = run(&["open", "New"]);
+    assert_eq!(reopened["orphaned"], 0);
+    assert_eq!(reopened["photos"][0]["star"], 4);
+    assert_eq!(reopened["photos"][1]["name"], "Film");
+    let mut local = reopened["photos"][0].clone();
+    local["star"] = json!(5);
+    invoke(d, &["save", "New"], Some(&local), true);
+    Connection::open(d.join("work.lrcat"))
+        .unwrap()
+        .execute_batch("UPDATE Adobe_images SET rating=2 WHERE id_local=5")
+        .unwrap();
+    assert_eq!(run(&refresh)["conflicts"], 1);
+    assert_eq!(run(&refresh)["conflicts"], 0);
+    let after = run(&["open", "New"]);
+    assert_eq!(after["photos"].as_array().unwrap().len(), 3);
+    assert_eq!(after["photos"][0]["star"], 5);
+    assert_eq!(after["photos"][2]["star"], 2);
+    assert!(after["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|v| v["path"] == "Edited/Portrait.jpg"));
+    assert!(!original.exists() && !old.exists() && !project.join("Edited/a.xmp").exists());
+    assert_eq!(
+        fs::read(&new).unwrap(),
+        fs::read(d.join("photos/Day 1/a.JPG")).unwrap()
+    );
+    fs::write(&new, b"replacement").unwrap();
+    invoke(d, &refresh, None, false);
+    assert_eq!(fs::read(&new).unwrap(), b"replacement");
+    assert!(!original.exists());
+}
+
+#[test]
+fn reconnect_refuses_stale_previews_ambiguous_matches_and_existing_work() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let original = photos.join("Day 1/a.JPG");
+    let orphan = photos.join("Day 1/a.JPG.kehpt.json");
+    let mut v = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    v["star"] = json!(5);
+    invoke(d, &["save", "photos"], Some(&v), true);
+    let before = fs::read(&orphan).unwrap();
+    let renamed = photos.join("b.JPG");
+    let side = photos.join("b.JPG.kehpt.json");
+    fs::rename(&original, &renamed).unwrap();
+    let scan = || invoke(d, &["reconnect", "photos"], None, true);
+    let blocked = || {
+        let report = scan();
+        assert_eq!(report["matches"], json!([]));
+        assert!(!report["skipped"].as_array().unwrap().is_empty());
+    };
+    let plan = scan();
+    assert_eq!(plan["matches"].as_array().unwrap().len(), 1);
+    let write = [
+        "reconnect",
+        "photos",
+        "--write",
+        "--expect",
+        plan["plan"].as_str().unwrap(),
+    ];
+    invoke(d, &["reconnect", "photos", "--write"], None, false);
+    fs::write(d.join("stop"), b"stop").unwrap();
+    let paused = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("KEHPT_IMPORT_CANCEL", d.join("stop"))
+        .arg("project")
+        .args(write)
+        .output()
+        .unwrap();
+    assert!(!paused.status.success());
+    assert!(String::from_utf8_lossy(&paused.stderr).contains("Stopped"));
+    assert!(!side.exists());
+    assert_eq!(fs::read(&orphan).unwrap(), before);
+    fs::copy(&renamed, photos.join("duplicate.JPG")).unwrap();
+    blocked();
+    invoke(d, &write, None, false);
+    fs::rename(photos.join("duplicate.JPG"), d.join("outside.jpg")).unwrap();
+    fs::copy(&orphan, photos.join("another.jpg.kehpt.json")).unwrap();
+    blocked();
+    fs::rename(photos.join("another.jpg.kehpt.json"), d.join("other.json")).unwrap();
+    fs::write(photos.join("b.xmp"), "other editor").unwrap();
+    blocked();
+    fs::rename(photos.join("b.xmp"), d.join("backup.xmp")).unwrap();
+    fs::create_dir(photos.join(".greycard")).unwrap();
+    let companion = photos.join(".greycard/b.JPG.gcd");
+    fs::write(&companion, "Greycard edits").unwrap();
+    blocked();
+    invoke(d, &write, None, false);
+    assert_eq!(fs::read_to_string(&companion).unwrap(), "Greycard edits");
+    fs::rename(companion, d.join("outside.gcd")).unwrap();
+    fs::write(&side, "foreign edits").unwrap();
+    blocked();
+    invoke(d, &write, None, false);
+    assert_eq!(fs::read_to_string(&side).unwrap(), "foreign edits");
+    fs::rename(&side, d.join("foreign.json")).unwrap();
+    fs::write(&renamed, "changed bytes").unwrap();
+    blocked();
+    fs::copy(d.join("outside.jpg"), &renamed).unwrap();
+    fs::write(&orphan, [before.clone(), vec![b' ']].concat()).unwrap();
+    invoke(d, &write, None, false);
+    assert!(!side.exists());
+    fs::write(&orphan, "invalid").unwrap();
+    blocked();
+    assert_eq!(fs::read_to_string(&orphan).unwrap(), "invalid");
+    assert!(!side.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn reconnect_never_follows_a_destination_symlink() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let v = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    invoke(d, &["save", "photos"], Some(&v), true);
+    fs::rename(d.join("photos/Day 1/a.JPG"), d.join("photos/new.jpg")).unwrap();
+    let plan = invoke(d, &["reconnect", "photos"], None, true);
+    let external = d.join("outside");
+    fs::write(&external, "keep").unwrap();
+    std::os::unix::fs::symlink(&external, d.join("photos/new.jpg.kehpt.json")).unwrap();
+    invoke(
+        d,
+        &[
+            "reconnect",
+            "photos",
+            "--write",
+            "--expect",
+            plan["plan"].as_str().unwrap(),
+        ],
+        None,
+        false,
+    );
+    assert_eq!(fs::read_to_string(external).unwrap(), "keep");
+    assert!(d.join("photos/Day 1/a.JPG.kehpt.json").is_file());
 }
