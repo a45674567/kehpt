@@ -48,7 +48,7 @@ impl Cancel {
                 "Stop before publishing the delivery folder",
             ),
             "restore" => ("KEHPT_IMPORT_CANCEL", "Stop before restoring edits"),
-            "reconnect" => (
+            "decisions" | "reconnect" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
             ),
@@ -115,6 +115,10 @@ impl Progress {
                 "Verifying selected backup"
             }
             ("project", "restore") => "Finding edit backups",
+            ("project", "decisions") if args.iter().any(|a| a == "--write") => {
+                "Saving classic decisions"
+            }
+            ("project", "decisions") => "Reviewing classic picks",
             ("project", "reconnect") if args.iter().any(|a| a == "--write") => "Reconnecting edits",
             ("project", "reconnect") => "Finding renamed photos",
             ("project", "migrate") if args.iter().any(|a| a == "--write") => {
@@ -173,7 +177,7 @@ impl Progress {
         let command =
             if command == "project" && sub == "migrate" && args.iter().any(|a| a == "--write") {
                 "migration"
-            } else if command == "project" && matches!(sub, "reconnect" | "restore") {
+            } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
                 sub
             } else if command == "project" && sub == "mask" {
                 "mask"
@@ -197,6 +201,7 @@ impl Progress {
                     | "delivery"
                     | "suggestions"
                     | "reconnect"
+                    | "decisions"
                     | "restore"
             ),
             cancel: Cancel::for_command(command, check),

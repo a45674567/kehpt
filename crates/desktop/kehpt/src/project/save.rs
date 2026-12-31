@@ -76,20 +76,25 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
     let mut doc = if existed {
         document(&sc)?
     } else {
+        ensure!(row["new"] != true, "Save the original version first");
+        let classic = legacy_records(dir, Some(&path))?.remove(&relative(path.strip_prefix(dir)?)?);
         ensure!(
-            row["source"].is_null(),
+            row["source"].is_null() || (row["from_classic"] == true && classic.is_some()),
             "Sidecar is missing. Reopen the folder."
         );
-        ensure!(row["new"] != true, "Save the original version first");
-        let original = legacy(dir)?
-            .remove(&relative(path.strip_prefix(dir)?)?)
-            .unwrap_or_else(|| {
-                let mut v = initial();
-                if let Some(x) = presets::companion(&path) {
-                    presets::apply_xmp(&mut v, &x);
-                }
-                v
-            });
+        let original = if let Some(mut record) = classic {
+            ensure!(
+                record["source"].is_null() || record["source"] == h,
+                "Classic original changed. Check the photo before saving."
+            );
+            record["versions"][0].take()
+        } else {
+            let mut v = initial();
+            if let Some(x) = presets::companion(&path) {
+                presets::apply_xmp(&mut v, &x);
+            }
+            v
+        };
         ensure!(
             original["legacy"] != true,
             "Use the classic editor for this photo"
@@ -102,8 +107,9 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
     );
     let rev = row["revision"].clone();
     let fresh = row["new"] == true;
+    let row_from_classic = row["from_classic"] == true;
     let o = row.as_object_mut().context("Invalid version")?;
-    for k in ["revision", "source", "path", "stamp", "new"] {
+    for k in ["revision", "source", "path", "stamp", "new", "from_classic"] {
         o.remove(k);
     }
     ensure!(
@@ -119,8 +125,14 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         let current = hash(&serde_json::to_vec(saved)?);
         if !fresh && rev != current && (options.review_conflicts || decision.is_some()) {
             ensure!(rev.is_string(), "Missing base version");
-            let source = if existed { json!(h) } else { Value::Null };
-            let disk = view(saved, &path, dir, &source)?;
+            let mut disk = view(saved, &path, dir, &json!(h))?;
+            if !existed {
+                if row_from_classic {
+                    disk["from_classic"] = json!(true);
+                } else {
+                    disk["source"] = Value::Null;
+                }
+            }
             let token = hash(&serde_json::to_vec(&(
                 "conflict/1",
                 dir,
@@ -143,7 +155,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
                 commit(dir, &sc, &doc, previous.as_ref())?;
             }
             let local = view(&local, &path, dir, &json!(h))?;
-            let mut disk = disk;
+            disk.as_object_mut().unwrap().remove("from_classic");
             disk["source"] = json!(h);
             return Ok(json!({"resolved":"both","disk":disk,"local":local,"written":written}));
         }

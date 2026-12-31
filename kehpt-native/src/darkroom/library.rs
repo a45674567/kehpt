@@ -147,6 +147,11 @@ impl Room {
             ui.label(format!("{missing} unavailable originals"));
             ui.weak("Reconnect the drive and refresh from Lightroom.");
         }
+        if self.info["classic_database"] == true
+            && theme::action(ui, "Review Classic Picks…", self.ready(), false)
+        {
+            self.scan_decisions(ui.ctx());
+        }
         let count = val(&self.info, "orphaned");
         if count > 0 {
             ui.label(if count == 1 {
@@ -222,7 +227,7 @@ impl Room {
             if theme::action(ui, "+  New version", editable && self.ready(), false) {
                 let mut v = self.photos[self.active].clone();
                 // Persist the starting version first, even in a previously untouched folder.
-                if v["source"].is_null() {
+                if v["source"].is_null() || v["from_classic"] == true {
                     self.dirty();
                 }
                 let id = std::time::SystemTime::now()

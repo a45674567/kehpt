@@ -6,6 +6,7 @@ mod automatic;
 mod balance;
 mod colour;
 mod conflict;
+mod decisions;
 mod delivery;
 mod detail;
 mod icons;
@@ -73,6 +74,8 @@ enum Task {
     Mask(usize, Option<usize>, Value),
     Setup,
     Open,
+    Decisions,
+    DecisionsSaved(i64),
     Restore,
     Restored(String),
     Reconnect,
@@ -115,6 +118,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    decisions: Option<decisions::Review>,
     restore: Option<restore::Review>,
     reconnect: Option<reconnect::Review>,
     conflict: Option<conflict::Review>,
@@ -201,7 +205,7 @@ fn call(
             // even for a selection larger than a pipe buffer.
             if args
                 .get(1)
-                .is_some_and(|sub| matches!(sub.as_str(), "deliver" | "mask"))
+                .is_some_and(|sub| matches!(sub.as_str(), "deliver" | "mask" | "decisions"))
             {
                 let mut refs = tempfile::tempfile()?;
                 serde_json::to_writer(&mut refs, row)?;
@@ -310,6 +314,7 @@ impl Room {
                 }
             }
         }
+        self.decisions = None;
         self.restore = None;
         self.reconnect = None;
         self.conflict = None;
@@ -364,6 +369,21 @@ impl Room {
                     }
                     Task::Setup => self.message = "Mask model verified".into(),
                     Task::Open => self.loaded(value),
+                    Task::Decisions if value["written"] == true => self.start(
+                        ctx,
+                        Task::DecisionsSaved(val(&value, "saved")),
+                        vec!["open".into(), self.root.clone()],
+                        None,
+                    ),
+                    Task::Decisions => self.decisions = Some(decisions::Review::new(value)),
+                    Task::DecisionsSaved(n) => {
+                        self.loaded(value);
+                        self.message = if n == 1 {
+                            "Saved 1 classic decision".into()
+                        } else {
+                            format!("Saved {n} classic decisions")
+                        };
+                    }
                     Task::Restore if value["written"] == true => {
                         self.start(
                             ctx,
@@ -413,7 +433,9 @@ impl Room {
                         if value["history"].is_array() {
                             self.photos[i]["history"] = value["history"].clone();
                         }
-                        self.photos[i].as_object_mut().unwrap().remove("new");
+                        let row = self.photos[i].as_object_mut().unwrap();
+                        row.remove("new");
+                        row.remove("from_classic");
                         self.message = "Saved beside original".into();
                     }
                     Task::Presets => {

@@ -182,6 +182,13 @@ impl Room {
                         self.scan_backups(&ctx);
                         ui.close_menu()
                     }
+                    if self.info["classic_database"] == true
+                        && !self.migration.open
+                        && ui.button("Review Classic Picks…").clicked()
+                    {
+                        self.scan_decisions(&ctx);
+                        ui.close_menu()
+                    }
                     if !self.root.is_empty() && ui.button("Reload from Folder").clicked() {
                         self.open(&ctx, self.root.clone());
                         ui.close_menu()

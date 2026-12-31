@@ -160,6 +160,23 @@ Expand **Automatic masks → Model setup**. Select a trusted ONNX Runtime librar
 
 **Move the whole project folder, including the hidden `.kehpt/masks` directory.** Kehpt stores each generated opacity map once and references it in edit history. Other computers can adjust and export these masks offline without either model. Keep the maps even after deleting a mask because undo history and earlier versions can still use them. If a required map is missing or damaged, restore it from backup before delivery.
 
+## Bring over classic Kehpt picks
+
+If you culled a shoot in the earlier Kehpt app, open the folder containing its original photos and classic database. Save your decisions in the folder before moving it to another computer. For an Adobe catalog, use [Continue from Lightroom](#choose-how-to-start).
+
+1. Choose **Library → Project → Review Classic Picks…**. The same control is in the **☰** menu. It appears when the folder contains a classic Kehpt database.
+2. Review the thumbnails and compare flags, ratings and colour labels. **Select manual only** checks decisions marked as human overrides. **Select all** includes automatic results. You can also check individual photos. Nothing is selected initially.
+3. Choose **Save selected…** and review the counts. **New edit file** saves the decision beside the original. **Keep both** adds a separate **Classic decision** version with the first version's adjustments and the classic rating, flag and label. Existing versions keep their own decisions.
+4. Choose **Save to folder**. Kehpt checks the selection again, saves and reloads the folder. The original photos, classic database and companion files stay in place. If you stop during saving, run the review again for the remaining photos.
+
+![Manual choices selected for three NASA Apollo 11 photographs, with a conflicting five-star version preserved](native-classic-picks.png)
+
+Kehpt checks each original against the fingerprint stored at ingest. **Skipped** explains missing, changed or unverified originals and unreadable edits. Reconnect moved classic projects before importing decisions. Continue using Classic Review for photos with classic Develop adjustments. Keep your database backed up for these photos and for any decisions you leave behind.
+
+Matching versions and previously imported decisions are omitted on the next review, even if you subsequently edit an imported copy. A new decision in the database can be reviewed again. If you save both versions, check your filters before delivering a set because each version can be exported separately.
+
+For scripts, run `kehpt project decisions "My Shoot"`. Review `choices` and `skipped`, then send a JSON array containing the selected `id` and `plan` pairs on standard input to `kehpt project decisions "My Shoot" --write`. If a choice has changed, review the current files again.
+
 ## Review suggested picks
 
 ![Cull shows a previously rated frame with focus and exposure scores](native-cull.jpg)

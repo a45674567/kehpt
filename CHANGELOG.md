@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Review classic Kehpt picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) and save selected ratings, flags and colours in folder projects. Conflicting decisions get their own versions.
 - [Restore a missing or damaged edit file](docs/LIGHTROOM.md#restore-missing-or-damaged-edits) from a verified project backup. New saves keep recovery copies from the first edit onward.
 - [Compare conflicting edits](docs/LIGHTROOM.md#keep-both-versions-after-a-save-conflict) side by side. Save both versions or use the one on disk without discarding edits to other photos.
 - [Reconnect edits after a rename](docs/LIGHTROOM.md#reconnect-edits-after-a-rename) in a folder project. Check for replaced originals, review exact matches and resume interrupted archiving. Lightroom refresh follows recovered versions.

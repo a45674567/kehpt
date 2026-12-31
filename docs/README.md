@@ -11,6 +11,7 @@ Choose the guide that matches the app you’re using. The [source build](../READ
 | Resolve a save conflict | [Compare edits and keep both versions](LIGHTROOM.md#keep-both-versions-after-a-save-conflict) |
 | Recover edits after a photo moves | [Check originals and reconnect edits](LIGHTROOM.md#reconnect-edits-after-a-rename) |
 | Bring in more changes from Lightroom | [Refresh and keep both versions](LIGHTROOM.md#changes-after-the-move) |
+| Keep ratings from an older Kehpt shoot | [Compare classic picks with folder versions](LIGHTROOM.md#bring-over-classic-kehpt-picks) |
 | Pick a set | [Keyboard shortcuts](LIGHTROOM.md#work-through-a-shoot) · [Suggested picks](LIGHTROOM.md#review-suggested-picks) |
 | Check a RAW file | [Inspect at 1:1](LIGHTROOM.md#inspect-focus-at-11) · [White balance](LIGHTROOM.md#set-white-balance-from-the-original) |
 | Adjust a photo | [Presets and curves](LIGHTROOM.md#refine-a-preset-in-develop) · [Masks and repairs](LIGHTROOM.md#mask-and-repair-a-photo) · [Optional automatic masks](LIGHTROOM.md#optional-automatic-masks) |

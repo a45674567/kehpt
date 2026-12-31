@@ -1,5 +1,6 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod classic;
+mod decisions;
 mod deliver;
 mod linear;
 mod masks;
@@ -35,6 +36,8 @@ enum Action {
     Discover,
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
+    /// Review picks, ratings and colour labels from an existing Kehpt database.
+    Decisions(decisions::Options),
     /// Review edits separated from renamed or moved originals.
     Reconnect(reconnect::Options),
     /// Find verified backups for missing or damaged photo edit files.
@@ -80,6 +83,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
+        Action::Decisions(opts) => decisions::run(opts),
         Action::Reconnect(opts) => reconnect::run(opts),
         Action::Restore(opts) => restore::run(opts),
         Action::Migrate(opts) => migrate::run(opts),
@@ -329,12 +333,12 @@ fn open(dir: &Path) -> Result<Value> {
                     continue;
                 }
             }
+        } else if let Some(classic) = old.get(&name) {
+            classic.clone()
         } else {
-            let mut v = old.get(&name).cloned().unwrap_or_else(initial);
-            if v["id"] == "master" && !old.contains_key(&name) {
-                if let Some(x) = presets::companion(p) {
-                    presets::apply_xmp(&mut v, &x);
-                }
+            let mut v = initial();
+            if let Some(x) = presets::companion(p) {
+                presets::apply_xmp(&mut v, &x);
             }
             json!({"versions":[v]})
         };
@@ -343,6 +347,7 @@ fn open(dir: &Path) -> Result<Value> {
             folders.insert(parent);
         }
         let source = doc["source"].clone();
+        let database_only = !used.contains(&side) && old.contains_key(&name);
         for v in doc["versions"].as_array_mut().unwrap() {
             if let Some(names) = v["collections"].as_array() {
                 groups.extend(names.iter().filter_map(Value::as_str).map(str::to_owned))
@@ -350,6 +355,9 @@ fn open(dir: &Path) -> Result<Value> {
             let mut row = std::mem::take(v);
             let fingerprint = hash(&serde_json::to_vec(&row)?);
             row["revision"] = json!(fingerprint);
+            if database_only {
+                row["from_classic"] = json!(true);
+            }
             row["source"] = source.clone();
             row["path"] = json!(name);
             row["stamp"] = json!(stamp(p)?);
@@ -381,30 +389,60 @@ fn open(dir: &Path) -> Result<Value> {
     }
     let presets = presets::library(dir, &mut warnings)?;
     Ok(
-        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"project":project,"defaults":edit::defaults()}),
+        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"classic_database":dir.join(".kehpt.db").is_file(),"project":project,"defaults":edit::defaults()}),
     )
 }
 
 // The old database is only read when no portable version exists. Local masks
 // and repairs still need the classic editor and must not disappear on save.
 fn legacy(dir: &Path) -> Result<std::collections::HashMap<String, Value>> {
+    legacy_records(dir, None)
+}
+
+fn legacy_records(
+    dir: &Path,
+    photo: Option<&Path>,
+) -> Result<std::collections::HashMap<String, Value>> {
     let mut map = std::collections::HashMap::new();
     if !dir.join(".kehpt.db").is_file() {
         return Ok(map);
     }
     let db = crate::recovery::existing(dir, false, true)?;
-    for r in rows(&db,"SELECT i.id,i.path,s.star,s.pick_flag,s.colour_label FROM images i LEFT JOIN selections s ON s.image_id=i.id",[])?{
-        let Ok(rel)=Path::new(text(&r["path"])).strip_prefix(dir)else{continue};
-        let mut v=initial();
-        v["star"]=json!(int(&r["star"]));
-        v["flag"]=json!(match text(&r["pick_flag"]){"pick"=>1,"reject"=>-1,_=>0});
-        v["label"]=r["colour_label"].clone();
-        let edit=meta(&db,&edit::key(int(&r["id"])))?;
-        if !edit.is_null(){
-            if edit["settings"].is_object(){v["settings"]=edit["settings"].clone()}
-            v["legacy"]=json!(true);
+    let sql = "SELECT i.id,i.path,coalesce(s.star,0) AS star,s.selected,s.pick_flag,s.colour_label,m.value AS sha
+        FROM images i LEFT JOIN selections s ON s.image_id=i.id
+        LEFT JOIN project_meta m ON m.key='native:sha256:' || i.id";
+    let records = match photo {
+        Some(path) => rows(&db, &format!("{sql} WHERE i.path=?"), [utf(path)?])?,
+        None => rows(&db, sql, [])?,
+    };
+    for record in records {
+        let Ok(rel) = Path::new(text(&record["path"])).strip_prefix(dir) else {
+            continue;
+        };
+        let mut v = initial();
+        // Unsupported decisions remain visible in the comparison's skipped list.
+        // They must not prevent opening the other photos in the folder.
+        match decisions::classic(&record) {
+            Ok(selection) => {
+                for key in ["star", "flag", "label"] {
+                    v[key] = selection[key].clone();
+                }
+            }
+            Err(_) => v["legacy"] = json!(true),
         }
-        map.insert(relative(rel)?,v);
+        let edit = meta(&db, &edit::key(int(&record["id"])))?;
+        if !edit.is_null() {
+            if edit["settings"].is_object() {
+                v["settings"] = edit["settings"].clone()
+            }
+            v["legacy"] = json!(true);
+        }
+        let source = if let Some(raw) = record["sha"].as_str() {
+            serde_json::from_str::<Value>(raw)?
+        } else {
+            edit["sha256"].clone()
+        };
+        map.insert(relative(rel)?, json!({"source":source,"versions":[v]}));
     }
     Ok(map)
 }

@@ -46,6 +46,8 @@ Open a folder, compare frames, pick the keepers and develop them in one window. 
 
 [Deliver a set](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) as JPEGs or an offline proof gallery. Clients can mark favourites and send you a list. Keep the private project folder and send only the exported files.
 
+Already culled a shoot in an earlier Kehpt build? [Review your classic picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) to save selected decisions beside the originals and keep conflicting ratings as separate versions.
+
 ### Moving from Lightroom Classic
 
 Close Lightroom, choose **From Lightroom** and select a trusted `.lrcat` file. Review the migration report before copying. Kehpt verifies the available originals in a new folder and brings along supported edits, versions, ratings and presets. Your Lightroom library stays intact.

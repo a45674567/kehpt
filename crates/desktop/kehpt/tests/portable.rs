@@ -1559,3 +1559,165 @@ fn restore_refuses_ambiguous_changed_or_unverified_files() {
     assert_eq!(scan()["invalid"], 1);
     assert!(!sc.exists());
 }
+
+fn classic_cull(d: &Path) -> Connection {
+    use sha2::{Digest, Sha256};
+    let photos = d.join("photos");
+    let db = Connection::open(photos.join(".kehpt.db")).unwrap();
+    db.execute_batch(include_str!("../src/project.sql"))
+        .unwrap();
+    fs::write(photos.join("b.JPG"), b"second original").unwrap();
+    for (id, rel) in [(1, "Day 1/a.JPG"), (2, "b.JPG")] {
+        let path = photos.join(rel).canonicalize().unwrap();
+        #[cfg(windows)]
+        let path = std::path::PathBuf::from(path.to_str().unwrap().trim_start_matches(r"\\?\"));
+        db.execute(
+            "INSERT INTO images(id,path,filename,ext) VALUES(?,?,?,'jpg')",
+            rusqlite::params![id, path.to_str().unwrap(), rel],
+        )
+        .unwrap();
+        let sha = format!("{:x}", Sha256::digest(fs::read(&path).unwrap()));
+        db.execute(
+            "INSERT INTO project_meta VALUES(?,?)",
+            [format!("native:sha256:{id}"), json!(sha).to_string()],
+        )
+        .unwrap();
+    }
+    db.execute_batch(
+        "INSERT INTO selections(image_id,selected,star,pick_flag,colour_label,human_override)
+        VALUES(1,1,5,'pick','green',1),(2,0,0,'reject','',0);",
+    )
+    .unwrap();
+    db
+}
+
+#[test]
+fn classic_decisions_transfer_only_the_reviewed_choices_and_keep_existing_versions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let read = || invoke(d, &["open", "photos"], None, true);
+    let mut original = read()["photos"][0].clone();
+    original["star"] = json!(1);
+    original["flag"] = json!(-1);
+    original["settings"] = json!({"exposure":0.75});
+    original["snapshots"] = json!({"Warm":{"exposure":0.4}});
+    original["baseline"] = json!("imported");
+    original["imported"] = json!("imported");
+    invoke(d, &["save", "photos"], Some(&original), true);
+    let first = read()["photos"][0].clone();
+    drop(classic_cull(d));
+    let db = photos.join(".kehpt.db");
+    let snapshot = fs::read(&db).unwrap();
+    let scan = || invoke(d, &["decisions", "photos"], None, true);
+    let apply = |v: &Value, ok| invoke(d, &["decisions", "photos", "--write"], Some(v), ok);
+    let review = scan();
+    let choices = &review["choices"];
+    assert_eq!(choices.as_array().unwrap().len(), 2);
+    assert_eq!(choices[0]["manual"], true);
+    assert_eq!(choices[0]["current"]["flag"], -1);
+    assert_eq!(
+        choices[0]["decision"],
+        json!({"flag":1,"star":5,"label":"Green"})
+    );
+    assert_eq!(choices[1]["manual"], false);
+    assert!(choices[1]["current"].is_null());
+    assert!(!photos.join("b.JPG.kehpt.json").exists());
+    assert_eq!(read()["photos"][0], first);
+    let single = json!([{"id":choices[0]["id"],"plan":choices[0]["plan"]}]);
+    let result = apply(&single, true);
+    assert_eq!(result["copies"], 1);
+    let after = read();
+    assert_eq!(after["photos"][0], first);
+    let copy = &after["photos"][1];
+    assert_eq!(copy["name"], "Classic decision");
+    assert_eq!(copy["star"], 5);
+    assert_eq!(copy["flag"], 1);
+    assert_eq!(copy["settings"], first["settings"]);
+    assert_eq!(copy["snapshots"], first["snapshots"]);
+    assert_eq!(copy["history"], first["history"]);
+    assert!(copy["baseline"].is_null() && copy["imported"].is_null());
+    assert!(!photos.join("b.JPG.kehpt.json").exists());
+    apply(&single, false);
+    let mut changed = copy.clone();
+    changed["star"] = json!(4);
+    invoke(d, &["save", "photos"], Some(&changed), true);
+    let remaining = scan();
+    assert_eq!(remaining["matched"], 1);
+    assert_eq!(remaining["choices"].as_array().unwrap().len(), 1);
+    assert_eq!(apply(&remaining["choices"], true)["copies"], 0);
+    assert_eq!(scan()["choices"], json!([]));
+    assert_eq!(fs::read(&db).unwrap(), snapshot);
+    fs::rename(&db, d.join("old.db")).unwrap();
+    let portable = read();
+    assert_eq!(portable["photos"][1]["star"], 4);
+    assert_eq!(portable["photos"][2]["flag"], -1);
+    assert_eq!(fs::read(photos.join("Day 1/a.xmp")).unwrap(), b"foreign");
+}
+
+#[test]
+fn classic_decisions_recheck_the_whole_selection_before_any_write() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let db = classic_cull(d);
+    let photos = d.join("photos");
+    let scan = || invoke(d, &["decisions", "photos"], None, true);
+    let reject = |v: &Value| {
+        invoke(d, &["decisions", "photos", "--write"], Some(v), false);
+        assert!(!photos.join("Day 1/a.JPG.kehpt.json").exists());
+        assert!(!photos.join("b.JPG.kehpt.json").exists());
+    };
+    let batch = scan()["choices"].clone();
+    reject(&json!([]));
+    reject(&json!([batch[0], batch[0]]));
+    db.execute_batch("UPDATE selections SET star=2 WHERE image_id=2;")
+        .unwrap();
+    reject(&batch);
+    db.execute_batch("UPDATE selections SET star=0 WHERE image_id=2;")
+        .unwrap();
+    fs::write(photos.join("b.JPG"), b"changed content").unwrap();
+    reject(&batch);
+    assert_eq!(scan()["skipped"].as_array().unwrap().len(), 1);
+    fs::write(photos.join("b.JPG"), b"second original").unwrap();
+    db.execute_batch(
+        "DELETE FROM project_meta WHERE key='native:sha256:2';
+        INSERT INTO project_meta VALUES('develop:v1:1','{}');",
+    )
+    .unwrap();
+    reject(&batch);
+    let skipped = scan();
+    assert_eq!(skipped["choices"], json!([]));
+    assert_eq!(skipped["skipped"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn classic_source_is_checked_during_first_portable_save_and_export() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    drop(classic_cull(d));
+    let first = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = first();
+    assert_eq!(row["from_classic"], true);
+    assert_eq!(row["label"], "Green");
+    assert!(row["source"].is_string());
+    row["star"] = json!(4);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let portable = first();
+    assert_eq!(portable["star"], 4);
+    assert!(portable.get("from_classic").is_none());
+    let sc = photos.join("Day 1/a.JPG.kehpt.json");
+    fs::rename(&sc, d.join("saved.json")).unwrap();
+    invoke(d, &["save", "photos"], Some(&portable), false);
+    let original = photos.join("Day 1/a.JPG");
+    let mut changed = fs::read(&original).unwrap();
+    changed.push(0);
+    fs::write(&original, changed).unwrap();
+    let reopened = first();
+    invoke(d, &["save", "photos"], Some(&reopened), false);
+    invoke(d, &["export", "photos", "out.jpg"], Some(&reopened), false);
+    assert!(!sc.exists() && !d.join("out.jpg").exists());
+}
