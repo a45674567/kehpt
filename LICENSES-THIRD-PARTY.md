@@ -2,7 +2,7 @@
 
 Kehpt's original source uses the [MIT license](LICENSE) (SPDX identifier `MIT`). Retain the notices below when redistributing third-party code. The desktop installers include a dependency list, license texts and the LibRaw sources and build instructions. The Python reference package declares its dependencies separately and ships without model weights.
 
-- [LightCraft and craft-libs](#lightcraft-rendering-code) supply rendering code under MIT.
+- [LightCraft and craft-libs](#lightcraft-rendering-code) supply rendering and interface code under MIT.
 - [Rust application](#rust-application) lists native dependencies and optional tools.
 - [Desktop packages](#desktop-packages) describes the user interface libraries and the replaceable LibRaw library under LGPL 2.1.
 
@@ -40,6 +40,8 @@ The optional [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vi
 Optional [FFprobe](https://ffmpeg.org/ffprobe.html) is invoked as a user-installed executable. FFmpeg builds vary by configuration and may use LGPL or GPL terms. No FFmpeg binaries are distributed here.
 
 ## LightCraft rendering code
+
+The native workspace adapts vector drawing primitives and a subset of the hand-drawn icons from [LightCraft icons.rs](https://github.com/storytold/lightcraft/blob/main/crates/ui-egui/src/icons.rs) under the MIT option below. Kehpt supplies its own controls, layout and additional icons.
 
 The Rust editor stage in `crates/kehpt-render/src/lightcraft.rs` adapts the following upstream source under the MIT option. Changes isolate the SDR stages, use Kehpt's setting ranges and RGB8 row input, convert sRGB to linear light for the vignette and implement a fixed-seed value grain pass. No upstream branding, photographs, camera tables or model weights are included.
 
@@ -113,6 +115,8 @@ The Docker archive includes an Ubuntu 24.04 base. System packages retain their o
 The Linux AppImage includes the [AppImage type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef) (MIT, copyright 2004–23 probonopd) and its statically linked dependencies under their respective licences. Use `./Kehpt-Linux-x86_64.AppImage --appimage-extract` to read `AppImage-LICENSE` and `AppImage-source.txt` under `squashfs-root/usr/lib/kehpt/notices/`. You can also replace LibRaw in the extracted tree and launch `./squashfs-root/AppRun`.
 
 The desktop uses the default fonts from [epaint_default_fonts 0.31.1](https://docs.rs/crate/epaint_default_fonts/0.31.1/source/fonts/). Redistributors must retain the accompanying notices for Hack Regular (MIT and Bitstream Vera), Noto Emoji (SIL Open Font License 1.1), Ubuntu Light (Ubuntu Font Licence 1.0) and the emoji icon font (MIT). The browser pages use system fonts.
+
+The desktop embeds Inter Regular and SemiBold from the Inter project under the [SIL Open Font License 1.1](crates/kehpt-desktop/fonts/OFL-Inter.txt). The fonts are unmodified. Desktop packages include `licenses/OFL-Inter.txt`.
 
 The desktop window uses eframe and egui (MIT or Apache-2.0) and rfd (MIT). See the included dependency list and license directory for library notices. Desktop installers distribute LibRaw 0.22.0 as a separate shared library under LGPL 2.1. Copyright 2008–2025 LibRaw LLC. Kehpt adds a C interface for the camera white balance option to LibRaw on 2026-12-15. The notices directory includes LibRaw's copyright file, license, unmodified upstream source archive, the complete LGPL 2.1 extension `camera-wb.inc` and build scripts. The script `tools/desktop/raw.sh` appends that file to `src/libraw_c_api.cpp` before compilation on all platforms. Windows completes compilation with `tools/desktop/windows.ps1`. Users may replace this library with a compatible build and may reverse engineer the application to debug modifications to the library. Changing a macOS bundle invalidates its code signature.
 

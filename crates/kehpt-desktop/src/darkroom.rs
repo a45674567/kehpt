@@ -6,6 +6,7 @@ mod balance;
 mod colour;
 mod delivery;
 mod detail;
+mod icons;
 mod local;
 mod panels;
 mod pictures;
@@ -22,6 +23,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum Drawer {
+    #[default]
+    Presets,
+    Versions,
+    History,
+}
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 enum Module {
     #[default]
@@ -120,6 +128,9 @@ pub(super) struct Room {
     cell: f32,
     left: bool,
     right: bool,
+    info_open: bool,
+    hide_strip: bool,
+    drawer: Drawer,
     hidden: bool,
     lightbox: bool,
     scroll: bool,
@@ -142,21 +153,12 @@ fn base(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 fn accent(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        Color32::from_rgb(132, 191, 251)
-    } else {
-        Color32::from_rgb(16, 82, 164)
-    }
+    ui.visuals().strong_text_color()
 }
 fn section(ui: &mut Ui, title: &str) {
-    ui.add_space(8.);
-    ui.label(
-        RichText::new(title.to_uppercase())
-            .size(11.)
-            .strong()
-            .color(ui.visuals().weak_text_color()),
-    );
-    ui.add_space(2.);
+    ui.add_space(6.);
+    ui.label(RichText::new(title).font(theme::bold(14.)));
+    ui.add_space(3.);
 }
 fn recent_file() -> Option<PathBuf> {
     Some(
@@ -232,7 +234,7 @@ impl Room {
             .unwrap_or_default();
         let mut room = Self {
             recent,
-            cell: 160.,
+            cell: 235.,
             left: true,
             right: true,
             ..Self::default()
@@ -402,6 +404,7 @@ impl Room {
         }
     }
     fn filter(&mut self) {
+        self.pictures.invalidate_grid();
         self.delivery.invalidate();
         let query = self.query.to_lowercase();
         self.visible = self
@@ -441,6 +444,10 @@ impl Room {
     fn select_module(&mut self, m: Module) {
         self.local.reset();
         self.module = m;
+        self.left = matches!(m, Module::Library | Module::Cull);
+        self.right = m != Module::Library;
+        self.info_open = false;
+        self.drawer = Drawer::Presets;
         self.view = if m == Module::Library {
             View::Grid
         } else {

@@ -113,13 +113,10 @@ impl Room {
                 self.adjustment(ui, settings, &key, part, -100., 100.);
             }
         });
-        ui.separator();
-        CollapsingHeader::new(RichText::new("Point curve").strong())
-            .show(ui, |ui| self.colour.curve(ui, settings));
     }
 }
 impl Panel {
-    fn curve(&mut self, ui: &mut Ui, settings: &mut Value) {
+    pub(super) fn curve(&mut self, ui: &mut Ui, settings: &mut Value) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             for (i, name) in CHANNELS.iter().enumerate() {

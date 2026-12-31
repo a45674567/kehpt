@@ -57,41 +57,153 @@ impl Room {
     }
     pub(super) fn welcome(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        egui::ScrollArea::vertical().show(ui,|ui|{
-            let width=ui.available_width().min(740.);
-            ui.add_space((ui.available_height()*0.14).clamp(12.,140.));
-            ui.horizontal(|ui|{
-                ui.add_space(((ui.available_width()-width)/2.-8.).max(0.));
-                ui.vertical(|ui|{
-                    ui.set_width(width-20.);
-                    ui.label(RichText::new("Open your photographs").font(theme::bold(29.)));
-                    ui.add_space(4.);
-                    ui.label(RichText::new("Continue a Lightroom Classic catalog or start with a folder on this computer.").size(14.).weak());
-                    ui.add_space(23.);
-                    ui.add_enabled_ui(self.ready(),|ui|{
-                        if ui.add_sized([width-26.,48.],egui::Button::new(RichText::new("Continue from Lightroom Classic…").strong().color(Color32::WHITE)).fill(theme::accent_bg(ui))).clicked(){self.choose_catalog()}
-                        ui.horizontal(|ui|{
-                            let w=(ui.available_width()-ui.spacing().item_spacing.x)/2.;
-                            if ui.add_sized([w,39.],egui::Button::new("Open Folder…")).clicked(){self.choose_folder(&ctx)}
-                            if ui.add_sized([w,39.],egui::Button::new("Import from Card…")).clicked(){self.tools_page=Some(3)}
-                        });
-                        let catalogs=self.discovered["catalogs"].as_array().cloned().unwrap_or_default();
-                        if !catalogs.is_empty(){
-                            section(ui,"Lightroom catalogs");
-                            for c in catalogs.iter().filter_map(Value::as_str){
-                                if ui.selectable_label(false,c).clicked(){self.migration.begin(c.into())}
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let width = ui.available_width().min(660.);
+            ui.add_space((ui.available_height() * 0.19).clamp(12., 160.));
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2. - 8.).max(0.));
+                ui.vertical(|ui| {
+                    ui.set_width(width - 20.);
+                    ui.spacing_mut().item_spacing.y = 8.;
+                    ui.label(RichText::new("Open photographs").font(theme::bold(23.)));
+                    ui.label(
+                        RichText::new("Drop a photo folder or Lightroom Classic catalog here.")
+                            .color(theme::sub(ui)),
+                    );
+                    ui.add_space(16.);
+                    ui.add_enabled_ui(self.ready(), |ui| {
+                        ui.horizontal(|ui| {
+                            let w = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
+                            for (icon, title, tip) in [
+                                (icons::Icon::Folder, "Open folder", "Open an existing shoot"),
+                                (
+                                    icons::Icon::Versions,
+                                    "From Lightroom",
+                                    "Copy a Lightroom Classic catalog and presets",
+                                ),
+                                (
+                                    icons::Icon::Filmstrip,
+                                    "Import from card",
+                                    "Copy and verify photographs from a card",
+                                ),
+                            ] {
+                                let (rect, r) = ui
+                                    .allocate_exact_size(egui::vec2(w, 92.), egui::Sense::click());
+                                r.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        ui.is_enabled(),
+                                        title,
+                                    )
+                                });
+                                let v = ui.style().interact(&r);
+                                ui.painter().rect(
+                                    rect,
+                                    6.,
+                                    v.weak_bg_fill,
+                                    v.bg_stroke,
+                                    egui::StrokeKind::Inside,
+                                );
+                                icons::paint(
+                                    ui.painter(),
+                                    egui::Rect::from_center_size(
+                                        rect.center() - egui::vec2(0., 12.),
+                                        egui::vec2(27., 27.),
+                                    ),
+                                    icon,
+                                    theme::paper(ui),
+                                );
+                                ui.painter().text(
+                                    rect.center() + egui::vec2(0., 15.),
+                                    egui::Align2::CENTER_CENTER,
+                                    title,
+                                    theme::bold(13.),
+                                    theme::paper(ui),
+                                );
+                                if r.on_hover_text(tip).clicked() {
+                                    match icon {
+                                        icons::Icon::Folder => self.choose_folder(&ctx),
+                                        icons::Icon::Versions => self.choose_catalog(),
+                                        _ => self.tools_page = Some(3),
+                                    }
+                                }
                             }
-                        }
-                        section(ui,"Recent projects");
-                        if self.recent.is_empty(){
-                            ui.weak("Drop a photo folder or a .lrcat file here.");
-                        }
-                        for p in self.recent.clone(){
-                            ui.separator();
-                            ui.horizontal_wrapped(|ui|{
-                                if ui.link(base(&p)).clicked(){self.open(&ctx,p.clone())}
-                                ui.weak(p);
-                            });
+                        });
+                        let catalogs = self.discovered["catalogs"]
+                            .as_array()
+                            .cloned()
+                            .unwrap_or_default();
+                        for (title, paths, catalog) in [
+                            ("Recent projects", self.recent.clone(), false),
+                            (
+                                "Lightroom catalogs",
+                                catalogs
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_owned)
+                                    .collect(),
+                                true,
+                            ),
+                        ] {
+                            if paths.is_empty() {
+                                continue;
+                            }
+                            ui.add_space(17.);
+                            section(ui, title);
+                            for path in paths {
+                                let (r, response) = ui.allocate_exact_size(
+                                    egui::vec2(ui.available_width(), 48.),
+                                    egui::Sense::click(),
+                                );
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        ui.is_enabled(),
+                                        &path,
+                                    )
+                                });
+                                if response.hovered() || response.has_focus() {
+                                    ui.painter().rect_filled(
+                                        r,
+                                        4.,
+                                        ui.visuals().widgets.active.bg_fill,
+                                    );
+                                }
+                                let p = ui.painter().with_clip_rect(r.shrink(4.));
+                                icons::paint(
+                                    &p,
+                                    egui::Rect::from_center_size(
+                                        r.left_center() + egui::vec2(17., 0.),
+                                        egui::vec2(22., 22.),
+                                    ),
+                                    icons::Icon::Folder,
+                                    theme::sub(ui),
+                                );
+                                for (y, label, font, color) in [
+                                    (6., base(&path), theme::bold(13.), theme::paper(ui)),
+                                    (
+                                        25.,
+                                        path.as_str(),
+                                        egui::FontId::proportional(12.),
+                                        theme::sub(ui),
+                                    ),
+                                ] {
+                                    p.text(
+                                        r.min + egui::vec2(40., y),
+                                        egui::Align2::LEFT_TOP,
+                                        label,
+                                        font,
+                                        color,
+                                    );
+                                }
+                                if response.on_hover_text(&path).clicked() {
+                                    if catalog {
+                                        self.migration.begin(path.into());
+                                    } else {
+                                        self.open(&ctx, path);
+                                    }
+                                }
+                            }
                         }
                     });
                 });

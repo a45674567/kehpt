@@ -4,6 +4,7 @@ set -euo pipefail
 host=$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')
 out=build/native
 mkdir -p "$out/licenses"
+cp crates/kehpt-desktop/fonts/OFL-Inter.txt "$out/licenses/"
 exe=kehpt
 if [[ $host == *windows* ]]; then exe=kehpt.exe; fi
 cp "target/release/$exe" "$out/"

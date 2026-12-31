@@ -25,6 +25,55 @@ pub(super) struct Cache {
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     tick: Option<Instant>,
+    aspects: HashMap<usize, f32>,
+    grid: GridLayout,
+}
+const GUTTER: f32 = 5.;
+#[derive(Default)]
+struct GridLayout {
+    width: f32,
+    cell: f32,
+    rows: Vec<GridRow>,
+    height: f32,
+}
+#[derive(Clone)]
+struct GridRow {
+    span: std::ops::Range<usize>,
+    top: f32,
+    height: f32,
+}
+impl GridLayout {
+    fn rebuild(&mut self, indices: &[usize], aspects: &HashMap<usize, f32>, width: f32, cell: f32) {
+        self.rows.clear();
+        self.width = width;
+        self.cell = cell;
+        self.height = 0.;
+        let mut start = 0;
+        let mut sum = 0.;
+        for (i, k) in indices.iter().enumerate() {
+            sum += aspects.get(k).copied().unwrap_or(1.);
+            let height = (width - GUTTER * (i - start) as f32) / sum;
+            if height <= cell * 1.16 || i + 1 == indices.len() {
+                let height = height.min(cell * 1.16);
+                self.rows.push(GridRow {
+                    span: start..i + 1,
+                    top: self.height,
+                    height,
+                });
+                self.height += height + GUTTER;
+                sum = 0.;
+                start = i + 1;
+            }
+        }
+    }
+}
+impl Cache {
+    pub(super) fn invalidate_grid(&mut self) {
+        self.grid.width = 0.;
+    }
+    fn aspect(&self, i: usize) -> f32 {
+        self.aspects.get(&i).copied().unwrap_or(1.)
+    }
 }
 struct Render {
     key: ImageKey,
@@ -50,6 +99,14 @@ impl Cache {
         let key = (i, edge, settings.to_string(), overlay);
         self.live.retain(|r| match r.rx.try_recv() {
             Ok(image) => {
+                // Keep geometry after the bounded texture cache evicts a thumbnail.
+                if let Ok((texture, _)) = &image {
+                    let [w, h] = texture.size();
+                    self.aspects.entry(r.key.0).or_insert_with(|| {
+                        self.grid.width = 0.;
+                        (w as f32 / h as f32).clamp(0.12, 8.)
+                    });
+                }
                 self.order.push_back(r.key.clone());
                 self.ready.insert(r.key.clone(), image);
                 false
@@ -204,15 +261,24 @@ impl Cache {
         displayed
     }
     pub(super) fn histogram(&self, ui: &mut Ui, i: usize) {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 74.), Sense::hover());
-        ui.painter().rect_filled(r, 3., Color32::from_gray(23));
-        for j in 1..4 {
-            ui.painter().vline(
-                r.left() + r.width() * j as f32 / 4.,
-                r.y_range(),
-                (1., Color32::from_gray(50)),
-            );
-        }
+        let (bounds, _) = ui.allocate_exact_size(
+            vec2(
+                ui.available_width(),
+                if ui.ctx().screen_rect().height() < 720. {
+                    78.
+                } else {
+                    112.
+                },
+            ),
+            Sense::hover(),
+        );
+        let r = bounds.expand2(vec2(21., 0.));
+        // Bleed into the inspector padding, keeping the scroll area's vertical clip.
+        let mut p = ui.painter().clone();
+        p.set_clip_rect(
+            egui::Rect::from_x_y_ranges(r.x_range(), ui.clip_rect().y_range()).intersect(r),
+        );
+        p.rect_filled(r, 0., theme::raised(ui));
         let Some((_, bins)) = self
             .order
             .iter()
@@ -222,14 +288,32 @@ impl Cache {
         else {
             return;
         };
-        let high = (*bins.iter().max().unwrap()).max(1) as f32;
-        let w = r.width() / 128.;
-        for (j, n) in bins.iter().enumerate() {
-            let h = (*n as f32 / high).sqrt() * (r.height() - 4.);
-            let x = r.left() + (j as f32 + 0.5) * w;
-            ui.painter()
-                .vline(x, r.bottom() - h..=r.bottom(), (w, Color32::from_gray(188)));
+        let smoothed: Vec<_> = (0..bins.len())
+            .map(|j| {
+                let left = bins[j.saturating_sub(1)] as f32;
+                let right = bins[(j + 1).min(bins.len() - 1)] as f32;
+                (left + 2. * bins[j] as f32 + right).sqrt()
+            })
+            .collect();
+        let peak = smoothed.iter().copied().fold(1., f32::max);
+        let mut mesh = egui::Mesh::default();
+        let mut line = Vec::with_capacity(bins.len());
+        let bottom = r.bottom() - 14.;
+        for (j, n) in smoothed.iter().enumerate() {
+            let x = egui::lerp(r.x_range(), j as f32 / (bins.len() - 1) as f32);
+            let pt = pos2(x, bottom - n / peak * (r.height() - 24.));
+            line.push(pt);
+            let fill = theme::sub(ui).gamma_multiply(0.27);
+            mesh.colored_vertex(pt, fill);
+            mesh.colored_vertex(pos2(x, bottom), fill);
+            if j > 0 {
+                let k = 2 * j as u32;
+                mesh.add_triangle(k - 2, k - 1, k);
+                mesh.add_triangle(k, k - 1, k + 1);
+            }
         }
+        p.add(egui::Shape::mesh(mesh));
+        p.add(egui::Shape::line(line, (1.35, theme::paper(ui))));
     }
 }
 impl Room {
@@ -245,23 +329,20 @@ impl Room {
         let v = &self.photos[i];
         let active = i == self.active;
         let bg = if active {
-            if ui.visuals().dark_mode {
-                Color32::from_rgb(52, 66, 81)
-            } else {
-                Color32::from_rgb(198, 222, 248)
-            }
+            ui.visuals().widgets.active.bg_fill
         } else if response.hovered() {
             ui.visuals().widgets.hovered.bg_fill
+        } else if compact {
+            Color32::TRANSPARENT
         } else {
-            ui.visuals().widgets.inactive.bg_fill
+            theme::raised(ui)
         };
-        ui.painter().rect_filled(rect, 3., bg);
-        if active {
-            ui.painter()
-                .rect_stroke(rect, 3., Stroke::new(2_f32, accent(ui)), StrokeKind::Inside);
+        ui.painter().rect_filled(rect, 1., bg);
+        let mut photo = rect;
+        if compact {
+            photo = photo.shrink(7.);
+            photo.min.y += 14.;
         }
-        let mut photo = rect.shrink(if compact { 5. } else { 10. });
-        photo.max.y -= if compact { 14. } else { 34. };
         // The filmstrip is built before the canvas. Share its active
         // texture with the loupe instead of demosaicing the same file twice.
         let placement = if active && compact && self.view == View::Loupe {
@@ -269,19 +350,32 @@ impl Room {
         } else {
             Placement::Grid
         };
-        self.pictures
+        let target = self
+            .pictures
             .image(ui, &self.root, i, v, photo, placement, false, None);
+        if active || response.hovered() {
+            ui.painter().rect_stroke(
+                target.unwrap_or(photo),
+                0.,
+                Stroke::new(if active { 2_f32 } else { 1_f32 }, accent(ui)),
+                StrokeKind::Outside,
+            );
+        }
         let name = base(string(v, "path"));
         let painter = ui
             .painter()
             .with_clip_rect(ui.clip_rect().intersect(rect.shrink(3.)));
-        if !compact {
-            painter.text(
-                rect.left_bottom() + vec2(10., -36.),
-                egui::Align2::LEFT_TOP,
-                name,
-                egui::FontId::proportional(12.),
-                ui.visuals().text_color(),
+        if compact {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                name.to_owned(),
+                egui::FontId::proportional(10.5),
+                if active { accent(ui) } else { theme::sub(ui) },
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 14.);
+            painter.galley(
+                rect.min + vec2(7., 3.),
+                ui.fonts(|f| f.layout_job(job)),
+                theme::sub(ui),
             );
         }
         if let Some(label) = v["label"].as_str() {
@@ -310,13 +404,17 @@ impl Room {
         if v["status"].is_string() {
             rating.push_str("   LR")
         }
-        painter.text(
-            rect.left_bottom() + vec2(7., -4.),
-            egui::Align2::LEFT_BOTTOM,
-            rating,
-            egui::FontId::proportional(11.),
-            accent(ui),
-        );
+        if (!compact || response.hovered()) && !rating.is_empty() {
+            let label =
+                painter.layout_no_wrap(rating, egui::FontId::proportional(11.), Color32::WHITE);
+            let anchor = rect.left_bottom() + vec2(6., -6. - label.size().y);
+            painter.rect_filled(
+                Rect::from_min_size(anchor, label.size()).expand(3.),
+                2.,
+                Color32::from_black_alpha(130),
+            );
+            painter.galley(anchor, label, Color32::WHITE);
+        }
         let title = format!("{}  ·  {}", name, string(v, "name"));
         if response.clicked() {
             self.select(i)
@@ -329,7 +427,7 @@ impl Room {
     }
     pub(super) fn filmstrip(&mut self, ui: &mut Ui) {
         let h = ui.available_height().clamp(48., 165.);
-        let w = h * 1.27;
+        let w = (h - 6.).max(76.);
         let stride = w + 5.;
         let selected = self
             .visible
@@ -392,30 +490,82 @@ impl Room {
             return;
         }
         if self.view == View::Grid {
-            let n = ((ui.available_width() + 6.) / (self.cell + 6.))
-                .floor()
-                .max(1.) as usize;
-            let w = (ui.available_width() - 6. * (n as f32 - 1.)) / n as f32;
-            let h = (w * 0.78 + 32.).floor();
-            ui.spacing_mut().item_spacing = vec2(6., 6.);
+            ui.horizontal(|ui| {
+                let title = match &self.source {
+                    Source::All => "All photos",
+                    Source::Picked => "Picks",
+                    Source::Rejected => "Rejected",
+                    Source::Review => "Check imported edits",
+                    Source::Suggested => "Suggested picks",
+                    Source::SecondLook => "Second Look",
+                    Source::Client => "Client favourites",
+                    Source::Burst(_) => "Burst",
+                    Source::Folder(f) | Source::Album(f) => f,
+                };
+                ui.add_space(6.);
+                ui.allocate_ui_with_layout(
+                    vec2((ui.available_width() - 110.).max(10.), 32.),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(title).font(theme::bold(15.)))
+                                .truncate(),
+                        );
+                    },
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(8.);
+                    ui.label(
+                        RichText::new(format!("{} photos", self.visible.len()))
+                            .color(theme::sub(ui))
+                            .size(12.),
+                    );
+                });
+            });
+            let width = ui.available_width();
+            let cell = self.cell.max(120.);
+            let layout = &mut self.pictures.grid;
+            if layout.width != width || layout.cell != cell {
+                layout.rebuild(&self.visible, &self.pictures.aspects, width, cell);
+            }
+            ui.spacing_mut().item_spacing = vec2(GUTTER, GUTTER);
             let mut grid = egui::ScrollArea::vertical().id_salt("library-grid");
             if self.grid_scroll {
-                let row = self
-                    .visible
-                    .iter()
-                    .position(|&i| i == self.active)
-                    .unwrap_or_default()
-                    / n;
-                grid = grid.vertical_scroll_offset(
-                    (row as f32 * (h + 6.) - (ui.available_height() - h) * 0.5).max(0.),
-                );
+                if let Some(index) = self.visible.iter().position(|&i| i == self.active) {
+                    if let Some(row) = layout.rows.iter().find(|row| row.span.contains(&index)) {
+                        grid = grid.vertical_scroll_offset(
+                            (row.top - (ui.available_height() - row.height) * 0.5).max(0.),
+                        );
+                    }
+                }
                 self.grid_scroll = false;
             }
-            grid.show_rows(ui, h, self.visible.len().div_ceil(n), |ui, rows| {
-                for r in rows {
+            grid.show_viewport(ui, |ui, view| {
+                let rows = &self.pictures.grid.rows;
+                let start = rows.partition_point(|r| r.top + r.height < view.top());
+                let end = rows.partition_point(|r| r.top <= view.bottom());
+                // Loading one tile can complete another preview. Freeze widths for the
+                // visible rows so a new aspect ratio can't widen a half-drawn row.
+                let visible: Vec<Vec<_>> = rows[start..end]
+                    .iter()
+                    .map(|row| {
+                        row.span
+                            .clone()
+                            .map(|k| {
+                                let i = self.visible[k];
+                                (i, vec2(self.pictures.aspect(i) * row.height, row.height))
+                            })
+                            .collect()
+                    })
+                    .collect();
+                ui.set_min_height(self.pictures.grid.height);
+                if let Some(first) = rows.get(start) {
+                    ui.add_space(first.top);
+                }
+                for row in visible {
                     ui.horizontal(|ui| {
-                        for k in r * n..((r + 1) * n).min(self.visible.len()) {
-                            self.tile(ui, self.visible[k], vec2(w, h), false)
+                        for (index, size) in row {
+                            self.tile(ui, index, size, false);
                         }
                     });
                 }
@@ -469,7 +619,10 @@ impl Room {
             let before = self.before && i == self.active;
             let zoom = self.zoom.max(1.);
             let mut picture = rect;
-            picture.max.y -= 22.;
+            let show_caption = self.view != View::Loupe || before;
+            if show_caption {
+                picture.max.y -= 22.;
+            }
             let anchor = if editing {
                 picture.center()
             } else {
@@ -510,24 +663,26 @@ impl Room {
                 }
             });
             let v = &self.photos[i];
-            let caption = format!(
-                "{}     ·     {}",
-                base(string(v, "path")),
-                if before {
-                    "Before"
-                } else if paired && n == 0 && self.reference == Some(i) {
-                    "Reference"
-                } else {
-                    string(v, "name")
-                }
-            );
-            ui.painter().text(
-                rect.center_bottom(),
-                egui::Align2::CENTER_BOTTOM,
-                caption,
-                egui::FontId::proportional(12.),
-                Color32::from_gray(192),
-            );
+            if show_caption {
+                let caption = format!(
+                    "{}     ·     {}",
+                    base(string(v, "path")),
+                    if before {
+                        "Before"
+                    } else if paired && n == 0 && self.reference == Some(i) {
+                        "Reference"
+                    } else {
+                        string(v, "name")
+                    }
+                );
+                ui.painter().text(
+                    rect.center_bottom(),
+                    egui::Align2::CENTER_BOTTOM,
+                    caption,
+                    egui::FontId::proportional(12.),
+                    Color32::from_gray(192),
+                );
+            }
             if editing {
                 continue;
             }
@@ -552,6 +707,19 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grid_fits_mixed_orientations_without_stretching_the_last_row() {
+        let mut layout = GridLayout::default();
+        let aspects = HashMap::from([(7, 0.5), (2, 1.5), (3, 1.)]);
+        layout.rebuild(&[7, 2, 3], &aspects, 405., 200.);
+        assert_eq!(layout.rows.len(), 2);
+        assert_eq!(layout.rows[0].span, 0..2);
+        assert_eq!(layout.rows[0].height, 200.);
+        assert_eq!(layout.rows[1].top, 205.);
+        assert!(layout.rows[1].height < 233.);
+        layout.rebuild(&[3], &aspects, 405., 200.);
+        assert_eq!(layout.rows[0].span, 0..1);
+    }
     #[test]
     fn slider_changes_wait_for_the_current_loupe_render() {
         let ctx = Context::default();

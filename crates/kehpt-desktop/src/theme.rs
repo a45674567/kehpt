@@ -1,4 +1,4 @@
-//! Adwaita patterns for the portable desktop. Colours follow the current view,
+//! Shared styles for the portable desktop. Colours follow the current view,
 //! including popovers opened while the system appearance changes.
 use eframe::egui::{
     self, vec2, Align2, Color32, FontFamily, FontId, Frame, Key, Rect, RichText, Stroke,
@@ -84,6 +84,27 @@ fn system_fonts(ctx: &egui::Context) {
         }
         break;
     }
+    for (name, family, data) in [
+        (
+            "Inter",
+            FontFamily::Proportional,
+            include_bytes!("../fonts/Inter-Regular.ttf").as_slice(),
+        ),
+        (
+            "Inter SemiBold",
+            heading,
+            include_bytes!("../fonts/Inter-SemiBold.ttf").as_slice(),
+        ),
+    ] {
+        fonts
+            .font_data
+            .insert(name.into(), egui::FontData::from_static(data).into());
+        fonts
+            .families
+            .get_mut(&family)
+            .unwrap()
+            .insert(0, name.into());
+    }
     ctx.set_fonts(fonts);
 }
 pub fn bg(ui: &Ui) -> Color32 {
@@ -136,40 +157,36 @@ pub fn appearance(ctx: &egui::Context, high: bool) {
         let fg = if high {
             color(0, 0xffffff)
         } else {
-            color(0x222226, 0xfafafb)
+            color(0x242424, 0xdcdcdc)
         };
-        let muted = if high { fg } else { color(0x595961, 0xc8c8cf) };
-        let border = if high { fg } else { color(0xd5d5d8, 0x55555a) };
-        let accent = color(0x1458ad, 0x92c6ff);
-        let fill = color(0x1c71d8, 0x1c71d8);
-        let control = color(0xe7e7ea, 0x48484d);
-        let hover = color(0xdddde1, 0x55555b);
-        let active = color(0xd4d4d8, 0x626269);
+        let muted = if high { fg } else { color(0x525252, 0xb8b8b8) };
+        let border = if high { fg } else { color(0xd4d4d4, 0x474747) };
+        let accent = color(0x242424, 0xeeeeee);
+        let fill = color(0x4a4a4a, 0x515151);
+        let control = color(0xe4e4e4, 0x242424);
+        let hover = color(0xd6d6d6, 0x505050);
+        let active = color(0xcccccc, 0x434343);
         v.panel_fill = if high {
             color(0xffffff, 0)
         } else {
-            color(0xfafafb, 0x222226)
+            color(0xf4f4f4, 0x2d2d2d)
         };
-        v.window_fill = color(0xffffff, 0x353539);
-        v.faint_bg_color = color(0xebebed, 0x2e2e32);
-        v.extreme_bg_color = color(0xe2e2e5, 0x4e4e54);
+        v.window_fill = color(0xffffff, 0x343434);
+        v.faint_bg_color = color(0xebebeb, 0x232323);
+        v.extreme_bg_color = color(0xffffff, 0x242424);
         v.error_fg_color = color(0xb01b26, 0xff9b93);
         v.hyperlink_color = accent;
         v.override_text_color = Some(fg);
         v.selection.bg_fill = fill;
         v.selection.stroke = Stroke::new(2_f32, Color32::WHITE);
-        v.slider_trailing_fill = true;
+        v.slider_trailing_fill = false;
         v.window_stroke = Stroke::new(1_f32, border);
-        v.window_corner_radius = 12.into();
-        v.menu_corner_radius = 12.into();
+        v.window_corner_radius = 6.into();
+        v.menu_corner_radius = 6.into();
         v.widgets.noninteractive.fg_stroke = Stroke::new(1_f32, muted);
         v.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, border);
         for (w, fill, outline) in [
-            (
-                &mut v.widgets.inactive,
-                control,
-                if high { fg } else { Color32::TRANSPARENT },
-            ),
+            (&mut v.widgets.inactive, control, border),
             (&mut v.widgets.hovered, hover, accent),
             (&mut v.widgets.active, active, accent),
             (&mut v.widgets.open, active, border),
@@ -178,7 +195,7 @@ pub fn appearance(ctx: &egui::Context, high: bool) {
             w.bg_stroke = Stroke::new(if high { 2_f32 } else { 1_f32 }, outline);
             w.bg_fill = fill;
             w.weak_bg_fill = fill;
-            w.corner_radius = 8.into();
+            w.corner_radius = 4.into();
             w.expansion = 0.;
         }
         s.spacing.item_spacing = vec2(8., 10.);
@@ -186,12 +203,13 @@ pub fn appearance(ctx: &egui::Context, high: bool) {
         s.spacing.interact_size.y = 34.;
         s.spacing.icon_width = 18.;
         s.spacing.icon_spacing = 8.;
-        s.spacing.slider_rail_height = 5.;
+        s.spacing.slider_rail_height = 2.;
         s.spacing.window_margin = 16.into();
         s.spacing.menu_margin = 8.into();
         s.text_styles
-            .insert(egui::TextStyle::Body, FontId::proportional(14.));
-        s.text_styles.insert(egui::TextStyle::Button, bold(14.));
+            .insert(egui::TextStyle::Body, FontId::proportional(13.));
+        s.text_styles
+            .insert(egui::TextStyle::Button, FontId::proportional(13.));
         s.text_styles.insert(egui::TextStyle::Heading, bold(20.));
     });
 }

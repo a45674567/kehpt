@@ -107,6 +107,9 @@ impl Local {
         self.path.clear();
         self.note.clear();
     }
+    pub(super) fn panel_id(&self) -> u8 {
+        self.tab as u8
+    }
     pub(super) fn reset(&mut self) {
         self.start(Tool::Idle);
         self.tab = Tab::Edit;
@@ -237,6 +240,102 @@ impl Local {
 }
 
 impl Room {
+    pub(super) fn rail(&mut self, ui: &mut Ui) {
+        use icons::{button, Icon::*};
+        ui.spacing_mut().item_spacing.y = ((ui.available_height() - 286.) / 10.).clamp(1., 11.);
+        ui.spacing_mut().interact_size.y = 30.;
+        ui.vertical_centered(|ui| {
+            let edit = self.module == Module::Develop;
+            let open = edit && self.right && !self.info_open;
+            let mut drawer = None;
+            if button(
+                ui,
+                Presets,
+                "Presets",
+                edit && self.left && self.drawer == Drawer::Presets,
+                32.,
+            ) {
+                drawer = Some(Drawer::Presets);
+            }
+            for (tab, icon, name) in [
+                (Tab::Edit, Sliders, "Develop   D"),
+                (Tab::Repair, Repair, "Repair"),
+                (Tab::Masks, Mask, "Masking"),
+            ] {
+                if tab == Tab::Repair {
+                    ui.separator();
+                }
+                let selected = open && self.local.tab == tab;
+                if button(ui, icon, name, selected, 32.) {
+                    if !edit {
+                        self.select_module(Module::Develop);
+                    }
+                    self.info_open = false;
+                    self.right = !selected;
+                    if ui.ctx().screen_rect().width() < 980. && self.right {
+                        self.left = false;
+                    }
+                    self.local.reset();
+                    if self.right {
+                        self.local.photo = Some(self.active);
+                        self.local.tab = tab;
+                        self.local.start(if tab == Tab::Repair {
+                            Tool::Fix
+                        } else {
+                            Tool::Idle
+                        });
+                        self.before = false;
+                        self.view = View::Loupe;
+                        self.zoom = 1.;
+                    }
+                }
+            }
+            if button(ui, BeforeAfter, "Show original   Y", self.before, 32.) {
+                self.before = !self.before;
+                self.view = View::Loupe;
+            }
+            ui.separator();
+            if button(
+                ui,
+                Versions,
+                "Versions and snapshots",
+                edit && self.left && self.drawer == Drawer::Versions,
+                32.,
+            ) {
+                drawer = Some(Drawer::Versions);
+            }
+            if button(
+                ui,
+                Clock,
+                "Edit history",
+                edit && self.left && self.drawer == Drawer::History,
+                32.,
+            ) {
+                drawer = Some(Drawer::History);
+            }
+            if let Some(d) = drawer {
+                if !edit {
+                    self.select_module(Module::Develop);
+                }
+                self.left = !self.left || self.drawer != d;
+                self.drawer = d;
+                if ui.ctx().screen_rect().width() < 980. {
+                    self.right = !self.left;
+                }
+            }
+            ui.add_space((ui.available_height() - 36.).max(0.));
+            let info = self.right
+                && (self.info_open || matches!(self.module, Module::Library | Module::Cull));
+            if button(ui, Info, "Photo information", info, 32.) {
+                self.local.reset();
+                self.info_open = !info && matches!(self.module, Module::Develop | Module::Deliver);
+                self.right = !info;
+                if self.right && ui.ctx().screen_rect().width() < 980. {
+                    self.left = false;
+                }
+            }
+        });
+    }
     pub(super) fn develop(&mut self, ui: &mut Ui) {
         if self.local.photo != Some(self.active) {
             self.local = Local {
@@ -246,28 +345,16 @@ impl Room {
         }
         ui.spacing_mut().interact_size.y = 24.;
         ui.spacing_mut().button_padding = egui::vec2(7., 4.);
-        ui.horizontal_wrapped(|ui| {
-            for (tab, name) in [
-                (Tab::Edit, "Edit"),
-                (Tab::Masks, "Masks"),
-                (Tab::Repair, "Repair"),
-            ] {
-                if ui
-                    .selectable_value(&mut self.local.tab, tab, name)
-                    .changed()
-                {
-                    self.local.start(if tab == Tab::Repair {
-                        Tool::Fix
-                    } else {
-                        Tool::Idle
-                    });
-                    self.local.overlay = false;
-                    self.before = false;
-                    self.view = View::Loupe;
-                    self.zoom = 1.;
-                }
-            }
-        });
+        if self.local.tab != Tab::Edit {
+            ui.label(
+                RichText::new(if self.local.tab == Tab::Masks {
+                    "Masking"
+                } else {
+                    "Repair"
+                })
+                .font(theme::bold(16.)),
+            );
+        }
         if self.local.tab == Tab::Edit {
             self.adjustments(ui);
             return;
@@ -761,6 +848,7 @@ mod tests {
     #[test]
     fn first_repair_survives_redraw_and_reposition_changes_only_coordinates() {
         let ctx = Context::default();
+        theme::install(&ctx);
         let mut local = Local {
             tab: Tab::Repair,
             tool: Tool::Fix,

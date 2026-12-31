@@ -22,7 +22,7 @@ With the new project open, choose **☰ → Refresh from Lightroom** to read the
 
 ## Work through a shoot
 
-![Kehpt Library showing a migrated test catalog with collections, picks, ratings and a filmstrip](native-library.jpg)
+![Kehpt Library showing a migrated test catalog with collections, picks and ratings](native-library.jpg)
 
 *Public Apollo 11 photographs from [NASA](https://images.nasa.gov/search?q=Apollo%2011). The example catalog, presets and ratings are synthetic.*
 
@@ -38,13 +38,17 @@ With the new project open, choose **☰ → Refresh from Lightroom** to read the
 | Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
 | Hide side panels, lights out, fullscreen | Tab, L, F |
 
+Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
+
+The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
+
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
 
-Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
+Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
 
 ## Inspect focus at 1:1
 
-![Kehpt at actual pixel size with the navigator showing the crop on NASA photograph AS11-40-5875](native-detail.jpg)
+![Kehpt at actual pixel size with the navigator showing the crop on NASA photograph AS11-40-5903](native-detail.jpg)
 
 Double-click the area you want to check in **Loupe**, or press **Z** to start at the centre. In **1:1**, one photo pixel occupies one physical screen pixel. Drag the photo to pan. The white rectangle in the navigator shows the visible area. Click or drag in the navigator to move while using a brush, mask or repair tool. Use **Fit** or press **Z** again to return. **2×** enlarges the fitted preview for a quick look.
 
@@ -54,17 +58,17 @@ The first view renders the entire photo with the same processing as full-size de
 
 ## Refine a preset in Develop
 
-![The colour mixer and point curve open on the same NASA photograph](native-curves.jpg)
+![The point curve open on the same NASA photograph](native-curves.jpg)
 
-Open **Colour mixer** to choose one of eight bands. Drag Hue, Saturation or Luminance, or enter a number beside the slider. **Reset band** clears only that colour. Double-click a slider to return it to its default.
+Open **Colour → Colour mixer** to choose one of eight bands. Drag Hue, Saturation or Luminance, or enter a number beside the slider. **Reset band** clears only that colour. Double-click a slider to return it to its default.
 
-Open **Point curve** to adjust the overall RGB curve or a single channel. Click the graph to add or select a point, then drag it. Use **Point**, **In** and **Out** for precise edits. The input and output range is 0–255. **Remove** leaves at least two points. **Reset channel** returns one channel to a straight line.
+Open **Light → Curve** to adjust the overall RGB curve or a single channel. Click the graph to add or select a point, then drag it. Use **Point**, **In** and **Out** for precise edits. The input and output range is 0–255. **Remove** leaves at least two points. **Reset channel** returns one channel to a straight line.
 
-A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Before** to compare with the original or save a snapshot before trying a different preset.
+A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Show original** to compare with the original or save a snapshot before trying a different preset.
 
 ## Set white balance from the original
 
-In **Develop → Edit**, turn on **Linear colour** for the current version. For RAW files, Kehpt uses LibRaw’s 16-bit linear output with camera white balance and automatic brightening off. A photo may look darker at first. Adjust **Light → Exposure** to taste. You can use the same controls on JPEGs and TIFFs.
+In **Develop → Colour**, turn on **Linear colour** for the current version. For RAW files, Kehpt uses LibRaw’s 16-bit linear output with camera white balance and automatic brightening off. A photo may look darker at first. Adjust **Light → Exposure** to taste. You can use the same controls on JPEGs and TIFFs.
 
 1. Click **Sample grey** and choose a midtone on a neutral surface in the photo. Sampling also switches on linear colour. Press **Esc** to cancel.
 2. Kehpt checks a 9 × 9 patch on the full-size original. If it is too dark, clipped or strongly coloured, choose a different area. A successful sample resets Warmth and Tint and saves the correction in the version.
@@ -111,9 +115,9 @@ Expand **Automatic masks → Model setup**. Select a trusted ONNX Runtime librar
 
 ## Review suggested picks
 
-![Cull shows five suggestions, three Second Look frames and a burst to compare](native-cull.jpg)
+![Cull shows a previously rated frame with focus and exposure scores](native-cull.jpg)
 
-*Public Apollo 11 photographs from NASA, with one repeated frame to demonstrate burst review.*
+*Public Apollo 11 photographs from NASA, with ratings from the example catalog.*
 
 In **Cull**, choose a genre and a target keep rate. The count covers the entire open project, even with a filter active. **Suggest picks** analyses each original once. Existing picks and non-rejected star ratings count toward the target. A rejection stays rejected. If a virtual copy has a decision, the original is protected too. Similar frames compete for a place and exposure brackets can take the result over the target.
 

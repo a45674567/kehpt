@@ -10,13 +10,13 @@ Compare similar frames, make your edits and send your client a gallery, all from
 
 The [source build](#build-from-source) has a new native workspace. Open a photo folder, or choose **Continue from Lightroom Classic** to copy a closed catalog's available originals, versions, ratings and presets into a new project. Kehpt leaves your Lightroom library intact.
 
-**Library → Cull → Develop → Deliver** keeps the same frame selected in one window. Press **P** to pick it, **1–5** to rate it and **D** to edit. The project travels with the folder. Changes save beside each photo.
+**Library → Cull → Develop → Deliver** keeps the same frame selected in one window. Press **P** to pick it, **1–5** to rate it and **D** to edit. Open the overlapping circles on the right for presets, or the share icon at the top right to deliver. The project travels with the folder. Changes save beside each photo.
 
 [Migration guide and shortcuts](docs/LIGHTROOM.md) · [Assisted culling](docs/LIGHTROOM.md#review-suggested-picks) · [1:1 inspection](docs/LIGHTROOM.md#inspect-focus-at-11) · [RAW and white balance](docs/LIGHTROOM.md#set-white-balance-from-the-original) · [Colour and curves](docs/LIGHTROOM.md#refine-a-preset-in-develop) · [Masks and repairs](docs/LIGHTROOM.md#mask-and-repair-a-photo) · [Batch delivery and proof returns](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) · [What carries over](docs/LIGHTROOM.md#what-carries-over) · [Roadmap](ROADMAP.md)
 
 **Preview on main.** Lightroom rendering is approximate. Check a backed-up shoot before switching. The RC 10 downloads below use the earlier interface.
 
-![Native Develop workspace with Lightroom presets, a filmstrip and the light and colour controls](docs/native-develop.jpg)
+![Native Develop workspace with a filmstrip, histogram and light controls](docs/native-develop.jpg)
 
 *Public [NASA Apollo 11](https://images.nasa.gov/search?q=Apollo%2011) photographs in a synthetic Lightroom Classic catalog.*
 
