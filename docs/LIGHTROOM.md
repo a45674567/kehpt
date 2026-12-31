@@ -41,6 +41,16 @@ In **Cull**, pin a reference or advance automatically after each decision. In **
 
 Use **Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
 
+## Refine a preset in Develop
+
+![The colour mixer and point curve open on the same NASA photograph](native-curves.jpg)
+
+Open **Colour mixer** to choose one of eight bands. Drag Hue, Saturation or Luminance, or enter a number beside the slider. **Reset band** clears only that colour. Double-click a slider to return it to its default.
+
+Open **Point curve** to adjust the overall RGB curve or a single channel. Click the graph to add or select a point, then drag it. Use **Point**, **In** and **Out** for precise edits. The input and output range is 0–255. **Remove** leaves at least two points. **Reset channel** returns one channel to a straight line.
+
+A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Before** to compare with the original or save a snapshot before trying a different preset.
+
 ## Review suggested picks
 
 ![Cull shows five suggestions, three Second Look frames and a burst to compare](native-cull.jpg)

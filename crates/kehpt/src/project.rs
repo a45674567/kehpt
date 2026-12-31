@@ -377,17 +377,27 @@ fn save(dir: &Path, mut row: Value) -> Result<Value> {
         );
         if row["settings"] != old["settings"] {
             let mut history = old["history"].as_array().cloned().unwrap_or_default();
-            let changes = row["settings"]
+            let before = old["settings"]
                 .as_object()
-                .unwrap()
-                .iter()
-                .filter(|(k, val)| old[*k] != **val)
-                .map(|(k, _)| k.replace('_', " "))
-                .collect::<Vec<_>>();
-            let name = match changes.as_slice() {
-                [] => "Before reset".to_string(),
-                [key] => format!("Before {key}"),
-                _ => "Previous adjustments".to_string(),
+                .context("Invalid saved adjustments")?;
+            let after = row["settings"].as_object().context("Invalid adjustments")?;
+            let changed = before
+                .keys()
+                .chain(after.keys())
+                .filter(|key| before.get(*key) != after.get(*key))
+                .collect::<std::collections::BTreeSet<_>>();
+            let name = if after.is_empty() {
+                "Before reset".to_owned()
+            } else if changed.len() == 1 {
+                let key = changed.first().unwrap();
+                match key.split_once('_') {
+                    Some((control @ ("hue" | "saturation" | "luminance"), band)) => {
+                        format!("Before {band} {control}")
+                    }
+                    _ => format!("Before {}", key.replace('_', " ")),
+                }
+            } else {
+                "Previous adjustments".to_owned()
             };
             history.push(json!({"name":name,"settings":old["settings"]}));
             if history.len() > 40 {

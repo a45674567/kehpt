@@ -1,6 +1,7 @@
 //! A single selection lives through library, culling, editing and delivery.
 //! Only the engine reads or changes project files. Texture work is bounded.
 mod assisted;
+mod colour;
 mod delivery;
 mod panels;
 mod pictures;
@@ -88,6 +89,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    colour: colour::Panel,
     assisted: assisted::Assisted,
     delivery: delivery::Delivery,
     client: std::collections::HashSet<usize>,

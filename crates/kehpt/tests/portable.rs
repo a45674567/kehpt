@@ -593,3 +593,45 @@ fn suggestions_protect_decisions_and_never_write_a_cull() {
     assert!(!d.join("photos/.kehpt.db").exists());
     assert!(!d.join("photos/.kehpt_previews").exists());
 }
+
+#[test]
+fn imported_mixer_and_point_curves_survive_portable_edits_and_export() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    fs::write(d.join("Coast.lrtemplate"),"s = { settings = { HueAdjustmentAqua = -22, SaturationAdjustmentBlue = 14, LuminanceAdjustmentRed = 23, ToneCurvePV2012Red = {0,40,125,145,255,240}, ToneCurvePV2012 = {0,5,160,155,255,246} } }").unwrap();
+    invoke(d, &["presets", "photos", "Coast.lrtemplate"], None, true);
+    let v = invoke(d, &["open", "photos"], None, true);
+    let mut row = v["photos"][0].clone();
+    invoke(d, &["export", "photos", "before.jpg"], Some(&row), true);
+    row["settings"] = v["presets"][0]["settings"].clone();
+    assert_eq!(row["settings"]["hue_aqua"], -22);
+    assert_eq!(row["settings"]["saturation_blue"], 14);
+    assert_eq!(row["settings"]["luminance_red"], 23);
+    assert_eq!(row["settings"]["point_curves"]["red"][1], json!([125, 145]));
+    row["settings"]["point_curves"]["rgb"][1] = json!([128, 180]);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let after = invoke(d, &["open", "photos"], None, true);
+    assert_eq!(after["photos"][0]["settings"], row["settings"]);
+    invoke(
+        d,
+        &["export", "photos", "after.jpg"],
+        Some(&after["photos"][0]),
+        true,
+    );
+    assert_ne!(
+        fs::read(d.join("before.jpg")).unwrap(),
+        fs::read(d.join("after.jpg")).unwrap()
+    );
+    let mut next = after["photos"][0].clone();
+    next["settings"]["hue_aqua"] = json!(5);
+    let result = invoke(d, &["save", "photos"], Some(&next), true);
+    assert_eq!(result["history"][1]["name"], "Before aqua hue");
+    let mut reset = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    reset["settings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("point_curves");
+    let result = invoke(d, &["save", "photos"], Some(&reset), true);
+    assert_eq!(result["history"][2]["name"], "Before point curves");
+}

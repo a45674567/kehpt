@@ -440,9 +440,7 @@ impl Room {
         }
         if let Some(p) = updates {
             let mut settings = self.photos[self.active]["settings"].clone();
-            for (k, v) in p.as_object().unwrap() {
-                settings[k] = v.clone()
-            }
+            colour::apply_preset(&mut settings, &p);
             self.adjust(settings);
         }
         if self.info["presets"].as_array().is_none_or(Vec::is_empty) {
@@ -639,62 +637,78 @@ impl Room {
                 &[
                     ("vignette", "Vignette", -100., 100.),
                     ("midpoint", "Midpoint", 0., 100.),
+                    ("feather", "Feather", 0., 100.),
+                    ("roundness", "Roundness", -100., 100.),
+                    ("protect", "Protect", 0., 100.),
                     ("grain", "Grain", 0., 100.),
                     ("grain_size", "Size", 0., 100.),
                     ("roughness", "Roughness", 0., 100.),
                 ][..],
             ),
         ] {
+            if title == "Effects" {
+                self.colour_controls(ui, &mut settings);
+            }
             ui.separator();
             egui::CollapsingHeader::new(RichText::new(title).strong())
                 .default_open(title != "Effects")
                 .show(ui, |ui| {
                     for &(key, name, low, high) in controls {
-                        let default = self.info["defaults"][key].as_f64().unwrap_or_default();
-                        let prior = settings[key].as_f64().unwrap_or(default);
-                        let mut value = prior;
-                        let step = if high <= 4. { 0.01 } else { 1. };
-                        let mut changed = false;
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.;
-                            let label = ui.add_sized(
-                                [65., 22.],
-                                egui::Label::new(RichText::new(name).size(12.))
-                                    .sense(egui::Sense::click()),
-                            );
-                            ui.spacing_mut().slider_width = (ui.available_width() - 56.).max(48.);
-                            let slider = ui.add(
-                                egui::Slider::new(&mut value, low..=high)
-                                    .step_by(step)
-                                    .show_value(false),
-                            );
-                            let number = ui.add_sized(
-                                [50., 22.],
-                                egui::DragValue::new(&mut value)
-                                    .speed(step)
-                                    .range(low..=high)
-                                    .fixed_decimals(if step < 1. { 2 } else { 0 }),
-                            );
-                            changed = slider.changed() || number.changed();
-                            if label.double_clicked() || slider.double_clicked() {
-                                value = default;
-                                changed = true;
-                            }
-                        });
-                        // Egui may round while laying out a stepped slider. A passive
-                        // visit to Develop must never dirty a Lightroom version.
-                        let rounded = (value / step).round() * step;
-                        if changed && (rounded - prior).abs() > 1e-8 {
-                            settings[key] = if step == 1. {
-                                json!(rounded as i64)
-                            } else {
-                                json!((rounded * 100.).round() / 100.)
-                            };
-                        }
+                        self.adjustment(ui, &mut settings, key, name, low, high);
                     }
                 });
         }
         self.adjust(settings);
+    }
+    pub(super) fn adjustment(
+        &self,
+        ui: &mut Ui,
+        settings: &mut Value,
+        key: &str,
+        name: &str,
+        low: f64,
+        high: f64,
+    ) {
+        let default = self.info["defaults"][key].as_f64().unwrap_or_default();
+        let prior = settings[key].as_f64().unwrap_or(default);
+        let mut value = prior;
+        let step = if high <= 4. { 0.01 } else { 1. };
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            let label = ui.add_sized(
+                [65., 22.],
+                egui::Label::new(RichText::new(name).size(12.)).sense(egui::Sense::click()),
+            );
+            ui.spacing_mut().slider_width = (ui.available_width() - 56.).max(48.);
+            let slider = ui.add(
+                egui::Slider::new(&mut value, low..=high)
+                    .step_by(step)
+                    .show_value(false),
+            );
+            let number = ui.add_sized(
+                [50., 22.],
+                egui::DragValue::new(&mut value)
+                    .speed(step)
+                    .range(low..=high)
+                    .fixed_decimals(if step < 1. { 2 } else { 0 }),
+            );
+            changed = slider.changed() || number.changed();
+            if label.double_clicked() || slider.double_clicked() {
+                value = default;
+                changed = true;
+            }
+        });
+        // Egui may round while laying out a stepped slider. A passive
+        // visit to Develop must never dirty a Lightroom version.
+        let rounded = (value / step).round() * step;
+        if changed && (rounded - prior).abs() > 1e-8 {
+            settings[key] = if step == 1. {
+                json!(rounded as i64)
+            } else {
+                json!((rounded * 100.).round() / 100.)
+            };
+        }
     }
 }
 impl Room {
