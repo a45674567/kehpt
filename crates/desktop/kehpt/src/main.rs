@@ -42,6 +42,7 @@ mod web;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use storage::*;
 
@@ -258,11 +259,10 @@ enum Command {
     Licenses,
 }
 fn prompt(label: &str) -> Result<String> {
-    use std::io::{stdin, stdout, Write};
-    print!("{label} ");
-    stdout().flush()?;
+    write!(io::stdout(), "{label} ")?;
+    io::stdout().flush()?;
     let mut line = String::new();
-    stdin().read_line(&mut line)?;
+    io::stdin().read_line(&mut line)?;
     Ok(line.trim().to_string())
 }
 fn guided() -> Result<Value> {
@@ -287,10 +287,10 @@ fn guided() -> Result<Value> {
         "1" => {
             let total = walk(&dir)?.iter().filter(|p| photo::photo(p)).count();
             anyhow::ensure!(total > 0, "No supported photos found");
-            println!(
+            writeln!(io::stdout(),
                 "{total} photos found. Genres include {}",
                 cull::GENRES.join(", ")
-            );
+            )?;
             let genre = prompt("Genre (default general)")?;
             let quota = prompt("Target (e.g. 20% or 150 frames, blank for the genre default)")?;
             let mut args = vec!["kehpt".to_string(), "cull".into(), utf(&dir)?.into()];
@@ -314,10 +314,10 @@ fn guided() -> Result<Value> {
                 return Ok(Value::Null);
             }
             let report = run(command)?;
-            println!(
+            writeln!(io::stdout(),
                 "Kept {} of {} photos in {} groups. {} marked maybe.",
                 report["kept"], report["total_images"], report["total_groups"], report["maybe"]
-            );
+            )?;
             if matches!(
                 prompt("Open the review screen? [y/N]")?
                     .to_lowercase()
@@ -341,7 +341,7 @@ fn guided() -> Result<Value> {
         action @ ("5"|"6") => {
             let moved=action=="6";
             let result=recovery::project(&dir,moved,true)?;
-            println!("Checked {} files in {}.",result["files"],dir.display());
+            writeln!(io::stdout(),"Checked {} files in {}.",result["files"],dir.display())?;
             let label=if moved {"Reconnect this shoot and save a database backup? [y/N]"}else{"Record original checksums for future moves? [y/N]"};
             if matches!(prompt(label)?.to_lowercase().as_str(),"y"|"yes"){
                 recovery::project(&dir,moved,false)
@@ -464,16 +464,34 @@ fn run(command: Command) -> Result<Value> {
         } => style::learn(&output, &pair, adaptive),
         Command::EvaluateStyle { profile, pair } => style::evaluate(&profile, &pair),
         Command::Licenses => {
-            println!(
+            completed_output(writeln!(
+                io::stdout().lock(),
                 "{}\n{}\n{}",
                 include_str!("../../../../LICENSE"),
                 include_str!("../../../../LICENSES-THIRD-PARTY.md"),
                 include_str!("../assets/OPENCV-LICENSES.txt")
-            );
+            ))?;
             Ok(json!(null))
         }
     }
 }
+
+// Only a reader closing the final report is harmless. Propagate errors
+// from the command itself, interactive prompts and failed redirections.
+fn completed_output(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
+}
+
+fn write_report(out: impl Write, value: &Value) -> io::Result<()> {
+    let mut buffer = io::BufWriter::new(out);
+    serde_json::to_writer_pretty(&mut buffer, value)?;
+    buffer.write_all(b"\n")?;
+    buffer.flush()
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args_os().collect::<Vec<_>>();
     if args.get(1).is_some_and(|s| s == "cull" || s == "import")
@@ -525,7 +543,8 @@ fn main() -> Result<()> {
         None => guided()?,
     };
     if !value.is_null() {
-        println!("{}", serde_json::to_string_pretty(&value)?);
+        completed_output(write_report(io::stdout().lock(), &value))
+            .context("Could not write the command report")?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if converting {
             let status = oml_convert::status(&value);
@@ -538,4 +557,32 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[test]
+fn reports_keep_their_format_and_only_ignore_closed_pipes() {
+    struct Failed(io::ErrorKind);
+    impl Write for Failed {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    for value in [json!({"count":1}), json!({"photos":vec!["Café.jpg";4000]})] {
+        let mut bytes = Vec::new();
+        write_report(&mut bytes, &value).unwrap();
+        let mut expected = serde_json::to_vec_pretty(&value).unwrap();
+        expected.push(b'\n');
+        assert_eq!(bytes, expected);
+        completed_output(write_report(Failed(io::ErrorKind::BrokenPipe), &value)).unwrap();
+        let full = io::ErrorKind::StorageFull;
+        assert_eq!(
+            completed_output(write_report(Failed(full), &value))
+                .unwrap_err()
+                .kind(),
+            full
+        );
+    }
 }

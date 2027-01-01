@@ -462,7 +462,11 @@ pub fn overview(path: &std::path::Path) -> Result<Value> {
         let seconds = seconds.round() as u64;
         details.push_str(&format!("   ·   {}:{:02}", seconds / 60, seconds % 60));
     }
-    println!("{}", json!({"files":1,"frames":[],"clip":details}));
+    writeln!(
+        std::io::stdout(),
+        "{}",
+        json!({"files":1,"frames":[],"clip":details})
+    )?;
     let jpeg = poster(&file, &info)?;
     ensure!(
         !jpeg.is_empty() && stamp(&file)? == before,
