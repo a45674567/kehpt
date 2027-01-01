@@ -137,6 +137,13 @@ impl Local {
     pub(super) fn drawing(&self, i: usize) -> bool {
         (self.tab != Tab::Edit || self.sampling()) && self.photo == Some(i)
     }
+    pub(super) fn scope_mask(&self, i: usize, settings: &Value) -> Option<usize> {
+        (self.photo == Some(i)
+            && self.tab == Tab::Masks
+            && self.mask < items(settings, "gradients").len()
+            && !matches!(self.tool, Tool::New(_) | Tool::Colour(_)))
+        .then_some(self.mask)
+    }
     pub(super) fn overlay(&self, s: &Value) -> Option<usize> {
         (self.tab == Tab::Masks
             && self.overlay

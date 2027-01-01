@@ -1,6 +1,10 @@
 //! Display-referred checks. These are never included in the photo recipe.
+mod selection;
+mod signal;
 use super::*;
 use egui::{pos2, vec2, ColorImage, TextureHandle, TextureId};
+pub(super) use selection::Reader;
+pub(super) use signal::{Mode, Monitor};
 use std::sync::Arc;
 
 const CHANNELS: [Color32; 3] = [
@@ -73,20 +77,37 @@ pub(super) struct Histogram {
     low: [u32; 5],
     high: [u32; 5],
     count: u32,
-    mask: Option<Arc<Vec<u8>>>,
+    spatial: Option<Arc<Spatial>>,
+}
+
+struct Spatial {
+    mask: Option<Vec<u8>>,
+    plots: signal::Plots,
 }
 
 impl Histogram {
     pub(super) fn has_clipping(&self) -> bool {
-        self.mask.is_some()
+        self.spatial.as_ref().is_some_and(|s| s.mask.is_some())
     }
-    pub(super) fn measure(rgb: &[u8], keep: bool) -> Self {
+    pub(super) fn measure(rgb: &[u8], fit_width: Option<usize>) -> Self {
+        Self::region(rgb, fit_width, None)
+    }
+
+    fn region(rgb: &[u8], fit_width: Option<usize>, coverage: Option<&[u8]>) -> Self {
+        let mut count = 0;
         let mut bins = [[0; 128]; 4];
         let mut low = [0; 5];
         let mut high = [0; 5];
-        let mut mask = keep.then(|| Vec::with_capacity(rgb.len() / 3));
-        for p in rgb.as_chunks::<3>().0 {
-            for (c, sample) in [p[0], p[1], p[2], luma(*p)].into_iter().enumerate() {
+        let mut fit = fit_width.map(signal::Counts::new);
+        let mut mask =
+            (fit_width.is_some() && coverage.is_none()).then(|| Vec::with_capacity(rgb.len() / 3));
+        for (i, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
+            if coverage.is_some_and(|c| c[i] < 128) {
+                continue;
+            }
+            count += 1;
+            let samples = [p[0], p[1], p[2], luma(*p)];
+            for (c, sample) in samples.into_iter().enumerate() {
                 bins[c][usize::from(sample >> 1)] += 1;
                 low[c + 1] += u32::from(sample == 0);
                 high[c + 1] += u32::from(sample == 255);
@@ -94,32 +115,38 @@ impl Histogram {
             let code = flag(p);
             low[0] += u32::from(code & 1);
             high[0] += u32::from(code >> 1);
-            if let Some(m) = &mut mask {
-                m.push(code)
+            if let Some(counts) = &mut fit {
+                counts.add(i, samples);
+            }
+            if let Some(mask) = &mut mask {
+                mask.push(code);
             }
         }
         Self {
             bins,
             low,
             high,
-            count: (rgb.len() / 3) as u32,
-            mask: mask.filter(|_| low[0] + high[0] > 0).map(Arc::new),
+            count,
+            spatial: fit.map(|counts| {
+                Arc::new(Spatial {
+                    mask: mask.filter(|_| low[0] + high[0] > 0),
+                    plots: counts.finish(),
+                })
+            }),
         }
     }
 
     pub(super) fn bytes(&self) -> usize {
-        std::mem::size_of::<Self>() + self.mask.as_ref().map_or(0, |mask| mask.capacity())
+        std::mem::size_of::<Self>()
+            + self.spatial.as_ref().map_or(0, |s| {
+                std::mem::size_of::<Spatial>()
+                    + s.plots.density.len()
+                    + s.mask.as_ref().map_or(0, Vec::capacity)
+            })
     }
     pub(super) fn draw(ui: &mut Ui, histogram: Option<&Self>, channel: Channel) {
         let (bounds, response) = ui.allocate_exact_size(
-            vec2(
-                ui.available_width(),
-                if ui.ctx().screen_rect().height() < 720. {
-                    78.
-                } else {
-                    112.
-                },
-            ),
+            vec2(ui.available_width(), Mode::Histogram.height(ui)),
             egui::Sense::hover(),
         );
         let r = bounds.expand2(vec2(21., 0.));
@@ -196,8 +223,7 @@ impl Histogram {
     }
 }
 
-// Keep a single warning texture for the active loupe. Only a one-byte map
-// lives with large cached previews. Grid thumbnails never allocate one.
+// Only the active loupe expands the one-byte clipping map to a texture.
 #[derive(Default)]
 pub(super) struct Layer {
     texture: Option<(TextureId, TextureHandle)>,
@@ -210,7 +236,8 @@ impl Layer {
         frame: &TextureHandle,
         histogram: &Histogram,
     ) -> Option<TextureHandle> {
-        let mask = histogram.mask.as_ref()?;
+        let spatial = histogram.spatial.as_ref()?;
+        spatial.mask.as_ref()?;
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(result) => self.texture = Some(result),
@@ -224,11 +251,12 @@ impl Layer {
             return Some(texture.clone());
         }
         let size = frame.size();
-        let mask = Arc::clone(mask);
+        let spatial = Arc::clone(spatial);
         let wake = ctx.clone();
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         std::thread::spawn(move || {
+            let mask = spatial.mask.as_ref().unwrap();
             let mut pixels = ColorImage::new(size, Color32::TRANSPARENT);
             for (p, &code) in pixels.pixels.iter_mut().zip(mask.iter()) {
                 *p = INK[code as usize];
@@ -289,7 +317,7 @@ mod tests {
     fn single_channel_counts_and_luma_do_not_change_rgb_warnings() {
         let h = Histogram::measure(
             &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0],
-            true,
+            Some(5),
         );
         assert_eq!(h.low, [4, 3, 3, 3, 1]);
         assert_eq!(h.high, [4, 2, 2, 2, 1]);
@@ -299,8 +327,18 @@ mod tests {
         for v in 0..=255 {
             assert_eq!(luma([v; 3]), v);
         }
-        assert_eq!(h.bytes(), std::mem::size_of::<Histogram>() + 5);
-        assert_eq!(h.mask.unwrap().as_slice(), &[3, 3, 3, 2, 1]);
+        assert_eq!(
+            h.bytes(),
+            std::mem::size_of::<Histogram>()
+                + std::mem::size_of::<Spatial>()
+                + 5
+                + 4 * 5 * 128
+                + 129 * 129
+        );
+        assert_eq!(
+            h.spatial.as_ref().unwrap().mask.as_deref().unwrap(),
+            &[3, 3, 3, 2, 1]
+        );
         assert_eq!(Channel::Rgb.traces(), 0..3);
         assert_eq!(Channel::Blue.traces(), 2..3);
         assert_eq!(Channel::Luma.traces(), 3..4);
@@ -309,13 +347,16 @@ mod tests {
     #[test]
     fn counts_pixels_once_and_keeps_the_histogram_free_of_warnings() {
         let mut rgb = [0, 0, 5, 10, 255, 255, 255, 0, 8, 1, 254, 3];
-        let h = Histogram::measure(&rgb, true);
+        let h = Histogram::measure(&rgb, Some(2));
         assert_eq!((h.low[0], h.high[0], h.count), (2, 2, 4));
-        assert_eq!(h.mask.unwrap().as_slice(), &[1, 2, 3, 0]);
+        assert_eq!(
+            h.spatial.as_ref().unwrap().mask.as_deref().unwrap(),
+            &[1, 2, 3, 0]
+        );
         assert_eq!(h.bins[0][127], 1);
         assert_eq!(h.bins[1][0], 2);
-        assert!(Histogram::measure(&rgb, false).mask.is_none());
-        assert!(Histogram::measure(&[1, 2, 254], true).mask.is_none());
+        assert!(Histogram::measure(&rgb, None).spatial.is_none());
+        assert!(!Histogram::measure(&[1, 2, 254], Some(1)).has_clipping());
         mark(&mut rgb);
         assert_eq!(rgb, [29, 111, 255, 255, 45, 26, 255, 67, 255, 1, 254, 3]);
     }

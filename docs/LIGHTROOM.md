@@ -153,7 +153,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Grid, loupe, compare, survey | G, E, C, N |
 | Actual pixels, return to Fit | Z, Esc |
 | [Preview settings](#choose-preview-settings) | Ctrl/Cmd + comma |
-| Cycle [histogram channels](#check-colour-and-clipping) in Fit | H |
+| Show the [histogram](#check-colour-and-clipping) and cycle channels | H |
+| Cycle [scopes in Fit](#read-the-waveform-parade-and-vectorscope) | Shift+H |
 | Move between photos | Left and right arrows |
 | Pin or replace a reference, clear it in Library or Cull | Shift+C, Shift+U |
 | Previous or next [burst in Cull](#compare-across-bursts) | `[`, `]` |
@@ -321,16 +322,16 @@ Check the count on **Apply** before saving. **Back** or Escape cancels the revie
 
 Open **☰ → Preview settings…** or press **Ctrl+,** on Windows and Linux or **Cmd+,** on Mac. Use Tab and Shift+Tab to move between controls and Space to select. Choose **Save settings** or press **Ctrl/Cmd + Enter** to remember your choices on this computer. Escape cancels.
 
-- Choose **64 MiB** on a memory-constrained computer, **128 MiB** for the default or **256 MiB** when you often return to the same photos. Each view has its own cache. The meter shows the main workspace’s retained preview pixels, histograms and clipping masks. Full-resolution tiles, temporary renders, driver allocations and disk files are separate.
+- Choose **64 MiB** on a memory-constrained computer, **128 MiB** for the default or **256 MiB** when you often return to the same photos. Each view has its own cache. The meter shows the main workspace’s retained preview pixels, histograms, scope data and clipping masks. Full-resolution tiles, temporary renders, driver allocations and disk files are separate.
 - When a cache fills, Kehpt drops older previews. Dense grids can use smaller thumbnails to keep visible photos together. This has no effect on full-resolution detail or exports.
 - To release the main workspace’s cached previews, check **Clear workspace previews when saving**. Visible photos reload as needed. Your originals, edits, disk thumbnails and resumable deliveries stay in place.
-- Choose a starting histogram channel. **Defaults** selects RGB and 128 MiB. These choices live in your user folder and stay out of project sidecars.
+- Choose a starting scope for Fit. When **Histogram** is selected, choose its starting channel too. **Defaults** selects the RGB histogram and 128 MiB. These choices live in your user folder and stay out of project sidecars.
 
 ## Check colour and clipping
 
-In Fit, press **H** in Library, Cull or Develop to cycle through **RGB**, **Red**, **Green**, **Blue** and **Luma**. The inspector shows the percentage of preview pixels at 0 and 255. Hover for a more precise reading. RGB counts each pixel once per end even if several channels clip. A saturated pixel can count at both ends. Single channels count only that colour. Luma uses Rec. 709 weights on the displayed RGB values. To remember a channel across restarts, save it in [Preview settings](#choose-preview-settings).
+In Library, Cull or Develop, press **H** to return to the histogram. Press **H** again to cycle through **RGB**, **Red**, **Green**, **Blue** and **Luma**. The inspector shows the percentage of preview pixels at 0 and 255. Hover for a more precise reading. RGB counts each pixel once per end even if several channels clip. A saturated pixel can count at both ends. Single channels count only that colour. Luma uses Rec. 709 weights on the displayed RGB values. To remember a channel across restarts, save it in [Preview settings](#choose-preview-settings).
 
-Press **D** to open Develop and **J** to toggle **Clipping**. Warnings check all three RGB channels regardless of the selected histogram.
+Press **D** to open Develop and **J** to toggle **Clipping**. Warnings check all three RGB channels regardless of the selected scope.
 
 | Warning | Meaning |
 | --- | --- |
@@ -342,9 +343,28 @@ Use Fit to spot problem areas. Press **Z** to check at **1:1**, then drag to ins
 
 Warnings pause while viewing the original, comparing frames or using on-photo tools. They never appear in saved edits, JPEGs or proofs.
 
+### Read the waveform, parade and vectorscope
+
+In Fit, open the menu above the graph in the right inspector or press **Shift+H**. For example, to check a portrait against a bright window, start with the waveform to see where the highlights are, then switch to the parade to check the colour of a white shirt.
+
+| Scope | How to read it |
+| --- | --- |
+| Histogram | Shows how often each level occurs across the photo. Press **H** to change channels. |
+| Luma waveform | Read left to right across the photo. Bright areas rise toward 255 and shadows fall toward 0. A bright stripe along the top can reveal where highlights have lost detail. |
+| RGB parade | Each lane repeats the same left-to-right view for one channel. Compare the same position in each lane. A neutral patch has matching levels. |
+| Vectorscope | Greys gather at the centre. The angle shows hue and the distance shows colour strength. R, Y, G, C, B and M mark full red, yellow, green, cyan, blue and magenta. |
+
+Brighter traces indicate more pixels on a logarithmic scale. The three parade lanes share one scale. The scopes measure the active photo’s displayed RGB preview before overlays, including any crop and colour edits. Grid keeps the histogram. At 1:1 the navigator takes the graph’s place. Save the starting scope in [Preview settings](#choose-preview-settings).
+
+### Measure a mask
+
+Open **Develop → Masking** in Fit, select a mask and turn on **Measure selected mask** above the graph. The inspector shows the percentage of the cropped preview covered by the mask and the mean red, green and blue values of those pixels. The histogram and other scopes now describe that area. Press **O** to check the boundary without changing the readings.
+
+Kehpt measures pixels with at least 50% coverage, even at zero adjustment opacity. The readings include the effects of all edits. Inverting the mask changes the area measured. A mask outside the crop can leave no pixels to measure. Switch off the checkbox to see the whole photo again. Measurements run locally and stay out of edits and exports. Use [RGB pins](#compare-rgb-readings) for exact full-resolution samples.
+
 ### Compare RGB readings
 
-In **Develop → Loupe**, press **I** or choose **RGB pins** beneath the histogram. Click up to four points on the photo. For example, pin a white shirt, a face and a dark jacket before adjusting exposure. **Pin centre** places a point at the centre of the visible photo, including after you pan at **1:1**.
+In **Develop → Loupe**, press **I** or choose **RGB pins** beneath the scope. Click up to four points on the photo. For example, pin a white shirt, a face and a dark jacket before adjusting exposure. **Pin centre** places a point at the centre of the visible photo, including after you pan at **1:1**.
 
 Each row shows the first completed reading on the left and the current reading on the right. The numbers are red, green and blue from 0 to 255. Hover over a swatch for its hex value. **Set reference** replaces the left column with the current values. **×** removes a single point and **Clear** removes all of them.
 

@@ -99,6 +99,9 @@ enum Action {
         /// Fit view uses reduced pixels without a final JPEG encoding.
         #[arg(long, value_parser = clap::value_parser!(u32).range(64..=1600))]
         edge: Option<u32>,
+        /// Append the aligned coverage plane to a reduced, unmarked preview.
+        #[arg(long, requires = "edge", conflicts_with = "overlay")]
+        scope_mask: Option<usize>,
         #[command(flatten)]
         inspection: inspection::Options,
     },
@@ -136,14 +139,24 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Detail {
             folder,
             edge,
+            scope_mask,
             inspection,
         } => {
-            let frame = render_pixels(&root(&folder)?, &input()?, edge, inspection.view())?;
+            let (frame, coverage) = render_pixels(
+                &root(&folder)?,
+                &input()?,
+                edge,
+                inspection.view(),
+                scope_mask,
+            )?;
             let mut stream = std::io::stdout().lock();
-            stream.write_all(b"KHP1")?;
+            stream.write_all(if coverage.is_some() { b"KHS1" } else { b"KHP1" })?;
             stream.write_all(&frame.width().to_le_bytes())?;
             stream.write_all(&frame.height().to_le_bytes())?;
             stream.write_all(frame.as_raw())?;
+            if let Some(mask) = coverage {
+                stream.write_all(&mask)?;
+            }
             stream.flush()?;
             Ok(Value::Null)
         }
@@ -295,7 +308,7 @@ fn render_version(
             return Ok(fs::read(path)?);
         }
     }
-    let image = render_pixels(dir, row, edge, overlay)?;
+    let (image, _) = render_pixels(dir, row, edge, overlay, None)?;
     if edge.is_some() {
         return photo::jpeg(&image, 90);
     }
@@ -313,7 +326,8 @@ fn render_pixels(
     row: &Value,
     edge: Option<u32>,
     overlay: Option<inspection::View>,
-) -> Result<image::RgbImage> {
+    scope_mask: Option<usize>,
+) -> Result<(image::RgbImage, Option<Vec<u8>>)> {
     let path = original(dir, row)?;
     let before = stamp(&path)?;
     if edge.is_none() {
@@ -341,21 +355,29 @@ fn render_pixels(
         "Choose a mask to preview"
     );
     let mut image = recipe.repaired(&path, edge)?;
+    let mut coverage = None;
     if let Some(view) = overlay {
         view.render(&mut image, &recipe.masks, &recipe.global)?;
     } else {
-        gradient::apply(&mut image, &recipe.masks, None)?;
+        if let Some(index) = scope_mask {
+            let selection = gradient::apply_with_selection(&mut image, &recipe.masks, index)?;
+            // Match the black-and-white inspector's exact resampling at
+            // tilted edges. Derive coverage before layer opacity and grading.
+            let mask = image::DynamicImage::ImageLuma8(selection).into_rgb8();
+            let mask = crop::finish(mask, recipe.crop, recipe.rotation, recipe.distortion);
+            coverage = Some(mask.pixels().map(|p| p[0]).collect());
+        } else {
+            gradient::apply(&mut image, &recipe.masks, None)?;
+        }
         edit::render(&mut image, &recipe.global, None)?;
     }
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {
         check()?;
     }
-    Ok(crop::finish(
-        image,
-        recipe.crop,
-        recipe.rotation,
-        recipe.distortion,
+    Ok((
+        crop::finish(image, recipe.crop, recipe.rotation, recipe.distortion),
+        coverage,
     ))
 }
 fn initial() -> Value {

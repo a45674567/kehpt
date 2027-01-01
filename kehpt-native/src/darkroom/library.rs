@@ -540,8 +540,21 @@ impl Room {
             if self.detail.enabled && matches!(self.view, View::Loupe | View::Compare) {
                 self.detail_navigator(ui);
             } else {
-                self.pictures
-                    .histogram(ui, i, &self.photos[i]["settings"], self.original_view(i));
+                let mask = if mode == Module::Develop && self.view == View::Loupe && !self.before {
+                    self.local
+                        .scope_mask(i, &self.photos[i]["settings"])
+                        .map(|index| (self.root.as_str(), index))
+                } else {
+                    None
+                };
+                self.pictures.scope(
+                    ui,
+                    i,
+                    &self.photos[i],
+                    self.original_view(i),
+                    self.view == View::Grid,
+                    mask,
+                );
             }
             if mode == Module::Develop {
                 self.clipping_control(ui);

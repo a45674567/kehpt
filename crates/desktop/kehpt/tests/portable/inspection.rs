@@ -77,6 +77,42 @@ fn inspect_edges_in_fit_and_detail_without_changing_the_export() {
         Some(&row),
         false,
     );
+    for opts in [
+        vec!["--scope-mask", "1"],
+        vec!["--scope-mask", "2", "--edge", "160"],
+        vec!["--scope-mask", "1", "--edge", "160", "--overlay", "0"],
+    ] {
+        let mut args = vec!["detail", "photos"];
+        args.extend(opts);
+        invoke(d, &args, Some(&row), false);
+    }
+    for turn in [json!([0, 0]), json!([1, 250, true])] {
+        let mut test = row.clone();
+        test["settings"]["rotation"] = turn;
+        test["settings"]["crop"] = json!([0.08, 0.05, 0.91, 0.95]);
+        for layer in ["0", "1"] {
+            let combined = pixels(
+                d,
+                &test,
+                "detail",
+                &["--edge", "160", "--scope-mask", layer],
+            );
+            let plain = pixels(d, &test, "detail", &["--edge", "160"]);
+            let mask = pixels(
+                d,
+                &test,
+                "detail",
+                &["--edge", "160", "--overlay", layer, "--mask-view", "mask"],
+            );
+            assert_eq!(&combined[..4], b"KHS1");
+            assert_eq!(&combined[4..plain.len()], &plain[4..]);
+            assert_eq!(&combined[4..12], &mask[4..12]);
+            assert!(combined[plain.len()..]
+                .iter()
+                .copied()
+                .eq(mask[12..].iter().step_by(3).copied()));
+        }
+    }
     invoke(d, &["export", "photos", "after.jpg"], Some(&row), true);
     assert_eq!(
         fs::read(d.join("before.jpg")).unwrap(),

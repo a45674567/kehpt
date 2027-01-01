@@ -52,6 +52,8 @@ pub(super) struct Cache {
     aspects: Aspects,
     grid: GridLayout,
     warnings: scopes::Layer,
+    monitor: scopes::Monitor,
+    reader: scopes::Reader,
 }
 struct Render {
     key: ImageKey,
@@ -76,6 +78,8 @@ impl Cache {
         self.ready.clear();
         self.order.clear();
         self.warnings = Default::default();
+        self.monitor = Default::default();
+        self.reader = Default::default();
         self.retained = 0;
     }
 
@@ -203,8 +207,10 @@ impl Cache {
                                 decoded.as_raw().as_slice(),
                             )
                         };
-                        let histogram =
-                            scopes::Histogram::measure(pixels, edge > 400 && overlay.is_none());
+                        let histogram = scopes::Histogram::measure(
+                            pixels,
+                            (edge > 400 && overlay.is_none()).then_some(size[0]),
+                        );
                         let data = egui::ColorImage::from_rgb(size, pixels);
                         Ok((
                             wake.load_texture(
@@ -408,20 +414,58 @@ impl Cache {
             );
         }
     }
-    pub(super) fn histogram(&self, ui: &mut Ui, i: usize, settings: &Value, before: bool) {
+    pub(super) fn scope(
+        &mut self,
+        ui: &mut Ui,
+        i: usize,
+        row: &Value,
+        before: bool,
+        grid: bool,
+        mask: Option<(&str, usize)>,
+    ) {
+        let settings = &row["settings"];
         let current = if before {
             "{}".to_owned()
         } else {
             settings.to_string()
         };
-        let histogram = self
+        let prefs = preview::Preferences::get(ui.ctx());
+        let mode = if grid {
+            scopes::Mode::Histogram
+        } else {
+            prefs.selector(ui)
+        };
+        let tile = self
             .order
             .iter()
             .filter(|k| k.0 == i && k.2 == current && k.3.is_none())
-            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?.1.as_ref())))
+            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
             .max_by_key(|(edge, _)| *edge)
-            .map(|(_, hist)| hist);
-        scopes::Histogram::draw(ui, histogram, preview::Preferences::get(ui.ctx()).channel);
+            .map(|(_, (_, hist))| hist.as_ref());
+        let tile = if let Some((root, index)) = mask.filter(|_| self.reader.control(ui)) {
+            // Keep the controls below the scope still during a slider drag.
+            let reading = ui
+                .scope(|ui| {
+                    ui.set_min_height(
+                        2. * ui.text_style_height(&egui::TextStyle::Body)
+                            + ui.spacing().item_spacing.y,
+                    );
+                    self.reader.show(ui, root, row, index)
+                })
+                .inner;
+            let Some(reading) = reading else {
+                ui.allocate_space(vec2(ui.available_width(), mode.height(ui)));
+                return;
+            };
+            Some(reading)
+        } else {
+            tile
+        };
+        if mode == scopes::Mode::Histogram {
+            scopes::Histogram::draw(ui, tile, prefs.channel);
+        } else {
+            self.monitor.draw(ui, mode, tile);
+        }
     }
 }
 impl Room {
@@ -970,12 +1014,14 @@ mod tests {
         let key = |i| (i, 1600, "{}".to_owned(), None);
         let row = json!({"settings":{}});
         let mut total = 0;
+        let mut costs = vec![];
         for (i, width) in [100, 20, 50].into_iter().enumerate() {
             let len = width * 10;
             let data = egui::ColorImage::new([width, 10], Color32::BLACK);
             let tex = ctx.load_texture("test", data, egui::TextureOptions::LINEAR);
-            let h = scopes::Histogram::measure(&vec![0; len * 3], true);
-            total += 5 * len + std::mem::size_of::<scopes::Histogram>();
+            let h = scopes::Histogram::measure(&vec![0; len * 3], Some(width));
+            costs.push(4 * len + h.bytes());
+            total += costs[i];
             let (tx, rx) = mpsc::channel();
             tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
             cache.live.push(Render { key: key(i), rx });
@@ -983,16 +1029,13 @@ mod tests {
         }
         assert_eq!(cache.usage(), (3, total));
         assert!(cache.fetch(&ctx, "", 0, &row, 1600, false, None).is_some());
-        let remaining = total - (5 * 200 + std::mem::size_of::<scopes::Histogram>());
+        let remaining = total - costs[1];
         cache.trim_to(remaining, 6, 180);
         assert_eq!(cache.usage(), (2, remaining));
         assert_eq!(cache.order, [key(2), key(0)]);
         assert!(!cache.ready.contains_key(&key(1)));
         cache.trim_to(remaining, 1, 180);
-        assert_eq!(
-            cache.usage(),
-            (1, 5000 + std::mem::size_of::<scopes::Histogram>())
-        );
+        assert_eq!(cache.usage(), (1, costs[0]));
         cache.clear_previews();
         assert_eq!(cache.usage(), (0, 0));
         assert!(cache.order.is_empty());

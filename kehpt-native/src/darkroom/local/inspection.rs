@@ -144,6 +144,11 @@ mod tests {
             }
             press(&mut room, egui::Modifiers::NONE);
             assert_eq!(view(&room), None);
+            assert_eq!(
+                room.local.scope_mask(0, &room.photos[0]["settings"]),
+                Some(1)
+            );
+            assert_eq!(room.local.scope_mask(1, &room.photos[0]["settings"]), None);
             press(&mut room, egui::Modifiers::NONE);
             assert_eq!(view(&room), Some(preview));
         }

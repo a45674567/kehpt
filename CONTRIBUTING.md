@@ -34,6 +34,8 @@ cargo test --locked -p kehpt-desktop --all-targets
 cargo test --locked -p kehpt --test portable
 ```
 
+Run `cargo test --locked -p kehpt-desktop -- scopes::` for [scope measurements](docs/LIGHTROOM.md#read-the-waveform-parade-and-vectorscope) and `cargo test --locked -p kehpt --test portable -- inspection::` for alignment of mask coverage and colour previews. To check the desktop and engine together, use the temporary directory described below and run the desktop test executable with `selected_mask_reads_the_edited_half_of_a_real_preview --ignored`.
+
 To check [RGB pins](docs/LIGHTROOM.md#compare-rgb-readings) against a full render, run `cargo test --locked -p kehpt-desktop --bin kehpt-desktop --no-run`. Copy the test executable printed by Cargo and the built `kehpt` engine into the same temporary directory. Run the test executable with `rgb_pins_across_full_renders --ignored`. It generates a two-colour JPEG, changes exposure and framing, checks that Fit and 1:1 agree and verifies that the original stays intact.
 
 With the same pair of executables, run the desktop test executable with `reject_review_survives_reopen --ignored`. This checks [reject review](docs/LIGHTROOM.md#review-rejected-photos) through the desktop save queue. It reopens a synthetic photo with two versions after clearing, undoing and redoing the flags. The test verifies both star ratings and compares the original bytes after each save.

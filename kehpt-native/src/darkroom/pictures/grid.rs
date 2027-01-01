@@ -416,7 +416,7 @@ mod tests {
             assert!(tx
                 .send(Ok((
                     texture,
-                    std::sync::Arc::new(scopes::Histogram::measure(&[0; 18], false))
+                    std::sync::Arc::new(scopes::Histogram::measure(&[0; 18], None))
                 )))
                 .is_ok());
             room.pictures.live.push(Render {

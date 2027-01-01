@@ -161,8 +161,10 @@ impl Room {
             self.clipping = !self.clipping;
             self.detail.peaking = false;
         }
-        if self.module != Module::Deliver && !self.detail.enabled && consume(Key::H) {
-            preview::Preferences::cycle(ctx);
+        if self.module != Module::Deliver
+            && !self.detail.enabled
+            && preview::Preferences::cycle(ctx, self.view == View::Grid)
+        {
             self.hidden = false;
             self.right = true;
             if ctx.screen_rect().width() < 980. {

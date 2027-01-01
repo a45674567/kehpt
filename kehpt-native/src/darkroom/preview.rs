@@ -1,6 +1,6 @@
 //! Per-user display choices. These never enter photo recipes or project archives.
 use super::*;
-use scopes::Channel;
+use scopes::{Channel, Mode};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
 
@@ -34,6 +34,7 @@ impl Budget {
 #[serde(default)]
 pub(super) struct Preferences {
     pub(super) channel: Channel,
+    scope: Mode,
     pub(super) budget: Budget,
 }
 
@@ -74,10 +75,37 @@ impl Preferences {
         tmp.persist(path)?;
         Ok(())
     }
-    pub(super) fn cycle(ctx: &Context) {
+    pub(super) fn selector(mut self, ui: &mut Ui) -> Mode {
+        let previous = self.scope;
+        self.scope.select(ui);
+        if self.scope != previous {
+            self.apply(ui.ctx());
+        }
+        self.scope
+    }
+
+    fn shortcut(&mut self, ctx: &Context, grid: bool) -> bool {
+        if !grid && ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, Key::H)) {
+            self.scope = self.scope.next();
+        } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::H)) {
+            if grid || self.scope == Mode::Histogram {
+                self.channel = self.channel.next();
+            } else {
+                self.scope = Mode::Histogram;
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn cycle(ctx: &Context, grid: bool) -> bool {
         let mut next = Self::get(ctx);
-        next.channel = next.channel.next();
+        if !next.shortcut(ctx, grid) {
+            return false;
+        }
         next.apply(ctx);
+        true
     }
 }
 
@@ -123,15 +151,17 @@ impl Dialog {
         );
         ui.add_space(6.);
         ui.separator();
-        section(ui, "Histogram");
-        ui.horizontal_wrapped(|ui| {
-            for channel in Channel::ALL {
-                if theme::choice(ui, channel.name(), self.draft.channel == channel) {
-                    self.draft.channel = channel;
+        self.draft.scope.select(ui);
+        if self.draft.scope == Mode::Histogram {
+            ui.horizontal_wrapped(|ui| {
+                for channel in Channel::ALL {
+                    if theme::choice(ui, channel.name(), self.draft.channel == channel) {
+                        self.draft.channel = channel;
+                    }
                 }
-            }
-        });
-        theme::note(ui, "Press H to switch channels. Luma shows brightness. Clipping warnings always check all three colour channels.");
+            });
+        }
+        theme::note(ui, "Shift+H switches scopes in Fit. H selects the histogram and cycles channels. Clipping checks all three colour channels.");
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
@@ -165,9 +195,7 @@ impl Room {
             return;
         }
         let enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Enter));
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::H)) {
-            dialog.draft.channel = dialog.draft.channel.next();
-        }
+        dialog.draft.shortcut(ctx, false);
         let usage = self.pictures.usage();
         let top = ((ctx.screen_rect().height() - 440.) / 2.).max(12.);
         let (save, cancel) = egui::CentralPanel::default()
@@ -226,6 +254,7 @@ mod tests {
         for budget in [Budget::High, Budget::Low, Budget::Balanced] {
             let p = Preferences {
                 channel: Channel::Blue,
+                scope: Mode::Parade,
                 budget,
             };
             p.save(&path).unwrap();
@@ -251,6 +280,7 @@ mod tests {
         let active = Preferences {
             budget: Budget::Low,
             channel: Channel::Luma,
+            scope: Mode::Histogram,
         };
         active.apply(&ctx);
         let mut room = Room::default();
@@ -279,6 +309,63 @@ mod tests {
                 assert!(ctx.screen_rect().contains_rect(form));
             });
         });
+    }
+
+    #[test]
+    fn fit_scope_shortcut_restores_the_inspector_and_leaves_grid_and_detail_alone() {
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let mut room = Room {
+            module: Module::Develop,
+            view: View::Loupe,
+            photos: vec![json!({"settings":{"contrast":0.9}})],
+            visible: vec![0],
+            root: "test".into(),
+            hidden: true,
+            right: false,
+            ..Default::default()
+        };
+        let photos = room.photos.clone();
+        let send = |room: &mut Room, modifiers| {
+            let input = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: Key::H,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                }],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| room.shortcuts(ctx));
+            Preferences::get(&ctx)
+        };
+        for expected in [
+            Mode::Waveform,
+            Mode::Parade,
+            Mode::Vector,
+            Mode::Histogram,
+            Mode::Waveform,
+        ] {
+            let prefs = send(&mut room, egui::Modifiers::SHIFT);
+            assert_eq!(prefs.scope, expected);
+            assert_eq!(prefs.channel, Channel::Rgb);
+            assert!(room.right && !room.hidden);
+        }
+        room.detail.enabled = true;
+        assert_eq!(
+            send(&mut room, egui::Modifiers::SHIFT).scope,
+            Mode::Waveform
+        );
+        room.detail.enabled = false;
+        room.view = View::Grid;
+        let grid = send(&mut room, egui::Modifiers::NONE);
+        assert_eq!((grid.scope, grid.channel), (Mode::Waveform, Channel::Red));
+        room.view = View::Compare;
+        let hist = send(&mut room, egui::Modifiers::NONE);
+        assert_eq!((hist.scope, hist.channel), (Mode::Histogram, Channel::Red));
+        assert_eq!(room.photos, photos);
+        assert!(room.pending.is_empty());
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Check brightness and colour](docs/LIGHTROOM.md#read-the-waveform-parade-and-vectorscope) with a luma waveform, RGB parade and vectorscope in the native inspector. Press Shift+H to switch views. [Measure a selected mask](docs/LIGHTROOM.md#measure-a-mask) in Develop to see its coverage, mean RGB and traces.
+
 - [Compare variations](docs/LIGHTROOM.md#compare-variations) after suggesting picks. See why similar shots landed in different groups, switch between originals and edits and rate the candidate on the right.
 
 - [Review Lightroom preset compatibility](docs/LIGHTROOM.md#review-preset-compatibility) before copying a catalog or from Develop. Find skipped settings by name, distinguish profiles and identical copies, and copy a report without photo metadata or slider values.
