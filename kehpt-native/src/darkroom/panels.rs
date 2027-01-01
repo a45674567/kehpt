@@ -20,6 +20,10 @@ impl Room {
             self.conflict_panel(ctx);
             return None;
         }
+        if self.sync.open() {
+            self.sync_panel(ctx);
+            return None;
+        }
         if self.decisions.is_some() {
             self.decisions_panel(ctx);
             return None;

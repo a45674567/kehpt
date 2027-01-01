@@ -75,7 +75,10 @@ impl Room {
         ui.spacing_mut().item_spacing = vec2(5., 5.);
         let mut settings = self.photos[self.active]["settings"].clone();
         ui.add_space(10.);
-        ui.label(RichText::new("Edit").font(theme::bold(16.)));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Edit").font(theme::bold(16.)));
+            self.sync_buttons(ui);
+        });
         ui.horizontal(|ui| {
             for (title, redo) in [("Undo", false), ("Redo", true)] {
                 let available = if redo { &self.redo } else { &self.changes };

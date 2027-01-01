@@ -102,6 +102,7 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Set or clear stars | 1–5, 0 |
 | Red, yellow, green, blue label | 6–9 |
 | Develop, see original | D, backslash |
+| Copy settings, review pasted settings in Develop | Shift+C, Shift+V |
 | Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
 | Hide side panels, lights out, fullscreen | Tab, L, F |
 
@@ -126,6 +127,16 @@ Double-click the area you want to check in **Loupe**, or press **Z** to start at
 Press **C** for **Compare**. In **1:1**, drag either photo to inspect the same relative position on both frames. Each frame keeps its own resolution, so a face may look larger on a higher-resolution camera. Use the arrow keys to keep checking that area through a burst. In Cull, choose **Pin as reference** to keep that frame on the left. Kehpt selects the next available frame on the right and skips the reference as you step through the others.
 
 The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders.
+
+## Sync Develop settings
+
+To carry one edit through a burst, open the finished version in **Develop** and choose **Sync…** beside **Edit**. Check individual versions or choose **Picks** or **All visible**. These choices use the entire filtered list, including results beyond the screen. Kehpt excludes the source version, rejected photos and read-only classic edits.
+
+To start with one destination, choose **Copy** (Shift+C), move to another version and choose **Paste…** (Shift+V). Paste opens the same review with that version checked if eligible. The copy captures the settings at that moment and clears when you open a project.
+
+Click a destination name to compare its current edit with the proposed result. Its checkbox controls whether it will be saved. **Edited only** selects the groups changed on the source. Each checked group replaces **all** its controls. For example, copying Tone with only Shadows adjusted also resets Contrast to the source default. Groups marked **reset** restore defaults. Linear colour includes white balance and highlight roll-off. Masks, spot repairs, skin softening, ratings, flags and keywords stay with each destination.
+
+Check the count on **Apply** before saving. **Back** or Escape cancels the review. During saving, **Stop after this version** or Escape leaves completed saves in place. A conflict or write error stops the queue for review. Use **Edit history** on an individual version to recover its previous adjustments.
 
 ## Check colour and clipping
 

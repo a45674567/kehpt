@@ -19,6 +19,7 @@ mod pictures;
 mod reconnect;
 mod restore;
 mod scopes;
+mod sync;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
@@ -125,6 +126,7 @@ pub(super) struct Room {
     restore: Option<restore::Review>,
     reconnect: Option<reconnect::Review>,
     conflict: Option<conflict::Review>,
+    sync: sync::State,
     local: local::Local,
     colour: colour::Panel,
     assisted: assisted::Assisted,
@@ -310,7 +312,7 @@ impl Room {
         }
     }
     fn ready(&self) -> bool {
-        self.job.is_none() && self.pending.is_empty() && !self.blocked
+        self.job.is_none() && self.pending.is_empty() && !self.blocked && !self.sync.running()
     }
     fn loaded(&mut self, mut info: Value, index: library_index::Index) {
         self.index = index;
@@ -339,6 +341,7 @@ impl Room {
         self.conflict = None;
         self.info = info;
         self.pictures = Default::default();
+        self.sync = Default::default();
         self.detail = Default::default();
         self.active = 0;
         self.reference = None;
@@ -480,6 +483,7 @@ impl Room {
                 },
             }
         }
+        self.advance_sync(ctx);
         if self.job.is_none() && !self.pending.is_empty() && !self.blocked {
             if self
                 .last_change
@@ -568,15 +572,20 @@ impl Room {
         }
     }
     fn dirty(&mut self) {
+        self.dirty_version(self.active);
+    }
+    fn dirty_version(&mut self, i: usize) {
         self.delivery.invalidate();
         self.last_change = Some(Instant::now());
-        if !self.pending.contains(&self.active) {
-            self.pending.push_back(self.active);
+        if !self.pending.contains(&i) {
+            self.pending.push_back(i);
         }
         self.message = "Saving…".into();
     }
     fn adjust(&mut self, next: Value) {
-        let i = self.active;
+        self.adjust_version(self.active, next);
+    }
+    fn adjust_version(&mut self, i: usize, next: Value) {
         if self.photos[i]["legacy"] == true {
             return;
         }
@@ -597,7 +606,7 @@ impl Room {
         self.redo.clear();
         self.photos[i]["settings"] = next;
         self.before = false;
-        self.dirty();
+        self.dirty_version(i);
     }
     fn undo(&mut self, redo: bool) {
         let i = self.active;

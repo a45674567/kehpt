@@ -102,6 +102,17 @@ impl Room {
         {
             self.undo(true)
         }
+        if self.module == Module::Develop {
+            let mods = egui::Modifiers::SHIFT;
+            if ctx.input_mut(|i| i.consume_key(mods, Key::C)) {
+                self.copy_settings();
+                return;
+            }
+            if ctx.input_mut(|i| i.consume_key(mods, Key::V)) {
+                self.review_settings(true);
+                return;
+            }
+        }
         if self.clipping_available() && consume(Key::J) {
             self.clipping = !self.clipping;
         }

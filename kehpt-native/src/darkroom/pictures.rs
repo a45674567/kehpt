@@ -7,6 +7,7 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Placement {
     Grid,
+    Comparison,
     ActiveStrip,
     Loupe(bool),
 }
@@ -14,6 +15,7 @@ impl Placement {
     fn edge(self) -> u32 {
         match self {
             Self::Grid => 300,
+            Self::Comparison => 800,
             Self::ActiveStrip | Self::Loupe(_) => 1600,
         }
     }
@@ -196,7 +198,7 @@ impl Cache {
     ) -> Option<Rect> {
         let mut displayed = None;
         let edge = placement.edge();
-        let detail = matches!(placement, Placement::Loupe(_));
+        let detail = matches!(placement, Placement::Loupe(_) | Placement::Comparison);
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let mut loading = tile.is_none();
@@ -225,6 +227,10 @@ impl Cache {
             None => None,
         };
         let image = image.or_else(|| {
+            // Never show a previous recipe under a new comparison label.
+            if placement == Placement::Comparison {
+                return None;
+            }
             self.order
                 .iter()
                 .rev()
@@ -297,7 +303,7 @@ impl Cache {
                 index,
                 row,
                 rect.shrink(4.),
-                Placement::Grid,
+                Placement::Comparison,
                 false,
                 None,
             );
