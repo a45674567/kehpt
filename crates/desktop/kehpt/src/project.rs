@@ -3,6 +3,7 @@ mod classic;
 pub(crate) mod crop;
 mod decisions;
 mod deliver;
+mod inspection;
 mod linear;
 mod masks;
 mod migrate;
@@ -77,16 +78,16 @@ enum Action {
         /// Fit view uses reduced pixels without a final JPEG encoding.
         #[arg(long, value_parser = clap::value_parser!(u32).range(64..=1600))]
         edge: Option<u32>,
-        #[arg(long)]
-        overlay: Option<usize>,
+        #[command(flatten)]
+        inspection: inspection::Options,
     },
     #[command(hide = true)]
     Preview {
         folder: PathBuf,
         #[arg(long, default_value_t = 1600)]
         edge: u32,
-        #[arg(long)]
-        overlay: Option<usize>,
+        #[command(flatten)]
+        inspection: inspection::Options,
     },
 }
 
@@ -107,9 +108,9 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Detail {
             folder,
             edge,
-            overlay,
+            inspection,
         } => {
-            let frame = render_pixels(&root(&folder)?, &input()?, edge, overlay)?;
+            let frame = render_pixels(&root(&folder)?, &input()?, edge, inspection.view())?;
             let mut stream = std::io::stdout().lock();
             stream.write_all(b"KHP1")?;
             stream.write_all(&frame.width().to_le_bytes())?;
@@ -121,10 +122,16 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Preview {
             folder,
             edge,
-            overlay,
+            inspection,
         } => {
             ensure!((64..=4096).contains(&edge), "Invalid preview size");
-            let bytes = render_version(&root(&folder)?, &input()?, Some(edge), None, overlay)?;
+            let bytes = render_version(
+                &root(&folder)?,
+                &input()?,
+                Some(edge),
+                None,
+                inspection.view(),
+            )?;
             std::io::stdout().write_all(&bytes)?;
             Ok(Value::Null)
         }
@@ -232,7 +239,7 @@ fn render_version(
     row: &Value,
     edge: Option<u32>,
     delivery_edge: Option<u32>,
-    overlay: Option<usize>,
+    overlay: Option<inspection::View>,
 ) -> Result<Vec<u8>> {
     if let Some(n) = edge {
         // Neutral grid cells can use the cached JPEG directly.
@@ -258,7 +265,7 @@ fn render_pixels(
     dir: &Path,
     row: &Value,
     edge: Option<u32>,
-    overlay: Option<usize>,
+    overlay: Option<inspection::View>,
 ) -> Result<image::RgbImage> {
     let path = original(dir, row)?;
     let before = stamp(&path)?;
@@ -283,27 +290,15 @@ fn render_pixels(
     let mut recipe = settings(&row["settings"])?;
     masks::load(dir, &mut recipe.masks)?;
     ensure!(
-        overlay.is_none_or(|i| i < recipe.masks.len()),
+        overlay.is_none_or(|view| view.index < recipe.masks.len()),
         "Choose a mask to preview"
     );
     let mut image = recipe.repaired(&path, edge)?;
-    // Inspect coverage on the same repaired image used for subject selection.
-    let coverage = overlay
-        .map(|i| -> Result<_> {
-            let mut mask = image.clone();
-            gradient::apply(&mut mask, &recipe.masks[i..=i], Some(0))?;
-            Ok(mask)
-        })
-        .transpose()?;
-    gradient::apply(&mut image, &recipe.masks, None)?;
-    edit::render(&mut image, &recipe.global, None)?;
-    if let Some(mask) = coverage {
-        for (p, m) in image.pixels_mut().zip(mask.pixels()) {
-            let alpha = f32::from(m[0]) / 255. * 0.55;
-            for (c, tint) in p.0.iter_mut().zip([255., 44., 92.]) {
-                *c = (f32::from(*c) * (1. - alpha) + tint * alpha).round() as u8;
-            }
-        }
+    if let Some(view) = overlay {
+        view.render(&mut image, &recipe.masks, &recipe.global)?;
+    } else {
+        gradient::apply(&mut image, &recipe.masks, None)?;
+        edit::render(&mut image, &recipe.global, None)?;
     }
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {

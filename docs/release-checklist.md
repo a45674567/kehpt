@@ -163,6 +163,17 @@ Use RGB (220, 209, 194) and (70, 71, 73) for the plain backgrounds. For checks, 
 
 The [Houlihanmartin](https://commons.wikimedia.org/?curid=140856704) (CC BY 3.0), [Zachary McCune](https://commons.wikimedia.org/?curid=121249578) (CC BY-SA 4.0), [Stansfield PL](https://commons.wikimedia.org/?curid=121249485) (CC BY-SA 3.0), [Eva Rinaldi](https://commons.wikimedia.org/?curid=85636326) (CC BY-SA 2.0) and [Ada de Luca](https://commons.wikimedia.org/?curid=98594786) (CC BY-SA 4.0) file pages give credits and licences. A sixth image had no opaque subject sample and was excluded before scoring. No portraits ship with Kehpt.
 
+#### Mask inspection on main
+
+Run `cargo test --locked -p kehpt --bin kehpt project::inspection` for the linear-light blend and overlapping layers across render strips. Run `cargo test --locked -p kehpt --test portable inspection::` for Fit and native resolution, inversion, cropping and byte-identical exports. The desktop tests in `darkroom::local::inspection` exercise the [view picker and shortcuts](LIGHTROOM.md#inspect-mask-edges).
+
+Two local Linux checks measured display accuracy with public photographs.
+
+- **Lightness and compositing.** Use NASA AS11-40-5903 at 1,280 × 1,249 pixels. The JPEG tested had SHA-256 `24bf4ce093822101801f5ba3cad3f84525a5c6a42927b0a29579581c13c691ce`. Select lightness 25–70 with fade 20, exposure +0.5, saturation −20 and opacity 75%. Independently calculate CIE L* from the unedited sRGB pixels and apply a cubic smoothstep to each fade. All 1,598,720 coverage values agreed exactly, including 327,250 partially selected pixels. Blend the edited sRGB pixels against black and white in linear light using the displayed 8-bit coverage. Each background matched the independent calculation across all 4,796,160 channel values.
+- **Saved opacity.** Sample the five portrait alpha channels above at pixel centres on grids with long side 512 and short side rounded to the nearest multiple of 32. Save each grid in a temporary project, reopen it and compare the mask view to independent double-precision bilinear interpolation with clamped borders. Across 4,898,039 pixels, including 70,087 partially selected pixels, the largest difference was one level out of 255. The project preserved all five saved grids byte for byte.
+
+These checks use known selections. Assess automatic subject detection, hair separation and colour spill independently on held-out portraits.
+
 #### Camera profile assessment
 
 Compare the 16-bit RGB input transform before JPEG encoding on a 33 × 33 × 33 RGB grid spanning 0–65535. A local Linux trial used Little CMS 2 with relative colorimetric intent and optimisation disabled as the independent sRGB reference. The two synthetic input profiles used sRGB primaries. For a linear curve, the largest 8-bit channel difference was one level. With a gamma 1.8 test curve, 46 of 107,811 channels differed by two levels. These checks isolate the conversion step. Calibrated camera response, white balance and rendering intent on real scenes remain open.

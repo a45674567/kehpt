@@ -1,5 +1,7 @@
 //! Local edits use oriented coordinates. One complete gesture becomes one
 //! undo step. Cursor paths and the inspection overlay never enter a sidecar.
+mod inspection;
+pub(super) use inspection::Overlay;
 mod luminance;
 mod swatches;
 use super::*;
@@ -39,6 +41,7 @@ pub(super) struct Local {
     pub(super) mask: usize,
     spot: usize,
     overlay: bool,
+    mask_view: inspection::Mode,
     radius: u16,
     size: f64,
     clone_pixels: bool,
@@ -54,6 +57,7 @@ impl Default for Local {
             mask: 0,
             spot: 0,
             overlay: false,
+            mask_view: Default::default(),
             radius: 40,
             size: 0.025,
             clone_pixels: false,
@@ -508,12 +512,13 @@ impl Room {
         let mask = &mut s["gradients"][i];
         let shape = string(mask, "shape").to_owned();
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.local.overlay, "Overlay  O");
+            ui.checkbox(&mut self.local.overlay, "Show mask  O");
             let mut invert = mask["invert"] == true;
             if ui.checkbox(&mut invert, "Invert").changed() {
                 mask["invert"] = json!(invert);
             }
         });
+        self.local.mask_view_picker(ui);
         ui.horizontal_wrapped(|ui| {
             for (tool, title) in [
                 (Tool::Paint, "Paint"),

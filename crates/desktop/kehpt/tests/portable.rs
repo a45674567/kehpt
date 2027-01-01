@@ -11,6 +11,8 @@ mod endpoints;
 mod export_queue;
 #[path = "portable/grading.rs"]
 mod grading;
+#[path = "portable/inspection.rs"]
+mod inspection;
 #[path = "portable/monochrome.rs"]
 mod monochrome;
 #[path = "portable/partial.rs"]

@@ -328,7 +328,7 @@ Kehpt applies white balance, exposure and roll-off in floating point before conv
 
 ## Mask and repair a photo
 
-In **Develop**, choose **Masks**. For a two-point tool, drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to check the pink overlay. It shows coverage before opacity. The markers and overlay never appear in your exports.
+In **Develop**, choose **Masks**. For a two-point tool, drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to show or hide the selected mask. The pink overlay is the default. Press **Shift+O** to [inspect edges against other backgrounds](#inspect-mask-edges).
 
 ![A two-point subject mask in the native Develop workspace](native-masks.jpg)
 
@@ -349,9 +349,24 @@ In **Repair**, select **Heal** to blend colours at the edge or **Clone** to copy
 
 Kehpt saves local edits with the photo version. Preview, full-size JPEG, batch and proof exports apply repairs first, then masks, then global adjustments. Check subject edges at export size because the preview uses fewer pixels. Recheck favourites after changing a mask or repair.
 
+### Inspect mask edges
+
+Select a mask in **Develop → Masks**. Choose a view below **Show mask** or press **Shift+O** to cycle through the four views. **O** switches between your chosen view and the edited photo.
+
+| View | What to look for |
+| --- | --- |
+| **Pink overlay** | Check the overall selection on the edited photo. |
+| **Black and white mask** | White is selected, black is outside and grey shows partial coverage. Look for holes, stray brush strokes and hard transitions. |
+| **Photo on black** | Light halos, pale strands and bright background spill stand out. |
+| **Photo on white** | Check dark fringes and gaps along the outline. |
+
+Start in Fit, then press **Z** to check hair or fabric at **1:1**. Use **Paint** and **Erase** to correct the selection. Press **O** to check the adjustment on the actual photo.
+
+These views show the selection after brush corrections, inversion and any colour or luminance limits. **Opacity** controls the strength of the adjustment, so lowering it leaves the selection visible. The two background previews blend the edited photo in linear light. They can reveal contamination from the original background. They do not remove that colour or change the background in a delivery. Inspection settings stay out of sidecars, undo history and exports.
+
 ### Select a colour range
 
-To adjust the red flowers in a portrait, choose **Develop → Masks → Colour range**, then click a petal. The pink overlay shows the selection. Choose **+ Sample** and click a shaded petal to include that colour too. Press **O** to hide the overlay and adjust Saturation or Exposure.
+To adjust the red flowers in a portrait, choose **Develop → Masks → Colour range**, then click a petal. The current mask view shows the selection. Choose **+ Sample** and click a shaded petal to include that colour too. Press **O** to hide the overlay and adjust Saturation or Exposure.
 
 - Use up to five colours per mask. Click a numbered swatch to replace it, or **×** to remove it when several are present. Hover over a swatch to read the saved RGB values.
 - **Tolerance** sets how closely a pixel must match its nearest swatch for full coverage. Increase it to include similar shades. **Colour fade** softens the transition beyond the tolerance. Both controls use distance in CIELAB (ΔE76), which includes lightness. Zero for both controls selects exact RGB matches.
@@ -361,7 +376,7 @@ The picker reads a 3 × 3 patch at full resolution and chooses a pixel close to 
 
 ### Select a luminance range
 
-To lift the dark parts of a portrait, choose **Develop → Masks → Luminance → Shadows**. Press **O** to hide the pink overlay while adjusting Exposure. A new mask starts at **Midtones** with the overlay on.
+To lift the dark parts of a portrait, choose **Develop → Masks → Luminance → Shadows**. Press **O** to hide the mask while adjusting Exposure. A new mask starts at **Midtones** with the overlay on.
 
 - Drag the upper handle to set **Low** and the lower handle to set **High**, or type the values. The scale runs from black at 0 to white at 100. Tones between the endpoints receive the full adjustment at 100% opacity.
 - **Range fade** softens the transition outside both endpoints. A fade of 10 extends a 35–65 range to 25–75. Set it to zero for a hard cutoff.
@@ -376,7 +391,7 @@ Kehpt measures perceptual lightness (CIE L*) after linear development and repair
 Expand **Automatic masks → Model setup**. Select a trusted ONNX Runtime library for the current session or configure `ORT_DYLIB_PATH`. Choose which models to download. Kehpt verifies the pinned files from Hugging Face. Review the [model terms](../NATIVE.md#automatic-subject-masks-on-main) before using them commercially. Your photos stay on the computer.
 
 - **Select subject** runs BiRefNet Lite. **Select with fine edges** adds ViTMatte.
-- Check the pink overlay, especially on hair, transparent areas and complex backgrounds. Use **Paint** and **Erase** to correct mistakes.
+- [Inspect mask edges](#inspect-mask-edges), especially on hair, transparent areas and complex backgrounds. Use **Paint** and **Erase** to correct mistakes.
 - **Refine selected mask** runs ViTMatte on an existing brush, guided subject or automatic mask. Include clear areas on both sides of the edge. The new selection incorporates earlier brush corrections and retains the adjustments and inversion. Use **Undo** to restore the prior mask.
 - The models work at up to 512 pixels on the long side. **Refine edges with photo detail** uses local image detail when rendering the mask. Check a full-size export before relying on fine details.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Inspect mask edges](docs/LIGHTROOM.md#inspect-mask-edges) in Develop with **Shift+O**. Switch between the pink overlay, a black and white mask and photo previews on black or white. The colour previews now store one byte of coverage per pixel and calculate each mask once.
+
 - [Compare culling targets](docs/LIGHTROOM.md#compare-keep-rates) with a single analysis of a reviewed shoot. See how many extra frames, keepers and saved rejects each target surfaces, then choose a keep rate without changing saved decisions.
 
 - [Review incomplete Lightroom edits](docs/LIGHTROOM.md#check-imported-edits) by version and search for skipped settings. A bad control can now leave independent adjustments intact. Refresh keeps both versions if an incomplete conversion would lose a setting or curve channel.

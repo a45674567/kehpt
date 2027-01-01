@@ -130,7 +130,7 @@ enum Event {
     Tiles(Marks, Vec<(Origin, TextureHandle)>),
     Error(String),
 }
-type Key = (usize, String, Option<usize>);
+type Key = (usize, String, Option<local::Overlay>);
 
 type Tiles = BTreeMap<Origin, TextureHandle>;
 fn paint(ui: &Ui, frame: Rect, ppp: f32, (x, y): Origin, texture: &TextureHandle) {
@@ -250,8 +250,8 @@ impl Pane {
         let (send, requests) = mpsc::channel();
         let (tx, events) = mpsc::channel();
         let mut args = vec!["project".into(), "detail".into(), root.to_owned()];
-        if let Some(n) = key.2 {
-            args.extend(["--overlay".into(), n.to_string()]);
+        if let Some(view) = key.2 {
+            view.arguments(&mut args);
         }
         let wake = ctx.clone();
         std::thread::spawn(move || {
@@ -572,11 +572,15 @@ impl Room {
             row["settings"].clone()
         };
         let overlay = if editing {
-            self.local.overlay(&settings)
+            self.local.inspection(&settings)
         } else {
             None
         };
-        let marks = self.detail_marks();
+        let marks = if overlay.is_some() {
+            Marks::Off
+        } else {
+            self.detail_marks()
+        };
         let pinning = self.pinning();
         let key = (i, settings.to_string(), overlay);
         let ppp = ui.ctx().pixels_per_point();

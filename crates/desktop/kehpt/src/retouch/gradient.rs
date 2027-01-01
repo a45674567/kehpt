@@ -487,6 +487,28 @@ static SRGB: LazyLock<Vec<u8>> = LazyLock::new(|| {
 });
 
 pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize>) -> Result<()> {
+    render(photo, gradients, inspect, None)
+}
+
+/// Capture the selected layer during the same pass as the adjustments.
+/// Like mask-only inspection this shows selection before adjustment opacity.
+pub(crate) fn apply_with_selection(
+    photo: &mut RgbImage,
+    gradients: &[Gradient],
+    index: usize,
+) -> Result<GrayImage> {
+    ensure!(index < gradients.len(), "Select an existing gradient");
+    let mut selection = GrayImage::new(photo.width(), photo.height());
+    render(photo, gradients, None, Some((index, &mut selection)))?;
+    Ok(selection)
+}
+
+fn render(
+    photo: &mut RgbImage,
+    gradients: &[Gradient],
+    inspect: Option<usize>,
+    capture: Option<(usize, &mut GrayImage)>,
+) -> Result<()> {
     ensure!(
         inspect.is_none_or(|i| i < gradients.len()),
         "Select an existing gradient"
@@ -514,58 +536,70 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
         .any(|(i, mask)| mask.colour.is_some() && inspect.is_none_or(|target| i == target));
     let decode = &*LINEAR;
     let encode = &*SRGB;
-    photo
-        .as_mut()
-        .par_chunks_exact_mut(3 * w as usize)
-        .enumerate()
-        .for_each(|(y, row)| {
-            let y = y as f32 + 0.5;
-            // Bound scratch memory even when the source is a wide panorama.
-            const STRIP: usize = 4096;
-            for (chunk, strip) in row.as_chunks_mut::<3>().0.chunks_mut(STRIP).enumerate() {
-                let offset = chunk * STRIP;
-                let light: Vec<_> = if needs_light {
-                    strip.iter().copied().map(lightness).collect()
-                } else {
-                    Vec::new()
-                };
-                let lab = if needs_colour {
-                    strip.iter().copied().map(colour::convert).collect()
-                } else {
-                    Vec::new()
-                };
-                let samples = Samples { light, lab };
-                let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
-                    Some(m) if inspect.is_none_or(|index| index == i) => {
-                        m.scanline(offset, y, strip, &samples)
+    let selected = capture.as_ref().map(|(index, _)| *index);
+    let render_row = |(y, row): (usize, &mut [u8]), mut selection: Option<&mut [u8]>| {
+        let y = y as f32 + 0.5;
+        // Bound scratch memory even when the source is a wide panorama.
+        const STRIP: usize = 4096;
+        for (chunk, strip) in row.as_chunks_mut::<3>().0.chunks_mut(STRIP).enumerate() {
+            let offset = chunk * STRIP;
+            let light: Vec<_> = if needs_light {
+                strip.iter().copied().map(lightness).collect()
+            } else {
+                Vec::new()
+            };
+            let lab = if needs_colour {
+                strip.iter().copied().map(colour::convert).collect()
+            } else {
+                Vec::new()
+            };
+            let samples = Samples { light, lab };
+            let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
+                Some(m) if inspect.is_none_or(|index| index == i) => {
+                    m.scanline(offset, y, strip, &samples)
+                }
+                _ => Vec::new(),
+            });
+            for (x, p) in strip.iter_mut().enumerate() {
+                if let Some(i) = inspect {
+                    p.fill(
+                        (masks[i].weight(offset, x, y, &lines[i], &samples) * 255.).round() as u8,
+                    );
+                    continue;
+                }
+                let mut rgb = p.map(|b| decode[b as usize]);
+                for (i, (m, line)) in masks.iter().zip(&lines).enumerate() {
+                    let weight = m.weight(offset, x, y, line, &samples);
+                    if selected == Some(i) {
+                        if let Some(out) = &mut selection {
+                            out[offset + x] = (weight * 255.).round() as u8;
+                        }
                     }
-                    _ => Vec::new(),
-                });
-                for (x, p) in strip.iter_mut().enumerate() {
-                    if let Some(i) = inspect {
-                        p.fill(
-                            (masks[i].weight(offset, x, y, &lines[i], &samples) * 255.).round()
-                                as u8,
-                        );
+                    let a = weight * m.opacity;
+                    if a == 0. {
                         continue;
                     }
-                    let mut rgb = p.map(|b| decode[b as usize]);
-                    for (m, line) in masks.iter().zip(&lines) {
-                        let a = m.weight(offset, x, y, line, &samples) * m.opacity;
-                        if a == 0. {
-                            continue;
-                        }
-                        for (c, delta) in rgb.iter_mut().zip(m.balance) {
-                            *c *= 1. + delta * a;
-                        }
-                        let gain = 1. + m.gain * a;
-                        let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-                        rgb = rgb.map(|c| (c + (c - luma) * m.saturation * a) * gain);
+                    for (c, delta) in rgb.iter_mut().zip(m.balance) {
+                        *c *= 1. + delta * a;
                     }
-                    *p = rgb.map(|c| encode[(c.clamp(0., 1.) * 65535.).round() as usize]);
+                    let gain = 1. + m.gain * a;
+                    let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+                    rgb = rgb.map(|c| (c + (c - luma) * m.saturation * a) * gain);
                 }
+                *p = rgb.map(|c| encode[(c.clamp(0., 1.) * 65535.).round() as usize]);
             }
-        });
+        }
+    };
+    let rows = photo
+        .as_mut()
+        .par_chunks_exact_mut(3 * w as usize)
+        .enumerate();
+    if let Some((_, selection)) = capture {
+        rows.zip_eq(selection.as_mut().par_chunks_exact_mut(w as usize))
+            .for_each(|(row, out)| render_row(row, Some(out)));
+    } else {
+        rows.for_each(|row| render_row(row, None));
+    }
     Ok(())
 }
 

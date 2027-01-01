@@ -142,8 +142,13 @@ impl Room {
         if consume(Key::K) {
             self.toggle_peaking();
         }
-        if self.module == Module::Develop && consume(Key::O) {
-            self.local.toggle_overlay();
+        if self.module == Module::Develop {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, Key::O)) {
+                self.local
+                    .cycle_mask_view(&self.photos[self.active]["settings"]);
+            } else if consume(Key::O) {
+                self.local.toggle_overlay();
+            }
         }
         if consume(Key::Z) {
             self.toggle_actual_pixels();

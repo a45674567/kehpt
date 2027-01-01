@@ -23,7 +23,7 @@ impl Placement {
     }
 }
 
-type ImageKey = (usize, u32, String, Option<usize>);
+type ImageKey = (usize, u32, String, Option<local::Overlay>);
 type Tile = Result<(TextureHandle, std::sync::Arc<scopes::Histogram>), String>;
 
 fn fit_frame(bytes: &[u8], edge: u32) -> Result<([usize; 2], &[u8]), String> {
@@ -86,7 +86,7 @@ impl Cache {
         row: &Value,
         edge: u32,
         before: bool,
-        overlay: Option<usize>,
+        overlay: Option<local::Overlay>,
     ) -> Option<&Tile> {
         let settings = if before {
             json!({})
@@ -149,8 +149,8 @@ impl Cache {
                 "--edge".into(),
                 edge.to_string(),
             ];
-            if let Some(index) = overlay {
-                args.extend(["--overlay".into(), index.to_string()]);
+            if let Some(view) = overlay {
+                view.arguments(&mut args);
             }
             std::thread::spawn(move || {
                 let result = call(&args, Some(&payload), &progress::Progress::new(&args), None)
@@ -196,7 +196,7 @@ impl Cache {
         rect: Rect,
         placement: Placement,
         original: bool,
-        overlay: Option<usize>,
+        overlay: Option<local::Overlay>,
     ) -> Option<Rect> {
         let mut displayed = None;
         let edge = placement.edge();
@@ -241,7 +241,7 @@ impl Cache {
                 .iter()
                 .rev()
                 .find(|k| {
-                    k.0 == i && k.3.is_none() && (k.1 == edge || placement != Placement::Grid)
+                    k.0 == i && k.3 == overlay && (k.1 == edge || placement != Placement::Grid)
                 })
                 .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
         });
@@ -695,7 +695,7 @@ impl Room {
                     return;
                 }
                 let overlay = if editing {
-                    self.local.overlay(&self.photos[i]["settings"])
+                    self.local.inspection(&self.photos[i]["settings"])
                 } else {
                     None
                 };
