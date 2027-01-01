@@ -17,7 +17,8 @@ pub(super) struct Delivery {
     title: String,
     favourites: String,
     edge: u32,
-    plan: Value,
+    pub(super) plan: Value,
+    pub(super) review: Option<proof_review::Review>,
     generation: u64,
     pub(super) finished: Value,
 }
@@ -26,6 +27,7 @@ impl Delivery {
     pub(super) fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.plan = Value::Null;
+        self.review = None;
     }
     pub(super) fn checked(&mut self, generation: u64, plan: Value) {
         if generation == self.generation {
@@ -85,10 +87,13 @@ impl Delivery {
                         changed = true;
                     }
                 }
-                if !self.favourites.is_empty() {
-                    ui.strong(base(&self.favourites))
-                        .on_hover_text(&self.favourites);
-                }
+                changed |= ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.favourites)
+                            .hint_text("Or paste the saved list path")
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed();
             }
             _ => {
                 if self.mode == Mode::Proof {
@@ -140,17 +145,15 @@ impl Room {
             flag >= 0 && (!self.delivery.picks || flag == 1)
         })
     }
-    fn show_returned(&mut self) {
-        let Some(rows) = self.delivery.plan["returned"].as_array() else {
-            return;
-        };
+    pub(super) fn match_returns(&mut self) -> Option<Vec<usize>> {
+        let rows = self.delivery.plan["returned"].as_array()?;
         let by_key: BTreeMap<_, _> = self
             .photos
             .iter()
             .enumerate()
             .map(|(i, row)| ((string(row, "path"), string(row, "id")), i))
             .collect();
-        let mut client = std::collections::HashSet::new();
+        let mut client = Vec::with_capacity(rows.len());
         for row in rows {
             let found = by_key
                 .get(&(string(row, "path"), string(row, "id")))
@@ -164,11 +167,17 @@ impl Room {
                     "An edit changed on disk. Reload the folder to review the client selection."
                         .into();
                 self.delivery.invalidate();
-                return;
+                return None;
             };
-            client.insert(index);
+            client.push(index);
         }
-        self.client = client;
+        Some(client)
+    }
+    fn show_returned(&mut self) {
+        let Some(client) = self.match_returns() else {
+            return;
+        };
+        self.client = client.into_iter().collect();
         self.source = Source::Client;
         self.query.clear();
         self.min_star = 0;
@@ -178,12 +187,32 @@ impl Room {
         self.view = View::Grid;
         self.before = false;
     }
-    fn start_batch(&mut self, ctx: &Context, write: bool) {
-        let data=(self.delivery.mode!=Mode::Returns).then(||Value::Array(self.batch_indices().map(|i|{
-            let row=&self.photos[i];
-            json!({"path":row["path"],"id":row["id"],"source":row["source"],"revision":row["revision"],"stamp":row["stamp"]})
-        }).collect()));
-        let args = self.delivery.args(&self.root, write);
+    pub(super) fn start_batch(&mut self, ctx: &Context, write: bool, choices: Option<Vec<usize>>) {
+        let mut args = self.delivery.args(&self.root, write);
+        let data = if self.delivery.mode == Mode::Returns {
+            let selected = choices.unwrap_or_else(|| proof_review::approved(&self.delivery.plan));
+            // Bind even a switch back to all current edits to the previous review.
+            if !selected.is_empty()
+                || self.delivery.plan["proofed"].as_u64().unwrap_or_default() > 0
+            {
+                args.push("--proof-choices".into());
+                Some(json!({"review": self.delivery.plan["review"], "proofed": selected}))
+            } else {
+                None
+            }
+        } else {
+            Some(Value::Array(
+                self.batch_indices()
+                    .map(|i| {
+                        let row = &self.photos[i];
+                        json!({
+                            "path":row["path"],"id":row["id"],"source":row["source"],
+                            "revision":row["revision"],"stamp":row["stamp"]
+                        })
+                    })
+                    .collect(),
+            ))
+        };
         let task = if write {
             Task::Deliver
         } else {
@@ -232,7 +261,7 @@ impl Room {
         let returns = self.delivery.mode == Mode::Returns;
         let proof = self.delivery.mode == Mode::Proof;
         let valid = if returns {
-            !self.delivery.favourites.is_empty()
+            !self.delivery.favourites.trim().is_empty()
         } else {
             let count = self.batch_indices().count();
             ui.label(format!("{count} versions   ·   Rejects excluded"));
@@ -293,16 +322,17 @@ impl Room {
                     ui.visuals().warn_fg_color,
                     format!("{changed} of {count} edits changed since proofing."),
                 );
-                ui.collapsing("Review changed versions", |ui| {
-                    for row in d.plan["changed"].as_array().unwrap() {
-                        ui.label(format!(
-                            "{} · {}",
-                            string(row, "path"),
-                            string(row, "version")
-                        ));
-                    }
-                });
-                label = format!("Use current edits for {count}");
+                if ui.button("Compare changed edits…").clicked() {
+                    self.open_proof_review();
+                    return;
+                }
+                let proofed = val(&d.plan, "proofed");
+                if proofed > 0 {
+                    ui.label(format!("{proofed} proofed  ·  {} current", count - proofed));
+                    label = format!("Export {count} reviewed JPEGs");
+                } else {
+                    label = format!("Use current edits for {count}");
+                }
             } else if proof {
                 label = format!("Create {count} proofs");
             } else {
@@ -315,7 +345,7 @@ impl Room {
             ready && valid && !d.output.trim().is_empty(),
             true,
         ) {
-            self.start_batch(ui.ctx(), checked);
+            self.start_batch(ui.ctx(), checked, None);
         }
     }
 }

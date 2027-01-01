@@ -58,6 +58,12 @@ To measure edit backup growth and recovery, run the following check. It saves 40
 cargo test --locked --release -p kehpt --test portable large_selected_edit_recovery -- --ignored --exact --nocapture
 ```
 
+To measure proof review, the following test issues 1,000 proofs from copies of a 32 × 24 JPEG. It changes every edit and places the proof settings at the oldest of ten history entries. It times the check in reverse client order, including CLI startup, and reports the size of the response. Gallery creation, preview rendering and final export are outside the timed interval.
+
+```sh
+cargo test --locked -p kehpt --test portable large_proof_return_review -- --ignored --exact --nocapture
+```
+
 Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).
 
 ```sh

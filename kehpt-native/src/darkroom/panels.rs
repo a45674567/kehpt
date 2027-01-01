@@ -20,6 +20,10 @@ impl Room {
             self.conflict_panel(ctx);
             return None;
         }
+        if self.delivery.review.is_some() {
+            self.proof_review_panel(ctx);
+            return None;
+        }
         if self.sync.open() {
             self.sync_panel(ctx);
             return None;

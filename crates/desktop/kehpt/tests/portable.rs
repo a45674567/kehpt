@@ -897,6 +897,210 @@ fn portable_proofs_keep_versions_private_and_review_changed_edits_after_a_move()
     assert!(!d.join("Moved/.kehpt.db").exists());
 }
 #[test]
+fn changed_returns_mix_verified_proofs_and_current_edits_without_rewriting_versions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let folder = d.join("photos");
+    fs::create_dir(&folder).unwrap();
+    for file in ["A.jpg", "B.jpg", "C.jpg"] {
+        image::RgbImage::from_pixel(64, 48, image::Rgb([73, 92, 118]))
+            .save(folder.join(file))
+            .unwrap();
+    }
+    let open = || {
+        invoke(d, &["open", "photos"], None, true)["photos"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(open().len(), 3);
+    for mut row in open() {
+        row["settings"] = json!({"exposure":0.5});
+        if row["path"] == "A.jpg" {
+            row["snapshots"] = json!({"Proof":{"exposure":0.5}});
+        }
+        invoke(d, &["save", "photos"], Some(&row), true);
+    }
+    let proof = ["deliver", "photos", "Gallery", "--all", "--proof", "Test"];
+    let first = invoke(d, &proof, None, true);
+    let issued = write_batch(d, &proof, None, &first, true);
+    let reply = |files: Value| {
+        fs::write(
+            d.join("list.json"),
+            json!({
+                "gallery_id":issued["gallery"],"favourites":files,
+                "settings":{"exposure":4},"proofed":[0,1]
+            })
+            .to_string(),
+        )
+        .unwrap()
+    };
+    reply(json!([
+        "photo-000002.jpg",
+        "photo-000003.jpg",
+        "photo-000001.jpg"
+    ]));
+    for mut row in open() {
+        if row["path"] == "C.jpg" {
+            continue;
+        }
+        row["settings"] = json!({"exposure":-0.75});
+        invoke(d, &["save", "photos"], Some(&row), true);
+    }
+    // Simulate history rolling off one version while its snapshot survives.
+    let a = folder.join("A.jpg.kehpt.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&a).unwrap()).unwrap();
+    doc["versions"][0]["history"] = json!([]);
+    fs::write(&a, doc.to_string()).unwrap();
+    let before = open();
+    let args = ["deliver", "photos", "Final", "--favourites", "list.json"];
+    let check = invoke(d, &args, None, true);
+    assert_eq!(check["proofed"], 0);
+    assert_eq!(check["changed"][0]["index"], 0);
+    assert!(check["changed"][0]["previous"]["history"].is_number());
+    assert_eq!(check["changed"][1]["index"], 2);
+    assert_eq!(check["changed"][1]["previous"]["snapshot"], "Proof");
+    let mut selected = args.to_vec();
+    selected.push("--proof-choices");
+    let choose = |indices: Value| json!({"review":check["review"],"proofed":indices});
+    for bad in [json!([1]), json!([2, 2]), json!([3])] {
+        invoke(d, &selected, Some(&choose(bad)), false);
+    }
+    let data = choose(json!([2]));
+    let mixed = invoke(d, &selected, Some(&data), true);
+    assert_ne!(mixed["plan"], check["plan"]);
+    assert_eq!(mixed["proofed"], 1);
+    write_batch(d, &selected, Some(&choose(json!([0]))), &mixed, false);
+    write_batch(d, &args, None, &mixed, false);
+    reply(json!([
+        "photo-000001.jpg",
+        "photo-000003.jpg",
+        "photo-000002.jpg"
+    ]));
+    invoke(d, &selected, Some(&data), false);
+    reply(json!([
+        "photo-000002.jpg",
+        "photo-000003.jpg",
+        "photo-000001.jpg"
+    ]));
+    assert!(!d.join("Final").exists());
+    write_batch(d, &selected, Some(&data), &mixed, true);
+    let bytes = |dir: &str, i| fs::read(d.join(format!("{dir}/photo-{i:06}.jpg"))).unwrap();
+    assert_eq!(bytes("Final", 3), bytes("Gallery", 1));
+    assert_eq!(bytes("Final", 2), bytes("Gallery", 3));
+    assert_ne!(bytes("Final", 1), bytes("Gallery", 2));
+    let all = [
+        "deliver",
+        "photos",
+        "Proofed",
+        "--favourites",
+        "list.json",
+        "--as-proofed",
+    ];
+    let verified = invoke(d, &all, None, true);
+    assert_eq!(verified["proofed"], 2);
+    write_batch(d, &all, None, &verified, true);
+    assert_eq!(bytes("Proofed", 1), bytes("Gallery", 2));
+    assert_eq!(open(), before);
+    doc["versions"][0]["snapshots"] = json!({});
+    fs::write(&a, doc.to_string()).unwrap();
+    let fallback = invoke(
+        d,
+        &["deliver", "photos", "New", "--favourites", "list.json"],
+        None,
+        true,
+    );
+    assert!(fallback["changed"][1]["previous"].is_null());
+    invoke(
+        d,
+        &[
+            "deliver",
+            "photos",
+            "New",
+            "--favourites",
+            "list.json",
+            "--as-proofed",
+        ],
+        None,
+        false,
+    );
+    assert!(!d.join("New").exists());
+}
+#[test]
+#[ignore = "Builds a gallery of 1,000 JPEGs and reviews 10,000 historical adjustments"]
+fn large_proof_return_review() {
+    const N: usize = 1000;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let folder = d.join("photos");
+    fs::create_dir(&folder).unwrap();
+    let first = folder.join("0000.jpg");
+    image::RgbImage::from_pixel(32, 24, image::Rgb([105, 112, 123]))
+        .save(&first)
+        .unwrap();
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    row["settings"] = json!({"exposure":-0.5});
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let side = folder.join("0000.jpg.kehpt.json");
+    for i in 1..N {
+        fs::copy(&first, folder.join(format!("{i:04}.jpg"))).unwrap();
+        fs::copy(&side, folder.join(format!("{i:04}.jpg.kehpt.json"))).unwrap();
+    }
+    let args = [
+        "deliver", "photos", "Gallery", "--all", "--proof", "Thousand",
+    ];
+    let plan = invoke(d, &args, None, true);
+    let proof = write_batch(d, &args, None, &plan, true);
+    let mut doc: Value = serde_json::from_slice(&fs::read(side).unwrap()).unwrap();
+    let v = &mut doc["versions"][0];
+    v["history"] = Value::Array(
+        (0..10)
+            .map(|i| {
+                json!({
+                    "name":format!("Step {i}"), "settings":{"exposure":i as f64/10.0 - 0.5}
+                })
+            })
+            .collect(),
+    );
+    v["settings"] = json!({"exposure":0.5});
+    let data = serde_json::to_vec(&doc).unwrap();
+    for i in 0..N {
+        fs::write(folder.join(format!("{i:04}.jpg.kehpt.json")), &data).unwrap();
+    }
+    let favourites: Vec<_> = (1..=N).rev().map(|i| format!("photo-{i:06}.jpg")).collect();
+    fs::write(
+        d.join("list.json"),
+        json!({"gallery_id":proof["gallery"],"favourites":favourites}).to_string(),
+    )
+    .unwrap();
+    let started = std::time::Instant::now();
+    let review = invoke(
+        d,
+        &[
+            "deliver",
+            "photos",
+            "Final",
+            "--favourites",
+            "list.json",
+            "--as-proofed",
+        ],
+        None,
+        true,
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(review["proofed"], N);
+    assert_eq!(review["returned"][0]["path"], "0999.jpg");
+    assert_eq!(review["returned"][N - 1]["path"], "0000.jpg");
+    assert_eq!(review["changed"].as_array().unwrap().len(), N);
+    for row in review["changed"].as_array().unwrap() {
+        assert_eq!(row["previous"], json!({"history":0}));
+    }
+    assert!(!d.join("Final").exists());
+    eprintln!("Verified {N} changed favourites, 10 history entries each, {elapsed:?}, {} bytes of review data",
+        serde_json::to_vec(&review).unwrap().len());
+}
+
+#[test]
 fn failed_or_cancelled_delivery_never_publishes_a_partial_folder() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Compare changed client favourites](docs/LIGHTROOM.md#compare-changed-favourites) and export any mix of verified proof settings and current edits. Project edits stay intact.
 - [Copy, paste and sync Develop settings](docs/LIGHTROOM.md#sync-develop-settings) across selected versions with side-by-side previews. Keep local adjustments and ratings, stop between saves and restore prior settings from History.
 - [Check clipping in Develop](docs/LIGHTROOM.md#check-colour-and-clipping) with **J**. Inspect the RGB preview histogram and switch to **1:1** for exact warnings on the rendered pixels before JPEG compression.
 - [Restore edits for one selected photo](docs/LIGHTROOM.md#restore-missing-or-damaged-edits) without reading every differently sized original. Recovery checks for duplicates and warns when copied backups share a timestamp.

@@ -16,6 +16,7 @@ mod local;
 mod navigation;
 mod panels;
 mod pictures;
+mod proof_review;
 mod reconnect;
 mod restore;
 mod scopes;

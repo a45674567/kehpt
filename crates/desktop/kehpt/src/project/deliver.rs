@@ -21,6 +21,12 @@ pub(super) struct Options {
     /// Render the versions in a returned proof list.
     #[arg(long)]
     favourites: Option<PathBuf>,
+    /// Use the verified proof adjustments for every changed favourite.
+    #[arg(long, requires = "favourites", conflicts_with = "proof_choices")]
+    as_proofed: bool,
+    /// Desktop selection of changed returns, indexed within a checked review.
+    #[arg(long, hide = true, requires = "favourites")]
+    proof_choices: bool,
     /// Limit the long edge in pixels. Proofs default to 2048.
     #[arg(long,value_parser=clap::value_parser!(u32).range(320..=16384))]
     edge: Option<u32>,
@@ -66,6 +72,49 @@ fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
 }
 fn key(row: &Value) -> (&str, &str) {
     (text(&row["path"]), text(&row["id"]))
+}
+
+// The gallery receipt holds a fingerprint, never a recipe supplied by a
+// client. Resolve it against this version only. Return a compact locator so
+// even a large proof review need not send mask data back to the desktop.
+fn issued_settings<'a>(
+    dir: &Path,
+    row: &'a Value,
+    neutral: &'a Value,
+    fingerprint: &Value,
+) -> Result<Option<(Value, &'a Value)>> {
+    let history = row["history"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, h)| (json!({"history":i}), &h["settings"]));
+    let snapshots = row["snapshots"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, v)| (json!({"snapshot":name}), v));
+    for (location, value) in history
+        .chain(snapshots)
+        .chain([(json!({"neutral":true}), neutral)])
+    {
+        let mut candidate = settings(value)?;
+        if *fingerprint == candidate.fingerprint()? {
+            // A missing historic mask disables that alternative only.
+            return Ok(masks::load(dir, &mut candidate.masks)
+                .is_ok()
+                .then_some((location, value)));
+        }
+    }
+    Ok(None)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Choices {
+    review: String,
+    proofed: Vec<usize>,
 }
 
 fn checkpoint(stop: &impl Fn() -> bool) -> Result<()> {
@@ -127,6 +176,16 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     } else {
         None
     };
+    let choices = opt
+        .proof_choices
+        .then(|| serde_json::from_reader::<_, Choices>(std::io::stdin().take(4 << 20)))
+        .transpose()?;
+    let mut chosen = BTreeSet::new();
+    if let Some(selection) = &choices {
+        for &i in &selection.proofed {
+            ensure!(chosen.insert(i), "Duplicate proof choice");
+        }
+    }
     // Keep another Kehpt instance from committing edits between review and publication.
     let _guard = if opt.write { Some(lock(&dir)?) } else { None };
     let folder = open(&dir)?;
@@ -169,7 +228,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let count = pairs.len();
     ensure!(count > 0, "No matching versions to deliver");
     let mut versions = Vec::with_capacity(count);
+    let neutral = json!({});
     let mut review = Vec::new();
+    let mut proofed = Vec::new();
     let mut records = Vec::new();
     for (i, (row, requested)) in pairs.into_iter().enumerate() {
         checkpoint(&stop)?;
@@ -198,17 +259,44 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             gallery.is_none() || requested["source"] == source,
             "The original changed since proofing: {name}"
         );
-        let entry = json!({"path":name,"id":row["id"],"recipe":recipe,"source":source,"revision":row["revision"],"stamp":row["stamp"]});
+        let mut entry = json!({"path":name,"id":row["id"],"recipe":recipe,"source":source,"revision":row["revision"],"stamp":row["stamp"]});
+        if gallery.is_some() {
+            entry["proof_recipe"] = requested["recipe"].clone();
+        }
+        let mut render = &row["settings"];
         if changed {
-            review.push(json!({"path":name,"version":row["name"]}));
+            let previous = issued_settings(&dir, row, &neutral, &requested["recipe"])?;
+            let use_proof = opt.as_proofed || chosen.remove(&i);
+            if use_proof {
+                render = previous.as_ref().with_context(|| format!(
+                    "Proof settings unavailable for {name}. Check history, snapshots and saved masks."
+                ))?.1;
+                proofed.push(i);
+            }
+            review.push(json!({
+                "path":name,"version":row["name"],"id":row["id"],"index":i,
+                "previous":previous.map(|(locator,_)|locator),"proofed":use_proof
+            }));
         }
         records.push(entry);
-        versions.push(row);
+        versions.push((row, render));
     }
-    let plan = hash(&serde_json::to_vec(&(
+    ensure!(chosen.is_empty(), "Select only changed client favourites");
+    let review_id = hash(&serde_json::to_vec(&(
         &dir, &out, &gallery, &opt.proof, edge, &records,
     ))?);
+    if let Some(choices) = choices {
+        ensure!(
+            choices.review == review_id,
+            "The proof review changed. Check the delivery again."
+        );
+    }
+    let plan = hash(&serde_json::to_vec(&(&review_id, &proofed))?);
     let mut report = json!({"plan":plan,"output":out,"count":count,"changed":review,"gallery":gallery,"edge":edge,"written":false});
+    if gallery.is_some() {
+        report["review"] = json!(review_id);
+        report["proofed"] = json!(proofed.len());
+    }
     if !opt.write {
         // Returned names belong to the gallery, never the file system. Give
         // the desktop only verified references to the local versions.
@@ -227,11 +315,12 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut entries = Vec::with_capacity(count);
     let mut issued = BTreeMap::new();
     let mut bytes = 0;
-    for (i, (v, record)) in versions.iter().zip(&records).enumerate() {
+    for (i, ((v, render), record)) in versions.into_iter().zip(&records).enumerate() {
         checkpoint(&stop)?;
         transfer::progress("Rendering JPEGs", i, count, bytes);
-        let mut version = (*v).clone();
-        version["source"] = record["source"].clone();
+        let version = json!({
+            "path":v["path"],"stamp":record["stamp"],"settings":render,"source":record["source"]
+        });
         let data = render_version(&dir, &version, None, edge, None)
             .with_context(|| format!("Could not render {}", text(&v["path"])))?;
         let id = i + 1;

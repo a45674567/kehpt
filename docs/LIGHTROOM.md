@@ -248,9 +248,17 @@ Choose **Deliver** in the same window. **Single** saves the active version. For 
 2. Choose a new folder outside the project. **Check delivery** verifies the selection. Confirm the count to start. You can stop between photos. Kehpt publishes the new folder only after rendering and checking the JPEGs.
 3. Share the proof folder. The client opens `index.html` offline, selects favourites and chooses **Save List**. Proofs have numbered filenames. The private link to original paths and edits stays in `.kehpt/proofs` in your project.
 4. In **Returns**, load the client's list and choose a new destination. Check the delivery. **Show client favourites** lets you inspect the exact versions in the grid without changing any ratings. This selection is available for the current session.
-5. If edits have changed, review the listed versions before approving current edits. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after any further edits. The final JPEGs follow the order of the returned list.
+5. If any favourites changed, choose **Compare changed edits…** to [compare the two edits](#compare-changed-favourites). You can also export all current edits directly. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after further edits. The final JPEGs follow the order of the returned list.
 
-For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks. Add `--all` to include unflagged photos, `--min-stars 4` to set a threshold, `--proof "Gallery title"` to make a gallery or `--favourites FILE` for a returned list. Repeat the same command with `--write --expect PLAN_VALUE` using the plan from the check.
+### Compare changed favourites
+
+Use the left and right arrows to move through changed favourites. Choose **Proofed edit** or **Current edit** for each one. Both previews render from the original. **All verified proofs** switches every available match to its earlier settings. An unavailable proof keeps the current edit and shows a warning. **All current** clears those choices.
+
+Choose **Check choices** to verify the list and destination again, then confirm the counts in **Returns** before exporting. **Back** or Escape discards unconfirmed choices. Changing the destination or JPEG size starts a fresh check with current edits. Export choices never change the project versions or the client's list.
+
+Kehpt verifies the earlier adjustments against the project's private gallery record. It checks this version’s history, named snapshots and the original without adjustments. Keep a named snapshot before sending proofs if you expect more than 40 changes to a version. Missing mask assets can make earlier settings unavailable. The proofed option renders a fresh JPEG at your chosen size, so it can differ from the smaller gallery JPEG.
+
+For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks. Add `--all` to include unflagged photos, `--min-stars 4` to set a threshold, `--proof "Gallery title"` to make a gallery or `--favourites FILE` for a returned list. With `--favourites`, add `--as-proofed` to require verified proof adjustments for every changed favourite. If any are unavailable, this check fails. Repeat the same command with `--write --expect PLAN_VALUE` using the plan from the check.
 
 ## What carries over
 
