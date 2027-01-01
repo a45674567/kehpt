@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 11] = [
+const GROUPS: [&str; 12] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -15,6 +15,7 @@ const GROUPS: [&str; 11] = [
     "Grain",
     "Regions",
     "B&W mix",
+    "Presence",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -29,6 +30,7 @@ fn group(key: &str) -> Option<usize> {
         | "midtone_split" | "highlight_split" => 9,
         "linear" => 3,
         "saturation" | "vibrance" => 4,
+        "texture" | "clarity" => 11,
         "point_curves" => 6,
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => 7,
         "grain" | "grain_size" | "roughness" => 8,
@@ -557,7 +559,7 @@ mod tests {
             &json!({"settings":{
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
-                "hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
+                "texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
         );
@@ -568,6 +570,15 @@ mod tests {
         assert_eq!(
             source.apply(&json!({"look":"warm","bw_blue":15,"hue_red":7}), mix_only),
             json!({"look":"warm","bw_red":-27,"hue_red":7})
+        );
+        let mut presence_only = [false; GROUPS.len()];
+        presence_only[11] = true;
+        assert_eq!(
+            source.apply(
+                &json!({"texture":-40,"clarity":8,"contrast":1.5,"grain":9}),
+                presence_only
+            ),
+            json!({"texture":32,"contrast":1.5,"grain":9})
         );
         groups[6] = false;
         groups[9] = false;
@@ -583,7 +594,7 @@ mod tests {
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30},"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(

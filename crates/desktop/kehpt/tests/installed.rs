@@ -2117,3 +2117,46 @@ fn saved_matte_survives_offline_reopen_without_models() {
     pkg.run(&["develop", "shoot", "out", "--saved-edits"]);
     assert!(fs::read(t.join("out/photo-000001.jpg")).unwrap() == after);
 }
+
+#[test]
+fn presence_matches_across_editor_cli_proof_and_preset() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42"/></r:RDF>"#;
+    fs::write(t.join("detail.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "detail.xmp"]);
+    assert_eq!(preset["skipped"], json!([]));
+    assert_eq!(preset["changes"], json!({"texture":-65,"clarity":42}));
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    let mut frame = server.state();
+    let plain = server.post("/edit/1/download", &frame);
+    for key in ["texture", "clarity"] {
+        assert!(html.contains(&format!(r#"id="{key}" type="range" min="-100" max="100""#)));
+        assert_eq!(frame["defaults"][key], 0);
+        frame["settings"][key] = preset["changes"][key].clone();
+    }
+    let enhanced = server.post("/edit/1/download", &frame);
+    assert!(enhanced != plain);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    pkg.run(&["develop", "shoot", "preset", "--preset", "detail.xmp"]);
+    pkg.run(&[
+        "develop",
+        "shoot",
+        "manual",
+        "--texture",
+        "-65",
+        "--clarity",
+        "42",
+    ]);
+    for name in ["proof", "preset", "manual"] {
+        assert!(
+            fs::read(t.join(name).join("photo-000001.jpg")).unwrap() == enhanced,
+            "{name}"
+        );
+    }
+}

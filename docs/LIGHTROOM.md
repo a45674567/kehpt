@@ -202,6 +202,18 @@ Lightroom stores basic Shadows and Highlights separately from the same names in 
 
 Existing Kehpt versions keep their saved rendering. To bring in newly supported Lightroom settings, [refresh the catalog](#changes-after-the-move) or reapply the preset. Compare with a Lightroom export before delivery because the two renderers use different tone curves.
 
+## Adjust Texture and Clarity
+
+Open **Develop → Presence**. Both controls work on colour and black-and-white versions. Start at zero and try one at a time.
+
+- Raise **Texture** to bring out fabric, feathers or hair. Lower it to soften fine detail across the frame.
+- Raise **Clarity** to separate broader shapes such as folds in clothing or clouds. Lower it for softer transitions.
+- Press **Z** for [1:1](#inspect-focus-at-11) and check skin, noise and edges against a bright sky. Double-click a slider label to reset it. Choose **Presence** in [Sync](#sync-develop-settings) to transfer both values.
+
+Kehpt reads global `Texture`, `Clarity2012` and legacy `Clarity` values from Lightroom Classic, XMP and older presets. If both clarity fields are present, Kehpt uses the newer value unless it is zero and the older one is nonzero. The skipped field appears in the import report.
+
+Kehpt uses its own local contrast filter on rendered RGB pixels. The effect depends on image resolution, so Fit can differ from a full-size export. Check the result against a Lightroom reference before applying a preset across a shoot.
+
 ## Mix black and white
 
 In **Develop**, choose **B&W** or set **Profile** to **B&W**. Open **B&W mix** to adjust how bright each original colour appears in the monochrome image.
@@ -349,7 +361,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |

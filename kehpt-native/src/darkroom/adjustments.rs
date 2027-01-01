@@ -7,7 +7,7 @@ fn fold(ui: &mut Ui, title: &str, nested: bool, body: impl FnOnce(&mut Ui)) {
     let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
         ui.ctx(),
         id,
-        matches!(title, "Light" | "B&W mix" | "Effects"),
+        matches!(title, "Light" | "B&W mix" | "Presence" | "Effects"),
     );
     let (r, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), if nested { 30. } else { 38. }),
@@ -165,6 +165,13 @@ impl Room {
                 ][..],
             ),
             (
+                "Presence",
+                &[
+                    ("texture", "Texture", -100., 100.),
+                    ("clarity", "Clarity", -100., 100.),
+                ][..],
+            ),
+            (
                 "Effects",
                 &[
                     ("vignette", "Vignette", -100., 100.),
@@ -235,13 +242,17 @@ impl Room {
             ui.spacing_mut().item_spacing.y = 0.;
             ui.spacing_mut().interact_size.y = 20.;
             ui.spacing_mut().button_padding = vec2(2., 1.);
-            ui.horizontal(|ui| {
+            let label_id = ui.horizontal(|ui| {
                 let label = ui
                     .add(
                         egui::Label::new(RichText::new(name).size(12.5))
                             .sense(egui::Sense::click()),
                     )
-                    .on_hover_text("Double-click to reset");
+                    .on_hover_text(match key {
+                        "texture" => "Soften or enhance fine detail. Check at 1:1. Double-click to reset.",
+                        "clarity" => "Soften or strengthen contrast across larger shapes. Double-click to reset.",
+                        _ => "Double-click to reset",
+                    });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let w = &mut ui.visuals_mut().widgets.inactive;
                     w.weak_bg_fill = Color32::TRANSPARENT;
@@ -261,13 +272,14 @@ impl Room {
                                 }
                             }),
                     );
-                    changed = number.changed();
+                    changed = number.labelled_by(label.id).changed();
                 });
                 if label.double_clicked() {
                     value = default;
                     changed = true;
                 }
-            });
+                label.id
+            }).inner;
             // Preserve egui's keyboard and pointer handling under the thin custom track.
             let slider = ui
                 .scope(|ui| {
@@ -280,7 +292,7 @@ impl Room {
                             .show_value(false),
                     )
                 })
-                .inner;
+                .inner.labelled_by(label_id);
             changed |= slider.changed();
             if slider.double_clicked() {
                 value = default;
@@ -322,7 +334,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()

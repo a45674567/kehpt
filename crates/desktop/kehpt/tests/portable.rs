@@ -7,6 +7,8 @@ mod endpoints;
 mod monochrome;
 #[path = "portable/pick_check.rs"]
 mod pick_check;
+#[path = "portable/presence.rs"]
+mod presence;
 #[path = "portable/proof_moves.rs"]
 mod proof_moves;
 use rusqlite::Connection;

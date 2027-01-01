@@ -150,7 +150,11 @@ pub(crate) fn translate<'a>(
         changes["point_curves"][channel] = points;
     }
     // Camera Raw sometimes includes both the older and current field.
-    for (old, new) in [("Exposure", "Exposure2012"), ("Contrast", "Contrast2012")] {
+    for (old, new) in [
+        ("Exposure", "Exposure2012"),
+        ("Contrast", "Contrast2012"),
+        ("Clarity", "Clarity2012"),
+    ] {
         if let (Some(&v), Some(&current)) = (fields.get(old), fields.get(new)) {
             let drop = if current.parse::<f64>() == Ok(0.) && v.parse::<f64>() != Ok(0.) {
                 new
@@ -203,6 +207,8 @@ pub(crate) fn translate<'a>(
                 "Whites2012" => "whites",
                 "Blacks2012" => "blacks",
                 "Vibrance" => "vibrance",
+                "Texture" => "texture",
+                "Clarity" | "Clarity2012" => "clarity",
                 "ToneCurve"
                 | "ToneCurvePV2012"
                 | "ToneCurvePV2012Red"
@@ -250,7 +256,7 @@ pub(crate) fn translate<'a>(
             .parse::<f64>()
             .with_context(|| format!("Invalid {key}"))?;
         ensure!(number.is_finite(), "Invalid {key}");
-        if bw.is_some() {
+        if bw.is_some() || matches!(setting, "texture" | "clarity") {
             ensure!(
                 (-100.0..=100.0).contains(&number) && number.fract() == 0.,
                 "Invalid {key}"
@@ -357,5 +363,25 @@ fn grayscale_mix_keeps_explicit_values_separate_from_colour_adjustments() {
     assert_eq!(dormant["changes"]["bw_orange"], 42);
     for invalid in ["NaN", "42.5", "-100.1", "101"] {
         assert!(parse(&sample.replace("-37", invalid)).is_err());
+    }
+}
+
+#[test]
+fn presence_uses_global_settings_and_resolves_legacy_clarity() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:Clarity="-8" c:Clarity2012="+30"><c:Texture>-18</c:Texture>
+        <c:Mask><r:Description c:Texture="96" c:Clarity2012="-90"/></c:Mask>
+        </r:Description></r:RDF>"#
+    );
+    let result = parse(&xml).unwrap();
+    assert_eq!(result["changes"], json!({"texture":-18,"clarity":30}));
+    assert_eq!(result["skipped"], json!(["Clarity", "Mask"]));
+    let old = parse(&xml.replace("+30", "0")).unwrap();
+    assert_eq!(old["changes"]["clarity"], -8);
+    assert_eq!(old["skipped"], json!(["Clarity2012", "Mask"]));
+    for bad in ["NaN", "-101", "100.2", "0.5", ""] {
+        assert!(parse(&xml.replace("-18", bad)).is_err());
+        assert!(parse(&xml.replace("+30", bad)).is_err());
     }
 }

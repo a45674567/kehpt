@@ -48,6 +48,8 @@ fn optional_keys() -> impl Iterator<Item = String> {
         "blacks",
         "whites",
         "vibrance",
+        "texture",
+        "clarity",
         "curve_shadows",
         "curve_highlights",
     ]
@@ -61,12 +63,17 @@ fn optional_keys() -> impl Iterator<Item = String> {
     )
 }
 
-// Only hash the B&W mix while it affects the image. The stored edit
-// keeps its values when switching between colour and monochrome.
+// Preserve proof hashes issued before Presence and the B&W mix.
+// The stored edit keeps its mix when switching to colour.
 pub(crate) fn omit_inactive(settings: &mut Value) {
     endpoints::omit_neutral(settings);
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
+        for key in ["texture", "clarity"] {
+            if values.get(key).and_then(Value::as_f64) == Some(0.) {
+                values.remove(key);
+            }
+        }
         for key in BANDS.map(|band| colour_key("bw", band)) {
             if !mono || values.get(&key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(&key);
@@ -366,19 +373,25 @@ pub fn render(
             });
         }
     }
+    let width = im.width() as usize;
+    kehpt_render::presence::apply(
+        im.as_mut(),
+        width,
+        number(&v["texture"]) as f32,
+        number(&v["clarity"]) as f32,
+    );
     let count = if number(&v["soften"]) > 0. {
         soften_faces(im, number(&v["soften"]))
     } else {
         0
     };
     let controls = CONTROLS.map(|(k, _, _, _)| number(&v[k]) as f32);
-    let w = im.width() as usize;
     let outer = ["curve_shadows", "curve_highlights"].map(|key| number(&v[key]) as f32);
     let splits = SPLITS.map(|key| number(&v[key]) as u8);
-    let mut finish = Finish::with_regions(w, im.height() as usize, controls, outer, splits);
+    let mut finish = Finish::with_regions(width, im.height() as usize, controls, outer, splits);
     let endpoints = endpoints::apply(&mut finish.lut, number(&v["blacks"]), number(&v["whites"]));
     if endpoints || outer != [0.; 2] || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
-        for (i, line) in im.as_mut().chunks_exact_mut(w * 3).enumerate() {
+        for (i, line) in im.as_mut().chunks_exact_mut(width * 3).enumerate() {
             finish.row(i, line);
         }
     }
@@ -453,6 +466,12 @@ pub struct Controls {
     /// LightCraft vibrance for muted colours (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub vibrance: i32,
+    /// Enhance or soften fine detail (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub texture: i32,
+    /// Adjust broader local contrast (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub clarity: i32,
     #[command(flatten, next_help_heading = "B&W mix with --look mono (−100 to 100)")]
     #[serde(flatten)]
     pub monochrome: MonoControls,

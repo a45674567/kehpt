@@ -580,6 +580,8 @@ pub fn review(
                     for (k, name, low, default) in edit::CONTROLS {
                         controls[k] = json!([name, low, default])
                     }
+                    controls["texture"] = json!(["Texture", -100, 0]);
+                    controls["clarity"] = json!(["Clarity", -100, 0]);
                     controls["whites"] = json!(["Whites", -100, 0]);
                     controls["blacks"] = json!(["Blacks", -100, 0]);
                     controls["curve_shadows"] = json!(["Curve shadows", -100, 0]);
@@ -609,6 +611,7 @@ pub fn review(
                                 "highlight_split"
                             ]
                         ],
+                        ["Presence", ["texture", "clarity"]],
                         [
                             "Vignette",
                             ["vignette", "midpoint", "feather", "roundness", "protect"]
