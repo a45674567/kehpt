@@ -196,6 +196,14 @@ fn curve(entry: Entry<'_>) -> Option<Value> {
 }
 
 pub(super) fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<(Value, Option<String>)> {
+    parse(data, frame, Mode::Import)
+}
+
+pub(super) fn parse(
+    data: &str,
+    frame: Option<Frame<'_>>,
+    mode: Mode,
+) -> Result<(Value, Option<String>)> {
     ensure!(data.len() <= 512 * 1024, "Adjustment data too large");
     let mut reader = Reader(data.trim_start_matches('\u{feff}'));
     reader.space()?;
@@ -247,10 +255,7 @@ pub(super) fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<(Value, 
             }
         }
     }
-    Ok((
-        preset::translate(data, fields, curves, frame, Mode::Import)?,
-        name,
-    ))
+    Ok((preset::translate(data, fields, curves, frame, mode)?, name))
 }
 
 #[cfg(test)]

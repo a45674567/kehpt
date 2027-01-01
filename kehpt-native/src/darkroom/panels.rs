@@ -60,6 +60,10 @@ impl Room {
             self.reconnect_panel(ctx);
             return None;
         }
+        if self.preset_review.is_some() {
+            self.preset_review_panel(ctx);
+            return None;
+        }
         if self.preview_settings.is_none()
             && !self.migration.open
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma))

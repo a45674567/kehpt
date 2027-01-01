@@ -52,6 +52,8 @@ enum Action {
     Restore(restore::Options),
     /// Check a closed Lightroom Classic catalog. Use --write for a verified copy.
     Migrate(migrate::Options),
+    /// Report usable, partial and unavailable Lightroom presets without opening photos.
+    PresetReport { folder: PathBuf },
     /// Preserve selected user presets in the project and reload available looks.
     Presets {
         folder: PathBuf,
@@ -119,6 +121,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Reconnect(opts) => reconnect::run(opts),
         Action::Restore(opts) => restore::run(opts),
         Action::Migrate(opts) => migrate::run(opts),
+        Action::PresetReport { folder } => Ok(presets::library(&root(&folder)?, &mut vec![])?.1),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
         Action::Neutral { folder, x, y } => {
@@ -512,9 +515,9 @@ fn open(dir: &Path) -> Result<Value> {
         warnings
             .push("Migration incomplete. Resume the copy before relying on this folder.".into());
     }
-    let presets = presets::library(dir, &mut warnings)?;
+    let (presets, preset_review) = presets::library(dir, &mut warnings)?;
     Ok(
-        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"classic_database":dir.join(".kehpt.db").is_file(),"project":project,"defaults":edit::defaults()}),
+        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"presetReview":preset_review,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"classic_database":dir.join(".kehpt.db").is_file(),"project":project,"defaults":edit::defaults()}),
     )
 }
 

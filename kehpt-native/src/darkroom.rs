@@ -22,6 +22,7 @@ mod panels;
 mod pick_check;
 mod pictures;
 mod pins;
+mod preset_review;
 mod preview;
 mod proof_review;
 mod reconnect;
@@ -171,6 +172,7 @@ pub(super) struct Room {
     blocked: bool,
     pictures: pictures::Cache,
     preview_settings: Option<preview::Dialog>,
+    preset_review: Option<preset_review::Review>,
     detail: detail::Detail,
     zoom: f32,
     before: bool,
@@ -369,6 +371,7 @@ impl Room {
         self.archive = None;
         self.decisions = None;
         self.rejects = None;
+        self.preset_review = None;
         self.import_check = Default::default();
         self.restore = None;
         self.reconnect = None;
@@ -535,6 +538,8 @@ impl Room {
                     }
                     Task::Presets => {
                         self.info["presets"] = value["presets"].clone();
+                        self.info["presetReview"] = value["presetReview"].clone();
+                        self.preset_review = None;
                         self.preset_filter.clear();
                         self.message = "Presets saved in this project".into();
                     }

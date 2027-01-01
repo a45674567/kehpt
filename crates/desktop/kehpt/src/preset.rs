@@ -65,6 +65,8 @@ pub fn parse(xml: &str) -> Result<Value> {
 pub(crate) enum Mode {
     Strict,
     Import,
+    /// Keep skipped field names when no usable adjustment survives.
+    Report,
 }
 
 pub(crate) fn read_xmp(xml: &str, frame: Option<Frame<'_>>, mode: Mode) -> Result<Value> {
@@ -155,7 +157,7 @@ pub(crate) fn translate<'a>(
         changes[panel.key] = match raw {
             "true" | "True" | "1" => Value::Bool(true),
             "false" | "False" | "0" => Value::Bool(false),
-            _ if mode == Mode::Import => {
+            _ if mode != Mode::Strict => {
                 skipped.insert(name);
                 malformed_switches.insert(panel.key);
                 continue;
@@ -196,7 +198,7 @@ pub(crate) fn translate<'a>(
             "ToneCurvePV2012Blue" => "blue",
             _ => "rgb",
         };
-        if mode == Mode::Import && crate::curves::tables(&json!({(channel):points})).is_err() {
+        if mode != Mode::Strict && crate::curves::tables(&json!({(channel):points})).is_err() {
             skipped.insert(field);
             continue;
         }
@@ -332,7 +334,7 @@ pub(crate) fn translate<'a>(
         let converted = scalar(setting, key, value);
         changes[setting] = match mode {
             Mode::Strict => converted?,
-            Mode::Import => {
+            Mode::Import | Mode::Report => {
                 sources.insert(setting.to_owned(), key);
                 converted.unwrap_or(Value::Null)
             }
@@ -357,7 +359,7 @@ pub(crate) fn translate<'a>(
         }
     }
     ensure!(
-        frame.is_some() || changes != json!({}),
+        mode == Mode::Report || frame.is_some() || changes != json!({}),
         "No supported global Camera Raw adjustments"
     );
     if let Some(v) = framing.rotation {

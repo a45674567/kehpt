@@ -278,6 +278,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     presets.extend(custom.iter().cloned());
     presets.sort();
     presets.dedup();
+    let mut preset_review = presets::Review::default();
     let mut extra = vec![];
     let mut bytes = 0u64;
     for dir in &presets {
@@ -298,6 +299,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             let dst = meta.join(sub).join(&digest).join(p.strip_prefix(&base)?);
             extra.push((p, dst, digest));
         }
+    }
+    // Match the order used on reopen, so identical presets in separate
+    // source folders have a stable primary name. Leave the copy plan intact.
+    let mut review_inputs = extra.iter().collect::<Vec<_>>();
+    review_inputs.sort_by(|a, b| a.1.cmp(&b.1));
+    for (source, target, digest) in review_inputs {
+        check_stop()?;
+        preset_review.inspect(source, target, Some(digest))?;
     }
     let mut missing = vec![];
     let mut unsupported = vec![];
@@ -449,6 +458,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     let mut record = record::prepare(details, &missing)?;
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
+    report["presetReview"] = preset_review.finish().1;
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
     if continuing {

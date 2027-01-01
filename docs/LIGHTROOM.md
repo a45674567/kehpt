@@ -9,7 +9,7 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 **Moving from Lightroom Classic?**
 
 1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
-2. Keep installed presets selected to take them with you. Choose **Add preset folder…** once for each extra folder. Untick any folder you want to skip. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
+2. Keep installed presets selected to take them with you. Choose **Add preset folder…** once for each extra folder. Untick any folder you want to skip. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. Choose [Review presets](#review-preset-compatibility) to look for missing controls before copying. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
 3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
 4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you need to stop, [resume the copy](#resume-a-lightroom-copy) later.
 5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
@@ -206,6 +206,31 @@ Search by title, group or filename. For example, `weddings "first dance"` finds 
 Kehpt reads Adobe’s default-language XMP name and group when available. For legacy presets it uses the saved title, then the internal name, then the filename without its extension. It reads the data without executing scripts. Comments, names and nested mask settings cannot change the global sliders.
 
 For a **Partial** preset, try it on one version before [syncing](#sync-develop-settings). If one colour curve has an incomplete pair of points, Kehpt skips that channel and keeps the other usable adjustments. Existing photos keep their saved edits. Reapply the preset to a new version to compare the result.
+
+### Review preset compatibility
+
+Choose **Review presets…** after **Check migration**, or in **Develop → Presets** after opening a project. The migration report describes the selected source folders. Develop shows the current library, which can include earlier copies retained during a refresh. A plain photo folder also includes installed presets.
+
+1. Choose **Only issues** to focus on partial and unavailable presets. Search by name, filename, group or setting. For example, `CameraProfile` finds presets that reference a camera profile. Quotes keep a phrase together.
+2. Select a result to see the Lightroom fields Kehpt skipped and the corresponding list of usable Kehpt controls. **Back** or Escape returns to the migration or the photo without applying a preset.
+3. For a partial conversion, try the preset on a separate version and compare it with a Lightroom export. Even a **Usable** preset can render differently in Kehpt.
+
+| Result | What happens |
+| --- | --- |
+| Usable | Kehpt can apply the mapped controls. No skipped field was reported. |
+| Partial | Develop offers the usable controls and leaves out the listed Lightroom fields. |
+| Unsupported | The file contains no usable global adjustments. This includes presets with only local masks. |
+| Invalid, unreadable or too large | Check the original in Lightroom and export a fresh UTF-8 Develop preset if possible. Kehpt reads presets up to 512 KiB. |
+| Duplicate | The contents match another usable preset. Develop offers one copy. |
+| Profile | Migration preserves DCP, ICC, ICM and CUBE files separately. This check does not validate their colour rendering. |
+
+**Copy full report** copies all entries as JSON, including those hidden by the filter. The report includes names, groups, filenames and control names. Check these for private information before sharing. It omits source paths, slider values, photo metadata and profile data. The complete migration plan contains additional private details and should stay with the project.
+
+To inspect the current library without loading photos, run `kehpt project preset-report "My Shoot"`. The same `kehpt.preset-review/1` report appears under `presetReview` in the project open, migration and preset import results. `counts` omits zero totals. `failedFolders` counts folders that could not be scanned. A report with failed folders is incomplete.
+
+#### Version 1 examples
+
+In a test project's `.kehpt/presets/Practice` folder, place [Daylight.xmp](examples/presets-v1/Daylight.xmp) and [Evening.lrtemplate](examples/presets-v1/Evening.lrtemplate). In a project without other presets the result matches [review.json](examples/presets-v1/review.json). Daylight keeps exposure +0.25 and texture +16 but skips the studio camera profile. Evening maps exposure −0.5 and vibrance +12. These examples use synthetic settings.
 
 ## Crop a photo
 

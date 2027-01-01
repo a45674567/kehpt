@@ -130,87 +130,8 @@ pub fn apply_xmp(v: &mut Value, path: &Path, original: &Path) {
         Err(error) => apply_result(v, Err(error)),
     }
 }
-pub fn library(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Value>> {
-    let mut folders = vec![within(dir, &dir.join(".kehpt/presets"))?];
-    // A migrated project travels with the exact preset versions chosen during copy.
-    if !dir.join(".kehpt/project.json").is_file() {
-        folders.extend(locations(None)?);
-    }
-    let mut out = vec![];
-    let mut seen = BTreeSet::new();
-    for folder in folders.into_iter().filter(|p| p.is_dir()) {
-        let paths = match walk(&folder) {
-            Ok(files) => files,
-            Err(err) => {
-                warnings.push(format!(
-                    "Cannot read presets in {}: {err}",
-                    folder.display()
-                ));
-                continue;
-            }
-        };
-        for path in paths {
-            if !matches!(photo::ext(&path).as_str(), "xmp" | "lrtemplate") {
-                continue;
-            }
-            if path.metadata()?.len() > 512 * 1024 {
-                warnings.push(format!("Large preset skipped: {}", file_name(&path)?));
-                continue;
-            }
-            let Ok(s) = fs::read_to_string(&path) else {
-                warnings.push(format!("Unreadable preset: {}", file_name(&path)?));
-                continue;
-            };
-            if !seen.insert(hash(s.as_bytes())) {
-                continue;
-            }
-            let mut name = path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            let mut group = path
-                .parent()
-                .and_then(Path::file_name)
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            if group.len() == 64 && group.bytes().all(|b| b.is_ascii_hexdigit()) {
-                group = "User Presets".to_owned();
-            }
-            let mut v = json!({});
-            if is_xml(&s) {
-                if let Ok(doc) = xmp::document(&s) {
-                    xmp::preset_labels(&doc, &mut name, &mut group);
-                    apply_result(&mut v, preset::from_document(&doc, None, Mode::Import));
-                }
-            } else if let Ok((result, label)) = legacy::translate(&s, None) {
-                if let Some(title) = label {
-                    name = title;
-                }
-                apply_result(&mut v, Ok(result));
-            }
-            v["name"] = json!(name);
-            v["group"] = json!(group);
-            // Preserve the familiar search term even if the embedded
-            // Lightroom name differs. Never send the full source path.
-            v["filename"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
-            if v["settings"].is_object() {
-                out.push(v)
-            } else {
-                warnings.push(format!("Preset needs review: {name}"))
-            }
-        }
-    }
-    out.sort_by(|a, b| {
-        (text(&a["group"]), text(&a["name"]), text(&a["filename"])).cmp(&(
-            text(&b["group"]),
-            text(&b["name"]),
-            text(&b["filename"]),
-        ))
-    });
-    Ok(out)
-}
+mod review;
+pub(super) use review::{library, Review};
 
 pub fn install(dir: &Path, files: Vec<PathBuf>) -> Result<Value> {
     let mut targets = Vec::new();
@@ -237,5 +158,6 @@ pub fn install(dir: &Path, files: Vec<PathBuf>) -> Result<Value> {
         copy_verified(&source, &within(dir, &dest)?, &h)?;
     }
     let mut warnings = vec![];
-    Ok(json!({"presets":library(dir,&mut warnings)?,"warnings":warnings}))
+    let (presets, review) = library(dir, &mut warnings)?;
+    Ok(json!({"presets":presets,"presetReview":review,"warnings":warnings}))
 }

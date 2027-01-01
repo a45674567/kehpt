@@ -436,6 +436,7 @@ impl Room {
         }
         if self.drawer == Drawer::Presets {
             section(ui, "Presets");
+            preset_review::button(ui, &self.info["presetReview"], &mut self.preset_review);
             if theme::action(ui, "Import presets…", self.ready(), false) {
                 if let Some(paths) = rfd::FileDialog::new()
                     .add_filter("Lightroom presets", &["xmp", "lrtemplate"])

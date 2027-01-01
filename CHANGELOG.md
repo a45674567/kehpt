@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review Lightroom preset compatibility](docs/LIGHTROOM.md#review-preset-compatibility) before copying a catalog or from Develop. Find skipped settings by name, distinguish profiles and identical copies, and copy a report without photo metadata or slider values.
+
 - [Set preview memory](docs/LIGHTROOM.md#choose-preview-settings) and clear cached previews without changing any files in a project. Dense contact sheets adapt thumbnail size to the budget. Press **H** in Fit to inspect individual colour channels or luma.
 
 - [Correct barrel and pincushion distortion](docs/LIGHTROOM.md#correct-lens-distortion) in Develop with a live grid. Sync just the correction across photos while keeping individual crops and repairs.

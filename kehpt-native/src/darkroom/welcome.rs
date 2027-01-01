@@ -282,7 +282,7 @@ impl Room {
                     ui.add_space(6.);
                     ui.separator();
                     ui.add_enabled_ui(ready,|ui|{
-                        action=self.migration.configure(ui).or_else(||self.migration.report(ui));
+                        action=self.migration.configure(ui).or_else(||self.migration.report(ui, &mut self.preset_review));
                     });
                 });
             });
@@ -403,7 +403,11 @@ impl Migration {
                 .as_array()
                 .is_some_and(Vec::is_empty)
     }
-    fn report(&self, ui: &mut Ui) -> Option<(Task, Vec<String>)> {
+    fn report(
+        &self,
+        ui: &mut Ui,
+        review: &mut Option<preset_review::Review>,
+    ) -> Option<(Task, Vec<String>)> {
         let p = &self.plan;
         if p["plan"].is_string() {
             ui.separator();
@@ -413,6 +417,7 @@ impl Migration {
                 p["files"], p["virtualCopies"]
             ));
             ui.label(format!("{} collections    {} stacks    {} rated    {} presets and profiles    {} companion files",p["collections"],p["stacks"],p["rated"],p["presets"],p["companions"]));
+            preset_review::button(ui, &p["presetReview"], review);
             if self.resume || self.refresh {
                 ui.label(format!(
                     "{} of {} originals already verified in this project",

@@ -1,0 +1,15 @@
+{
+  "format": "kehpt.preset-review/1",
+  "counts": { "available": 1, "partial": 1 },
+  "failedFolders": 0,
+  "items": [
+    {
+      "filename": "Daylight.xmp", "group": "Practice", "name": "Daylight",
+      "status": "partial", "mapped": ["exposure", "texture"], "skipped": ["CameraProfile"]
+    },
+    {
+      "filename": "Evening.lrtemplate", "group": "Practice", "name": "Evening",
+      "status": "available", "mapped": ["exposure", "vibrance"], "skipped": []
+    }
+  ]
+}
