@@ -37,6 +37,10 @@ struct Cancel {
 impl Cancel {
     fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
         let (variable, help) = match command {
+            "library-scan" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop scanning and keep the last saved catalogue",
+            ),
             "check-move" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file without changing links",
@@ -112,6 +116,7 @@ pub struct Progress {
     state: Arc<Mutex<Update>>,
     started: Instant,
     title: &'static str,
+    byte_label: &'static str,
     mounted: bool,
     cancel: Option<Arc<Mutex<Cancel>>>,
 }
@@ -201,6 +206,8 @@ impl Progress {
         let command = if check && (command == "relink" || (command == "library" && sub == "relink"))
         {
             "check-move"
+        } else if command == "library" && sub == "scan" {
+            "library-scan"
         } else if command == "project" && sub == "migrate" {
             "migration"
         } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
@@ -223,6 +230,11 @@ impl Progress {
             state: Default::default(),
             started: Instant::now(),
             title,
+            byte_label: if command == "library-scan" {
+                "read"
+            } else {
+                "verified"
+            },
             mounted: matches!(
                 command,
                 "import"
@@ -231,6 +243,7 @@ impl Progress {
                     | "relink"
                     | "verify"
                     | "library"
+                    | "library-scan"
                     | "migration"
                     | "delivery"
                     | "reopen"
@@ -351,7 +364,12 @@ impl Progress {
                     if !update.stage.is_empty() && self.title != update.stage {
                         ui.colored_label(sub(ui), &update.stage);
                     }
-                    if !update.stopped && update.stage != "Saving verification report" {
+                    if !update.stopped
+                        && !matches!(
+                            update.stage.as_str(),
+                            "Saving verification report" | "Saving catalogue"
+                        )
+                    {
                         self.stop_button(ui);
                     }
                 });
@@ -379,8 +397,9 @@ impl Progress {
                     if update.bytes > 0 {
                         ui.label(
                             egui::RichText::new(format!(
-                                "{:.1} MB verified",
-                                update.bytes as f64 / 1_000_000.
+                                "{:.1} MB {}",
+                                update.bytes as f64 / 1_000_000.,
+                                self.byte_label
                             ))
                             .size(13.)
                             .color(sub(ui)),
@@ -427,6 +446,27 @@ mod tests {
             let checking = Progress::new(&args);
             assert!(checking.mounted && checking.cancel.is_some());
             assert_eq!(checking.title, "Checking new location");
+        }
+    }
+
+    #[test]
+    fn only_library_scans_and_move_checks_accept_stop() {
+        let scan = Progress::new(&["library".into(), "scan".into(), "/photos".into()]);
+        assert!(scan.mounted);
+        assert_eq!(scan.byte_label, "read");
+        assert_eq!(
+            scan.cancel.unwrap().lock().unwrap().variable,
+            "KEHPT_IMPORT_CANCEL"
+        );
+        for sub in [
+            "browse",
+            "faces",
+            "index-videos",
+            "index-photos",
+            "transcribe",
+        ] {
+            let job = Progress::new(&["library".into(), sub.into()]);
+            assert!(job.cancel.is_none());
         }
     }
 

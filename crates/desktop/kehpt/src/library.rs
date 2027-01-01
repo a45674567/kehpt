@@ -1,6 +1,7 @@
 //! Offline catalog. Asset IDs remain stable across scans, even after disconnects.
 mod evaluation;
 mod saved;
+mod scan;
 use crate::{models, photo::*, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, params_from_iter, Connection, TransactionBehavior::Immediate};
@@ -8,7 +9,6 @@ pub(crate) use saved::{bind_reference, bins, forget, load_search, reference_key,
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -176,282 +176,6 @@ pub struct Find {
 }
 pub fn media(s: &str) -> bool {
     crate::video::supported(s) || matches!(s, "mp3" | "wav" | "ogg" | "m4a" | "flac")
-}
-fn probe(p: &Path, places: bool) -> Result<(Value, Option<(f64, f64)>)> {
-    let data=crate::video::ffprobe()?.args(["-v","error","-protocol_whitelist","file","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt,field_order,display_aspect_ratio,avg_frame_rate,sample_rate:stream_tags=timecode:format=bit_rate,duration:format_tags=timecode,location,com.apple.quicktime.location.ISO6709,com.apple.quicktime.model,creation_time","-of","json"]).arg(p).output()?;
-    let v: Value = serde_json::from_slice(&data.stdout)?;
-    let mut info = json!({});
-    for item in v["streams"].as_array().context("No streams")? {
-        if item["codec_type"] == "video" {
-            info["Video"] = item["codec_name"].clone();
-            info["Dimensions"] = json!(format!("{} × {}", item["width"], item["height"]));
-            info["Pixel format"] = item["pix_fmt"].clone();
-            if let Some(aspect) = item["display_aspect_ratio"]
-                .as_str()
-                .filter(|v| *v != "0:1" && *v != "N/A")
-            {
-                info["Display aspect ratio"] = json!(aspect);
-            }
-            if let Some(order) = item["field_order"].as_str() {
-                info["Field order"] = json!(match order {
-                    "tt" | "bt" => "Interlaced · top field first",
-                    "bb" | "tb" => "Interlaced · bottom field first",
-                    "progressive" => "Progressive",
-                    _ => "Unknown",
-                });
-            }
-            info["Frame rate"] = item["avg_frame_rate"].clone();
-        } else if item["codec_type"] == "audio" {
-            info["Audio"] = item["codec_name"].clone();
-            info["Sample rate"] = item["sample_rate"].clone();
-        }
-        if item["tags"]["timecode"].is_string() {
-            info["Timecode"] = item["tags"]["timecode"].clone();
-        }
-    }
-    if v["format"]["tags"]["timecode"].is_string() {
-        info["Timecode"] = v["format"]["tags"]["timecode"].clone();
-    }
-    if let Ok(s) = text(&v["format"]["duration"]).parse::<f64>() {
-        info["Duration"] = json!(format!("{s:.2} s"))
-    }
-    if let Ok(b) = text(&v["format"]["bit_rate"]).parse::<u64>() {
-        info["Bitrate"] = json!(format!("{} kbps", b / 1000))
-    }
-    let tags = &v["format"]["tags"];
-    for (tag, key) in [
-        ("com.apple.quicktime.model", "Camera"),
-        ("creation_time", "Captured"),
-    ] {
-        if tags[tag].is_string() {
-            info[key] = tags[tag].clone();
-        }
-    }
-    let gps = if places {
-        ["com.apple.quicktime.location.ISO6709", "location"]
-            .iter()
-            .find_map(|key| crate::places::quicktime(text(&tags[*key])))
-    } else {
-        None
-    };
-    Ok((info, gps))
-}
-fn store_details(
-    db: &Connection,
-    id: i64,
-    places: bool,
-    info: &Value,
-    gps: Option<(f64, f64)>,
-) -> Result<()> {
-    let (lat, lon) = gps.unzip();
-    let place = gps.map(|(lat, lon)| crate::places::key(lat, lon));
-    db.execute("INSERT OR REPLACE INTO asset_details(asset,preview,details,opted_in,place,latitude,longitude)
-        SELECT id,preview,?,?,?,?,? FROM assets WHERE id=?",params![info.to_string(),places,place,lat,lon,id])?;
-    Ok(())
-}
-fn captions(p: &Path) -> Result<String> {
-    for e in ["srt", "vtt", "SRT", "VTT"] {
-        let path = p.with_extension(e);
-        if path.is_file() && !path.is_symlink() {
-            let mut bytes = vec![];
-            fs::File::open(path)?
-                .take(2 * 1024 * 1024)
-                .read_to_end(&mut bytes)?;
-            return Ok(String::from_utf8_lossy(&bytes)
-                .trim_start_matches('\u{feff}')
-                .lines()
-                .map(str::trim)
-                .filter(|s| {
-                    !s.is_empty()
-                        && !s.contains("-->")
-                        && *s != "WEBVTT"
-                        && s.parse::<u64>().is_err()
-                })
-                .collect::<Vec<_>>()
-                .join(" "));
-        }
-    }
-    Ok(String::new())
-}
-fn scan(
-    db: &mut Connection,
-    dir: &Path,
-    src: &Path,
-    name: &str,
-    depth: &str,
-    places: bool,
-) -> Result<Value> {
-    transfer::separate(src, dir)?;
-    ensure!(!name.trim().is_empty(), "Set a drive name");
-    let tx = db.transaction_with_behavior(Immediate)?;
-    tx.execute(
-        "INSERT OR IGNORE INTO drives(name,root) VALUES(?,?)",
-        params![name, utf(src)?],
-    )?;
-    let drive: i64 = tx
-        .query_row(
-            "SELECT id FROM drives WHERE name=? AND root=?",
-            params![name, utf(src)?],
-            |r| r.get(0),
-        )
-        .context("Drive name or path is already in use")?;
-    // Turning Places off also removes locations for missing files on this drive.
-    tx.execute("DELETE FROM asset_details WHERE asset IN (SELECT id FROM assets WHERE drive=?) AND (opted_in<>? OR ?='metadata')",params![drive,places,depth])?;
-    tx.execute("UPDATE assets SET present=0 WHERE drive=?", [drive])?;
-    let (mut total, mut cached, mut unavailable) = (0, 0, 0);
-    let deep = depth == "deep";
-    transfer::progress("Finding files", 0, 0, 0);
-    let paths = walk(src)?;
-    let count = paths.len();
-    let stage = if deep {
-        "Checking files and building previews"
-    } else {
-        "Indexing files"
-    };
-    transfer::progress(stage, 0, count, 0);
-    for path in paths {
-        let rel = utf(path.strip_prefix(src)?)?.replace(std::path::MAIN_SEPARATOR, "/");
-        let (size, t) = stamp(&path)?;
-        let old = rows(
-            &tx,
-            "SELECT a.*,p.asset AS has_details FROM assets a LEFT JOIN asset_details p ON p.asset=a.id AND p.preview IS a.preview WHERE a.drive=? AND a.path=?",
-            params![drive, rel],
-        )?
-        .pop()
-        .unwrap_or_default();
-        // A replacement may preserve both size and modification time.
-        let hash = if deep { Some(digest(&path)?) } else { None };
-        let same = old["size"] == size
-            && old["mtime"] == t
-            && (!deep || old["digest"].as_str() == hash.as_deref());
-        let av = deep && media(&ext(&path));
-        let capture = depth != "metadata" && photo(&path);
-        total += 1;
-        let mut metadata = None;
-        let id = if same
-            && old["depth"] == depth
-            && (!capture
-                || old["preview"]
-                    .as_str()
-                    .is_some_and(|s| models::preview(dir, s).is_ok_and(|p| p.is_file())))
-        {
-            cached += 1;
-            let id = int(&old["id"]);
-            tx.execute("UPDATE assets SET present=1 WHERE id=?", [id])?;
-            // Fill missing RAW metadata without rebuilding a valid preview.
-            if capture
-                && (old["camera"].is_null() || text(&old["camera"]).starts_with('"'))
-                && matches!(ext(&path).as_str(), "x3f" | "raf" | "orf" | "rw2" | "cr3")
-            {
-                let info = read_exif(&path, places);
-                if info["camera"].is_string() {
-                    tx.execute(
-                        "UPDATE assets SET camera=?,captured=coalesce(?,captured) WHERE id=?",
-                        params![info["camera"].as_str(), info["capture_ts"].as_f64(), id],
-                    )?;
-                    metadata = Some(info);
-                }
-            }
-            id
-        } else {
-            let mut preview = None;
-            let mut ph = None;
-            let mut rgb = None;
-            let mut camera_data = json!({});
-            if capture {
-                camera_data = read_exif(&path, places);
-                match thumbnail(
-                    &path,
-                    &dir.join("previews"),
-                    if deep { 768 } else { 320 },
-                    hash.as_deref(),
-                ) {
-                    Ok(p) => {
-                        let im = decode(&p)?;
-                        preview = Some(file_name(&p)?.to_owned());
-                        let (fingerprint, colour) = signature(&im);
-                        ph = Some(fingerprint);
-                        rgb = Some(colour);
-                    }
-                    Err(e) => {
-                        eprintln!("Cannot preview {}: {e}", path.display());
-                        unavailable += 1;
-                    }
-                }
-            }
-            let id:i64=tx.query_row("INSERT INTO assets(drive,path,size,mtime,depth,preview,phash,rgb,digest,camera,captured,present) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)
- ON CONFLICT(drive,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,depth=excluded.depth,preview=excluded.preview,phash=excluded.phash,rgb=excluded.rgb,digest=excluded.digest,camera=excluded.camera,captured=excluded.captured,present=1 RETURNING id",params![drive,rel,size,t,depth,preview,ph,rgb,hash,camera_data["camera"].as_str(),camera_data["capture_ts"].as_f64()],|r|r.get(0))?;
-            metadata = Some(camera_data);
-            if !same {
-                tx.execute("DELETE FROM speech WHERE asset=?", [id])?;
-            }
-            tx.execute(
-                "DELETE FROM photo_vectors WHERE asset=? AND preview IS NOT ?",
-                params![id, preview],
-            )?;
-            tx.execute("DELETE FROM media WHERE asset=?", [id])?;
-            id
-        };
-        if capture && (metadata.is_some() || old["has_details"].is_null()) {
-            let data = metadata.unwrap_or_else(|| read_exif(&path, places));
-            let lat = data["latitude"].as_f64();
-            let lon = data["longitude"].as_f64();
-            let mut info = json!({});
-            for (key, title) in [
-                ("camera", "Camera"),
-                ("lens", "Lens"),
-                ("date", "Captured"),
-                ("iso", "ISO"),
-                ("aperture", "Aperture (f-number)"),
-                ("shutter", "Shutter (seconds)"),
-                ("focal_mm", "Focal length (mm)"),
-            ] {
-                if !data[key].is_null() {
-                    info[title] = data[key].clone();
-                }
-            }
-            store_details(&tx, id, places, &info, lat.zip(lon))?;
-        }
-        if av {
-            let cached_info = if same && old["depth"] == depth && !old["has_details"].is_null() {
-                rows(&tx, "SELECT info FROM media WHERE asset=?", [id])?
-                    .pop()
-                    .and_then(|r| r["info"].as_str().map(str::to_owned))
-                    .filter(|v| v != "{}")
-            } else {
-                None
-            };
-            let details = if let Some(info) = cached_info {
-                info
-            } else {
-                let (info, gps) = probe(&path, places).unwrap_or_else(|_| (json!({}), None));
-                store_details(&tx, id, places, &json!({}), gps)?;
-                info.to_string()
-            };
-            tx.execute(
-                "INSERT OR REPLACE INTO media VALUES(?,?,?)",
-                params![id, details, captions(&path)?],
-            )?;
-        }
-        ensure!(stamp(&path)? == (size, t), "File changed during scan");
-        transfer::progress(stage, total, count, 0);
-    }
-    transfer::progress("Saving catalogue", 0, 0, 0);
-    ensure!(src.is_dir(), "Drive disconnected");
-    tx.execute(
-        "UPDATE drives SET depth=?,scanned=unixepoch() WHERE id=?",
-        params![depth, drive],
-    )?;
-    let missing: i64 = tx.query_row(
-        "SELECT count(*) FROM assets WHERE drive=? AND present=0",
-        [drive],
-        |r| r.get(0),
-    )?;
-    let located:i64=tx.query_row("SELECT count(*) FROM asset_details p JOIN assets a ON a.id=p.asset WHERE a.drive=? AND a.present=1 AND p.place IS NOT NULL",[drive],|r|r.get(0))?;
-    tx.commit()?;
-    Ok(
-        json!({"located":located,"files":total,"missing":missing,"cached":cached,"unavailable_previews":unavailable}),
-    )
 }
 pub fn label(
     db: &mut Connection,
@@ -858,7 +582,15 @@ pub fn run(args: Library) -> Result<Value> {
                 (!semantic && !places) || depth != "metadata",
                 "Select --depth light or deep to index photo content"
             );
-            let mut report = scan(&mut conn, &dir, &root(&folder)?, &name, &depth, places)?;
+            let mut report = scan::run(
+                &mut conn,
+                &dir,
+                &root(&folder)?,
+                &name,
+                &depth,
+                places,
+                &transfer::stop_token(),
+            )?;
             if semantic {
                 report["search"] = models::index(&dir, &mut conn, Some(&name), None, false)?;
             }

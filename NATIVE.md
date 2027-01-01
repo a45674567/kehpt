@@ -236,6 +236,14 @@ kehpt eval SHOOT DELIVERED --strict
 
 The normal report includes unmatched names, reference coverage and manual overrides. Strict mode stops on unmatched picks, missing selections, manual overrides or duplicate case-insensitive filename stems in either set. An unpaired RAW and JPEG with the same stem are ambiguous. [Paired files](#review-raw-and-jpeg-together) count as one project capture. Supply one reference per capture, keep the reference folder outside the shoot and check that both sets refer to the same capture. The filename check cannot identify renamed or substituted photos.
 
+### Stop a Library scan
+
+On [main](README.md#build-from-source), choose **Library → Scan Media**. Kehpt shows how many files it has found while searching large folders. Once indexing starts, the counter shows completed files. **Deep scan** also shows megabytes read while checking file contents, so you can follow a large video before the file count changes.
+
+Choose **Stop** and wait for **Stopped** before disconnecting the drive. The last saved scan stays searchable. Restart with **Scan Media**. Kehpt can reuse cached previews, but a deep scan reads the files again. Changes to the offline map take effect only when the scan finishes.
+
+If a previously populated folder now has no visible files, Kehpt keeps its last scan. It also checks that the same folder is still attached before saving. Check the drive and scan location before retrying. If the drive has a new path, use [Reconnect](#move-a-shoot-or-reconnect-a-drive). These checks cannot identify a different, populated drive already mounted at the same path before you start.
+
 ### Check copies before reorganising drives
 
 Choose **Library → Deep scan with content hashes** for each drive. Open **Browse Library → Exact duplicates** to see catalogue entries with matching SHA-256 hashes, even after you disconnect a drive. Search to narrow the list. The count still includes matching entries on other drives.

@@ -93,13 +93,18 @@ impl<'a> Anchor<'a> {
         while !dir.try_exists()? {
             dir = dir.parent().context("Missing import drive")?;
         }
+        Self::open(dir)
+    }
+
+    // A scan must pin the exact directory, never a surviving parent.
+    pub(crate) fn open(dir: &'a Path) -> Result<Self> {
         ensure!(
             dir.is_dir() && !dir.is_symlink(),
-            "Invalid import folder {}",
+            "Invalid folder {}",
             dir.display()
         );
         let handle = same_file::Handle::from_path(dir)
-            .with_context(|| format!("Could not open import folder {}", dir.display()))?;
+            .with_context(|| format!("Could not open folder {}", dir.display()))?;
         Ok(Self { path: dir, handle })
     }
 

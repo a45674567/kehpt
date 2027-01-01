@@ -889,6 +889,95 @@ fn library_relink_requires_matching_deep_hashes_and_preserves_offline_records() 
 }
 
 #[test]
+fn library_empty_mount_preserves_offline_records_until_reconnected() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Travel", "--depth", "deep",
+    ];
+    run(t, &scan);
+    run(t, &["library", "label", "album", "Print", "1", "2"]);
+    let before = run(
+        t,
+        &["library", "find", "--album", "Print", "--save", "Prints"],
+    );
+    assert_eq!(before.as_array().unwrap().len(), 2);
+    let overview = ["library", "overview"];
+    let previous = run(t, &overview);
+    assert_eq!(previous["frames"].as_array().unwrap().len(), 2);
+
+    let source = t.join("shoot");
+    let unplugged = t.join("unplugged");
+    fs::rename(&source, &unplugged).unwrap();
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join(".DS_Store"), "hidden").unwrap();
+    let failure = invoke(t, &["library", "scan", "shoot", "--name", "Travel"]);
+    assert!(!failure.status.success());
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("previously populated"));
+    assert_eq!(run(t, &overview), previous);
+    assert_eq!(run(t, &["library", "find", "--bin", "Prints"]), before);
+
+    fs::rename(&source, t.join("empty")).unwrap();
+    fs::rename(unplugged, &source).unwrap();
+    assert_eq!(run(t, &scan)["cached"], 2);
+    assert_eq!(
+        run(t, &["library", "gather", "Print", "delivery"])["copied"],
+        2
+    );
+    // A normal partial removal must still be reflected in the next scan.
+    fs::remove_file(source.join("frame-2.jpg")).unwrap();
+    let after = run(t, &scan);
+    assert_eq!(after["files"], 1);
+    assert_eq!(after["missing"], 1);
+}
+
+#[test]
+fn library_stop_and_large_file_progress_are_job_scoped() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    let size = 16 * 1024 * 1024 + 7;
+    fs::File::create(t.join("shoot/private.bin"))
+        .unwrap()
+        .set_len(size)
+        .unwrap();
+    let marker = t.join("stop");
+    let scan = || {
+        common::engine()
+            .current_dir(t)
+            .args([
+                "library", "scan", "shoot", "--name", "Travel", "--depth", "deep",
+            ])
+            .env("KEHPT_CATALOG", t.join("store"))
+            .env("KEHPT_IMPORT_PROGRESS", "1")
+            .env("KEHPT_IMPORT_CANCEL", &marker)
+            .output()
+            .unwrap()
+    };
+    fs::write(&marker, b"").unwrap();
+    let stopped = scan();
+    assert!(!stopped.status.success());
+    assert!(String::from_utf8_lossy(&stopped.stderr).contains(r#""stopped":true"#));
+    assert_eq!(run(t, &["library", "overview"])["drives"], json!([]));
+    fs::remove_file(&marker).unwrap();
+    let done = scan();
+    let log = String::from_utf8(done.stderr).unwrap();
+    assert!(done.status.success(), "{log}");
+    assert!(!log.contains("private.bin"));
+    let events: Vec<Value> = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("KEHPT_PROGRESS "))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(events
+        .iter()
+        .any(|e| e["done"] == 0 && e["bytes"] == size - 7));
+    let saved = events.last().unwrap();
+    assert_eq!(saved["stage"], "Saving catalogue");
+    assert_eq!(saved["done"], 1);
+    assert_eq!(saved["bytes"], size);
+}
+
+#[test]
 fn deep_scan_rechecks_cached_files_with_preserved_timestamps() {
     let tmp = fixture(1);
     let t = tmp.path();

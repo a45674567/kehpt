@@ -98,7 +98,13 @@ pub fn stamp(p: &Path) -> Result<(u64, i64)> {
 pub fn digest(p: &Path) -> Result<String> {
     digest_reader(File::open(p)?)
 }
-pub fn digest_reader(mut f: impl Read) -> Result<String> {
+pub fn digest_reader(f: impl Read) -> Result<String> {
+    digest_with_progress(f, |_| Ok(()))
+}
+pub fn digest_with_progress(
+    mut f: impl Read,
+    mut progress: impl FnMut(usize) -> Result<()>,
+) -> Result<String> {
     let mut hash = Sha256::new();
     let mut buf = vec![0; 256 * 1024];
     loop {
@@ -107,6 +113,7 @@ pub fn digest_reader(mut f: impl Read) -> Result<String> {
             break;
         }
         hash.update(&buf[..n]);
+        progress(n)?;
     }
     Ok(format!("{:x}", hash.finalize()))
 }

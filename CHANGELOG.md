@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Stop a Library scan](NATIVE.md#stop-a-library-scan) and keep the last saved catalogue. Deep scans show progress within large files. An empty mount point or a folder replaced during scanning no longer clears the last scan.
+
 - [Inspect mask edges](docs/LIGHTROOM.md#inspect-mask-edges) in Develop with **Shift+O**. Switch between the pink overlay, a black and white mask and photo previews on black or white. The colour previews now store one byte of coverage per pixel and calculate each mask once.
 
 - [Compare culling targets](docs/LIGHTROOM.md#compare-keep-rates) with a single analysis of a reviewed shoot. See how many extra frames, keepers and saved rejects each target surfaces, then choose a keep rate without changing saved decisions.
