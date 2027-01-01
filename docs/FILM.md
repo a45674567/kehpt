@@ -38,6 +38,26 @@ Kehpt reads a subset of the Bloodshot format. Copy the JSON beside the original 
 
 Photo projects support relative 8-bit RGB PNGs, markers, up to 1,000 clips, four simultaneous layers and one hour at an integer 1–60 fps. Use even canvas dimensions from 16 to 4096 pixels per side and at most 4096 × 2160 pixels total. Kehpt rejects unsupported project features so you can choose a suitable renderer.
 
+## Camera frame rates on main
+
+In a source build, choose **Frame rate** under **Deliver → Film**. For a photo film going into a video edit, match the delivery timeline. For mixed footage, choose the rate you want in the finished movie. **Cut existing media with Bloodshot** uses the same choice when creating a linked project. Check the elapsed time and frame rate below the playhead after opening a film.
+
+| Desktop and CLI label | Exact rate in the project |
+| --- | --- |
+| 23.976 | `24000/1001` |
+| 29.97 | `30000/1001` |
+| 47.952 | `48000/1001` |
+| 59.94 | `60000/1001` |
+
+The CLI accepts either column for `--fps`. Whole rates from 1 to 60 still work. In the JSON file, use the exact fraction or a whole number. For example, 30 frames at 29.97 fps last 1.001 seconds. The clock shows elapsed minutes, seconds and milliseconds.
+
+```sh
+kehpt film create ./shoot ./photos --fps 29.97 --seconds 3
+kehpt film assemble mixed.json arrival.mp4 ceremony.mp4 --fps 30000/1001
+```
+
+In native photo films, Kehpt rounds each cut to the nearest frame on the timeline. Individual shots can vary by one frame to keep the total duration close to the requested time. A dissolve still shortens each join by its exact frame count. Audio uses the same cut boundaries for adjacent ranges. Linked video projects use Bloodshot’s own timing and audio.
+
 ## Cut linked footage with Bloodshot
 
 For trusted files only. The external CLI can read linked media outside the project and use external renderers. Install [Bloodshot](https://github.com/anomalyco/bloodshot) separately and choose it under **Film tools**, put it on PATH or set `KEHPT_BLOODSHOT` to its absolute path. Its own dependencies, including FFmpeg on PATH, must be available to that process.

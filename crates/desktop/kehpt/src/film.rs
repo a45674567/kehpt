@@ -5,6 +5,7 @@ mod render;
 use crate::{edit, photo, retouch, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use image::{ImageFormat, RgbImage};
+use kehpt_render::frame_rate::FrameRate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -126,12 +127,16 @@ struct Timing {
     /// Even width and height, e.g. 1080x1920.
     #[arg(long, default_value = "1920x1080")]
     size: String,
-    #[arg(long, default_value_t = 24, value_parser=clap::value_parser!(u32).range(1..=60))]
-    fps: u32,
+    /// Whole fps (1–60), or 23.976, 29.97, 47.952 or 59.94. Exact /1001 rates also work.
+    #[arg(long, default_value = "24")]
+    fps: FrameRate,
     #[arg(long, default_value_t = 3, value_parser=clap::value_parser!(u32).range(1..=60))]
     seconds: u32,
 }
 impl Timing {
+    fn boundary(&self, shots: u32) -> u32 {
+        self.fps.nearest_frame(self.seconds * shots)
+    }
     fn dimensions(&self) -> Result<[u32; 2]> {
         let (w, h) = self.size.split_once('x').context("Use WIDTHxHEIGHT")?;
         dimensions([w.parse()?, h.parse()?])
@@ -245,9 +250,8 @@ fn plate(
 
 fn create(args: Create) -> Result<Value> {
     let size = args.timing.dimensions()?;
-    let duration = args.timing.seconds * args.timing.fps;
     ensure!(
-        args.dissolve <= duration / 2,
+        args.dissolve <= args.timing.fps.whole_frames(args.timing.seconds) / 2,
         "Dissolve cannot exceed half a shot"
     );
     let dir = root(&args.shoot)?;
@@ -279,8 +283,11 @@ fn create(args: Create) -> Result<Value> {
         (1..=1000).contains(&picks.len()),
         "Choose 1 to 1,000 eligible keepers"
     );
+    let count = picks.len() as u32;
+    let length = args.timing.boundary(count) - (count - 1) * args.dissolve;
+    let limit = args.timing.fps.limit();
     ensure!(
-        duration + (picks.len() as u32 - 1) * (duration - args.dissolve) <= args.timing.fps * 3600,
+        length <= limit || args.timing.seconds * count == 3600,
         "Choose fewer pictures or shorter shots to fit within one hour"
     );
     let parent = out.parent().context("Missing destination folder")?;
@@ -299,6 +306,10 @@ fn create(args: Create) -> Result<Value> {
     let mut hashes = BTreeMap::new();
     for (i, &id) in picks.iter().enumerate() {
         cancelled()?;
+        let start = args.timing.boundary(i as u32);
+        let at = start - i as u32 * args.dissolve;
+        // An exact hour can round one frame beyond the project limit.
+        let duration = (args.timing.boundary(i as u32 + 1) - start).min(limit - at);
         let src = format!("photo{}", i + 1);
         let file = format!("media/{src}.png");
         let path = job.path().join(&file);
@@ -335,7 +346,7 @@ fn create(args: Create) -> Result<Value> {
             id: format!("clip{}", i + 1),
             src,
             track: if args.dissolve == 0 { 0 } else { i as u32 },
-            at: i as u32 * (duration - args.dissolve),
+            at,
             start: 0,
             duration,
             fit: if args.cover {

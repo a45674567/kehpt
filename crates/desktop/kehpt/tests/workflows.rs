@@ -2041,6 +2041,65 @@ fn selective_import_preserves_pairs_and_resume_destinations() {
 }
 
 #[test]
+fn film_fractional_rates_round_at_cuts_and_keep_exact_preview_timing() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    Connection::open(t.join("shoot/.kehpt.db"))
+        .unwrap()
+        .execute_batch("UPDATE selections SET selected=1;")
+        .unwrap();
+    let order = ["1"; 20].join(",");
+    let made = run(
+        t,
+        &[
+            "film",
+            "create",
+            "shoot",
+            "ntsc",
+            "--size",
+            "64x36",
+            "--fps",
+            "29.97",
+            "--seconds",
+            "1",
+            "--order",
+            &order,
+            "--dissolve",
+            "4",
+            "--zoom",
+            "10",
+        ],
+    );
+    assert_eq!(made["rate"], "30000/1001");
+    assert_eq!(made["frames"], 599 - 19 * 4);
+    let project = "ntsc/film.json";
+    let check = run(t, &["film", "check", project]);
+    assert_eq!(made["spans"], check["spans"]);
+    let spans = check["spans"].as_array().unwrap();
+    for (i, span) in spans.iter().enumerate() {
+        let frame = |n: usize| (n * 30000 + 500) / 1001;
+        assert_eq!(*span, json!([frame(i) - 4 * i, frame(i + 1) - 4 * i, i]));
+    }
+    let preview = invoke(t, &["film", "stream", project, "522", "523", "523"]);
+    assert!(preview.status.success());
+    let pic = kehpt_render::playback::Picture::read(&preview.stdout[..], 522, 523).unwrap();
+    assert_eq!(pic.fps.to_string(), "30000/1001");
+    let mut film: Value = serde_json::from_slice(&fs::read(t.join(project)).unwrap()).unwrap();
+    film["clips"].as_array_mut().unwrap().truncate(1);
+    for (frames, allowed) in [(107892, true), (107893, false)] {
+        film["clips"][0]["duration"] = json!(frames);
+        fs::write(t.join("ntsc/long.json"), film.to_string()).unwrap();
+        assert_eq!(
+            invoke(t, &["film", "check", "ntsc/long.json"])
+                .status
+                .success(),
+            allowed
+        );
+    }
+}
+
+#[test]
 fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
     let tmp = fixture(4);
     let t = tmp.path();
@@ -2295,7 +2354,10 @@ fn film_samples_layers_and_fails_closed_on_unsupported_edits() {
         (6, 8, [0, 0, 255]),
     ] {
         let pic = kehpt_render::playback::Picture::read(&mut bytes, start, 8).unwrap();
-        assert_eq!((pic.size, pic.fps, pic.until), ([16, 16], 24, until));
+        assert_eq!(
+            (pic.size, pic.fps, pic.until),
+            ([16, 16], kehpt_render::frame_rate::FrameRate::CINEMA, until)
+        );
         assert!(pic.rgb.as_chunks::<3>().0.iter().all(|p| *p == rgb));
     }
     assert!(bytes.is_empty());
@@ -2461,4 +2523,120 @@ fn exact_copy_scores_keep_distinct_previews_groups_and_overrides() {
         count("SELECT COUNT(*) FROM selections WHERE human_override=1"),
         2
     );
+}
+
+#[test]
+#[ignore = "requires Bloodshot, FFmpeg with reset_sar, libx264 and FFprobe"]
+fn linked_mixed_rate_camera_clips_keep_cuts_across_a_partial_export() {
+    let temp = tempdir().unwrap();
+    let t = temp.path();
+    let tool = |program: &str, args: &[&str]| {
+        let out = Command::new(program)
+            .current_dir(t)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?} {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    for (name, color, frames) in [
+        ("a.mp4", "red", 24),
+        ("b.mp4", "blue", 30),
+        ("c.mp4", "green", 60),
+    ] {
+        tool(
+            "ffmpeg",
+            &[
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={color}:r={frames}000/1001:s=128x72"),
+                "-frames:v",
+                &frames.to_string(),
+                "-pix_fmt",
+                "yuv420p",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "1",
+                name,
+            ],
+        );
+    }
+    let engine = env!("CARGO_BIN_EXE_kehpt");
+    let made: Value = serde_json::from_slice(&tool(
+        engine,
+        &[
+            "film", "assemble", "mix.json", "a.mp4", "b.mp4", "c.mp4", "--size", "128x72", "--fps",
+            "29.97",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(made["frames"], 90);
+    assert_eq!(made["rate"], "30000/1001");
+    tool(
+        engine,
+        &[
+            "film",
+            "render",
+            "mix.json",
+            "range.mp4",
+            "--bloodshot",
+            "--from",
+            "25",
+            "--to",
+            "65",
+        ],
+    );
+    let info: Value = serde_json::from_slice(&tool(
+        "ffprobe",
+        &[
+            "-v",
+            "error",
+            "-of",
+            "json",
+            "-show_entries",
+            "stream=avg_frame_rate,nb_frames",
+            "range.mp4",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(info["streams"][0]["avg_frame_rate"], "30000/1001");
+    assert_eq!(info["streams"][0]["nb_frames"], "40");
+    let pixels = tool(
+        "ffmpeg",
+        &[
+            "-v",
+            "error",
+            "-i",
+            "range.mp4",
+            "-vf",
+            "scale=1:1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+    );
+    assert_eq!(pixels.len(), 40 * 3);
+    for (i, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
+        let channel = if i < 5 {
+            0
+        } else if i < 35 {
+            2
+        } else {
+            1
+        };
+        assert!(
+            pixel[channel] > 100 && pixel[(channel + 1) % 3] < 20 && pixel[(channel + 2) % 3] < 20,
+            "Frame {i}: {pixel:?}"
+        );
+    }
 }

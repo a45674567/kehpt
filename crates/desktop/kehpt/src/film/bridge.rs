@@ -110,11 +110,11 @@ pub(super) fn assemble(project: &Path, inputs: &[PathBuf], timing: Timing) -> Re
         cmd.arg(trusted(file)?);
     }
     cmd.arg("--size")
-        .arg(timing.size)
+        .arg(&timing.size)
         .arg("--rate")
         .arg(timing.fps.to_string())
         .arg("--still-frames")
-        .arg((timing.fps * timing.seconds).to_string());
+        .arg(timing.boundary(1).to_string());
     project_file(&mut cmd, project)
 }
 

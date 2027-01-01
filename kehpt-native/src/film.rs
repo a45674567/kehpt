@@ -3,6 +3,7 @@
 mod editing;
 mod playback;
 use super::{action, choice, egui, label, note, search::Tools, theme, Ui};
+use kehpt_render::frame_rate::FrameRate;
 use serde_json::Value;
 use std::path::Path;
 
@@ -32,7 +33,7 @@ pub struct Film {
     preview_sound: bool,
     size: usize,
     seconds: u32,
-    fps: u32,
+    fps: FrameRate,
     dissolve: u32,
     zoom: u32,
     cover: bool,
@@ -42,7 +43,7 @@ pub struct Film {
     frames: u32,
     spans: Vec<[u32; 3]>,
     revision: String,
-    frame_limit: u32,
+    project_rate: Option<FrameRate>,
     draft: Option<editing::Draft>,
     range: Option<(u32, u32)>,
     player: Option<playback::Player>,
@@ -59,7 +60,7 @@ impl Default for Film {
             preview_sound: false,
             size: 0,
             seconds: 3,
-            fps: 24,
+            fps: FrameRate::CINEMA,
             dissolve: 8,
             zoom: 0,
             cover: false,
@@ -69,7 +70,7 @@ impl Default for Film {
             frames: 0,
             spans: Vec::new(),
             revision: String::new(),
-            frame_limit: 0,
+            project_rate: None,
             draft: None,
             range: None,
             player: None,
@@ -78,6 +79,11 @@ impl Default for Film {
             warning: String::new(),
         }
     }
+}
+
+fn elapsed(rate: FrameRate, frame: u32) -> String {
+    let ms = (rate.deadline(frame).as_nanos() + 500_000) / 1_000_000;
+    format!("{:02}:{:02}.{:03}", ms / 60000, ms / 1000 % 60, ms % 1000)
 }
 
 pub fn summary(v: &Value) -> Option<String> {
@@ -97,11 +103,11 @@ pub fn summary(v: &Value) -> Option<String> {
         "rendered" => "Movie saved",
         _ => "Project checked",
     };
-    let mut message = format!(
-        "{lead}   ·   {} frames at {} fps",
-        v["frames"],
-        v["rate"].as_str()?
-    );
+    let rate = v["rate"].as_str()?;
+    let fps = rate
+        .parse::<FrameRate>()
+        .map_or_else(|_| rate.to_owned(), FrameRate::label);
+    let mut message = format!("{lead}   ·   {} frames at {fps} fps", v["frames"]);
     if let Some(n) = v["clips"].as_u64() {
         message.push_str(&format!("   ·   {n} clips"));
     }
@@ -119,7 +125,7 @@ impl Film {
         self.frames = 0;
         self.spans.clear();
         self.revision.clear();
-        self.frame_limit = 0;
+        self.project_rate = None;
         self.draft = None;
         self.range = None;
         self.audio.clear();
@@ -167,12 +173,7 @@ impl Film {
             self.spans.retain(|&[a, b, _]| a < b && b <= self.frames);
             self.spans.sort_unstable();
             self.revision = data["revision"].as_str().unwrap_or_default().to_owned();
-            self.frame_limit = data["rate"]
-                .as_str()
-                .and_then(|v| v.parse::<u32>().ok())
-                .filter(|v| (1..=60).contains(v))
-                .unwrap_or_default()
-                * 3600;
+            self.project_rate = data["rate"].as_str().and_then(|v| v.parse().ok());
         }
         self.frame = self.frame.min(self.frames.saturating_sub(1));
         self.preview = None;
@@ -395,7 +396,7 @@ impl Film {
             }
             if !self.advanced
                 && !self.revision.is_empty()
-                && self.frame_limit > 0
+                && self.project_rate.is_some()
                 && ui.button("Edit Shots…").clicked()
             {
                 self.player = None;
@@ -492,14 +493,21 @@ impl Film {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    for fps in [24, 25, 30, 60] {
-                        if choice(ui, &format!("{fps} fps"), self.fps == fps) {
-                            self.fps = fps;
-                        }
-                    }
+                    ui.label("Frame rate");
+                    egui::ComboBox::from_id_salt("film-rate")
+                        .selected_text(format!("{} fps", self.fps.label()))
+                        .show_ui(ui, |ui| {
+                            for fps in FrameRate::OPTIONS {
+                                ui.selectable_value(
+                                    &mut self.fps,
+                                    fps,
+                                    format!("{} fps", fps.label()),
+                                );
+                            }
+                        });
                 });
                 ui.add(egui::Slider::new(&mut self.seconds, 1..=15).text("Seconds per shot"));
-                let limit = self.seconds * self.fps / 2;
+                let limit = self.fps.whole_frames(self.seconds) / 2;
                 self.dissolve = self.dissolve.min(limit);
                 ui.add(egui::Slider::new(&mut self.dissolve, 0..=limit).text("Dissolve frames"));
                 ui.add(
@@ -586,6 +594,17 @@ impl Film {
                     return None;
                 }
                 ui.add(egui::Slider::new(&mut self.frame, 0..=self.frames - 1).text("Frame"));
+                if let Some(rate) = self.project_rate {
+                    note(
+                        ui,
+                        format!(
+                            "{} / {}   ·   {} fps",
+                            elapsed(rate, self.frame),
+                            elapsed(rate, self.frames),
+                            rate.label()
+                        ),
+                    );
+                }
                 if self.frame != previous {
                     self.player = None;
                 }
@@ -696,6 +715,22 @@ mod tests {
             film.job("still"),
             ["film", "still", "second.json", "--bloodshot"]
         );
+    }
+
+    #[test]
+    fn camera_rate_selection_and_reopening_use_the_same_clock() {
+        let mut film = Film {
+            fps: "29.97".parse().unwrap(),
+            ..Default::default()
+        };
+        assert_eq!(film.timing()[3], "30000/1001");
+        let data =
+            json!({"film":"checked","rate":"30000/1001","frames":30000,"spans":[[0,30000,0]]});
+        film.finish(&egui::Context::default(), Some(&data));
+        assert_eq!(film.project_rate, Some(film.fps));
+        assert!(summary(&data).unwrap().contains("29.97 fps"));
+        assert_eq!(elapsed(film.fps, 30), "00:01.001");
+        assert_eq!(elapsed(film.fps, film.frames), "16:41.000");
     }
 
     #[test]

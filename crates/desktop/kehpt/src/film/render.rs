@@ -23,10 +23,10 @@ impl Project {
 
     pub(super) fn frames(&self) -> Result<u32> {
         dimensions(self.size)?;
-        let fps = self.rate.parse::<u32>()?;
+        let fps = self.rate.parse::<FrameRate>()?;
         ensure!(
-            self.version == 1 && (1..=60).contains(&fps),
-            "Expected Bloodshot v1 at 1–60 fps"
+            self.version == 1 && fps.to_string() == self.rate,
+            "Expected Bloodshot v1 with an integer or exact fraction such as 30000/1001"
         );
         ensure!(
             (1..=1000).contains(&self.clips.len()) && self.media.len() <= 1000,
@@ -42,7 +42,7 @@ impl Project {
             );
             let last = c.at.checked_add(c.duration).context("Shot time overflow")?;
             ensure!(
-                last <= fps * 3600 && c.duration > 0 && c.start == 0,
+                last <= fps.limit() && c.duration > 0 && c.start == 0,
                 "Use positive still lengths and a timeline up to one hour"
             );
             ensure!(
@@ -86,7 +86,7 @@ impl Project {
 struct Timeline {
     root: PathBuf,
     data: Project,
-    fps: u32,
+    fps: FrameRate,
     frames: u32,
     hashes: Option<BTreeMap<String, String>>,
     cache: BTreeMap<String, RgbImage>,

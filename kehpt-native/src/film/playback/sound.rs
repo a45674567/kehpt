@@ -208,7 +208,7 @@ mod tests {
                 std::path::Path::new(path),
                 0,
                 25,
-                25
+                "25".parse().unwrap()
             )
             .is_err());
         }
@@ -246,7 +246,7 @@ mod tests {
         let clock = Clock {
             origin: Instant::now(),
             first: 10,
-            fps: 25,
+            fps: "25".parse().unwrap(),
         };
         let mut recording = make();
         recording.configure(&clock, 25).unwrap();

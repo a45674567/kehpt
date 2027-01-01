@@ -2,7 +2,7 @@
 //! first picture, so PNG verification and decoding don't eat into the shot.
 mod sound;
 use super::{egui, theme, Film, Preview, Tools};
-use kehpt_render::playback::Picture;
+use kehpt_render::{frame_rate::FrameRate, playback::Picture};
 use std::{
     io,
     process::{Child, Stdio},
@@ -37,20 +37,17 @@ struct Feed {
 struct Clock {
     origin: Instant,
     first: u32,
-    fps: u32,
+    fps: FrameRate,
 }
 
 impl Clock {
     fn frame(&self, now: Instant) -> u32 {
-        let n = now.duration_since(self.origin).as_nanos() * u128::from(self.fps) / 1_000_000_000;
-        self.first.saturating_add(n.min(u32::MAX.into()) as u32)
+        self.first
+            .saturating_add(self.fps.frame_at(now.duration_since(self.origin)))
     }
 
     fn deadline(&self, frame: u32) -> Instant {
-        self.origin
-            + Duration::from_nanos(
-                (u64::from(frame - self.first) * 1_000_000_000).div_ceil(self.fps.into()),
-            )
+        self.origin + self.fps.deadline(frame - self.first)
     }
 }
 
@@ -402,7 +399,7 @@ mod tests {
     fn picture(until: u32) -> Picture {
         Picture {
             size: [2, 1],
-            fps: 24,
+            fps: FrameRate::CINEMA,
             until,
             rgb: vec![255; 6],
         }
@@ -522,13 +519,13 @@ mod tests {
 
     #[test]
     fn clock_keeps_exact_frame_boundaries_for_an_hour() {
-        for fps in [1, 24, 25, 30, 60] {
+        for fps in FrameRate::OPTIONS {
             let clock = Clock {
                 origin: Instant::now(),
                 first: 0,
                 fps,
             };
-            let end = 3600 * fps;
+            let end = fps.limit();
             assert_eq!(
                 clock.frame(clock.deadline(end) - Duration::from_nanos(1)),
                 end - 1

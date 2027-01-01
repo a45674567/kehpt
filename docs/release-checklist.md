@@ -190,6 +190,14 @@ Run `cargo test --locked -p kehpt --test workflows -- film`. With FFmpeg and FFp
 
 A Linux test used two alternating 32 × 32 RGB PNGs across 1,000 shots of 216 frames each at 60 fps. Reverse their start positions in one revision and swap their track numbers. The draft stream matched the saved cut byte for byte across 216,000 timeline frames. All 1,000 picture runs ended at the expected frame, and the original JSON remained byte-identical. This checks long-timeline ordering and timing with static shots. Real-time playback with full-size photos, mixed-rate footage and sound still needs validation.
 
+### Mixed frame rates
+
+Run `cargo test --locked -p kehpt-render -- camera_rates` to check every frame boundary over one hour at each supported fractional rate. The Film workflow test covers cut rounding and dissolves. With FFmpeg and FFprobe, run `cargo test --locked -p kehpt --test video -- film_fractional --ignored`. Two adjacent ProRes ranges ending at frame 107,892 of a 30000/1001 timeline should cover exactly 48,048 audio samples across their 30 frames.
+
+With Bloodshot on PATH or selected via `KEHPT_BLOODSHOT`, run `cargo test --locked -p kehpt --test workflows -- linked_mixed_rate --ignored`. Use an FFmpeg build with libx264 and `reset_sar`. Three 1.001-second clips recorded at 24000/1001, 30000/1001 and 60000/1001 should form a 90-frame 30000/1001 film. Export frames 25 through 64. The test expects five red frames, 30 blue frames and five green frames.
+
+A longer Linux check with Bloodshot 0.1.1 and FFmpeg 9.1 used three 64 × 64 videos with the same colours and respective frame rates. Each lasted 1,001 seconds. The assembled film contained 90,000 frames over 50 minutes and three seconds. Twenty-frame exports beginning at 29,990, 59,990 and 89,980 preserved the expected colours on every sampled frame and the exact output rate. This covers constant-rate source files and late seeks. Check motion cadence, variable-rate footage and recorded sound separately on real camera files.
+
 ### Recording playback
 
 With FFmpeg and FFplay on PATH, run `cargo test --locked -p kehpt-desktop --bin kehpt-desktop -- --ignored preview_seeks_the_recording`. The test uses SDL’s dummy audio output. It seeks 400 ms into a stereo WAV with a single impulse at 500 ms. Check that the impulse lands at sample 4,800 in the 48 kHz preview and that the audio clock reaches the selected end. The extra half second of silent buffering belongs only to playback.

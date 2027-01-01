@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Match camera frame rates](docs/FILM.md#camera-frame-rates-on-main) in photo films and linked Bloodshot projects. Choose 23.976, 29.97, 47.952 or 59.94 fps, see elapsed time under the playhead and keep adjacent audio ranges aligned.
+
 - [Edit shot timing and tracks](docs/FILM.md#edit-shot-timing-and-tracks) in photo films. Move several shots, check for overlaps and play the draft before saving a separate revision. The original timeline and pictures stay intact.
 
 - [Play a photo film](docs/FILM.md#play-a-selected-range) in Deliver with **Space** or **Play**. Pause on a dissolve or replay just the selected frames. Turn on [Preview sound](docs/FILM.md#preview-a-recording) to hear an attached recording in saved cuts and drafts. Sound preview uses local FFmpeg and FFplay.

@@ -1002,3 +1002,83 @@ fn synced_roll_matches_drifting_clocks_and_preserves_variable_rate_video() {
     }
     assert_eq!(fs::read(t.join(source)).unwrap(), original);
 }
+
+#[test]
+#[ignore = "requires FFmpeg with ProRes and FFprobe"]
+fn film_fractional_ranges_keep_contiguous_audio_at_the_hour_boundary() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    image::RgbImage::new(64, 64)
+        .save(t.join("frame.png"))
+        .unwrap();
+    let project = serde_json::json!({
+        "version":1,"size":[64,64],"rate":"30000/1001","media":{"a":"frame.png"},
+        "clips":[{"id":"a","src":"a","track":0,"at":0,"in":0,"duration":107892}]
+    });
+    fs::write(t.join("film.json"), project.to_string()).unwrap();
+    ffmpeg(
+        t,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=stereo",
+            "-t",
+            "0.25",
+            "short.wav",
+        ],
+    );
+    let mut samples = 0;
+    for (first, end, name) in [(107862, 107876, "a.mov"), (107876, 107892, "b.mov")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+            .current_dir(t)
+            .args([
+                "film",
+                "render",
+                "film.json",
+                name,
+                "--codec",
+                "prores",
+                "--audio",
+                "short.wav",
+                "--from",
+                &first.to_string(),
+                "--to",
+                &end.to_string(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let info = Command::new("ffprobe")
+            .current_dir(t)
+            .args([
+                "-v",
+                "error",
+                "-of",
+                "json",
+                "-show_entries",
+                "stream=avg_frame_rate,nb_frames,codec_name",
+                name,
+            ])
+            .output()
+            .unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+        let streams = &data["streams"];
+        assert_eq!(streams[0]["avg_frame_rate"], "30000/1001");
+        assert_eq!(streams[0]["nb_frames"], (end - first).to_string());
+        assert_eq!(streams[1]["codec_name"], "pcm_s16le");
+        let count = streams[1]["nb_frames"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        let sample = |f: u32| (u64::from(f) * 8008 + 2) / 5;
+        assert_eq!(count, sample(end) - sample(first));
+        samples += count;
+    }
+    assert_eq!(samples, 48048);
+}

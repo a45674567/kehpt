@@ -172,7 +172,7 @@ impl Film {
     ) -> Option<Vec<String>> {
         let draft = self.draft.as_mut()?;
         let before = (draft.selected, draft.shots[draft.selected]);
-        draft.controls(ui, &self.spans, self.frame_limit);
+        draft.controls(ui, &self.spans, self.project_rate?.limit());
         if before != (draft.selected, draft.shots[draft.selected]) {
             draft.cursor = draft.start();
             self.player = None;
@@ -272,7 +272,7 @@ mod tests {
             "rate":"24","frames":12,"spans":[[0,12,0]]}),
             ),
         );
-        assert_eq!(film.frame_limit, 86400);
+        assert_eq!(film.project_rate.unwrap().limit(), 86400);
         film.audio = "recording.wav".into();
         film.preview_sound = true;
         film.range = Some((4, 7));
@@ -319,7 +319,7 @@ mod tests {
             let mut film = Film {
                 draft: Some(Draft::new(&original, 22)),
                 spans: original.to_vec(),
-                frame_limit: 86400,
+                project_rate: Some(kehpt_render::frame_rate::FrameRate::CINEMA),
                 ..Default::default()
             };
             let input = egui::RawInput {

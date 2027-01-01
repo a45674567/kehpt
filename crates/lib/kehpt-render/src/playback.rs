@@ -1,5 +1,6 @@
 //! Private engine → desktop draft frames. One RGB picture covers a half-open
 //! run of identical frames. Validate the fixed-size header before allocating.
+use crate::frame_rate::FrameRate;
 use std::io::{self, Read, Write};
 
 pub const EDGE: u32 = 640;
@@ -11,7 +12,7 @@ pub fn recording(
     path: &std::path::Path,
     from: u32,
     end: u32,
-    fps: u32,
+    fps: FrameRate,
 ) -> io::Result<String> {
     if !path.is_absolute() || path.is_symlink() || !path.is_file() {
         return Err(io::Error::new(
@@ -19,15 +20,17 @@ pub fn recording(
             "Choose a local audio file",
         ));
     }
-    if !(1..=60).contains(&fps) || end <= from || end > fps * 3600 {
+    if end <= from || end > fps.limit() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "Invalid recording range",
         ));
     }
-    let seek = f64::from(from) / f64::from(fps);
-    let rate = u64::from(fps);
-    let samples = (u64::from(end - from) * 48000 + rate / 2) / rate;
+    // Adjacent ranges share exactly one boundary, including rates with
+    // non-integral samples per frame (e.g. 1,601.6 at 30000/1001).
+    let start = fps.sample(from);
+    let seek = start as f64 / 48000.;
+    let samples = fps.sample(end) - start;
     command
         .args([
             "-protocol_whitelist",
@@ -47,15 +50,21 @@ pub fn recording(
 #[derive(Debug, PartialEq)]
 pub struct Picture {
     pub size: [u32; 2],
-    pub fps: u32,
+    pub fps: FrameRate,
     pub until: u32,
     pub rgb: Vec<u8>,
 }
 
 impl Picture {
     pub fn write(&self, mut out: impl Write) -> io::Result<()> {
-        out.write_all(b"KFP1")?;
-        for value in [self.size[0], self.size[1], self.fps, self.until] {
+        out.write_all(b"KFP2")?;
+        for value in [
+            self.size[0],
+            self.size[1],
+            self.fps.numerator,
+            self.fps.denominator,
+            self.until,
+        ] {
             out.write_all(&value.to_le_bytes())?;
         }
         out.write_all(&self.rgb)?;
@@ -63,15 +72,16 @@ impl Picture {
     }
 
     pub fn read(mut input: impl Read, frame: u32, end: u32) -> io::Result<Self> {
-        let mut header = [0; 20];
+        let mut header = [0; 24];
         input.read_exact(&mut header)?;
         let number = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap());
         let size = [number(4), number(8)];
-        let fps = number(12);
-        let until = number(16);
-        if &header[..4] != b"KFP1"
+        let fps = FrameRate::checked(number(12), number(16))
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid film rate"))?;
+        let until = number(20);
+        if &header[..4] != b"KFP2"
             || !size.iter().all(|v| (1..=EDGE).contains(v))
-            || !(1..=60).contains(&fps)
+            || until > fps.limit()
             || until <= frame
             || until > end
         {
@@ -99,7 +109,7 @@ mod tests {
     fn rejects_bad_lengths_and_truncated_pictures() {
         let pic = Picture {
             size: [2, 1],
-            fps: 60,
+            fps: "59.94".parse().unwrap(),
             until: 9,
             rgb: vec![42; 6],
         };
@@ -109,7 +119,7 @@ mod tests {
         assert!(Picture::read(&buf[..], 9, 10).is_err());
         assert!(Picture::read(&buf[..], 7, 8).is_err());
         assert!(Picture::read(&buf[..25], 8, 9).is_err());
-        for offset in [0, 4, 8, 12, 16] {
+        for offset in [0, 4, 8, 12, 16, 20] {
             let mut bad = buf.clone();
             bad[offset..offset + 4].fill(255);
             assert_eq!(
