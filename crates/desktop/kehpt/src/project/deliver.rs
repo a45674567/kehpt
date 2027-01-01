@@ -4,6 +4,7 @@ pub(super) mod history;
 pub(super) mod queue;
 mod relocate;
 use super::*;
+pub(super) use relocate::locate;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(clap::Args)]

@@ -3,56 +3,6 @@
 use super::*;
 use crate::project::save as versions;
 
-// An occupied path or a stranded edit needs explicit repair. Never redirect
-// either to another copy, even if it would reproduce the JPEG.
-fn locate(
-    dir: &Path,
-    entry: &Entry,
-    entries: &[Entry],
-    stop: &impl Fn() -> bool,
-) -> Result<PathBuf> {
-    let old = within(dir, &dir.join(&entry.path))?;
-    ensure!(
-        relative(old.strip_prefix(dir)?)? == entry.path
-            && !entry.path.split('/').any(|s| s.starts_with('.'))
-            && photo::photo(&old),
-        "Invalid original location"
-    );
-    if old.try_exists()? {
-        ensure!(old.is_file(), "Original location is occupied");
-        // Match the live directory entry exactly, even on case-insensitive volumes.
-        for item in fs::read_dir(old.parent().context("Missing original folder")?)? {
-            let item = item?;
-            if item.file_name() == old.file_name().unwrap() && item.file_type()?.is_file() {
-                return within(dir, &item.path());
-            }
-        }
-        anyhow::bail!("Check the original filename and its letter case.");
-    }
-    ensure!(
-        !within(dir, &sidecar(&old)?)?.try_exists()?,
-        "Edits remain at the old location. Reconnect this photo first."
-    );
-    ensure!(
-        !entries
-            .iter()
-            .any(|other| other.source == entry.source && other.path != entry.path),
-        "Several originals in this delivery shared the same contents. Restore the original path."
-    );
-    let mut sources = BTreeMap::from([(entry.source.clone(), None)]);
-    let sizes = entry.source_bytes.into_iter().collect();
-    relocate::find(dir, &sizes, &mut sources, stop)?;
-    let new = sources[&entry.source]
-        .as_deref()
-        .context("No matching original in this project")?;
-    let path = within(dir, &dir.join(new))?;
-    ensure!(
-        photo::ext(&old) == photo::ext(&path),
-        "The original file type changed"
-    );
-    Ok(path)
-}
-
 pub(super) fn run(
     dir: &Path,
     receipt: Receipt,
@@ -70,7 +20,17 @@ pub(super) fn run(
     let stop = transfer::stop_token();
     checkpoint(&stop)?;
     let _guard = expect.map(|_| lock(dir)).transpose()?;
-    let path = locate(dir, entry, &receipt.entries, &stop)?;
+    let path = relocate::locate(
+        dir,
+        &entry.path,
+        &entry.source,
+        entry.source_bytes,
+        receipt
+            .entries
+            .iter()
+            .any(|other| other.source == entry.source && other.path != entry.path),
+        &stop,
+    )?;
     let current = relative(path.strip_prefix(dir)?)?;
     let moved = current != entry.path;
     let sc = within(dir, &sidecar(&path)?)?;

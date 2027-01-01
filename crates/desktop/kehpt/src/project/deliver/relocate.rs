@@ -2,6 +2,56 @@
 //! provide a new path. Never write to the private receipt or the photos.
 use super::*;
 
+// An occupied path or a stranded edit needs explicit repair. Never redirect
+// either to another copy, even if it would reproduce the JPEG.
+pub(in crate::project) fn locate(
+    dir: &Path,
+    path: &str,
+    source: &str,
+    size: Option<u64>,
+    known_duplicate: bool,
+    stop: &impl Fn() -> bool,
+) -> Result<PathBuf> {
+    let old = within(dir, &dir.join(path))?;
+    ensure!(
+        relative(old.strip_prefix(dir)?)? == path
+            && !path.split('/').any(|s| s.starts_with('.'))
+            && photo::photo(&old),
+        "Invalid original location"
+    );
+    if old.try_exists()? {
+        ensure!(old.is_file(), "Original location is occupied");
+        // Match the live directory entry exactly, even on case-insensitive volumes.
+        for item in fs::read_dir(old.parent().context("Missing original folder")?)? {
+            let item = item?;
+            if item.file_name() == old.file_name().unwrap() && item.file_type()?.is_file() {
+                return within(dir, &item.path());
+            }
+        }
+        anyhow::bail!("Check the original filename and its letter case.");
+    }
+    ensure!(
+        !within(dir, &sidecar(&old)?)?.try_exists()?,
+        "Edits remain at the old location. Reconnect this photo first."
+    );
+    ensure!(
+        !known_duplicate,
+        "Several originals shared the same contents. Restore the original path."
+    );
+    let mut sources = BTreeMap::from([(source.to_owned(), None)]);
+    let sizes = size.into_iter().collect();
+    find(dir, &sizes, &mut sources, stop)?;
+    let new = sources[source]
+        .as_deref()
+        .context("No matching original in this project")?;
+    let path = within(dir, &dir.join(new))?;
+    ensure!(
+        photo::ext(&old) == photo::ext(&path),
+        "The original file type changed"
+    );
+    Ok(path)
+}
+
 pub(super) fn resolve(
     dir: &Path,
     rows: &mut [Value],
@@ -76,7 +126,7 @@ pub(super) fn resolve(
 
 // Older delivery receipts have no size hint. In that case check every
 // visible original, still requiring exactly one matching content digest.
-pub(super) fn find(
+fn find(
     dir: &Path,
     sizes: &BTreeSet<u64>,
     sources: &mut BTreeMap<String, Option<String>>,

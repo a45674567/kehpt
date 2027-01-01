@@ -81,6 +81,8 @@ enum Action {
     },
     /// Bring a retouched JPEG or TIFF back as an independent photograph.
     Retouched { folder: PathBuf, file: PathBuf },
+    /// Find and verify the current source version of a returned photograph.
+    RetouchSource { folder: PathBuf },
     /// Write a high-precision TIFF after Linear colour, exposure and framing.
     WorkingTiff(working_tiff::Options),
     /// Stream uncompressed display pixels to the desktop's private scratch file.
@@ -151,6 +153,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::ExportQueue(options) => deliver::queue::run(options),
         Action::Deliveries(options) => deliver::history::run(options),
         Action::Retouched { folder, file } => retouched::run(&root(&folder)?, &file, input()?),
+        Action::RetouchSource { folder } => retouched::compare(&root(&folder)?, input()?),
         Action::WorkingTiff(options) => working_tiff::run(options, input()?),
         Action::Export {
             folder,
@@ -334,6 +337,13 @@ fn render_pixels(
 fn initial() -> Value {
     json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})
 }
+fn initial_with_xmp(path: &Path) -> Value {
+    let mut v = initial();
+    if let Some(x) = presets::companion(path) {
+        presets::apply_xmp(&mut v, &x, path);
+    }
+    v
+}
 fn validate_version(v: &Value) -> Result<()> {
     settings(&v["settings"])?;
     if let Some(items) = v.get("snapshots") {
@@ -422,11 +432,7 @@ fn open(dir: &Path) -> Result<Value> {
         } else if let Some(classic) = old.get(&name) {
             classic.clone()
         } else {
-            let mut v = initial();
-            if let Some(x) = presets::companion(p) {
-                presets::apply_xmp(&mut v, &x, p);
-            }
-            json!({"versions":[v]})
+            json!({"versions":[initial_with_xmp(p)]})
         };
         let parent = relative(p.parent().unwrap().strip_prefix(dir)?)?;
         if !parent.is_empty() {

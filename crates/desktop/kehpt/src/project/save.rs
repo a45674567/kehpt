@@ -74,11 +74,7 @@ pub(super) fn starting(
         );
         record["versions"][0].take()
     } else {
-        let mut v = initial();
-        if let Some(x) = presets::companion(path) {
-            presets::apply_xmp(&mut v, &x, path);
-        }
-        v
+        initial_with_xmp(path)
     };
     ensure!(
         original["legacy"] != true,

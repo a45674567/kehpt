@@ -586,13 +586,20 @@ Use **Deliver → Single** for a round trip to your retouching application.
 
 Kehpt copies the file into **Retouched** and gives it an independent sidecar. It checks the file contents, opens the image and verifies the selected source version before publishing both files together. The original and external file stay in place. The returned photo inherits stars, colour label, title, caption, capture time, keywords and collections. It starts unflagged with no creative adjustments. Returned TIFFs start with Linear colour enabled to retain floating-point highlights.
 
-Selecting the same file again for the same source version reopens the existing copy and preserves its edits. A changed file creates a separate copy. Kehpt uses the selected source version for this association, so check the name before adding a file. **Compare with source** shows that version’s current edits and requires the original path. Moving the whole project together preserves the association.
+Selecting the same file again for the same source version reopens the existing copy and preserves its edits. A changed file creates a separate copy. Kehpt uses the selected source version for this association, so check the name before adding a file. **Compare with source** shows that version’s current edits. The external file can be offline.
 
-For scripts, add `--editor` and a trusted application path to `project export` or `project working-tiff`. For the return, pass the source version from `project open` on standard input.
+#### Compare a retouch after a rename
+
+If you moved the original inside the project, reopen the project folder. [Reconnect edits](#reconnect-edits-after-a-rename) if you left its sidecar behind. Select the returned photo and choose **Deliver → Single → Compare with source**. Kehpt checks both files and finds the same source version, including a Lightroom virtual copy. Adding the same finished file again for that version reuses the copy in **Retouched** and keeps its picks and adjustments.
+
+The search runs when you ask to compare or add a retouch. It requires one exact match of the same file type. If another file occupies the old path, several copies match or the saved version is missing, restore the original location and edits first. For photos without saved edits, a move also requires the same starting settings. Older retouches may lack that record and require the original path.
+
+For scripts, add `--editor` and a trusted application path to `project export` or `project working-tiff`. For the return, pass the source version from `project open` on standard input. To check the association later, pass the retouch’s current row as `returned.json`.
 
 ```sh
 kehpt project working-tiff Shoot Working.tif --editor "/path/to/editor" < version.json
 kehpt project retouched Shoot Finished.tif < version.json
+kehpt project retouch-source Shoot < returned.json
 ```
 
 ## Deliver a set and collect favourites

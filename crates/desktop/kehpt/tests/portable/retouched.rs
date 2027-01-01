@@ -224,3 +224,170 @@ test "$#" -eq 1 && test -f "$1" && printf '%s' "$1" > "$1.opened"
     );
     assert!(!d.join("unwanted.jpg").exists());
 }
+
+#[test]
+fn reconnected_virtual_source_keeps_the_returned_pick_and_current_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    image::RgbImage::new(80, 80)
+        .save(d.join("out.jpg"))
+        .unwrap();
+    let args = ["retouched", "New", "out.jpg"];
+    let check = ["retouch-source", "New"];
+    let film = invoke(d, &["open", "New"], None, true)["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "Film")
+        .unwrap()
+        .clone();
+    let mut local = invoke(d, &args, Some(&film), true)["local"].clone();
+    local["flag"] = json!(1);
+    invoke(d, &["save", "New"], Some(&local), true);
+    invoke(d, &check, Some(&local), false);
+    let local = invoke(d, &args, Some(&film), true)["local"].clone();
+    let returned_sc = d
+        .join("New")
+        .join(format!("{}.kehpt.json", local["path"].as_str().unwrap()));
+    let saved = fs::read(&returned_sc).unwrap();
+    fs::rename(d.join("New/Root-10/Day 1/a.JPG"), d.join("New/Renamed.jpg")).unwrap();
+    invoke(d, &check, Some(&local), false);
+    let moves = invoke(d, &["reconnect", "New"], None, true);
+    invoke(
+        d,
+        &[
+            "reconnect",
+            "New",
+            "--write",
+            "--expect",
+            moves["plan"].as_str().unwrap(),
+        ],
+        None,
+        true,
+    );
+    let current = || {
+        invoke(d, &["open", "New"], None, true)["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == film["id"] && v["path"] == "Renamed.jpg")
+            .unwrap()
+            .clone()
+    };
+    let mut changed = current();
+    changed["star"] = json!(5);
+    invoke(d, &["save", "New"], Some(&changed), true);
+    let again = invoke(d, &args, Some(&current()), true);
+    assert_eq!(again["added"], false);
+    assert_eq!(again["local"], local);
+    assert_eq!(again["local"]["flag"], 1);
+    fs::remove_file(d.join("out.jpg")).unwrap();
+    let found = invoke(d, &check, Some(&local), true);
+    assert_eq!(found["original"]["path"], "Renamed.jpg");
+    assert_eq!(found["original"]["id"], film["id"]);
+    assert_eq!(found["original"]["revision"], current()["revision"]);
+    assert_eq!(fs::read(&returned_sc).unwrap(), saved);
+    let side = d.join("New/Renamed.jpg.kehpt.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&side).unwrap()).unwrap();
+    doc["versions"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|v| v["id"] != film["id"]);
+    fs::write(&side, doc.to_string()).unwrap();
+    invoke(d, &check, Some(&local), false);
+    fs::remove_file(side).unwrap();
+    invoke(d, &check, Some(&local), false);
+}
+
+#[test]
+fn renamed_unsaved_source_requires_one_exact_match_and_an_unoccupied_old_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let row = setup(d);
+    let args = ["retouched", "photos", "new look.jpg"];
+    let check = ["retouch-source", "photos"];
+    let local = invoke(d, &args, Some(&row), true)["local"].clone();
+    let old = d.join("photos/Portrait 7.tif");
+    let moved = d.join("photos/A.tif");
+    let other = d.join("photos/B.tif");
+    let wrong = d.join("photos/A.jpg");
+    let before = fs::metadata(&old).unwrap().modified().unwrap();
+    fs::rename(&old, &wrong).unwrap();
+    invoke(d, &check, Some(&local), false);
+    fs::rename(&wrong, &moved).unwrap();
+    fs::copy(&moved, &other).unwrap();
+    invoke(d, &check, Some(&local), false);
+    let current = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    invoke(d, &args, Some(&current), false);
+    fs::remove_file(&other).unwrap();
+    let mut bytes = fs::read(&moved).unwrap();
+    bytes[100] ^= 1;
+    fs::write(&old, bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(before)
+        .unwrap();
+    invoke(d, &check, Some(&local), false);
+    fs::remove_file(&old).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&moved, &old).unwrap();
+        invoke(d, &check, Some(&local), false);
+        fs::remove_file(&old).unwrap();
+    }
+    let mut forged = local.clone();
+    forged["retouched_from"]["path"] = json!("../new look.jpg");
+    assert_eq!(
+        invoke(d, &check, Some(&forged), true)["original"]["path"],
+        "A.tif"
+    );
+    let again = invoke(d, &args, Some(&current), true);
+    assert_eq!(again["added"], false);
+    assert_eq!(again["local"], local);
+    assert!(!d.join("photos/A.tif.kehpt.json").exists());
+    let saved = d.join("photos").join(local["path"].as_str().unwrap());
+    let side = saved.with_file_name(format!(
+        "{}.kehpt.json",
+        saved.file_name().unwrap().to_str().unwrap()
+    ));
+    let mut doc: Value = serde_json::from_slice(&fs::read(&side).unwrap()).unwrap();
+    doc["versions"][0]["retouched_from"]["path"] = json!("../outside.tif");
+    fs::write(side, doc.to_string()).unwrap();
+    let forged = invoke(d, &["open", "photos"], None, true)["photos"][1].clone();
+    invoke(d, &check, Some(&forged), false);
+}
+
+#[test]
+fn a_known_twin_cannot_take_over_a_missing_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let row = setup(d);
+    let path = d.join("photos/Portrait 7.tif");
+    fs::copy(&path, d.join("photos/Other.tif")).unwrap();
+    let result = invoke(
+        d,
+        &["retouched", "photos", "new look.jpg"],
+        Some(&row),
+        true,
+    );
+    let check = ["retouch-source", "photos"];
+    invoke(d, &check, Some(&result["local"]), true);
+    fs::remove_file(path).unwrap();
+    invoke(d, &check, Some(&result["local"]), false);
+}

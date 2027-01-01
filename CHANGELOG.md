@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [Edit a copy in another application](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Bring back a JPEG or TIFF, compare it with the selected source and keep its edits separate. Adding the same result again keeps your existing decisions.
+- [Edit a copy in another application](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Bring back a JPEG or TIFF, compare it with the selected source and keep its edits separate. Adding the same result again keeps your existing decisions, even [after renaming the original](docs/LIGHTROOM.md#compare-a-retouch-after-a-rename).
 
 - [Save a working TIFF](docs/LIGHTROOM.md#save-a-working-tiff) from **Deliver → Single**. Continue editing in 16-bit sRGB or 32-bit linear sRGB with exposure, linear colour and framing applied. Finished JPEGs remain the default for all edits.
 

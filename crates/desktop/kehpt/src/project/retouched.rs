@@ -1,6 +1,8 @@
 //! A retouch has its own pixels, so it must never share a sidecar with the
 //! capture. Publish both files together, only after the copy can be opened.
+mod source;
 use super::*;
+pub(super) use source::compare;
 
 pub(super) fn handoff(
     dir: &Path,
@@ -132,6 +134,13 @@ pub(super) fn run(dir: &Path, file: &Path, row: Value) -> Result<Value> {
     let name = format!("{stem}-Edit.{ext}");
     let target = within(dir, &destination.join(&name))?;
     let existing = destination.try_exists()?;
+    if !existing && folder.try_exists()? {
+        if let Some(saved) = source::previous(dir, &folder, &origin, &incoming, before.0)? {
+            parent(dir, &row, &path, &source)?;
+            transfer::progress("Retouch verified", 3, 3, before.0);
+            return Ok(json!({"added":false,"local":saved,"original":reference(&row)}));
+        }
+    }
     if !existing {
         transfer::progress("Copying retouch", 1, 3, 0);
         let stage = tempfile::Builder::new()
@@ -145,9 +154,11 @@ pub(super) fn run(dir: &Path, file: &Path, row: Value) -> Result<Value> {
         let mut local = initial();
         local["name"] = json!("Retouched");
         local["retouched_from"] = origin.clone();
-        // Unsaved originals have no sidecar digest in a reopened Library.
-        // Keep the observed stamp separate from the stable copy identity.
+        // Store evidence separately so old copy identities remain stable.
         local["retouched_stamp"] = row["stamp"].clone();
+        local["retouched_revision"] = row["revision"].clone();
+        local["retouched_had_sidecar"] = json!(sidecar(&path)?.try_exists()?);
+        local["retouched_duplicate"] = json!(source::has_duplicate(dir, &path, &source)?);
         // Keep the retouch out of picks until explicitly approved. Never
         // reapply the source's adjustments or inherit its Lightroom IDs.
         for key in [
@@ -197,5 +208,9 @@ pub(super) fn run(dir: &Path, file: &Path, row: Value) -> Result<Value> {
     );
     let local = save::view(master, &target, dir, &doc["source"])?;
     transfer::progress("Retouch verified", 3, 3, before.0);
-    Ok(json!({"added":!existing,"local":local}))
+    Ok(json!({"added":!existing,"local":local,"original":reference(&row)}))
+}
+
+fn reference(row: &Value) -> Value {
+    json!({"path":row["path"],"id":row["id"],"revision":row["revision"],"stamp":row["stamp"]})
 }

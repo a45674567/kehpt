@@ -58,6 +58,7 @@ impl Cancel {
                 "Stop before publishing the delivery folder",
             ),
             "restore" => ("KEHPT_IMPORT_CANCEL", "Stop before restoring edits"),
+            "retouch-source" => ("KEHPT_IMPORT_CANCEL", "Stop finding the source"),
             "reopen" => ("KEHPT_IMPORT_CANCEL", "Stop before saving a new version"),
             "decisions" | "reconnect" => (
                 "KEHPT_IMPORT_CANCEL",
@@ -150,6 +151,7 @@ impl Progress {
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
             ("project", "export") => "Exporting photograph",
+            ("project", "retouch-source") => "Finding the retouch source",
             ("project", "retouched") => "Adding retouched copy",
             ("project", "working-tiff") => "Saving working TIFF",
             ("project", "export-queue") if args.iter().any(|arg| arg == "--discard") => {
@@ -214,7 +216,12 @@ impl Progress {
             "library-scan"
         } else if command == "project" && sub == "migrate" {
             "migration"
-        } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
+        } else if command == "project"
+            && matches!(
+                sub,
+                "reconnect" | "restore" | "decisions" | "retouch-source"
+            )
+        {
             sub
         } else if command == "project" && sub == "mask" {
             "mask"
@@ -255,6 +262,7 @@ impl Progress {
                     | "reopen"
                     | "suggestions"
                     | "reconnect"
+                    | "retouch-source"
                     | "decisions"
                     | "restore"
             ),

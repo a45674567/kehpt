@@ -3,22 +3,6 @@
 use super::*;
 
 impl Room {
-    fn retouch_source(&self, local: &Value) -> Option<usize> {
-        let origin = &local["retouched_from"];
-        let path = origin["path"].as_str()?;
-        let id = origin["id"].as_str()?;
-        self.photos.iter().position(|row| {
-            row["path"] == path
-                && row["id"] == id
-                && if row["source"].is_null() {
-                    row["stamp"].is_array() && row["stamp"] == local["retouched_stamp"]
-                } else {
-                    row["source"] == origin["source"]
-                }
-                && row["path"] != local["path"]
-        })
-    }
-
     fn compare_retouch(&mut self, source: usize, local: usize) {
         self.source = Source::All;
         self.min_star = 0;
@@ -34,22 +18,29 @@ impl Room {
 
     pub(in crate::darkroom) fn receive_retouch(&mut self, mut result: Value) {
         let local = result["local"].take();
-        let Some(source) = self.retouch_source(&local) else {
-            self.fault = "Retouch saved. Reopen the folder to see it.".into();
+        let comparing = result["compare"] == true;
+        let original = &result["original"];
+        let find = |key: &Value| {
+            self.photos
+                .iter()
+                .position(|p| p["path"] == key["path"] && p["id"] == key["id"])
+        };
+        let current = |i: usize, key: &Value| {
+            self.photos[i]["revision"] == key["revision"] && self.photos[i]["stamp"] == key["stamp"]
+        };
+        let Some(source) = find(original).filter(|&i| current(i, original)) else {
+            self.fault = "The source changed or moved. Reopen the folder to compare it.".into();
             return;
         };
-        let index = if let Some(i) = self
-            .photos
-            .iter()
-            .position(|p| p["path"] == local["path"] && p["id"] == local["id"])
-        {
-            if self.photos[i]["revision"] != local["revision"]
-                || self.photos[i]["stamp"] != local["stamp"]
-            {
+        let index = if let Some(i) = find(&local) {
+            if !current(i, &local) || i == source {
                 self.fault = "The saved retouch changed. Reopen the folder to compare it.".into();
                 return;
             }
             i
+        } else if comparing {
+            self.fault = "Reopen the folder to compare this retouch.".into();
+            return;
         } else {
             self.photos.push(local);
             if let Some(folders) = self.info["folders"].as_array_mut() {
@@ -61,7 +52,9 @@ impl Room {
             self.photos.len() - 1
         };
         self.compare_retouch(source, index);
-        self.message = if result["added"] == true {
+        self.message = if comparing {
+            "Verified source on the left, retouch on the right."
+        } else if result["added"] == true {
             "Retouch added. Compare it with the source on the left."
         } else {
             "Already in Retouched. Your existing edits are intact."
@@ -100,14 +93,16 @@ impl Room {
                 );
             }
         }
-        if active && self.photos[self.active]["retouched_from"].is_object() {
-            if let Some(source) = self.retouch_source(&self.photos[self.active]) {
-                if theme::action(ui, "Compare with source", ready, false) {
-                    self.compare_retouch(source, self.active);
-                }
-            } else {
-                ui.weak("Source version unavailable.");
-            }
+        if active
+            && self.photos[self.active]["retouched_from"].is_object()
+            && theme::action(ui, "Compare with source", ready, false)
+        {
+            self.start(
+                ui.ctx(),
+                Task::Retouched,
+                vec!["retouch-source".into(), self.root.clone()],
+                Some(self.photos[self.active].clone()),
+            );
         }
     }
 }
@@ -131,7 +126,7 @@ mod tests {
             query: "film".into(),
             ..Default::default()
         };
-        let mut result = json!({"added":true,"local":{"path":"Retouched/1/a-Edit.tif","id":"master",
+        let mut result = json!({"added":true,"original":room.photos[1],"local":{"path":"Retouched/1/a-Edit.tif","id":"master",
             "revision":"v1","stamp":[43,12],"retouched_from":{"id":"film","source":"A","path":"a.raw"}}});
         room.receive_retouch(result.clone());
         assert!(room.module == Module::Library && room.view == View::Compare);
@@ -146,13 +141,38 @@ mod tests {
         result["local"]["revision"] = json!("v2");
         room.receive_retouch(result);
         assert!(!room.fault.is_empty());
-        room.photos[1]["source"] = Value::Null;
-        room.photos[1]["stamp"] = json!([105, 48]);
-        room.photos[2]["retouched_stamp"] = json!([105, 48]);
-        assert_eq!(room.retouch_source(&room.photos[2]), Some(1));
-        room.photos[1]["stamp"] = json!([105, 49]);
-        assert_eq!(room.retouch_source(&room.photos[2]), None);
-        room.photos[1]["source"] = json!("replacement");
-        assert_eq!(room.retouch_source(&room.photos[2]), None);
+    }
+
+    #[test]
+    fn verified_move_uses_the_live_version_and_rejects_stale_results() {
+        let original = json!({"path":"moved/a.raw","id":"film","stamp":[105,49],"revision":"a"});
+        let local = json!({"path":"Retouched/1/b.tif","id":"master","stamp":[140,34],"revision":"b",
+            "retouched_from":{"id":"film","path":"a.raw"}});
+        let mut room = Room {
+            photos: vec![
+                json!({"path":"moved/a.raw","id":"master"}),
+                original.clone(),
+                local.clone(),
+            ],
+            visible: vec![2],
+            active: 2,
+            module: Module::Deliver,
+            ..Default::default()
+        };
+        let result = json!({"compare":true,"local":local,"original":original});
+        room.photos[1]["star"] = json!(5);
+        room.receive_retouch(result.clone());
+        assert_eq!(room.comparison(2), vec![1, 2]);
+        assert_eq!(room.photos[1]["star"], 5);
+        assert!(room.fault.is_empty());
+        room.photos[1]["revision"] = json!("new");
+        room.receive_retouch(result.clone());
+        assert!(!room.fault.is_empty());
+        room.fault.clear();
+        room.photos[1] = original;
+        room.photos.pop();
+        room.receive_retouch(result);
+        assert_eq!(room.photos.len(), 2);
+        assert!(!room.fault.is_empty());
     }
 }
