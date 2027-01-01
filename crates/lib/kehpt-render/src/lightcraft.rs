@@ -114,10 +114,31 @@ pub fn grain_noise(x: f32, y: f32, seed: u32) -> f32 {
 // Default quarter splits, adapted from ParametricCurve::new and ::at.
 // Evaluate the same monotone 1024-sample curve, then resample for RGB8.
 pub fn curve(amounts: [f32; 4]) -> [u8; 256] {
+    let [low, darks, lights, high] = amounts;
+    regional_curve([low, high], [0., darks, lights, 0.], DEFAULT_SPLITS)
+}
+
+pub const DEFAULT_SPLITS: [u8; 3] = [25, 50, 75];
+
+pub fn valid_splits([lo, mid, hi]: [u8; 3]) -> bool {
+    0 < lo && lo < mid && mid < hi && hi < 100
+}
+
+/// Combine fixed Basic shadows/highlights with adjustable curve regions.
+/// Preserve the original evaluation order for edits made before region
+/// controls were added. Moving the splits only moves the four curve bands.
+pub fn regional_curve(basic: [f32; 2], amounts: [f32; 4], splits: [u8; 3]) -> [u8; 256] {
     const PARAM_LUT: usize = 1024;
     let [a0, a1, a2, a3] = amounts;
-    let (s0, s1, s2) = (0.25, 0.5, 0.75);
-    let regions = [(0.0, s0, a0), (s0, s1, a1), (s1, s2, a2), (s2, 1.0, a3)];
+    let [s0, s1, s2] = splits.map(|n| f32::from(n) / 100.);
+    let regions = [
+        (0.0, 0.25, basic[0]),
+        (s0, s1, a1),
+        (s1, s2, a2),
+        (0.75, 1.0, basic[1]),
+        (0.0, s0, a0),
+        (s2, 1.0, a3),
+    ];
     let mut lut = [0.0_f32; PARAM_LUT];
     let mut prev = 0.0_f32;
     for (i, entry) in lut.iter_mut().enumerate() {
@@ -163,6 +184,16 @@ pub struct Finish {
 
 impl Finish {
     pub fn new(width: usize, height: usize, controls: [f32; 12]) -> Self {
+        Self::with_regions(width, height, controls, [0.; 2], DEFAULT_SPLITS)
+    }
+
+    pub fn with_regions(
+        width: usize,
+        height: usize,
+        controls: [f32; 12],
+        outer: [f32; 2],
+        splits: [u8; 3],
+    ) -> Self {
         let [shadows, darks, lights, highlights, amount, midpoint, feather, roundness, protect, grain, size, roughness] =
             controls;
         let r = roundness / 100.;
@@ -187,7 +218,11 @@ impl Finish {
             }
         });
         Self {
-            lut: curve([shadows, darks, lights, highlights]),
+            lut: regional_curve(
+                [shadows, highlights],
+                [outer[0], darks, lights, outer[1]],
+                splits,
+            ),
             linear,
             vig,
             fall,
@@ -257,6 +292,36 @@ mod tests {
         assert!(curve([65., 0., 0., 0.])[32] > 32);
         assert!(curve([0., 0., 0., -65.])[224] < 224);
     }
+    #[test]
+    fn regions_follow_their_boundaries_without_moving_the_basic_controls() {
+        let basic = [55., -40.];
+        let fixed = curve([55., 0., 0., -40.]);
+        for splits in [[1, 2, 99], [12, 30, 60], [30, 70, 80], [97, 98, 99]] {
+            assert!(valid_splits(splits));
+            assert_eq!(regional_curve(basic, [0.; 4], splits), fixed);
+            let mixed = regional_curve(basic, [-80., 10., -20., 55.], splits);
+            assert!(mixed.is_sorted());
+            assert_eq!((mixed[0], mixed[255]), (0, 255));
+            assert_ne!(mixed, fixed);
+        }
+        let amounts = [0., 60., 0., 0.];
+        let left = regional_curve([0.; 2], amounts, [5, 25, 75]);
+        let right = regional_curve([0.; 2], amounts, [60, 80, 95]);
+        assert!(left[40] > 40 && right[40] == 40);
+        assert!(right[180] > 180 && left[180] == 180);
+        let old = [25., -20., 10., 15.];
+        let finish = Finish::new(
+            1,
+            1,
+            [25., -20., 10., 15., 0., 50., 50., 0., 0., 0., 25., 50.],
+        );
+        // The default region positions retain the original four-band curve.
+        assert_eq!(finish.lut, curve(old));
+        for invalid in [[0, 50, 75], [10, 10, 90], [25, 80, 60], [30, 60, 100]] {
+            assert!(!valid_splits(invalid));
+        }
+    }
+
     #[test]
     fn vignette_axes_match_direct_distance() {
         for (w, h) in [(61, 41), (41, 61)] {

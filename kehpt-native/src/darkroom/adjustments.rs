@@ -187,11 +187,7 @@ impl Room {
                 }
                 if title == "Light" {
                     ui.add_space(4.);
-                    fold(ui, "Curve", true, |ui| {
-                        self.adjustment(ui, &mut settings, "lights", "Lights", -100., 100.);
-                        self.adjustment(ui, &mut settings, "darks", "Darks", -100., 100.);
-                        self.colour.curve(ui, &mut settings);
-                    });
+                    fold(ui, "Curve", true, |ui| self.colour.curve(ui, &mut settings));
                 }
                 if title == "Colour" {
                     self.colour_controls(ui, &mut settings);

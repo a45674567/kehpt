@@ -184,11 +184,23 @@ Open **Develop → Light** and press **J** to see where channels clip. Set expos
 
 - Raise **Whites** for brighter whites or lower it to soften bright areas. Watch for red warnings in clouds and light fabrics.
 - Lower **Blacks** for deeper blacks or raise it to lift the darkest areas. Watch for blue warnings in dark clothing.
-- Open **Light → Curve** for **Lights** and **Darks** and the editable point curves. Double-click a slider label to reset it.
+- Double-click a slider label to reset it.
 
 Kehpt applies Whites and Blacks to the upper and lower halves of each RGB channel. Both taper to zero at the midpoint. They cannot recover detail lost to clipping in the original. Compare coloured lights and skin tones against a reference export.
 
-Lightroom Classic, XMP and legacy presets can supply `Whites2012` and `Blacks2012`. Kehpt keeps the slider values and uses its own tone curve. To transfer them to other versions, select **Tone** in [Sync](#sync-develop-settings). That group also includes Contrast, Highlights, Shadows, Lights and Darks. **Curves** transfers the editable point curves separately.
+Lightroom Classic, XMP and legacy presets can supply `Whites2012` and `Blacks2012`. Kehpt keeps the slider values and uses its own tone curve. To transfer them to other versions, select **Tone** in [Sync](#sync-develop-settings). That group also includes Contrast, Highlights and Shadows.
+
+## Adjust tone curve regions
+
+In **Develop → Light → Curve**, choose **Regions**. The graph shows how the four region sliders affect the tones in the photo. The diagonal means no change. The other tabs let you edit point curves.
+
+1. Adjust **Shadows**, **Darks**, **Lights** or **Highlights**. For example, to brighten dark clothing while keeping the deepest shadows dark, raise **Darks** and leave the curve’s **Shadows** at zero.
+2. Drag the three handles below the graph or enter percentages beside **Splits**. From left to right they separate Shadows from Darks, Darks from Lights, and Lights from Highlights. They start at 25%, 50% and 75%. A boundary cannot cross its neighbours.
+3. Choose **Reset regions** to clear the four sliders and restore those boundaries. This keeps the basic Light settings and the RGB and channel point curves. To copy the four sliders and splits together, select **Regions** in [Sync](#sync-develop-settings). Use **Tone** for basic settings and **Curves** for point curves.
+
+Lightroom stores basic Shadows and Highlights separately from the same names in its parametric curve. Kehpt now imports both from Classic catalogs, XMP and older presets. If any supplied split is missing, fractional, out of order or outside 1–99%, Kehpt lists the supplied boundaries as skipped and keeps the existing boundaries. Valid slider adjustments still apply. The graph isolates the curve regions. Check the photo to see all adjustments combined.
+
+Existing Kehpt versions keep their saved rendering. To bring in newly supported Lightroom settings, [refresh the catalog](#changes-after-the-move) or reapply the preset. Compare with a Lightroom export before delivery because the two renderers use different tone curves.
 
 ## Refine a preset in Develop
 

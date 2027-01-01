@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 9] = [
+const GROUPS: [&str; 10] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -13,6 +13,7 @@ const GROUPS: [&str; 9] = [
     "Curves",
     "Vignette",
     "Grain",
+    "Regions",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -22,7 +23,9 @@ fn group(key: &str) -> Option<usize> {
     Some(match key {
         "look" => 0,
         "exposure" => 1,
-        "contrast" | "shadows" | "darks" | "lights" | "highlights" | "whites" | "blacks" => 2,
+        "contrast" | "shadows" | "highlights" | "whites" | "blacks" => 2,
+        "curve_shadows" | "darks" | "lights" | "curve_highlights" | "shadow_split"
+        | "midtone_split" | "highlight_split" => 9,
         "linear" => 3,
         "saturation" | "vibrance" => 4,
         "point_curves" => 6,
@@ -546,7 +549,7 @@ mod tests {
             0,
             &json!({"settings":{
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
-                "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"linear":{"warmth":30},
+                "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
                 "hue_red":4,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
@@ -554,13 +557,19 @@ mod tests {
         let mut groups = source.edited();
         assert!(groups.iter().all(|&g| g));
         groups[6] = false;
+        groups[9] = false;
+        let basic = source.apply(&json!({"curve_highlights":10}), groups);
+        assert_eq!(basic["shadows"], 15);
+        assert_eq!(basic["curve_highlights"], 10);
+        assert!(basic.get("curve_shadows").is_none());
+        groups[9] = true;
         let dest = json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "contrast":1.2,"hue_green":3,"point_curves":{"blue":[]},"grain_size":20});
         let next = source.apply(&dest, groups);
         assert_eq!(
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
-            "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,
+            "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
             "linear":{"warmth":30},"hue_red":4,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));

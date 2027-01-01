@@ -253,7 +253,7 @@ input[type=range]:disabled{cursor:default}
 {% for key in keys %}
 <label>
 <span class="row">{{ controls[key][0] }}<output for="{{ key }}"></output></span>
-<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="100" step="1">
+<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="{{ controls[key][3] if session_tools and controls[key]|length > 3 else 100 }}" step="1">
 </label>
 {% endfor %}
 </details>
@@ -1151,7 +1151,16 @@ function apply(settings){
   for(const k of controls)el(k).value=settings[k];
   comparing=false;schedule(0);
 }
-for(const k of controls)el(k).addEventListener('input',()=>{comparing=false;schedule()});
+const splitKeys=['shadow_split','midtone_split','highlight_split'];
+for(const k of controls)el(k).addEventListener('input',()=>{
+  const i=splitKeys.indexOf(k);
+  if(i>=0){
+    const low=i>0?Number(el(splitKeys[i-1]).value)+1:1;
+    const high=i<2?Number(el(splitKeys[i+1]).value)-1:99;
+    el(k).value=Math.min(high,Math.max(low,Number(el(k).value)));
+  }
+  comparing=false;schedule();
+});
 el('before').onclick=()=>{stopRepair();comparing=!comparing;schedule(0)};
 for(const key of controls)el(key).addEventListener('change',remember);
 for(const button of document.querySelectorAll('[data-adjust]'))button.onclick=async()=>{

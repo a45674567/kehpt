@@ -22,7 +22,20 @@ pub(super) fn apply(table: &mut [u8; 256], blacks: f64, whites: f64) -> bool {
 // Exclude only the newer controls when they don't affect the image.
 pub(crate) fn omit_neutral(settings: &mut Value) {
     if let Some(fields) = settings.as_object_mut() {
-        for key in ["blacks", "whites"] {
+        let active = ["curve_shadows", "darks", "lights", "curve_highlights"]
+            .map(|key| fields.get(key).and_then(Value::as_f64) != Some(0.));
+        for (i, (key, default)) in super::SPLITS
+            .into_iter()
+            .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
+            .enumerate()
+        {
+            if (!active[i] && !active[i + 1])
+                || fields.get(key).and_then(Value::as_f64) == Some(f64::from(default))
+            {
+                fields.remove(key);
+            }
+        }
+        for key in ["blacks", "whites", "curve_shadows", "curve_highlights"] {
             if fields.get(key).and_then(Value::as_f64) == Some(0.) {
                 fields.remove(key);
             }
@@ -63,11 +76,20 @@ mod tests {
     #[test]
     fn older_edits_and_proofs_keep_their_neutral_fields() {
         let mut old = super::super::defaults();
-        old.as_object_mut().unwrap().remove("whites");
-        old.as_object_mut().unwrap().remove("blacks");
+        for key in ["whites", "blacks", "curve_shadows", "curve_highlights"]
+            .into_iter()
+            .chain(crate::edit::SPLITS)
+        {
+            old.as_object_mut().unwrap().remove(key);
+        }
         let mut values = super::super::validate(&old).unwrap();
         assert_eq!(values["whites"], 0);
         values["blacks"] = json!(-0.0);
+        values["shadow_split"] = json!(35);
+        let mut active = values.clone();
+        active["darks"] = json!(30);
+        omit_neutral(&mut active);
+        assert_eq!(active["shadow_split"], 35);
         omit_neutral(&mut values);
         assert_eq!(values, old);
         for bad in [

@@ -1,5 +1,6 @@
 //! The graph and export share one curve interpolator. Only explicit changes
 //! enter a photo version, including when a preset has missing channels.
+mod regions;
 use super::*;
 use egui::{pos2, vec2, Button, CollapsingHeader, Sense, Stroke};
 use kehpt_render::points::interpolate;
@@ -21,6 +22,7 @@ const LINE: [[u8; 2]; 2] = [[0, 0], [255, 255]];
 pub(super) struct Panel {
     band: usize,
     channel: usize,
+    regions: bool,
     selected: usize,
 }
 
@@ -119,12 +121,24 @@ impl Panel {
     pub(super) fn curve(&mut self, ui: &mut Ui, settings: &mut Value) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
+            if ui.selectable_label(self.regions, "Regions").clicked() {
+                self.regions = true;
+            }
             for (i, name) in CHANNELS.iter().enumerate() {
-                if ui.selectable_value(&mut self.channel, i, *name).changed() {
+                if ui
+                    .selectable_label(!self.regions && self.channel == i, *name)
+                    .clicked()
+                {
+                    self.regions = false;
+                    self.channel = i;
                     self.selected = 0;
                 }
             }
         });
+        if self.regions {
+            regions::show(ui, settings);
+            return;
+        }
         let key = CHANNELS[self.channel].to_lowercase();
         let mut points: Vec<[u8; 2]> =
             serde_json::from_value(settings["point_curves"][&key].clone())

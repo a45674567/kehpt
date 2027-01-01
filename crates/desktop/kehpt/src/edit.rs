@@ -41,20 +41,36 @@ pub fn colour_key(component: &str, band: &str) -> String {
     format!("{component}_{band}").to_ascii_lowercase()
 }
 
+pub const SPLITS: [&str; 3] = ["shadow_split", "midtone_split", "highlight_split"];
+
 fn optional_keys() -> impl Iterator<Item = String> {
-    ["blacks", "whites", "vibrance"]
-        .into_iter()
-        .map(str::to_owned)
-        .chain(
-            BANDS
-                .into_iter()
-                .flat_map(|band| MIX.map(|component| colour_key(component, band))),
-        )
+    [
+        "blacks",
+        "whites",
+        "vibrance",
+        "curve_shadows",
+        "curve_highlights",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain(
+        BANDS
+            .into_iter()
+            .flat_map(|band| MIX.map(|component| colour_key(component, band))),
+    )
 }
 
 // Keep neutral edits readable by versions that predate the colour mixer and endpoints.
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
+        for (key, default) in SPLITS
+            .into_iter()
+            .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
+        {
+            if object.get(key).and_then(Value::as_f64) == Some(f64::from(default)) {
+                object.remove(key);
+            }
+        }
         for key in optional_keys() {
             if object.get(&key).and_then(Value::as_f64) == Some(0.) {
                 object.remove(&key);
@@ -72,6 +88,12 @@ pub fn defaults() -> Value {
     }
     for key in optional_keys() {
         v[key] = json!(0)
+    }
+    for (key, default) in SPLITS
+        .into_iter()
+        .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
+    {
+        v[key] = json!(default);
     }
     v
 }
@@ -107,6 +129,22 @@ pub fn validate(settings: &Value) -> Result<Value> {
         );
         optional.insert(key, value);
     }
+    let mut splits = kehpt_render::lightcraft::DEFAULT_SPLITS;
+    for (key, split) in SPLITS.into_iter().zip(&mut splits) {
+        if let Some(value) = v.as_object_mut().unwrap().remove(key) {
+            let n = value.as_f64().with_context(|| format!("Invalid {key}"))?;
+            ensure!(
+                n.fract() == 0. && (1.0..=99.0).contains(&n),
+                "Invalid {key}"
+            );
+            *split = n as u8;
+        }
+        optional.insert(key.into(), json!(*split));
+    }
+    ensure!(
+        kehpt_render::lightcraft::valid_splits(splits),
+        "Curve boundaries must increase from shadows to highlights"
+    );
     let legacy = v.as_object().unwrap().len() == 5;
     for (k, _, min, default) in CONTROLS {
         if legacy {
@@ -299,9 +337,11 @@ pub fn render(
     };
     let controls = CONTROLS.map(|(k, _, _, _)| number(&v[k]) as f32);
     let w = im.width() as usize;
-    let mut finish = Finish::new(w, im.height() as usize, controls);
+    let outer = ["curve_shadows", "curve_highlights"].map(|key| number(&v[key]) as f32);
+    let splits = SPLITS.map(|key| number(&v[key]) as u8);
+    let mut finish = Finish::with_regions(w, im.height() as usize, controls, outer, splits);
     let endpoints = endpoints::apply(&mut finish.lut, number(&v["blacks"]), number(&v["whites"]));
-    if endpoints || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
+    if endpoints || outer != [0.; 2] || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
         for (i, line) in im.as_mut().chunks_exact_mut(w * 3).enumerate() {
             finish.row(i, line);
         }
@@ -368,6 +408,21 @@ pub struct Controls {
     pub lights: i32,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub highlights: i32,
+    /// Shadow region of the parametric curve, independent of --shadows
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub curve_shadows: i32,
+    /// Highlight region of the parametric curve, independent of --highlights
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub curve_highlights: i32,
+    /// Boundary between shadows and darks, in percent
+    #[arg(long, default_value_t = 25)]
+    pub shadow_split: u8,
+    /// Boundary between darks and lights, in percent
+    #[arg(long, default_value_t = 50)]
+    pub midtone_split: u8,
+    /// Boundary between lights and highlights, in percent
+    #[arg(long, default_value_t = 75)]
+    pub highlight_split: u8,
     /// Brighten or lower the lightest tones (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub whites: i32,

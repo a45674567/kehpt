@@ -150,12 +150,7 @@ pub(crate) fn translate<'a>(
         changes["point_curves"][channel] = points;
     }
     // Camera Raw sometimes includes both the older and current field.
-    for (old, new) in [
-        ("Exposure", "Exposure2012"),
-        ("Contrast", "Contrast2012"),
-        ("ParametricShadows", "Shadows2012"),
-        ("ParametricHighlights", "Highlights2012"),
-    ] {
+    for (old, new) in [("Exposure", "Exposure2012"), ("Contrast", "Contrast2012")] {
         if let (Some(&v), Some(&current)) = (fields.get(old), fields.get(new)) {
             let drop = if current.parse::<f64>() == Ok(0.) && v.parse::<f64>() != Ok(0.) {
                 new
@@ -164,6 +159,30 @@ pub(crate) fn translate<'a>(
             };
             skipped.insert(drop);
             fields.remove(drop);
+        }
+    }
+    // A partial split set can cross existing boundaries when applied to
+    // another photo. Only transfer the boundaries together, independently
+    // of the four amount sliders.
+    let keys = [
+        "ParametricShadowSplit",
+        "ParametricMidtoneSplit",
+        "ParametricHighlightSplit",
+    ];
+    let mut splits = [0; 3];
+    for (key, split) in keys.into_iter().zip(&mut splits) {
+        if let Some(n) = fields
+            .get(key)
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|n| n.fract() == 0. && (1.0..=99.0).contains(n))
+        {
+            *split = n as u8;
+        }
+    }
+    if kehpt_render::lightcraft::valid_splits(splits) {
+        for ((key, field), value) in keys.into_iter().zip(crate::edit::SPLITS).zip(splits) {
+            fields.remove(key);
+            changes[field] = json!(value);
         }
     }
     for (key, value) in fields {
@@ -192,8 +211,10 @@ pub(crate) fn translate<'a>(
                 "Exposure" | "Exposure2012" => "exposure",
                 "Contrast" | "Contrast2012" => "contrast",
                 "Saturation" => "saturation",
-                "Shadows2012" | "ParametricShadows" => "shadows",
-                "Highlights2012" | "ParametricHighlights" => "highlights",
+                "Shadows2012" => "shadows",
+                "Highlights2012" => "highlights",
+                "ParametricShadows" => "curve_shadows",
+                "ParametricHighlights" => "curve_highlights",
                 "ParametricDarks" => "darks",
                 "ParametricLights" => "lights",
                 "PostCropVignetteAmount" => "vignette",
@@ -270,4 +291,34 @@ fn translate_namespaced_fields_without_importing_masks() {
     }
     assert!(parse(&sample.replace(CRS, "other")).is_err());
     assert!(parse(&format!("<!DOCTYPE root>{sample}")).is_err());
+}
+
+#[test]
+fn basic_and_region_controls_are_independent_and_only_complete_boundaries_transfer() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:Shadows2012="23" c:Highlights2012="-44" c:ParametricShadows="-10" c:ParametricHighlights="8"
+        c:ParametricDarks="-17" c:ParametricLights="+33" c:ParametricShadowSplit="15.0"
+        c:ParametricMidtoneSplit="40" c:ParametricHighlightSplit="72"/></r:RDF>"#
+    );
+    let result = parse(&xml).unwrap();
+    assert_eq!(result["skipped"], json!([]));
+    assert_eq!(
+        result["changes"],
+        json!({"shadows":23,"highlights":-44,
+        "curve_shadows":-10,"curve_highlights":8,"darks":-17,"lights":33,
+        "shadow_split":15,"midtone_split":40,"highlight_split":72})
+    );
+    for bad in ["15", "14", "40.5", "NaN", "100"] {
+        let partial = parse(&xml.replace(r#""40""#, &format!(r#""{bad}""#))).unwrap();
+        assert_eq!(partial["skipped"].as_array().unwrap().len(), 3);
+        assert_eq!(partial["changes"]["curve_shadows"], -10);
+        assert_eq!(partial["changes"]["shadows"], 23);
+        for key in crate::edit::SPLITS {
+            assert!(partial["changes"].get(key).is_none());
+        }
+    }
+    let partial = parse(&xml.replace(r#"c:ParametricMidtoneSplit="40""#, "")).unwrap();
+    assert_eq!(partial["skipped"].as_array().unwrap().len(), 2);
+    assert!(partial["changes"].get("shadow_split").is_none());
 }

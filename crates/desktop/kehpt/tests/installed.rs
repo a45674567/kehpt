@@ -1263,6 +1263,63 @@ fn evaluate_library_search_on_disconnected_drive_and_reject_invalid_references()
 }
 
 #[test]
+fn regional_tone_curve_transfers_to_editor_and_delivery_beside_basic_tones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Highlights2012="-35" crs:Shadows2012="12" crs:ParametricHighlights="+21" crs:ParametricShadows="-25" crs:ParametricDarks="15" crs:ParametricLights="-10" crs:ParametricShadowSplit="15" crs:ParametricMidtoneSplit="35" crs:ParametricHighlightSplit="64"/></rdf:RDF>"#;
+    fs::write(t.join("regions.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "regions.xmp"]);
+    assert_eq!(preset["skipped"], json!([]));
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    assert!(html.contains(r#"id="shadow_split" type="range" min="1" max="99""#));
+    let mut frame = server.state();
+    frame["settings"]["highlights"] = json!(-35);
+    frame["settings"]["shadows"] = json!(12);
+    let basic = server.post("/edit/1/download", &frame);
+    for (key, value) in preset["changes"].as_object().unwrap() {
+        frame["settings"][key] = value.clone();
+    }
+    let edited = server.post("/edit/1/download", &frame);
+    assert!(edited != basic);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    pkg.run(&[
+        "develop",
+        "shoot",
+        "manual",
+        "--highlights",
+        "-35",
+        "--shadows",
+        "12",
+        "--curve-highlights",
+        "21",
+        "--curve-shadows",
+        "-25",
+        "--darks",
+        "15",
+        "--lights",
+        "-10",
+        "--shadow-split",
+        "15",
+        "--midtone-split",
+        "35",
+        "--highlight-split",
+        "64",
+    ]);
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    pkg.run(&["develop", "shoot", "preset", "--preset", "regions.xmp"]);
+    for folder in ["manual", "proof", "preset"] {
+        assert!(
+            fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == edited,
+            "{folder}"
+        );
+    }
+}
+
+#[test]
 fn endpoint_controls_match_the_preset_saved_proof_and_command_line() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();

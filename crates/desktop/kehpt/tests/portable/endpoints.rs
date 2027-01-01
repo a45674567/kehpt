@@ -95,3 +95,80 @@ fn xmp_endpoints_change_the_ramp_and_only_flag_effective_proof_changes() {
     assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(fs::read_to_string(path.with_extension("xmp")).unwrap(), xmp);
 }
+
+#[test]
+fn regions_follow_catalog_versions_and_only_active_boundaries_change_proofs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    Connection::open(d.join("work.lrcat")).unwrap().execute_batch("
+        UPDATE Adobe_imageDevelopSettings SET text='s = { Shadows2012=35, Highlights2012=-20, ParametricShadows=-15, ParametricDarks=26, ParametricLights=-18, ParametricHighlights=45, ParametricShadowSplit=12, ParametricMidtoneSplit=33, ParametricHighlightSplit=62 }';
+        INSERT INTO Adobe_imageDevelopSettings VALUES(21,6,'s = { Shadows2012=-8,ParametricShadows=44 }');
+    ").unwrap();
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let open = || invoke(d, &["open", "New"], None, true);
+    let version = |name: &str| {
+        open()["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let mut row = version("Original");
+    assert_eq!(
+        row["settings"],
+        json!({"shadows":35,"highlights":-20,"curve_shadows":-15,"darks":26,"lights":-18,"curve_highlights":45,"shadow_split":12,"midtone_split":33,"highlight_split":62})
+    );
+    assert_eq!(
+        version("Film")["settings"],
+        json!({"shadows":-8,"curve_shadows":44})
+    );
+    let mixed = project_pixels(d, "New", &row, "detail", &[]);
+    row["settings"]["darks"] = json!(0);
+    assert_ne!(mixed, project_pixels(d, "New", &row, "detail", &[]));
+    row["settings"] = json!({"curve_shadows":30,"shadow_split":35,"midtone_split":60});
+    invoke(d, &["save", "New"], Some(&row), true);
+    let args = ["deliver", "New", "Gallery", "--proof", "Regions"];
+    let plan = invoke(d, &args, None, true);
+    let proof = write_batch(d, &args, None, &plan, true);
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":proof["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "New", "Final", "--favourites", "client.json"];
+    for (split, changes) in [(35, 0), (20, 1)] {
+        row = version("Original");
+        row["settings"]["midtone_split"] = json!(55);
+        row["settings"]["shadow_split"] = json!(split);
+        invoke(d, &["save", "New"], Some(&row), true);
+        assert_eq!(
+            invoke(d, &review, None, true)["changed"]
+                .as_array()
+                .unwrap()
+                .len(),
+            changes
+        );
+    }
+    let saved = version("Original");
+    for bad in [json!(55), json!(72), json!(14.5), json!("12"), json!(0)] {
+        let mut invalid = saved.clone();
+        invalid["settings"]["shadow_split"] = bad;
+        invoke(d, &["save", "New"], Some(&invalid), false);
+    }
+    assert_eq!(version("Original")["settings"], saved["settings"]);
+}

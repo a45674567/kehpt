@@ -582,16 +582,31 @@ pub fn review(
                     }
                     controls["whites"] = json!(["Whites", -100, 0]);
                     controls["blacks"] = json!(["Blacks", -100, 0]);
+                    controls["curve_shadows"] = json!(["Curve shadows", -100, 0]);
+                    controls["curve_highlights"] = json!(["Curve highlights", -100, 0]);
+                    for ((key, label), default) in edit::SPLITS
+                        .into_iter()
+                        .zip([
+                            "Shadow split (%)",
+                            "Midtone split (%)",
+                            "Highlight split (%)",
+                        ])
+                        .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
+                    {
+                        controls[key] = json!([label, 1, default, 99]);
+                    }
                     let groups = json!([
+                        ["Tone curve", ["highlights", "shadows", "whites", "blacks"]],
                         [
-                            "Tone curve",
+                            "Curve regions",
                             [
-                                "shadows",
-                                "darks",
+                                "curve_highlights",
                                 "lights",
-                                "highlights",
-                                "whites",
-                                "blacks"
+                                "darks",
+                                "curve_shadows",
+                                "shadow_split",
+                                "midtone_split",
+                                "highlight_split"
                             ]
                         ],
                         [
