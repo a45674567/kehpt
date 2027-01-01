@@ -33,6 +33,12 @@ impl Room {
         else {
             return false;
         };
+        if *key == Key::Z && modifiers.command && !modifiers.alt && self.reviewing() {
+            if !repeat {
+                self.undo_action(modifiers.shift);
+            }
+            return true;
+        }
         if !modifiers.matches_logically(egui::Modifiers::NONE) || self.visible.is_empty() {
             return false;
         }
@@ -90,17 +96,24 @@ impl Room {
             ctx.memory_mut(|m| m.surrender_focus(search_id()));
             return;
         }
-        if ctx.wants_keyboard_input() || self.visible.is_empty() {
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        // Respect the order of ratings, navigation and undo within a slow
+        // frame. Undo can also repopulate an empty filtered review.
+        ctx.input_mut(|input| input.events.retain(|event| !self.review_key(event)));
+        if self.visible.is_empty() {
             return;
         }
         let consume = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
-            self.undo(false)
-        }
-        if ctx
-            .input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z))
-        {
-            self.undo(true)
+        if !self.reviewing() {
+            if ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z)
+            }) {
+                self.undo(true)
+            } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
+                self.undo(false)
+            }
         }
         if self.module == Module::Develop {
             let mods = egui::Modifiers::SHIFT;
@@ -154,9 +167,6 @@ impl Room {
         if consume(Key::C) {
             self.view = View::Compare
         }
-        // A slow frame can contain several key presses. Keep their order
-        // so a rating between two arrow presses goes to the right version.
-        ctx.input_mut(|input| input.events.retain(|event| !self.review_key(event)));
         if consume(Key::Backslash) || consume(Key::Y) {
             self.before = !self.before;
             self.view = View::Loupe;
@@ -209,6 +219,17 @@ impl Room {
                 ui.spacing_mut().button_padding = vec2(7., 3.);
                 ui.spacing_mut().interact_size.y = 23.;
                 ui.spacing_mut().item_spacing.y = 3.;
+                if compact && self.reviewing() && !self.root.is_empty() && !self.migration.open {
+                    for redo in [false,true] {
+                        let (enabled, title) = self.history_action(redo);
+                        let label = if redo { "Redo decision" } else { "Undo decision" };
+                        if ui.add_enabled(enabled, Button::new(label)).on_hover_text(title).clicked() {
+                            self.undo_action(redo);
+                            ui.close_menu();
+                        }
+                    }
+                    ui.separator();
+                }
                 ui.add_enabled_ui(self.ready(), |ui| {
                     if ui.button("Open Folder…").clicked() {
                         self.choose_folder(&ctx);
@@ -321,16 +342,14 @@ impl Room {
                 }
             }
             if !compact {
-                ui.add_enabled_ui(self.changes.iter().any(|(i, _)| *i == self.active), |ui| {
-                    if button(ui, Icon::Back, "Undo", false, 28.) {
-                        self.undo(false)
-                    }
-                });
-                ui.add_enabled_ui(self.redo.iter().any(|(i, _)| *i == self.active), |ui| {
-                    if button(ui, Icon::Forward, "Redo", false, 28.) {
-                        self.undo(true)
-                    }
-                });
+                for (redo,icon) in [(false,Icon::Back),(true,Icon::Forward)] {
+                    let (enabled, title) = self.history_action(redo);
+                    ui.add_enabled_ui(enabled, |ui| {
+                        if button(ui,icon,&title,false,28.) {
+                            self.undo_action(redo)
+                        }
+                    });
+                }
             }
             if ui.available_width() > 880. {
                 ui.add_space(10.);
@@ -729,6 +748,69 @@ mod tests {
         assert_eq!(room.active, 13);
         assert_eq!(room.photos[13]["flag"], 1);
         assert!(!room.review_key(&key(Key::ArrowRight, egui::Modifiers::COMMAND)));
+    }
+
+    #[test]
+    fn undo_can_reopen_an_empty_pick_queue_and_respects_event_order() {
+        for module in [Module::Library, Module::Cull] {
+            let mut room = Room {
+                root: "Shoot".into(),
+                module,
+                auto: true,
+                source: Source::Picked,
+                photos: vec![
+                    json!({"path":"a.jpg","id":"master","flag":1,"star":0}),
+                    json!({"path":"b.jpg","id":"master","flag":0,"star":0}),
+                ],
+                ..Default::default()
+            };
+            room.filter();
+            let ctx = Context::default();
+            let frame = |room: &mut Room, events: Vec<egui::Event>| {
+                let raw = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let _ = ctx.run(raw, |ctx| room.shortcuts(ctx));
+            };
+            let undo = || key(Key::Z, egui::Modifiers::COMMAND);
+            let release = || egui::Event::Key {
+                key: Key::Z,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(&mut room, vec![key(Key::X, egui::Modifiers::NONE)]);
+            assert!(room.visible.is_empty());
+            frame(&mut room, vec![undo(), release()]);
+            assert_eq!(room.visible, [0]);
+            assert_eq!(room.photos[0]["flag"], 1);
+            frame(
+                &mut room,
+                vec![
+                    key(Key::Z, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT),
+                    release(),
+                ],
+            );
+            assert!(room.visible.is_empty());
+            frame(
+                &mut room,
+                vec![
+                    undo(),
+                    release(),
+                    key(Key::Num5, egui::Modifiers::NONE),
+                    undo(),
+                    release(),
+                ],
+            );
+            assert_eq!(room.visible, [0]);
+            assert_eq!(room.photos[0]["star"], 0);
+            assert_eq!(room.photos[1]["star"], 0);
+            assert_eq!(room.pending, [0]);
+            assert!(room.history_action(true).0);
+            assert!(!room.detail.enabled);
+        }
     }
 
     #[test]

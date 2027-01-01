@@ -35,6 +35,8 @@ impl Room {
         if forked {
             self.photos.push(result["local"].take());
         }
+        self.review_history
+            .resolve(index, self.photos.get(copy).map(|local| (copy, local)));
         // Undo belongs to the pending version, never the other writer's edit.
         for stack in [&mut self.changes, &mut self.redo] {
             stack.retain_mut(|(i, _)| {

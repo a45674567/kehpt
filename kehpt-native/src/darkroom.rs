@@ -22,6 +22,7 @@ mod pins;
 mod proof_review;
 mod reconnect;
 mod restore;
+mod review_history;
 mod scopes;
 mod sync;
 mod welcome;
@@ -174,6 +175,7 @@ pub(super) struct Room {
     preset_filter: String,
     snapshot: String,
     auto: bool,
+    review_history: review_history::History,
     high: bool,
     changes: Vec<(usize, Value)>,
     redo: Vec<(usize, Value)>,
@@ -358,6 +360,7 @@ impl Room {
         self.detail = Default::default();
         self.active = 0;
         self.reference = None;
+        self.review_history = Default::default();
         self.changes.clear();
         self.redo.clear();
         self.query.clear();
@@ -664,26 +667,6 @@ impl Room {
             let (_, prior) = from.remove(index);
             to.push((i, std::mem::replace(&mut self.photos[i]["settings"], prior)));
             self.dirty();
-        }
-    }
-    fn can_decide(&self) -> bool {
-        !self.visible.is_empty()
-            && self.photos[self.active]["legacy"] != true
-            && !self
-                .job
-                .as_ref()
-                .is_some_and(|j| matches!(j.kind, Task::Suggest))
-    }
-    fn decision(&mut self, key: &str, value: Value) {
-        if !self.can_decide() {
-            return;
-        }
-        let i = self.active;
-        self.photos[i][key] = value;
-        self.dirty();
-        self.refilter_decision();
-        if self.auto && self.active == i {
-            self.step(1)
         }
     }
 }

@@ -127,21 +127,27 @@ impl Room {
         self.grid_scroll = true;
     }
 
-    // A rating, flag or label can only change the active version's membership.
-    // Preserve the grid geometry and current scroll offset whenever possible.
-    pub(super) fn refilter_decision(&mut self) {
-        let i = self.active;
+    // Undo can restore a filtered version that is no longer active.
+    // Update just that entry, preserving project order and scroll position.
+    pub(super) fn refilter_decision(&mut self, i: usize) {
         self.index.extend(&self.photos);
         self.index.replace(i, &self.photos[i]);
         let entry = &self.index.0[i];
         if entry.matches(self.min_star, &terms(&self.query.to_lowercase()))
             && self.in_source(i, entry)
         {
+            if let Err(pos) = self.visible.binary_search(&i) {
+                self.visible.insert(pos, i);
+                self.pictures.invalidate_grid();
+            }
             return;
         }
         if let Ok(pos) = self.visible.binary_search(&i) {
             self.visible.remove(pos);
             self.pictures.invalidate_grid();
+            if self.active != i {
+                return;
+            }
             // Stay at this place in the review queue, including at the last frame.
             let next = self
                 .visible
@@ -292,6 +298,16 @@ mod tests {
             black_box(&room.visible);
         }
         let rating = start.elapsed();
+        let start = Instant::now();
+        for redo in [false, true] {
+            for _ in 0..20 {
+                room.undo_action(redo);
+                black_box(&room.visible);
+            }
+        }
+        let decisions = start.elapsed();
+        assert_eq!(room.photos[19_000]["star"], 1);
+        assert_eq!(room.pending, [19_000]);
         room.query.clear();
         room.filter();
         room.select(n - 2);
@@ -303,6 +319,6 @@ mod tests {
         }
         let navigation = start.elapsed();
         assert_eq!(room.active, n - 2);
-        eprintln!("{n} versions | first filter {initial:?} | six search updates {search:?} | 20 ratings {rating:?} | 2000 steps {navigation:?}");
+        eprintln!("{n} versions | first filter {initial:?} | six search updates {search:?} | 20 ratings {rating:?} | 20 undo and redo pairs {decisions:?} | 2000 steps {navigation:?}");
     }
 }

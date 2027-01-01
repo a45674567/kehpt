@@ -120,13 +120,18 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Develop, see original | D, backslash |
 | Crop this version, apply, cancel | R, Enter, Esc |
 | Copy settings, review pasted settings in Develop | Shift+C, Shift+V |
-| Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
+| Undo or redo ratings, flags and colour labels in Library or Cull | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
+| Undo or redo adjustments in Develop | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
 | Hide side panels, lights out, fullscreen | Tab outside Deliver, L, F |
 | Move between controls with Deliver open | Tab, Shift+Tab |
 
 Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and star filter.
 
 When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo. Hold an arrow key to move quickly. Press a rating or flag key once per photo. Holding it down won’t mark the next shot.
+
+If you reject a photo by mistake, press **Ctrl/Cmd Z** even if the next photo is already on screen or the last result has disappeared. Kehpt restores the decision on the exact version you marked and selects it if it matches your current filters. Hover over the toolbar arrows to see which photo and version will change. In a narrow window, open the menu for **Undo decision** and **Redo decision**.
+
+Library and Cull share the last 200 decisions until the project reloads. A new decision clears redo. Kehpt saves corrections to the sidecar as usual. If you resolve a save conflict with **Keep both**, the history follows your local copy. Develop keeps a separate adjustment history for each version.
 
 Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 
