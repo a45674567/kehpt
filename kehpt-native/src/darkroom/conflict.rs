@@ -47,6 +47,7 @@ impl Room {
         }
         if self.active == index {
             self.local.reset();
+            self.pins = Default::default();
             self.snapshot.clear();
             if forked {
                 self.select(copy);

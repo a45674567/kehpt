@@ -18,6 +18,7 @@ mod navigation;
 mod panels;
 mod pick_check;
 mod pictures;
+mod pins;
 mod proof_review;
 mod reconnect;
 mod restore;
@@ -155,6 +156,7 @@ pub(super) struct Room {
     zoom: f32,
     before: bool,
     clipping: bool,
+    pins: pins::Pins,
     cell: f32,
     left: bool,
     right: bool,
@@ -348,6 +350,7 @@ impl Room {
         self.conflict = None;
         self.info = info;
         self.pictures = Default::default();
+        self.pins = Default::default();
         self.sync = Default::default();
         self.detail = Default::default();
         self.active = 0;
@@ -544,6 +547,7 @@ impl Room {
     }
     fn select(&mut self, i: usize) {
         if i != self.active {
+            self.pins = Default::default();
             self.local.reset();
         }
         self.active = i;

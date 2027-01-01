@@ -178,6 +178,16 @@ Use Fit to spot problem areas. Press **Z** to check at **1:1**, then drag to ins
 
 Warnings pause while viewing the original, comparing frames or using on-photo tools. They never appear in saved edits, JPEGs or proofs.
 
+### Compare RGB readings
+
+In **Develop → Loupe**, press **I** or choose **RGB pins** beneath the histogram. Click up to four points on the photo. For example, pin a white shirt, a face and a dark jacket before adjusting exposure. **Pin centre** places a point at the centre of the visible photo, including after you pan at **1:1**.
+
+Each row shows the first completed reading on the left and the current reading on the right. The numbers are red, green and blue from 0 to 255. Hover over a swatch for its hex value. **Set reference** replaces the left column with the current values. **×** removes a single point and **Clear** removes all of them.
+
+The readings come from the full-resolution edited image before JPEG compression and clipping warnings. Fit can show a slightly different colour because it averages nearby pixels. A full render can take a moment after a change. Let the first readings appear before moving the sliders. Press **Z** to inspect a fine edge at **1:1**.
+
+Pins track the original through framing changes. **Cropped** means the point falls outside the current frame. Restore the framing to see it again. Measurements pause while you use a mask or repair tool, view the original or compare photos. Press **I** or **Esc** to hide pins. Switching photos or versions clears them. They never enter sidecars, proofs or exports.
+
 ## Set Whites and Blacks
 
 Open **Develop → Light** and press **J** to see where channels clip. Set exposure first, then adjust the ends of the tonal range.

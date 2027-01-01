@@ -117,6 +117,11 @@ impl Room {
             self.begin_crop();
             return;
         }
+        if self.pins_available() && consume(Key::I) {
+            self.pins.enabled = !self.pins.enabled;
+            self.right = true;
+            self.hidden = false;
+        }
         if self.clipping_available() && consume(Key::J) {
             self.clipping = !self.clipping;
         }
@@ -169,6 +174,10 @@ impl Room {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.lightbox));
         }
         if consume(Key::Escape) {
+            if self.pins.enabled && self.pins_available() {
+                self.pins.enabled = false;
+                return;
+            }
             self.detail = Default::default();
             self.local.reset();
             self.hidden = false;
@@ -564,9 +573,8 @@ impl Room {
                                     continue;
                                 }
                                 if ui.selectable_label(current == zoom, zoom).clicked() {
-                                    self.detail = Default::default();
                                     self.zoom = if zoom == "2×" { 2. } else { 1. };
-                                    if zoom == "1:1" {
+                                    if self.detail.enabled != (zoom == "1:1") {
                                         self.detail.toggle(None);
                                     }
                                 }

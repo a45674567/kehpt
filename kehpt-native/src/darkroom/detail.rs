@@ -54,8 +54,37 @@ fn tile(
     ))
 }
 
+type Readings = Vec<(Origin, [u8; 3])>;
+
+enum Request {
+    Tiles(bool, Vec<Origin>),
+    Samples(Vec<Origin>),
+}
+
+// Read the unmarked frame even when clipping warnings cover the pixel.
+// All file seeks stay on the same worker as tile requests.
+fn samples(file: &mut File, [w, h]: Size, points: Vec<Origin>) -> io::Result<Readings> {
+    points
+        .into_iter()
+        .map(|(x, y)| {
+            if x >= w || y >= h {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Point outside the photograph",
+                ));
+            }
+            let index = u64::from(y) * u64::from(w) + u64::from(x);
+            file.seek(SeekFrom::Start(12 + 3 * index))?;
+            let mut rgb = [0; 3];
+            file.read_exact(&mut rgb)?;
+            Ok(((x, y), rgb))
+        })
+        .collect()
+}
+
 enum Event {
     Ready(Size),
+    Samples(Readings),
     Tiles(bool, Vec<(Origin, TextureHandle)>),
     Error(String),
 }
@@ -76,7 +105,9 @@ fn paint(ui: &Ui, frame: Rect, ppp: f32, (x, y): Origin, texture: &TextureHandle
 }
 struct Pane {
     key: Key,
-    send: Sender<(bool, Vec<Origin>)>,
+    send: Sender<Request>,
+    sampling: bool,
+    readings: Readings,
     events: Receiver<Event>,
     size: Option<Size>,
     error: Option<String>,
@@ -89,13 +120,13 @@ fn worker(
     ctx: &Context,
     args: Vec<String>,
     row: Value,
-    requests: Receiver<(bool, Vec<Origin>)>,
+    requests: Receiver<Request>,
     send: &Sender<Event>,
 ) -> io::Result<()> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, &row)?;
     input.rewind()?;
-    let mut frame = tempfile::tempfile()?;
+    let frame = tempfile::tempfile()?;
     let mut errors = tempfile::tempfile()?;
     let mut child = engine()?
         .args(args)
@@ -128,12 +159,34 @@ fn worker(
             return Ok(());
         }
     }
+    serve(ctx, frame, requests, send)
+}
+
+fn serve(
+    ctx: &Context,
+    mut frame: File,
+    requests: Receiver<Request>,
+    send: &Sender<Event>,
+) -> io::Result<()> {
     let size = dimensions(&mut frame)?;
     if send.send(Event::Ready(size)).is_err() {
         return Ok(());
     }
     ctx.request_repaint();
-    while let Ok((clipping, batch)) = requests.recv() {
+    while let Ok(request) = requests.recv() {
+        let (clipping, batch) = match request {
+            Request::Tiles(marked, batch) => (marked, batch),
+            Request::Samples(points) => {
+                if send
+                    .send(Event::Samples(samples(&mut frame, size, points)?))
+                    .is_err()
+                {
+                    break;
+                }
+                ctx.request_repaint();
+                continue;
+            }
+        };
         let mut tiles = Vec::new();
         for origin in batch {
             let image = tile(&mut frame, size, origin, clipping)?;
@@ -168,6 +221,8 @@ impl Pane {
         Self {
             key,
             send,
+            sampling: false,
+            readings: vec![],
             events,
             size: None,
             error: None,
@@ -186,6 +241,10 @@ impl Pane {
         loop {
             match self.events.try_recv() {
                 Ok(Event::Ready(size)) => self.size = Some(size),
+                Ok(Event::Samples(values)) => {
+                    self.readings = values;
+                    self.sampling = false;
+                }
                 Ok(Event::Tiles(marked, batch)) => {
                     if marked == clipping {
                         self.tiles.extend(batch);
@@ -229,7 +288,10 @@ impl Pane {
             return true;
         }
         if !self.reading {
-            self.reading = self.send.send((self.clipping, missing)).is_ok();
+            self.reading = self
+                .send
+                .send(Request::Tiles(self.clipping, missing))
+                .is_ok();
         }
         false
     }
@@ -261,15 +323,26 @@ fn layout(view: Rect, size: Size, ppp: f32, focus: Vec2) -> Rect {
 
 impl Detail {
     pub(super) fn toggle(&mut self, centre: Option<Vec2>) {
+        let active = self.panes[0].take();
         *self = Self {
+            panes: [active, None],
             enabled: !self.enabled,
             centre,
             ..Default::default()
         };
     }
-    pub(super) fn sync(&mut self, view: View, empty: bool) {
-        if !self.enabled || empty || !matches!(view, View::Loupe | View::Compare) {
+    pub(super) fn sync(&mut self, view: View, empty: bool, measuring: bool) {
+        if empty || !matches!(view, View::Loupe | View::Compare) {
             *self = Self::default();
+        } else if !self.enabled {
+            // In Fit an active set of pins can still use the RGB file.
+            let frame = if measuring {
+                self.panes[0].take()
+            } else {
+                None
+            };
+            *self = Self::default();
+            self.panes[0] = frame;
         }
     }
     pub(super) fn single(&mut self) {
@@ -298,6 +371,48 @@ impl Detail {
 }
 
 impl Room {
+    // In 1:1 the normal detail view owns the frame. In Fit, start a full
+    // render only while the inspector actually needs readings. Superseded
+    // requests are dropped with their pane and cannot reach the new edit.
+    pub(super) fn sample_pins(&mut self, ctx: &Context) -> Result<(), String> {
+        let row = &self.photos[self.active];
+        let settings = &row["settings"];
+        let key = (self.active, settings.to_string(), None);
+        let slot = &mut self.detail.panes[0];
+        if slot.as_ref().is_none_or(|p| p.key != key) {
+            if self.detail.enabled {
+                return Ok(());
+            }
+            *slot = None;
+            if self
+                .last_change
+                .is_some_and(|t| t.elapsed() < Duration::from_millis(450))
+            {
+                ctx.request_repaint_after(Duration::from_millis(60));
+                return Ok(());
+            }
+            let data = json!({"path":row["path"],"stamp":row["stamp"],"source":row["source"],"settings":settings});
+            *slot = Some(Pane::new(ctx, key, &self.root, data));
+        }
+        let p = slot.as_mut().unwrap();
+        p.poll(self.clipping);
+        if !self.detail.enabled {
+            p.tiles.clear();
+        }
+        if let Some(e) = &p.error {
+            return Err(e.clone());
+        }
+        if let Some(size) = p.size {
+            let missing = self.pins.measure(settings, size, &p.readings);
+            if !missing.is_empty() && !p.sampling {
+                p.send
+                    .send(Request::Samples(missing))
+                    .map_err(|_| "Detail preview stopped")?;
+                p.sampling = true;
+            }
+        }
+        Ok(())
+    }
     pub(super) fn detail_view(
         &mut self,
         ui: &mut Ui,
@@ -320,6 +435,7 @@ impl Room {
             None
         };
         let clipping = self.clipping && self.clipping_available();
+        let pinning = self.pinning();
         let key = (i, settings.to_string(), overlay);
         let ppp = ui.ctx().pixels_per_point();
         let centre = self.detail.centre.unwrap_or(Vec2::splat(0.5));
@@ -432,7 +548,7 @@ impl Room {
                     egui::CursorIcon::Grab
                 });
             }
-            if rsp.double_clicked() {
+            if rsp.double_clicked() && !pinning {
                 self.detail.enabled = false;
                 self.zoom = 1.;
             }
@@ -453,6 +569,9 @@ impl Room {
             );
         } else if editing {
             self.on_photo(ui, frame, rsp);
+        } else if pinning {
+            self.pins
+                .on_photo(ui, frame, rsp, &self.photos[i]["settings"]);
         }
     }
 }
@@ -475,6 +594,44 @@ mod tests {
             assert!(small.center().distance(view.center()) < 1. / ppp);
         }
     }
+    #[test]
+    fn worker_reads_unmarked_rgb_in_request_order_while_clipping_is_visible() {
+        let mut f = tempfile::tempfile().unwrap();
+        f.write_all(b"KHP1").unwrap();
+        f.write_all(&3u32.to_le_bytes()).unwrap();
+        f.write_all(&2u32.to_le_bytes()).unwrap();
+        let bytes = [
+            0, 60, 77, 4, 5, 6, 8, 9, 10, 33, 44, 55, 7, 51, 109, 250, 99, 255,
+        ];
+        f.write_all(&bytes).unwrap();
+        assert!(samples(&mut f, [3, 2], vec![(3, 0)]).is_err());
+        let (tx, requests) = mpsc::channel();
+        let (send, events) = mpsc::channel();
+        tx.send(Request::Tiles(true, vec![(0, 0)])).unwrap();
+        tx.send(Request::Samples(vec![(2, 1), (0, 0), (1, 1)]))
+            .unwrap();
+        tx.send(Request::Samples(vec![(1, 0)])).unwrap();
+        drop(tx);
+        serve(&Context::default(), f, requests, &send).unwrap();
+        assert!(matches!(events.recv().unwrap(), Event::Ready([3, 2])));
+        assert!(matches!(events.recv().unwrap(), Event::Tiles(true, _)));
+        let Event::Samples(readings) = events.recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            readings,
+            [
+                ((2, 1), [250, 99, 255]),
+                ((0, 0), [0, 60, 77]),
+                ((1, 1), [7, 51, 109])
+            ]
+        );
+        let Event::Samples(readings) = events.recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!(readings, [((1, 0), [4, 5, 6])]);
+    }
+
     #[test]
     fn read_only_the_partial_tile_at_an_odd_edge() {
         let mut f = tempfile::tempfile().unwrap();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Pin up to four RGB readings](docs/LIGHTROOM.md#compare-rgb-readings) in Develop. Compare the same points before and after adjustments and set a new reference as you work. Readings use the full-resolution image before JPEG compression.
+
 - [Sample up to five colours](docs/LIGHTROOM.md#select-a-colour-range) in Develop. Create a colour mask, narrow an existing mask or combine colour and luminance limits. Each version saves its own swatches.
 
 - [Select shadows, midtones or highlights](docs/LIGHTROOM.md#select-a-luminance-range) in Develop. Drag the endpoints to fine-tune the selection, soften the transition or limit another mask to the same tones.

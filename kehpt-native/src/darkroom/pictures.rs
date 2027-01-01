@@ -562,7 +562,12 @@ impl Room {
         ui.weak("1:1   ·   Drag above to move");
     }
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
-        self.detail.sync(self.view, self.visible.is_empty());
+        let pinning = self.pinning();
+        self.detail.sync(
+            self.view,
+            self.visible.is_empty(),
+            pinning && self.pins.has_points(),
+        );
         let actual = self.detail.enabled;
         if self.visible.is_empty() {
             if self.photos.is_empty() && val(&self.info, "damaged") > 0 {
@@ -703,6 +708,9 @@ impl Room {
                     displayed = Some(target);
                     if editing {
                         self.on_photo(ui, target, &rsp);
+                    } else if pinning {
+                        self.pins
+                            .on_photo(ui, target, &rsp, &self.photos[i]["settings"]);
                     }
                 }
             });
@@ -731,7 +739,7 @@ impl Room {
                     Color32::from_gray(192),
                 );
             }
-            if editing {
+            if editing || pinning {
                 continue;
             }
             if rsp.double_clicked() {

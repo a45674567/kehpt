@@ -182,12 +182,18 @@ impl Room {
                         "Fit is approximate. Check at 1:1 before exporting."
                     ));
             });
+            if self.pins_available() {
+                ui.toggle_value(&mut self.pins.enabled, "RGB pins  I")
+                    .on_hover_text(
+                        "Track up to four full-resolution pixels while editing this photo",
+                    );
+            }
             if !enabled && self.clipping {
                 ui.weak("Paused");
             } else if self.clipping {
                 ui.colored_label(Color32::from_rgb(104, 171, 255), "Shadows");
                 ui.colored_label(Color32::from_rgb(255, 110, 90), "Highlights");
-            } else if !self.detail.enabled {
+            } else if !self.detail.enabled && !self.pins_available() {
                 ui.weak("RGB preview");
             }
         });

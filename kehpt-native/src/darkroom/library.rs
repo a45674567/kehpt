@@ -439,6 +439,7 @@ impl Room {
             }
             if mode == Module::Develop {
                 self.clipping_control(ui);
+                self.pin_controls(ui);
             }
         }
         let v = &self.photos[i];
