@@ -117,6 +117,11 @@ impl Room {
                 .frame(side(ctx).inner_margin(Margin::symmetric(12, 0)))
                 .show(ctx, |ui| self.header(ui, card));
         }
+        if !setup && !self.hidden && self.order.matching_drift() && self.reviewing() {
+            TopBottomPanel::top("clock-drift")
+                .frame(side(ctx))
+                .show(ctx, |ui| self.drift_bar(ui));
+        }
         if !setup && !self.hidden && self.filters_open {
             egui::TopBottomPanel::top("photo-filters")
                 .frame(side(ctx).inner_margin(Margin::symmetric(12, 5)))

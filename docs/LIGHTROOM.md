@@ -237,7 +237,21 @@ Use this when two cameras recorded the same event at different times. For exampl
 4. Click **Match reference** or enter signed seconds, up to 48 hours in either direction. A positive offset moves photos later. The preview shows the new time. If the group includes the pinned reference, choose a narrower group or cancel and use **Shift+U** to unpin it.
 5. Check the number of versions affected, including any hidden by filters. **Apply offset** replaces the previous correction for each dated version in that group. Undated files stay at the end. **Cancel** or **Esc** leaves the current order intact.
 
-To remove a correction, use **Zero** and **Apply offset** for its group. **Capture time → Reset all offsets** removes every correction. Reopening the project also clears them. The photo inspector shows both the recorded date and the aligned time. Only the viewing order changes. Camera files, Lightroom catalogs, sidecars, export metadata, and existing burst groups keep their original data. A fixed offset cannot compensate for clocks drifting further apart over the course of a shoot.
+To remove a correction, use **Zero** and **Apply offset** for its group. **Capture time → Reset all offsets** removes every correction. Reopening the project also clears them. The photo inspector shows both the recorded date and the aligned time. Only the viewing order changes. Camera files, Lightroom catalogs, sidecars, export metadata, and existing burst groups keep their original data.
+
+### Correct clock drift
+
+If the same camera runs 3 seconds fast at the start and 4 seconds fast at the end, a photo halfway through needs a correction of −3.5 seconds. **Clock drift** calculates that changing offset using two pairs of photos you identify.
+
+1. Choose two distinct events seen by both cameras, ideally near opposite ends of the shoot. Use a moment you can identify precisely, such as a flash. Keep the same camera as the reference throughout.
+2. In **Capture time** order, select the reference photo, press **Shift+C**, and select the matching photo from the other camera. Press **G** and choose **Capture time → Align camera clocks… → Clock drift**.
+3. Choose **Folder** or **Camera model**, check which photos will be affected, then click **Remember first pair**. The photo order stays unchanged.
+4. Select the second reference photo and press **Shift+C** to replace the pin. Select its match, then click **Review pair…** in the bar above the photos. The two moments can be entered in either order.
+5. Review the earlier and later offsets. Choose **Apply drift correction** to replace any existing correction on the dated versions in the group. **Esc** returns to the grid with the first pair available. **Discard first pair** ends the measurement. **Reset all offsets** restores the recorded times.
+
+Kehpt shifts frames gradually between the matched moments. Earlier and later frames use the closest measured offset. Undated versions remain last. Like a fixed offset, this affects viewing order for the open session only.
+
+Use different originals at least one minute apart. A virtual copy of the first photo cannot supply the second measurement. To catch likely mismatches, Kehpt rejects an offset change larger than 1% of the elapsed camera time. If both offsets are identical, use **Fixed offset**. For a sudden clock reset, separate the sessions before aligning. Two matches alone cannot establish whether the drift was steady.
 
 ### Filter by rating, flag and colour label
 

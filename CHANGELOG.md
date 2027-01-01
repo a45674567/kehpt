@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Correct gradual camera clock drift](docs/LIGHTROOM.md#correct-clock-drift) using two matched moments from a shoot. Review the earlier and later offsets before adjusting photo order for the session.
+
 - [Align camera clocks](docs/LIGHTROOM.md#align-camera-clocks) for this session. Match a shared moment across two cameras or enter a signed offset. Preview the change for a folder, camera model or one original without rewriting dates.
 
 - [Sort Library and Cull](docs/LIGHTROOM.md#sort-photos) by capture time, filename or star rating. Mix cameras on one timeline, reverse the order or return to the original project sequence. Stacks and bursts keep their own order.

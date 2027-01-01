@@ -1,6 +1,8 @@
 //! Session clock corrections affect only capture order. Project dates stay intact.
+mod drift;
 use super::*;
 use chrono::{NaiveDateTime, TimeDelta};
+use drift::{Pair, Plan};
 use std::collections::HashMap;
 
 const LIMIT: i64 = 48 * 3600 * 1_000_000_000;
@@ -70,14 +72,17 @@ pub(super) struct Clocks {
     models: Option<Vec<Option<String>>>,
     adjusted: HashMap<usize, (i64, String)>,
     dialog: Option<Dialog>,
+    first: Option<Pair>,
 }
 impl Clocks {
     pub(super) fn invalidate(&mut self, i: usize) {
+        self.first = None;
         self.adjusted.remove(&i);
         self.models = None;
     }
     pub(super) fn refresh(&mut self, times: &[Option<String>]) {
         self.models = None;
+        self.first = None;
         self.adjusted.retain(|&i, (n, adjusted)| {
             if let Some(time) = times
                 .get(i)
@@ -97,6 +102,7 @@ impl Clocks {
                 model.push(model[j].clone());
             } else {
                 self.models = None;
+                self.first = None;
             }
         }
         if let Some(change) = source.and_then(|j| self.adjusted.get(&j)).cloned() {
@@ -136,6 +142,7 @@ struct Dialog {
     existing: usize,
     missing: usize,
     offset: String,
+    drift: bool,
 }
 
 impl Dialog {
@@ -155,7 +162,8 @@ impl Dialog {
         let mut dialog = Self {
             target,
             reference,
-            scope,
+            scope: clocks.first.map_or(scope, |pair| pair.scope),
+            drift: clocks.first.is_some(),
             members: vec![],
             missing: 0,
             existing: 0,
@@ -233,7 +241,11 @@ impl Dialog {
 
     fn controls(&mut self, room: &mut Room, ui: &mut Ui) -> Option<bool> {
         ui.heading("Align camera clocks");
-        ui.label("Adjust capture order for this session. Original dates and edits stay unchanged.");
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.drift, false, "Fixed offset");
+            ui.selectable_value(&mut self.drift, true, "Clock drift");
+            ui.weak("This session only");
+        });
         ui.add_space(6.);
         if let Some(i) = self.reference {
             ui.columns(2, |cols| {
@@ -290,6 +302,9 @@ impl Dialog {
         }
         ui.label(RichText::new(summary).strong());
         ui.separator();
+        if self.drift {
+            return self.drift_controls(room, ui);
+        }
         ui.horizontal_wrapped(|ui| {
             let label = ui.strong("Offset in seconds");
             let field = ui.add(
@@ -372,6 +387,7 @@ impl Room {
         }
         if !self.order.clocks.adjusted.is_empty() && ui.button("Reset all offsets").clicked() {
             self.order.clocks.adjusted.clear();
+            self.order.clocks.first = None;
             self.set_order(Sort::Capture, self.order.reverse);
             self.message = "Restored recorded capture times".into();
             ui.close_menu();
@@ -401,32 +417,65 @@ impl Room {
         if dialog.includes_reference() {
             return;
         }
+        if dialog.drift {
+            match dialog.plan(self) {
+                Ok(Plan::Begin(first)) => {
+                    self.order.clocks.first = Some(first);
+                    self.message = "First pair saved for this session".into();
+                }
+                Ok(Plan::Finish(fit)) => {
+                    self.apply_correction(
+                        dialog,
+                        |raw| Some(fit.offset(date(raw)?)),
+                        "Clock drift corrected",
+                    );
+                }
+                Err(reason) => self.fault = reason.into(),
+            }
+            return;
+        }
         let Some(n) = parse(&dialog.offset) else {
             return;
         };
+        let summary = if n == 0 {
+            "Recorded times restored".into()
+        } else {
+            format!("{} s applied", seconds(n))
+        };
+        self.apply_correction(dialog, |_| Some(n), &summary);
+    }
+
+    // Calculate the entire set before committing any view changes.
+    fn apply_correction(
+        &mut self,
+        dialog: &Dialog,
+        offset: impl Fn(&str) -> Option<i64>,
+        summary: &str,
+    ) {
         let changes: Option<Vec<_>> = dialog
             .members
             .iter()
-            .map(|&i| Some((i, shift(self.order.time(i)?, n)?)))
+            .map(|&i| {
+                let raw = self.order.time(i)?;
+                let n = offset(raw)?;
+                Some((i, n, shift(raw, n)?))
+            })
             .collect();
         let Some(changes) = changes else {
             self.fault = "A capture date is out of range. No offsets changed.".into();
             return;
         };
-        for (i, time) in changes {
+        for (i, n, time) in changes {
             if n == 0 {
                 self.order.clocks.adjusted.remove(&i);
             } else {
                 self.order.clocks.adjusted.insert(i, (n, time));
             }
         }
+        self.order.clocks.first = None;
         self.set_order(Sort::Capture, self.order.reverse);
         let count = crate::canvas::quantity(dialog.members.len(), "version");
-        self.message = if n == 0 {
-            format!("Restored capture times for {count}")
-        } else {
-            format!("{} s applied to {count}", seconds(n))
-        };
+        self.message = format!("{summary}  ·  {count}");
     }
 
     pub(in crate::darkroom) fn clock_panel(&mut self, ctx: &Context) {
