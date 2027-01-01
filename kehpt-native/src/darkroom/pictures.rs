@@ -8,19 +8,35 @@ use std::collections::HashMap;
 enum Placement {
     Grid,
     ActiveStrip,
-    Loupe,
+    Loupe(bool),
 }
 impl Placement {
     fn edge(self) -> u32 {
         match self {
             Self::Grid => 300,
-            Self::ActiveStrip | Self::Loupe => 1600,
+            Self::ActiveStrip | Self::Loupe(_) => 1600,
         }
     }
 }
 
 type ImageKey = (usize, u32, String, Option<usize>);
-type Tile = Result<(TextureHandle, [u32; 128]), String>;
+type Tile = Result<(TextureHandle, std::sync::Arc<scopes::Histogram>), String>;
+
+fn fit_frame(bytes: &[u8], edge: u32) -> Result<([usize; 2], &[u8]), String> {
+    if bytes.len() < 12 || &bytes[..4] != b"KHP1" {
+        return Err("Missing preview header".into());
+    }
+    let w = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    let h = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+    if w.min(h) == 0
+        || w.max(h) > edge
+        || bytes.len() as u64 != 12 + 3 * u64::from(w) * u64::from(h)
+    {
+        return Err("Incomplete preview".into());
+    }
+    Ok(([w as usize, h as usize], &bytes[12..]))
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
     ready: HashMap<ImageKey, Tile>,
@@ -29,6 +45,7 @@ pub(super) struct Cache {
     tick: Option<Instant>,
     aspects: Aspects,
     grid: GridLayout,
+    warnings: scopes::Layer,
 }
 struct Render {
     key: ImageKey,
@@ -116,10 +133,14 @@ impl Cache {
                 rx,
             });
             let wake = ctx.clone();
+            // Neutral previews already exist as cached JPEGs. Only adjusted
+            // loupe renders need the RGB stream to avoid another JPEG pass.
+            let stream_rgb = edge > 400
+                && (overlay.is_some() || settings.as_object().is_some_and(|s| !s.is_empty()));
             let payload = json!({"path":row["path"],"source":row["source"],"settings":settings});
             let mut args = vec![
                 "project".into(),
-                "preview".into(),
+                if stream_rgb { "detail" } else { "preview" }.into(),
                 root.to_owned(),
                 "--edge".into(),
                 edge.to_string(),
@@ -130,25 +151,28 @@ impl Cache {
             std::thread::spawn(move || {
                 let result = call(&args, Some(&payload), &progress::Progress::new(&args), None)
                     .and_then(|bytes| {
-                        let rgb = image::load_from_memory(&bytes)
-                            .map_err(|e| e.to_string())?
-                            .into_rgb8();
-                        let mut bins = [0u32; 128];
-                        for p in rgb.pixels() {
-                            let [r, g, b] = p.0;
-                            bins[(r as usize * 54 + g as usize * 183 + b as usize * 19) >> 9] += 1;
-                        }
-                        let data = egui::ColorImage::from_rgb(
-                            [rgb.width() as usize, rgb.height() as usize],
-                            rgb.as_raw(),
-                        );
+                        let decoded;
+                        let (size, pixels) = if stream_rgb {
+                            fit_frame(&bytes, edge)?
+                        } else {
+                            decoded = image::load_from_memory(&bytes)
+                                .map_err(|e| e.to_string())?
+                                .into_rgb8();
+                            (
+                                [decoded.width() as usize, decoded.height() as usize],
+                                decoded.as_raw().as_slice(),
+                            )
+                        };
+                        let histogram =
+                            scopes::Histogram::measure(pixels, edge > 400 && overlay.is_none());
+                        let data = egui::ColorImage::from_rgb(size, pixels);
                         Ok((
                             wake.load_texture(
                                 "Kehpt photograph",
                                 data,
                                 egui::TextureOptions::LINEAR,
                             ),
-                            bins,
+                            std::sync::Arc::new(histogram),
                         ))
                     });
                 let _ = tx.send(result);
@@ -172,12 +196,18 @@ impl Cache {
     ) -> Option<Rect> {
         let mut displayed = None;
         let edge = placement.edge();
-        let detail = placement == Placement::Loupe;
+        let detail = matches!(placement, Placement::Loupe(_));
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let mut loading = tile.is_none();
+        let mut warnings = None;
         let image = match tile {
-            Some(Ok((texture, _))) => Some(texture.clone()),
+            Some(Ok((texture, histogram))) => {
+                if placement == Placement::Loupe(true) && overlay.is_none() && !original {
+                    warnings = Some(histogram.clone());
+                }
+                Some(texture.clone())
+            }
             Some(Err(message)) => {
                 paint.text(
                     rect.center(),
@@ -214,6 +244,18 @@ impl Cache {
                 Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
                 Color32::WHITE,
             );
+            if let Some(hist) = warnings {
+                if let Some(layer) = self.warnings.get(ui.ctx(), &texture, &hist) {
+                    paint.image(
+                        layer.id(),
+                        target,
+                        Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                        Color32::WHITE,
+                    );
+                } else {
+                    loading |= hist.has_clipping();
+                }
+            }
             loading &= detail;
         }
         if loading {
@@ -277,60 +319,20 @@ impl Cache {
             );
         }
     }
-    pub(super) fn histogram(&self, ui: &mut Ui, i: usize) {
-        let (bounds, _) = ui.allocate_exact_size(
-            vec2(
-                ui.available_width(),
-                if ui.ctx().screen_rect().height() < 720. {
-                    78.
-                } else {
-                    112.
-                },
-            ),
-            Sense::hover(),
-        );
-        let r = bounds.expand2(vec2(21., 0.));
-        // Bleed into the inspector padding, keeping the scroll area's vertical clip.
-        let mut p = ui.painter().clone();
-        p.set_clip_rect(
-            egui::Rect::from_x_y_ranges(r.x_range(), ui.clip_rect().y_range()).intersect(r),
-        );
-        p.rect_filled(r, 0., theme::raised(ui));
-        let Some((_, bins)) = self
+    pub(super) fn histogram(&self, ui: &mut Ui, i: usize, settings: &Value, before: bool) {
+        let current = if before {
+            "{}".to_owned()
+        } else {
+            settings.to_string()
+        };
+        let histogram = self
             .order
             .iter()
-            .rev()
-            .find(|k| k.0 == i && k.3.is_none())
-            .and_then(|k| self.ready.get(k)?.as_ref().ok())
-        else {
-            return;
-        };
-        let smoothed: Vec<_> = (0..bins.len())
-            .map(|j| {
-                let left = bins[j.saturating_sub(1)] as f32;
-                let right = bins[(j + 1).min(bins.len() - 1)] as f32;
-                (left + 2. * bins[j] as f32 + right).sqrt()
-            })
-            .collect();
-        let peak = smoothed.iter().copied().fold(1., f32::max);
-        let mut mesh = egui::Mesh::default();
-        let mut line = Vec::with_capacity(bins.len());
-        let bottom = r.bottom() - 14.;
-        for (j, n) in smoothed.iter().enumerate() {
-            let x = egui::lerp(r.x_range(), j as f32 / (bins.len() - 1) as f32);
-            let pt = pos2(x, bottom - n / peak * (r.height() - 24.));
-            line.push(pt);
-            let fill = theme::sub(ui).gamma_multiply(0.27);
-            mesh.colored_vertex(pt, fill);
-            mesh.colored_vertex(pos2(x, bottom), fill);
-            if j > 0 {
-                let k = 2 * j as u32;
-                mesh.add_triangle(k - 2, k - 1, k);
-                mesh.add_triangle(k, k - 1, k + 1);
-            }
-        }
-        p.add(egui::Shape::mesh(mesh));
-        p.add(egui::Shape::line(line, (1.35, theme::paper(ui))));
+            .filter(|k| k.0 == i && k.2 == current && k.3.is_none())
+            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?.1.as_ref())))
+            .max_by_key(|(edge, _)| *edge)
+            .map(|(_, hist)| hist);
+        scopes::Histogram::draw(ui, histogram);
     }
 }
 impl Room {
@@ -650,7 +652,7 @@ impl Room {
                     i,
                     &self.photos[i],
                     big,
-                    Placement::Loupe,
+                    Placement::Loupe(self.clipping && self.clipping_available()),
                     before,
                     overlay,
                 ) {
@@ -706,6 +708,20 @@ impl Room {
 mod tests {
     use super::*;
     #[test]
+    fn fit_pixels_require_a_complete_bounded_frame() {
+        let bytes = [
+            b"KHP1".as_slice(),
+            &2u32.to_le_bytes(),
+            &1u32.to_le_bytes(),
+            &[0, 1, 255, 3, 4, 5],
+        ]
+        .concat();
+        assert_eq!(fit_frame(&bytes, 2).unwrap(), ([2, 1], &bytes[12..]));
+        assert!(fit_frame(&bytes, 1).is_err());
+        assert!(fit_frame(&bytes[..17], 2).is_err());
+        assert!(fit_frame(&bytes[4..], 2).is_err());
+    }
+    #[test]
     fn loupe_eviction_keeps_older_grid_previews_within_the_total_budget() {
         let mut cache = Cache::default();
         for i in 0..183 {
@@ -733,7 +749,15 @@ mod tests {
         });
         let row = json!({"settings":{"linear":{"warmth":42}}});
         assert!(cache
-            .fetch(&ctx, "", 2, &row, Placement::Loupe.edge(), false, None)
+            .fetch(
+                &ctx,
+                "",
+                2,
+                &row,
+                Placement::Loupe(false).edge(),
+                false,
+                None
+            )
             .is_none());
         assert_eq!(cache.live.len(), 1);
         assert_eq!(cache.live[0].key.2, "{}");

@@ -127,6 +127,20 @@ Press **C** for **Compare**. In **1:1**, drag either photo to inspect the same r
 
 The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders.
 
+## Check colour and clipping
+
+Press **D** to open Develop and **J** to toggle **Clipping**. In Fit, the inspector shows a red, green and blue histogram for the preview. Hover over the graph to see the percentage of pixels reaching each end of the range in any channel. A saturated pixel can count at both ends.
+
+| Warning | Meaning |
+| --- | --- |
+| Blue | At least one channel is at 0 |
+| Red | At least one channel is at 255 |
+| Pink | One channel is at 0 and another at 255 |
+
+Use Fit to spot problem areas. Press **Z** to check at **1:1**, then drag to inspect highlights, coloured lights or shadow detail. Fit can miss individual clipped pixels when it averages neighbouring samples. At 1:1 the warnings use the rendered RGB values before JPEG compression. They describe the current edit and cannot tell you whether the camera sensor clipped.
+
+Warnings pause while viewing the original, comparing frames or using on-photo tools. They never appear in saved edits, JPEGs or proofs.
+
 ## Refine a preset in Develop
 
 ![The point curve open on the same NASA photograph](native-curves.jpg)
@@ -255,5 +269,15 @@ For a later check, add `--refresh` to both migration commands. For an interrupte
 The source build rendered 300-pixel previews for the [ten public RAW samples](release-checklist.md#mixed-camera-and-pairing-trials) using the Linux LibRaw library from RC 8. Each preview used +0.5 EV, Warmth 15, Tint −5 and Roll-off 40. All ten source hashes stayed unchanged.
 
 A separate check used the system LibRaw library and NASA image ISS030-E-122639. After sampling a grey point, changing Warmth and Roll-off and reopening the folder, the 1,600-pixel preview and the 4,284 × 2,844 JPEG resized to match had a normalized root mean square error of 0.0121. This measures consistency on one image. Camera accuracy still needs calibrated reference shots.
+
+The native clipping check used those same ten public RAW files with +1 EV, Warmth 15, Tint −5 and Roll-off 0. All ten rendered at a maximum edge of 1,600 pixels and kept their original checksums. For three files we also counted pixels with at least one channel at 0 or 255 across the full uncompressed render.
+
+| Sample | Fit at 0 | Full size at 0 | Fit at 255 | Full size at 255 |
+| --- | ---: | ---: | ---: | ---: |
+| Canon CR2 | 1.90% | 2.18% | 2.07% | 2.07% |
+| Nikon NEF | 1.70% | 11.59% | 0.13% | 0.13% |
+| Pentax DNG | 0.00% | 0.00% | 16.12% | 16.13% |
+
+The synthetic check uses an unprofiled 16-bit sRGB TIFF with grey and individual channel ramps. At −2, 0 and +2 EV, Fit and 1:1 agree on each uniform patch. The test allows one 8-bit level of rounding against a separate sRGB calculation. Run `cargo test --locked -p kehpt --test portable linear_ramps` to repeat it.
 
 Run `cargo test --locked -p kehpt --test portable linear_colour` to check the 16-bit grey patch, preview cache recovery, single export, proof JPEG and changed favourite detection without downloading any photographs.

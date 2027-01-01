@@ -102,6 +102,9 @@ impl Room {
         {
             self.undo(true)
         }
+        if self.clipping_available() && consume(Key::J) {
+            self.clipping = !self.clipping;
+        }
         if self.module == Module::Develop && consume(Key::O) {
             self.local.toggle_overlay();
         }
@@ -584,6 +587,34 @@ mod tests {
             repeat: false,
             modifiers,
         }
+    }
+
+    #[test]
+    fn clipping_is_a_view_setting_and_pauses_for_the_original() {
+        let ctx = Context::default();
+        let photo = json!({"path":"ramp.tif","settings":{"exposure":1}});
+        let mut room = Room {
+            module: Module::Develop,
+            view: View::Loupe,
+            visible: vec![0],
+            photos: vec![photo.clone()],
+            ..Default::default()
+        };
+        for (k, expected) in [
+            (Key::J, true),
+            (Key::Y, false),
+            (Key::Y, true),
+            (Key::J, false),
+        ] {
+            let input = egui::RawInput {
+                events: vec![key(k, egui::Modifiers::NONE)],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| room.shortcuts(ctx));
+            assert_eq!(room.clipping && room.clipping_available(), expected);
+        }
+        assert!(room.pending.is_empty() && room.changes.is_empty());
+        assert_eq!(room.photos[0], photo);
     }
 
     #[test]

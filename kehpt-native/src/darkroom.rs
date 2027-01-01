@@ -18,6 +18,7 @@ mod panels;
 mod pictures;
 mod reconnect;
 mod restore;
+mod scopes;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
@@ -144,6 +145,7 @@ pub(super) struct Room {
     detail: detail::Detail,
     zoom: f32,
     before: bool,
+    clipping: bool,
     cell: f32,
     left: bool,
     right: bool,

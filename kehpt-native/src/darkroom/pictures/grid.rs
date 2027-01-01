@@ -364,7 +364,12 @@ mod tests {
                 Default::default(),
             );
             let (tx, rx) = mpsc::channel();
-            assert!(tx.send(Ok((texture, [0; 128]))).is_ok());
+            assert!(tx
+                .send(Ok((
+                    texture,
+                    std::sync::Arc::new(scopes::Histogram::measure(&[0; 18], false))
+                )))
+                .is_ok());
             room.pictures.live.push(Render {
                 key: (i, 300, "{}".into(), None),
                 rx,

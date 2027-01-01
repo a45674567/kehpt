@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Check clipping in Develop](docs/LIGHTROOM.md#check-colour-and-clipping) with **J**. Inspect the RGB preview histogram and switch to **1:1** for exact warnings on the rendered pixels before JPEG compression.
 - [Restore edits for one selected photo](docs/LIGHTROOM.md#restore-missing-or-damaged-edits) without reading every differently sized original. Recovery checks for duplicates and warns when copied backups share a timestamp.
 - Add multiple custom preset folders when copying a Lightroom catalog. When you [resume from Library](docs/LIGHTROOM.md#resume-a-lightroom-copy) or refresh, choose which saved folders to include again.
 - [Reopen Lightroom projects with large offline lists](docs/LIGHTROOM.md#changes-after-the-move) and check for reconnected originals directly from Library. Catalog, original and edit checks show progress. Opening and resuming projects now use buffered edit file reads.

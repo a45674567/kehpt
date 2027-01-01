@@ -430,7 +430,11 @@ impl Room {
             if self.detail.enabled && matches!(self.view, View::Loupe | View::Compare) {
                 self.detail_navigator(ui);
             } else {
-                self.pictures.histogram(ui, i);
+                self.pictures
+                    .histogram(ui, i, &self.photos[i]["settings"], self.before);
+            }
+            if mode == Module::Develop {
+                self.clipping_control(ui);
             }
         }
         let v = &self.photos[i];

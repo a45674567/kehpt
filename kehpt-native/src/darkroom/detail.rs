@@ -31,7 +31,12 @@ fn dimensions(file: &mut File) -> io::Result<Size> {
     Ok([w, h])
 }
 
-fn tile(file: &mut File, [w, h]: Size, (x, y): Origin) -> io::Result<egui::ColorImage> {
+fn tile(
+    file: &mut File,
+    [w, h]: Size,
+    (x, y): Origin,
+    clipping: bool,
+) -> io::Result<egui::ColorImage> {
     let cols = (w - x).min(TILE);
     let rows = (h - y).min(TILE);
     let mut bytes = vec![0; (cols * rows * 3) as usize];
@@ -39,6 +44,9 @@ fn tile(file: &mut File, [w, h]: Size, (x, y): Origin) -> io::Result<egui::Color
         let offset = (u64::from(y) + i as u64) * u64::from(w) + u64::from(x);
         file.seek(SeekFrom::Start(12 + offset * 3))?;
         file.read_exact(line)?;
+    }
+    if clipping {
+        scopes::mark(&mut bytes);
     }
     Ok(egui::ColorImage::from_rgb(
         [cols as usize, rows as usize],
@@ -48,7 +56,7 @@ fn tile(file: &mut File, [w, h]: Size, (x, y): Origin) -> io::Result<egui::Color
 
 enum Event {
     Ready(Size),
-    Tiles(Vec<(Origin, TextureHandle)>),
+    Tiles(bool, Vec<(Origin, TextureHandle)>),
     Error(String),
 }
 type Key = (usize, String, Option<usize>);
@@ -68,19 +76,20 @@ fn paint(ui: &Ui, frame: Rect, ppp: f32, (x, y): Origin, texture: &TextureHandle
 }
 struct Pane {
     key: Key,
-    send: Sender<Vec<Origin>>,
+    send: Sender<(bool, Vec<Origin>)>,
     events: Receiver<Event>,
     size: Option<Size>,
     error: Option<String>,
     tiles: Tiles,
     reading: bool,
+    clipping: bool,
 }
 
 fn worker(
     ctx: &Context,
     args: Vec<String>,
     row: Value,
-    requests: Receiver<Vec<Origin>>,
+    requests: Receiver<(bool, Vec<Origin>)>,
     send: &Sender<Event>,
 ) -> io::Result<()> {
     let mut input = tempfile::tempfile()?;
@@ -124,16 +133,16 @@ fn worker(
         return Ok(());
     }
     ctx.request_repaint();
-    while let Ok(batch) = requests.recv() {
+    while let Ok((clipping, batch)) = requests.recv() {
         let mut tiles = Vec::new();
         for origin in batch {
-            let image = tile(&mut frame, size, origin)?;
+            let image = tile(&mut frame, size, origin, clipping)?;
             tiles.push((
                 origin,
                 ctx.load_texture("Photo detail", image, egui::TextureOptions::NEAREST),
             ));
         }
-        if send.send(Event::Tiles(tiles)).is_err() {
+        if send.send(Event::Tiles(clipping, tiles)).is_err() {
             break;
         }
         ctx.request_repaint();
@@ -164,14 +173,23 @@ impl Pane {
             error: None,
             tiles: BTreeMap::new(),
             reading: false,
+            clipping: false,
         }
     }
-    fn poll(&mut self) {
+    fn poll(&mut self, clipping: bool) {
+        // Toggling warnings only rereads visible tiles. The unmarked render
+        // stays in the anonymous file, including when a request is in flight.
+        if clipping != self.clipping {
+            self.tiles.clear();
+            self.clipping = clipping;
+        }
         loop {
             match self.events.try_recv() {
                 Ok(Event::Ready(size)) => self.size = Some(size),
-                Ok(Event::Tiles(batch)) => {
-                    self.tiles.extend(batch);
+                Ok(Event::Tiles(marked, batch)) => {
+                    if marked == clipping {
+                        self.tiles.extend(batch);
+                    }
                     self.reading = false;
                 }
                 Ok(Event::Error(message)) => self.error = Some(message),
@@ -211,7 +229,7 @@ impl Pane {
             return true;
         }
         if !self.reading {
-            self.reading = self.send.send(missing).is_ok();
+            self.reading = self.send.send((self.clipping, missing)).is_ok();
         }
         false
     }
@@ -224,7 +242,7 @@ pub(super) struct Detail {
     panes: [Option<Pane>; 2],
     // Keep only the visible textures while the same photo is adjusted.
     // The superseded worker and its full frame can be released immediately.
-    previous: Option<(usize, Size, Tiles)>,
+    previous: Option<(usize, Size, Tiles, bool)>,
     window: Option<Rect>,
 }
 
@@ -301,12 +319,14 @@ impl Room {
         } else {
             None
         };
+        let clipping = self.clipping && self.clipping_available();
         let key = (i, settings.to_string(), overlay);
         let ppp = ui.ctx().pixels_per_point();
         let centre = self.detail.centre.unwrap_or(Vec2::splat(0.5));
-        let waiting = |previous: &Option<(usize, Size, Tiles)>, label: &str| {
-            if let Some((_, size, tiles)) =
-                previous.as_ref().filter(|(id, _, _)| pane == 0 && *id == i)
+        let waiting = |previous: &Option<(usize, Size, Tiles, bool)>, label: &str| {
+            if let Some((_, size, tiles, _)) = previous
+                .as_ref()
+                .filter(|(id, _, _, marked)| pane == 0 && *id == i && *marked == clipping)
             {
                 let frame = layout(view, *size, ppp, centre);
                 for (origin, texture) in tiles {
@@ -351,13 +371,13 @@ impl Room {
                         .detail
                         .previous
                         .as_ref()
-                        .is_some_and(|(id, _, _)| *id != i)
+                        .is_some_and(|(id, _, _, _)| *id != i)
                 {
                     self.detail.previous = None;
                 } else if let Some(old) =
                     old.filter(|p| p.key.0 == i && p.key.2.is_none() && !p.tiles.is_empty())
                 {
-                    self.detail.previous = old.size.map(|size| (i, size, old.tiles));
+                    self.detail.previous = old.size.map(|size| (i, size, old.tiles, old.clipping));
                 }
                 if self.detail.previous.is_none() {
                     self.detail.window = None;
@@ -375,7 +395,7 @@ impl Room {
             *slot = Some(Pane::new(ui.ctx(), key, &self.root, data));
         }
         let p = slot.as_mut().unwrap();
-        p.poll();
+        p.poll(clipping);
         if let Some(err) = &p.error {
             ui.scope_builder(egui::UiBuilder::new().max_rect(view.shrink(16.)), |ui| {
                 ui.vertical_centered(|ui| {
@@ -468,9 +488,16 @@ mod tests {
         bytes[end - 3..].copy_from_slice(&[11, 95, 151]);
         f.write_all(&bytes).unwrap();
         let size = dimensions(&mut f).unwrap();
-        let corner = tile(&mut f, size, (512, 512)).unwrap();
+        let corner = tile(&mut f, size, (512, 512), false).unwrap();
         assert_eq!(corner.size, [3, 1]);
         assert_eq!(corner[(2, 0)], Color32::from_rgb(11, 95, 151));
+        let marked = tile(&mut f, size, (512, 512), true).unwrap();
+        assert_eq!(marked[(0, 0)], Color32::from_rgb(29, 111, 255));
+        assert_eq!(marked[(2, 0)], corner[(2, 0)]);
+        assert_eq!(
+            tile(&mut f, size, (512, 512), false).unwrap()[(0, 0)],
+            Color32::BLACK
+        );
         f.write_all(&[0]).unwrap();
         assert!(dimensions(&mut f).is_err());
     }

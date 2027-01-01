@@ -67,6 +67,9 @@ enum Action {
     #[command(hide = true)]
     Detail {
         folder: PathBuf,
+        /// Fit view uses reduced pixels without a final JPEG encoding.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(64..=1600))]
+        edge: Option<u32>,
         #[arg(long)]
         overlay: Option<usize>,
     },
@@ -93,8 +96,12 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save(options) => save::run(options, input()?),
-        Action::Detail { folder, overlay } => {
-            let frame = render_pixels(&root(&folder)?, &input()?, None, overlay)?;
+        Action::Detail {
+            folder,
+            edge,
+            overlay,
+        } => {
+            let frame = render_pixels(&root(&folder)?, &input()?, edge, overlay)?;
             let mut stream = std::io::stdout().lock();
             stream.write_all(b"KHP1")?;
             stream.write_all(&frame.width().to_le_bytes())?;

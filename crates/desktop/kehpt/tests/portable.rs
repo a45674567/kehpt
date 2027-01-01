@@ -3,32 +3,32 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::Write,
+    io::{Seek, Write},
     path::Path,
     process::{Command, Stdio},
 };
 fn invoke(dir: &Path, args: &[&str], data: Option<&Value>, ok: bool) -> Value {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+    // Some invalid requests are rejected before the engine reads stdin.
+    // Stage input before spawning, as the desktop does for batch delivery.
+    let input = match data {
+        Some(row) => {
+            let mut file = tempfile::tempfile().unwrap();
+            serde_json::to_writer(&mut file, row).unwrap();
+            file.rewind().unwrap();
+            Stdio::from(file)
+        }
+        None => Stdio::null(),
+    };
+    let out = Command::new(env!("CARGO_BIN_EXE_kehpt"))
         .current_dir(dir)
         .env("HOME", dir)
         .env("USERPROFILE", dir)
         .env("KEHPT_FACE_BACKEND", "haar")
         .arg("project")
         .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stdin(input)
+        .output()
         .unwrap();
-    if let Some(v) = data {
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(v.to_string().as_bytes())
-            .unwrap()
-    }
-    let out = child.wait_with_output().unwrap();
     assert_eq!(
         out.status.success(),
         ok,
@@ -1090,6 +1090,65 @@ fn pixels(d: &Path, row: &Value, sub: &str, args: &[&str]) -> Vec<u8> {
     );
     out.stdout
 }
+#[test]
+fn linear_ramps_and_channel_limits_agree_in_fit_and_native_detail() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    // Unprofiled sRGB TIFF. Each patch is 2x2 so reducing by two averages
+    // identical samples and tests colour without any spatial differences.
+    let patches = image::ImageBuffer::from_fn(512, 8, |x, y| {
+        let v = (x / 2 * 257) as u16;
+        let mut rgb = [v; 3];
+        if y >= 2 {
+            rgb = [32768; 3];
+            rgb[(y / 2 - 1) as usize] = v;
+        }
+        image::Rgb(rgb)
+    });
+    patches.save(d.join("photos/ramp.tif")).unwrap();
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    for ev in [-2, 0, 2] {
+        row["settings"] = json!({"linear":{},"exposure":ev});
+        let full = pixels(d, &row, "detail", &[]);
+        let fit = pixels(d, &row, "detail", &["--edge", "256"]);
+        assert_eq!(&fit[..4], b"KHP1");
+        assert_eq!(fit.len(), 12 + 256 * 4 * 3);
+        for (i, pixel) in fit[12..].as_chunks::<3>().0.iter().enumerate() {
+            let (x, y) = (i % 256 * 2, i / 256 * 2);
+            let offset = 12 + (y * 512 + x) * 3;
+            assert_eq!(pixel, &full[offset..offset + 3]);
+            for (v, actual) in patches[(x as u32, y as u32)].0.iter().zip(pixel) {
+                let code = f64::from(*v) / 65535.;
+                let light = if code <= 0.04045 {
+                    code / 12.92
+                } else {
+                    ((code + 0.055) / 1.055).powf(2.4)
+                };
+                let scaled = light * 2f64.powi(ev);
+                let expected = if scaled <= 0.0031308 {
+                    12.92 * scaled
+                } else {
+                    1.055 * scaled.powf(1. / 2.4) - 0.055
+                };
+                let reference = (expected * 255.).round() as u8;
+                assert!(
+                    actual.abs_diff(reference) <= 1,
+                    "EV {ev} input {v}: {actual} vs {reference}"
+                );
+            }
+        }
+    }
+    for invalid in ["0", "63", "1601"] {
+        invoke(
+            d,
+            &["detail", "photos", "--edge", invalid],
+            Some(&row),
+            false,
+        );
+    }
+}
+
 #[test]
 fn detail_pixels_match_the_entire_delivery_before_jpeg_encoding() {
     let t = tempfile::tempdir().unwrap();
