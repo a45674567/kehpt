@@ -129,6 +129,25 @@ Open **Review → Open Studio**. A prior cull is optional. Drop originals onto S
 - **Focus stack** combines sharp regions from a stationary scene at different focus distances. The first photo sets the framing. Bracket and focus alignment handle small horizontal and vertical shifts up to the smaller of 64 pixels or one eighth of the short edge. Kehpt also checks for a uniform change of up to 3% in magnification as you refocus. It uses this correction only if separate samples across the frame confirm the improvement. Hold exposure steady. Camera rotation, larger changes in framing, parallax and major subject movement can cause artifacts. Start with tripod sequences.
 - **Panorama** joins a horizontal or vertical sequence in either direction. Keep moving in one direction. Use an ordered set of equally sized, rectified frames with at least 20% textured overlap and little drift perpendicular to the sweep. Exposure is matched to the first photo, overlaps are feathered and the result is trimmed to the area shared across the sweep. This translation-based stitcher cannot correct rotation or lens distortion or project a spherical panorama.
 
+### Inspect alignment before export
+
+With a [build from main](../README.md#build-from-source), open **Review → Open Studio** and choose a sequence for Fusion, HDR, Focus stack or Panorama. When the preview finishes, choose **Alignment** below it. Start with a pair marked **Check**. The first number identifies the reference for that comparison. Panoramas compare neighbouring frames.
+
+- **Amber rings** mark spots where a nearby patch matched better. Look for doubled edges, moving subjects or parallax.
+- **White crosses** mark weak matches. Check the area for changes in focus, exposure or texture.
+- **Too little shared detail** means there were too few useful matches. Even a preview without warning marks can contain a bad seam. Kehpt checks up to 64 locations per pair and skips featureless areas. The counts cover the overlap, and only marks inside the final crop are drawn.
+
+Click a mark or any point in the preview to inspect the merged pixels. **Inspect mark** opens the first visible shift, or a weak match if there are no visible shifts. **Inspect centre** also works when the reduced preview cannot align. **Larger area** switches from 192 to 384 pixels. Choose **Fit photo** to return to the selected pair. Drag the fitted image to see the first input frame.
+
+A detail check processes the entire sequence at original resolution and then crops the merged result. It can take as long as an export. Use **Stop preview** to cancel. The fitted preview uses smaller inputs, so the final alignment can differ slightly. Changing settings or frames clears the previous check. Marks stay off the image and out of the saved TIFF recipe.
+
+The first command returns preview marks in the JSON registration report. Each mark gives its kind and its position from 0 to 1 across and down the fitted image. The second command inspects a region centred 65% across and 40% down the full merge.
+
+```sh
+kehpt studio hdr --ev=-2,0,2 --preview -o fit.png dark.tif mid.tif bright.tif
+kehpt studio hdr --ev=-2,0,2 --preview --patch=65,40 --patch-size=384 -o detail.png dark.tif mid.tif bright.tif
+```
+
 ### Reopen a saved merge
 
 With a [build from main](../README.md#build-from-source), open **Review → Open Studio → Reopen merge…**. Choose an HDR, exposure fusion, focus stack or panorama TIFF saved by Kehpt Studio. You can inspect the settings and recorded alignment checks without connecting the drive that holds the originals.

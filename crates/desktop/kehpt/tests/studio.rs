@@ -499,6 +499,94 @@ fn reopened_merge_matches_renamed_originals_and_reproduces_pixels() {
     assert_eq!(fs::read(dir.join("master.tif")).unwrap(), original);
 }
 
+fn verify_corner_preview(dir: &Path, mode: &str, output: &str, sources: &[&str]) {
+    let crop_name = format!("{mode}-patch.png");
+    let mut args = vec![
+        mode,
+        "--preview",
+        "--patch=100,0",
+        "--patch-size=64",
+        "-o",
+        &crop_name,
+    ];
+    args.extend_from_slice(sources);
+    let preview = invoke(dir, &args, true);
+    let info: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert!(info["registration"][0].get("marks").is_none());
+    let full = image::open(dir.join(output)).unwrap().into_rgb16();
+    let crop = image::open(dir.join(crop_name)).unwrap().into_rgb8();
+    assert_eq!(crop.dimensions(), (64, 64));
+    for (x, y, pixel) in crop.enumerate_pixels() {
+        let expected = full[(full.width() - 64 + x, y)]
+            .0
+            .map(|v| ((u32::from(v) + 128) / 257) as u8);
+        assert_eq!(pixel.0, expected, "{mode} at {x},{y}");
+    }
+}
+
+#[test]
+fn merge_preview_marks_local_motion_and_inspects_native_output_pixels() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for (index, shifted) in [true, false].into_iter().enumerate() {
+        ImageBuffer::from_fn(1240, 96, |x, y| {
+            let source = if shifted && (450..800).contains(&x) {
+                x + 2
+            } else {
+                x
+            };
+            let n = source.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77);
+            let n = (n ^ (n >> 16)).wrapping_mul(0x7feb_352d);
+            Rgb([(n >> 17) as u16 + 14000; 3])
+        })
+        .save(dir.join(format!("{index}.tif")))
+        .unwrap();
+    }
+    let sources = [
+        "--ev=-0.1,0",
+        "--assume-aligned",
+        "--detail=0.45",
+        "0.tif",
+        "1.tif",
+    ];
+    let mut fit = vec!["hdr", "--preview", "-o", "fit.png"];
+    fit.extend(sources);
+    let preview = invoke(dir, &fit, true);
+    let info: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(info["width"], 1200);
+    let pair = &info["registration"][0];
+    assert_eq!(pair["reference_frame"], 2);
+    assert_eq!(pair["frame"], 1);
+    let marks = pair["marks"].as_array().unwrap();
+    assert!(!marks.is_empty());
+    assert!(marks
+        .iter()
+        .all(|m| (0.35..0.66).contains(&m["x"].as_f64().unwrap())));
+    assert!(marks.iter().any(|m| m["kind"] == "shifted"));
+    let mut save = vec!["hdr", "-o", "hdr.tif"];
+    save.extend(sources);
+    invoke(dir, &save, true);
+    let saved = reopen(dir, &["hdr.tif"], true);
+    assert_eq!(saved["width"], 1240);
+    assert!(saved["registration"][0].get("marks").is_none());
+    assert!(saved["registration"][0].get("samples").is_none());
+    verify_corner_preview(dir, "hdr", "hdr.tif", &sources);
+    invoke(
+        dir,
+        &[
+            "hdr",
+            "--preview",
+            "--patch=101,0",
+            "-o",
+            "bad.png",
+            "0.tif",
+            "1.tif",
+        ],
+        false,
+    );
+    assert!(!dir.join("bad.png").exists());
+}
+
 #[test]
 fn all_merge_modes_reopen_and_keep_frame_order() {
     let dir = tempfile::tempdir().unwrap();
@@ -516,6 +604,7 @@ fn all_merge_modes_reopen_and_keep_frame_order() {
         let out = format!("{mode}.tif");
         let second = if mode == "panorama" { "1.tif" } else { "0.tif" };
         invoke(root, &[mode, "-o", &out, "0.tif", second], true);
+        verify_corner_preview(root, mode, &out, &["0.tif", second]);
         let report = reopen(root, &[&out, second, "0.tif"], true);
         assert_eq!(report["mode"], mode);
         if mode == "panorama" {

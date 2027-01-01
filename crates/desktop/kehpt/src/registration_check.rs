@@ -31,6 +31,7 @@ pub(crate) fn inspect(
         (-d).max(0) + ((n as i64 - i64::from(d.abs())) * (2 * i + 1) as i64 / 16) as i32
     };
     let (mut aligned, mut shifted, mut weak) = (0, 0, 0);
+    let mut marks = Vec::new();
     for j in 0..8 {
         crate::studio::check_cancel()?;
         for i in 0..8 {
@@ -58,8 +59,10 @@ pub(crate) fn inspect(
             }
             if best.0 < 0.75 || zero < -1.5 {
                 weak += 1;
+                marks.push((x, y, "weak"));
             } else if best.0 - zero > 0.08 && (best.1 != 0 || best.2 != 0) {
                 shifted += 1;
+                marks.push((x, y, "shifted"));
             } else {
                 aligned += 1;
             }
@@ -75,8 +78,52 @@ pub(crate) fn inspect(
         None
     };
     Ok(
-        json!({"frame":frame,"offset":[dx,dy],"aligned":aligned,"shifted":shifted,"weak":weak,"warning":warning}),
+        json!({"frame":frame,"offset":[dx,dy],"aligned":aligned,"shifted":shifted,"weak":weak,"warning":warning,"samples":marks}),
     )
+}
+
+/// Project reference-frame samples onto the merged canvas before the final
+/// resize. Panorama origins include reverse sweeps and the common crop.
+/// Keep these preview-only coordinates out of saved TIFF recipes.
+pub(crate) fn project(checks: &mut [Value], (width, height): (u32, u32), preview: bool) {
+    for row in checks {
+        let Some(samples) = row.as_object_mut().and_then(|v| v.remove("samples")) else {
+            continue;
+        };
+        if !preview {
+            continue;
+        }
+        let origin = |axis: usize| row["reference_origin"][axis].as_i64().unwrap_or(0);
+        let mut marks = vec![];
+        for sample in samples.as_array().into_iter().flatten() {
+            let x = sample[0].as_i64().unwrap_or_default() + origin(0);
+            let y = sample[1].as_i64().unwrap_or_default() + origin(1);
+            if (0..i64::from(width)).contains(&x) && (0..i64::from(height)).contains(&y) {
+                marks.push(json!({
+                    "x": (x as f64 + 0.5) / f64::from(width),
+                    "y": (y as f64 + 0.5) / f64::from(height),
+                    "kind": sample[2]
+                }));
+            }
+        }
+        row["marks"] = Value::Array(marks);
+    }
+}
+
+#[test]
+fn samples_follow_the_reference_through_panorama_cropping() {
+    for (origin, expected) in [([40, -4], [50.5, 6.5]), ([-6, 50], [4.5, 60.5])] {
+        let mut checks = [json!({"reference_origin":origin,"output_origin":[2,3],
+            "samples":[[10,10,"shifted"],[1,1,"weak"],[83,72,"weak"]]})];
+        let mut export = checks.clone();
+        project(&mut checks, (100, 80), true);
+        assert_eq!(
+            checks[0]["marks"],
+            json!([{"x":expected[0] / 100., "y":expected[1] / 80., "kind":"shifted"}])
+        );
+        project(&mut export, (100, 80), false);
+        assert!(export[0].get("samples").is_none() && export[0].get("marks").is_none());
+    }
 }
 
 #[test]
@@ -91,6 +138,13 @@ fn detects_local_displacement_under_exposure_change() -> Result<()> {
     for dx in [0, 2] {
         let v = inspect(&a, &b, (dx, 0), 2, |x, y| Some((x as i32 + dx, y as i32)))?;
         assert_eq!(v["warning"].is_null(), dx == 2);
+        let mut rows = [v];
+        project(&mut rows, a.dimensions(), true);
+        let marks = rows[0]["marks"].as_array().unwrap();
+        assert_eq!(marks.is_empty(), dx == 2);
+        if dx == 0 {
+            assert!(marks.iter().any(|v| v["kind"] == "shifted"));
+        }
     }
     Ok(())
 }

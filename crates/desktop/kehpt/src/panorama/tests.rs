@@ -52,6 +52,36 @@ fn reverse_sweep_preserves_orientation_and_normalises_triple_overlap() -> Result
 }
 
 #[test]
+fn motion_marks_land_in_the_last_overlap_of_a_reverse_sweep() -> Result<()> {
+    let mut last = crop(160, 112, 0, 5, 1.);
+    // Only the last pair sees this object, moving two pixels horizontally.
+    for y in 28..74 {
+        for x in 109..140 {
+            last.put_pixel(x, y, Rgb(scene(x + 2, y + 5)));
+        }
+    }
+    let frames = [crop(160, 112, 160, 8, 1.), crop(160, 112, 80, 0, 1.), last];
+    let mut checks = Vec::new();
+    let output = super::stitch(&frames, &mut checks)?;
+    assert_eq!(output.dimensions(), (320, 104));
+    crate::registration_check::project(&mut checks, output.dimensions(), true);
+    assert_eq!(checks[0]["marks"], serde_json::json!([]));
+    let marks = checks[1]["marks"].as_array().unwrap();
+    assert!(marks.iter().any(|m| m["kind"] == "shifted"));
+    for mark in marks {
+        let x = mark["x"].as_f64().unwrap() * 320.;
+        let y = mark["y"].as_f64().unwrap() * 104.;
+        // The crop removes eight rows from the scene. Allow the 7×7
+        // matching patch to straddle an edge of the moving area.
+        assert!(
+            (104.0..145.).contains(&x) && (20.0..76.).contains(&y),
+            "{mark}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn feathering_blends_a_residual_colour_difference_over_the_overlap() -> Result<()> {
     let a = crop(80, 40, 0, 0, 1.0);
     let mut b = crop(80, 40, 40, 0, 1.0);

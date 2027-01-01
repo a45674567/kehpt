@@ -1,4 +1,5 @@
 //! Private, replaceable preview jobs. Final renders use the normal job monitor.
+mod alignment;
 mod reopen;
 use super::{
     action, choice, egui, label, note,
@@ -36,11 +37,21 @@ impl Drop for Render {
     }
 }
 
+// Keep the fit result and its selected pair together during a detail check.
+// Any edit or input change invalidates both via refresh().
+struct Fit {
+    original: Option<egui::TextureHandle>,
+    merged: egui::TextureHandle,
+    alignment: Option<alignment::Review>,
+}
+
 #[derive(Default)]
 pub struct Studio {
     pub open: bool,
     inputs: Vec<String>,
     review: Option<reopen::Review>,
+    alignment: Option<alignment::Review>,
+    fit: Option<Fit>,
     expected: Vec<String>,
     mode: usize,
     ev: String,
@@ -101,6 +112,8 @@ impl Studio {
     fn refresh(&mut self, source: bool) {
         self.pending = None;
         self.after = None;
+        self.alignment = None;
+        self.fit = None;
         if source {
             self.before = None;
         }
@@ -150,7 +163,7 @@ impl Studio {
         }
         if preview {
             args.push("--preview".into());
-            if let Some([x, y]) = self.point.filter(|_| !self.many()) {
+            if let Some([x, y]) = self.point {
                 args.push(format!("--patch={x},{y}"));
                 if self.large_patch {
                     args.push("--patch-size=384".into());
@@ -166,6 +179,11 @@ impl Studio {
         );
         args
     }
+    fn needs_original(&self) -> bool {
+        // Frame 1 has no corresponding crop in an arbitrary panorama. Never
+        // compare a merge detail to a different part of an unaligned source.
+        self.before.is_none() && !(self.many() && self.point.is_some())
+    }
     fn start(&self, tools: &Tools, before: bool) -> io::Result<Render> {
         let dir = tempfile::tempdir()?;
         let args = self.args(
@@ -176,7 +194,11 @@ impl Studio {
         let child = tools
             .command(&args)?
             .args(args)
-            .stdout(Stdio::null())
+            .stdout(if self.many() && !before && self.point.is_none() {
+                Stdio::from(fs::File::create(dir.path().join("report.json"))?)
+            } else {
+                Stdio::null()
+            })
             .stderr(fs::File::create(dir.path().join("error"))?)
             .spawn()?;
         Ok(Render { dir, child, before })
@@ -192,7 +214,7 @@ impl Studio {
                 return Ok(());
             }
             self.pending = Some(
-                self.start(tools, self.before.is_none())
+                self.start(tools, self.needs_original())
                     .map_err(|e| e.to_string())?,
             );
         }
@@ -224,6 +246,19 @@ impl Studio {
                 self.pending = Some(self.start(tools, false).map_err(|e| e.to_string())?);
             }
         } else {
+            if self.many() && self.point.is_none() {
+                self.alignment =
+                    fs::read(task.dir.path().join("report.json"))
+                        .ok()
+                        .and_then(|bytes| {
+                            alignment::Review::read(
+                                &bytes,
+                                texture.size(),
+                                MODES[self.mode].0,
+                                self.inputs.len(),
+                            )
+                        });
+            }
             self.after = Some(texture);
         }
         Ok(())
@@ -237,9 +272,34 @@ impl Studio {
                 return;
             }
         }
+        let fit = if self.many() && self.point.is_none() {
+            self.after.take().map(|merged| Fit {
+                original: self.before.take(),
+                merged,
+                alignment: self.alignment.take(),
+            })
+        } else {
+            self.fit.take()
+        };
         self.point = Some(at);
         self.refresh(true);
+        self.fit = fit;
     }
+
+    fn fit_photo(&mut self) {
+        self.point = None;
+        if let Some(fit) = self.fit.take() {
+            self.pending = None;
+            self.due = None;
+            self.error.clear();
+            self.before = fit.original;
+            self.after = Some(fit.merged);
+            self.alignment = fit.alignment;
+        } else {
+            self.refresh(true);
+        }
+    }
+
     pub fn stage(&mut self, ui: &mut Ui) {
         if let Some(review) = &self.review {
             review.stage(ui);
@@ -247,7 +307,18 @@ impl Studio {
         }
         let width = ui.available_width();
         let height = if ui.available_height().is_finite() {
-            (ui.available_height() - 54.).clamp(180., 910.)
+            let footer = match &self.alignment {
+                Some(view) if view.visible => {
+                    if width < 410. {
+                        146.
+                    } else {
+                        106.
+                    }
+                }
+                Some(_) => 84.,
+                None => 54.,
+            };
+            (ui.available_height() - footer).clamp(180., 910.)
         } else {
             (width * 0.7).min(370.)
         };
@@ -257,14 +328,20 @@ impl Studio {
         p.rect_filled(
             rect,
             9.,
-            if self.before.is_some() {
+            if self.before.is_some() || self.after.is_some() {
                 egui::Color32::from_gray(22)
             } else {
                 theme::panel(ui)
             },
         );
-        let comparing =
-            !self.picking && response.is_pointer_button_down_on() && self.after.is_some();
+        let comparing = !self.picking
+            && self.before.is_some()
+            && self.after.is_some()
+            && if self.many() {
+                response.dragged()
+            } else {
+                response.is_pointer_button_down_on()
+            };
         let preview = if comparing {
             self.before.as_ref()
         } else {
@@ -286,27 +363,46 @@ impl Studio {
                 egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
                 egui::Color32::WHITE,
             );
-            let mark = if comparing || self.after.is_none() {
-                "Original"
-            } else if self.point.is_some() {
-                "Detail"
-            } else {
-                "Preview"
-            };
-            let tag = egui::Rect::from_min_size(
-                rect.left_top() + egui::vec2(12., 12.),
-                egui::vec2(84., 26.),
-            );
-            p.rect_filled(tag, 5., egui::Color32::from_black_alpha(192));
-            p.text(
-                tag.center(),
-                egui::Align2::CENTER_CENTER,
-                mark,
-                bold(11.),
-                egui::Color32::WHITE,
-            );
-            if self.picking && response.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            if !comparing {
+                if let Some(view) = &self.alignment {
+                    view.paint(p, display);
+                }
+            }
+            if comparing || !self.alignment.as_ref().is_some_and(|a| a.visible) {
+                let mark = if comparing || self.after.is_none() {
+                    if self.many() {
+                        "Frame 1"
+                    } else {
+                        "Original"
+                    }
+                } else if self.point.is_some() {
+                    "Detail"
+                } else {
+                    "Preview"
+                };
+                let tag = egui::Rect::from_min_size(
+                    rect.left_top() + egui::vec2(12., 12.),
+                    egui::vec2(84., 26.),
+                );
+                p.rect_filled(tag, 5., egui::Color32::from_black_alpha(192));
+                p.text(
+                    tag.center(),
+                    egui::Align2::CENTER_CENTER,
+                    mark,
+                    bold(11.),
+                    egui::Color32::WHITE,
+                );
+            }
+            if response
+                .hover_pos()
+                .is_some_and(|pos| display.contains(pos))
+            {
+                if self.picking {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                } else if self.many() && self.point.is_none() && self.after.is_some() && !comparing
+                {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ZoomIn);
+                }
             }
             if self.point.is_none() && !self.many() && !comparing && self.error.is_empty() {
                 if let Some([x, y]) = self.neutral {
@@ -315,7 +411,7 @@ impl Studio {
                     p.circle_stroke(target, 7., egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
                 }
             }
-            if !self.many()
+            if (!self.many() || self.after.is_some())
                 && self.point.is_none()
                 && response.clicked()
                 && !response.long_touched()
@@ -325,7 +421,12 @@ impl Studio {
                     .filter(|p| display.contains(*p))
                 {
                     let v = (at - display.min) / display.size() * 100.;
-                    self.inspect([v.x, v.y]);
+                    let target = self
+                        .alignment
+                        .as_ref()
+                        .and_then(|view| view.target(display, at))
+                        .unwrap_or([v.x, v.y]);
+                    self.inspect(target);
                 }
             }
         } else {
@@ -347,6 +448,8 @@ impl Studio {
                     "Drop photos here"
                 } else if !self.ready() {
                     "Check the frame count"
+                } else if self.many() && self.point.is_some() && self.pending.is_some() {
+                    "Merging at full resolution…"
                 } else if self.pending.is_some() {
                     "Reading originals…"
                 } else {
@@ -356,23 +459,37 @@ impl Studio {
                 theme::sub(ui),
             );
         }
+        if let Some(view) = &mut self.alignment {
+            if let Some(at) = view.controls(ui) {
+                self.inspect(at);
+            }
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             if self.point.is_some() && choice(ui, "Fill view", self.zoom) {
                 self.zoom = !self.zoom;
             }
-            if self.point.is_some() && choice(ui, "Larger area", self.large_patch) {
-                self.large_patch = !self.large_patch;
-                self.refresh(true);
-            }
-            if self.point.is_some() && ui.button("Fit photo").clicked() {
-                self.point = None;
-                self.refresh(true);
+            if let Some(at) = self.point {
+                if choice(ui, "Larger area", self.large_patch) {
+                    self.large_patch = !self.large_patch;
+                    self.inspect(at);
+                }
+                if ui.button("Fit photo").clicked() {
+                    self.fit_photo();
+                }
             }
             if self.pending.is_some() {
                 ui.spinner();
                 ui.label("Rendering preview…");
             } else if self.picking {
                 note(ui, "Click a neutral grey area to set white balance.");
+            } else if self.after.is_some() && self.many() {
+                if self.point.is_none() {
+                    note(
+                        ui,
+                        "Alignment report unavailable. Click to inspect full resolution.",
+                    );
+                }
             } else if self.after.is_some() {
                 note(ui, "Hold the image to see the original.");
             }
@@ -606,14 +723,14 @@ impl Studio {
             if ui.button("Refresh preview").clicked() {
                 self.refresh(true);
             }
-            if !self.many()
-                && !self.picking
+            if !self.picking
                 && self.point.is_none()
                 && self.ready()
-                && ui.button("Inspect centre").clicked()
+                && ui.button("Inspect centre").on_hover_text(if self.many() {
+                    "Merge the full sequence and show detail at the centre. This can take as long as export."
+                } else { "Check detail at the centre of the photo" }).clicked()
             {
-                self.point = Some([50., 50.]);
-                self.refresh(true);
+                self.inspect([50., 50.]);
             }
             if self.pending.is_some() && ui.button("Stop preview").clicked() {
                 self.pending = None;
@@ -669,6 +786,40 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn merge_detail_uses_all_frames_and_preserves_fit_until_an_edit() {
+        let ctx = egui::Context::default();
+        let texture = ctx.load_texture(
+            "fit",
+            egui::ColorImage::new([2, 2], egui::Color32::BLACK),
+            Default::default(),
+        );
+        let mut s = Studio {
+            mode: 7,
+            inputs: vec!["a.tif".into(), "b.tif".into()],
+            before: Some(texture.clone()),
+            after: Some(texture.clone()),
+            ..Default::default()
+        };
+        s.inspect([30., 70.]);
+        assert!(!s.needs_original());
+        assert!(s.before.is_none() && s.after.is_none());
+        let preview = s.args("test.png".into(), true, false);
+        assert!(preview.contains(&"--patch=30,70".into()));
+        assert_eq!(&preview[preview.len() - 2..], s.inputs.as_slice());
+        let export = s.args("result.tif".into(), false, false);
+        assert!(!export
+            .iter()
+            .any(|v| v.starts_with("--patch") || v == "--preview"));
+        s.fit_photo();
+        assert_eq!(s.after.as_ref().unwrap().id(), texture.id());
+        assert!(s.due.is_none() && s.before.is_some());
+        s.inspect([50., 50.]);
+        s.refresh(false);
+        s.fit_photo();
+        assert!(s.after.is_none() && s.due.is_some());
+    }
+
     #[test]
     fn grey_point_adjusts_the_full_photo_and_resets_on_replacement() {
         let mut studio = Studio::default();

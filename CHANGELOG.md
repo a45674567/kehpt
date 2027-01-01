@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Inspect alignment before export](docs/studio.md#inspect-alignment-before-export) in Studio. Find possible shifts and weak matches on a fitted HDR, fusion, focus stack or panorama preview. Click a spot to inspect it at full resolution, then return to the same frame pair.
+
 - [Verify a restored Library drive](NATIVE.md#when-a-different-drive-uses-the-same-path) at its original path. Kehpt remembers the scanned folder and stops if a different folder takes its place. After a deep scan, **Check Drive** lets you verify the restored files before reconnecting.
 
 - [Stop a Library scan](NATIVE.md#stop-a-library-scan) and keep the last saved catalogue. Deep scans show progress within large files. An empty mount point or a folder replaced during scanning no longer clears the last scan.

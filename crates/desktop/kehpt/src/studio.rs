@@ -43,7 +43,7 @@ pub struct Options {
     /// Render a display proof up to 1200 pixels on its long side.
     #[arg(long)]
     preview: bool,
-    /// Detail centre in percent (e.g. --patch=35,60). Single-frame previews only.
+    /// Detail centre in percent (e.g. --patch=35,60). Merges use full resolution before cropping.
     #[arg(long, value_delimiter = ',', requires = "preview")]
     patch: Vec<f32>,
     /// Width and height of the detail area in source pixels (64–512, default 192).
@@ -223,10 +223,8 @@ pub fn run(args: Options) -> Result<Value> {
     );
     ensure!(
         args.patch.is_empty()
-            || (!many
-                && args.patch.len() == 2
-                && args.patch.iter().all(|n| (0.0..=100.0).contains(n))),
-        "Use two percentages for a single-frame detail preview"
+            || (args.patch.len() == 2 && args.patch.iter().all(|n| (0.0..=100.0).contains(n))),
+        "Use two percentages for the detail preview"
     );
     ensure!(
         !args.preview || !ai || !args.patch.is_empty(),
@@ -289,8 +287,16 @@ pub fn run(args: Options) -> Result<Value> {
                 before == storage::stamp(path)?,
                 "Original changed during processing"
             );
-        } else if let [x, y] = args.patch[..] {
-            let (padded, region) = patch(&im, x, y, args.patch_size.unwrap_or(192));
+        } else if args.patch.is_empty() {
+            im = proof(im);
+        } else if !many {
+            // Merges need the full frame for registration. Crop those below.
+            let (padded, region) = patch(
+                &im,
+                args.patch[0],
+                args.patch[1],
+                args.patch_size.unwrap_or(192),
+            );
             inner = Some(region);
             if ai {
                 window = Some(padded);
@@ -298,8 +304,6 @@ pub fn run(args: Options) -> Result<Value> {
                 let [left, top, width, height] = padded;
                 im = imageops::crop_imm(&im, left, top, width, height).to_image();
             }
-        } else {
-            im = proof(im);
         }
         images.push(im);
     }
@@ -318,6 +322,19 @@ pub fn run(args: Options) -> Result<Value> {
         _ => enhance::run_with_strength(&images[0], mode, args.model.as_deref(), strength)?,
     };
     drop(images);
+    if many {
+        crate::registration_check::project(
+            &mut checks,
+            image.dimensions(),
+            args.preview && args.patch.is_empty(),
+        );
+        if let [x, y] = args.patch[..] {
+            let ([left, top, width, height], region) =
+                patch(&image, x, y, args.patch_size.unwrap_or(192));
+            image = imageops::crop_imm(&image, left, top, width, height).to_image();
+            inner = Some(region);
+        }
+    }
     let grade = grade::Grade {
         gain: balance.map(|g| g * args.exposure.exp2()),
         detail: args.detail,
