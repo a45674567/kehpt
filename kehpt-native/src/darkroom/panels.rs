@@ -60,6 +60,10 @@ impl Room {
             self.reconnect_panel(ctx);
             return None;
         }
+        if self.stack_browser.is_some() {
+            self.stack_panel(ctx);
+            return None;
+        }
         if self.preset_review.is_some() {
             self.preset_review_panel(ctx);
             return None;

@@ -143,7 +143,13 @@ fn source_rows(ui: &mut Ui, items: &[Value], mut draw: impl FnMut(&mut Ui, &str)
     skip(ui, items.len() - end);
 }
 
-fn source_row(ui: &mut Ui, icon: Icon, name: &str, selected: bool, count: Option<usize>) -> bool {
+pub(super) fn source_row(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    selected: bool,
+    count: Option<usize>,
+) -> bool {
     let (r, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), SOURCE_HEIGHT),
         egui::Sense::click(),
@@ -260,6 +266,9 @@ impl Room {
             if source_row(ui, icon, title, self.source == source, count) {
                 next = Some(source);
             }
+        }
+        if self.reviewing() {
+            self.stack_controls(ui);
         }
         if self.source == Source::Rejected
             && !self.visible.is_empty()
@@ -635,7 +644,24 @@ impl Room {
                     }
                 }
                 if let Some(stack) = v["stack"].as_i64() {
-                    ui.label(format!("Stack {stack}"));
+                    let members = self.index.stacks.members(stack);
+                    if let Ok(pos) = stacks::find(&self.photos, members, i) {
+                        ui.label(format!(
+                            "Stack {stack}  ·  {} of {}",
+                            pos + 1,
+                            members.len()
+                        ));
+                    }
+                    if self.reviewing()
+                        && !matches!(self.source, Source::Stack(_))
+                        && ui
+                            .button("Open stack")
+                            .on_hover_text("S   Show the stack in Lightroom order")
+                            .clicked()
+                    {
+                        self.open_stack(stack, i);
+                        return;
+                    }
                 }
                 ui.weak(string(v, "path"));
                 ui.separator();

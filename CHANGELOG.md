@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Browse Lightroom stacks](docs/LIGHTROOM.md#browse-lightroom-stacks) in Library and Cull. Press Shift+S to search all members or S to open the current stack. Review position changes before refreshing from Lightroom.
+
 - [Check brightness and colour](docs/LIGHTROOM.md#read-the-waveform-parade-and-vectorscope) with a luma waveform, RGB parade and vectorscope in the native inspector. Press Shift+H to switch views. [Measure a selected mask](docs/LIGHTROOM.md#measure-a-mask) in Develop to see its coverage, mean RGB and traces.
 
 - [Compare variations](docs/LIGHTROOM.md#compare-variations) after suggesting picks. See why similar shots landed in different groups, switch between originals and edits and rate the candidate on the right.

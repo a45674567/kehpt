@@ -23,6 +23,9 @@ fn search_id() -> egui::Id {
 
 impl Room {
     fn review_key(&mut self, event: &egui::Event) -> bool {
+        if self.stack_browser.is_some() {
+            return false;
+        }
         let egui::Event::Key {
             key,
             pressed: true,
@@ -33,6 +36,17 @@ impl Room {
         else {
             return false;
         };
+        if self.reviewing()
+            && *key == Key::S
+            && !self.index.stacks.order.is_empty()
+            && (modifiers.matches_exact(egui::Modifiers::NONE)
+                || modifiers.matches_exact(egui::Modifiers::SHIFT))
+        {
+            if !repeat {
+                self.stack_shortcut(modifiers.shift);
+            }
+            return true;
+        }
         if *key == Key::Z && modifiers.command && !modifiers.alt && self.reviewing() {
             if !repeat {
                 self.undo_action(modifiers.shift);
@@ -124,7 +138,7 @@ impl Room {
         // Respect the order of ratings, navigation and undo within a slow
         // frame. Undo can also repopulate an empty filtered review.
         ctx.input_mut(|input| input.events.retain(|event| !self.review_key(event)));
-        if self.visible.is_empty() {
+        if self.stack_browser.is_some() || self.visible.is_empty() {
             return;
         }
         let consume = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));

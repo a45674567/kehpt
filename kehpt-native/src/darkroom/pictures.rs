@@ -399,6 +399,28 @@ impl Cache {
         }
     }
 
+    pub(super) fn stack_cover(
+        &mut self,
+        ui: &Ui,
+        root: &str,
+        index: usize,
+        row: &Value,
+        rect: Rect,
+    ) {
+        ui.painter().rect_filled(rect, 3., Color32::from_gray(22));
+        if ui.is_rect_visible(rect) && !root.is_empty() {
+            self.image(
+                ui,
+                root,
+                index,
+                row,
+                rect,
+                Placement::Grid(300),
+                false,
+                None,
+            );
+        }
+    }
     pub(super) fn thumbnail(&mut self, ui: &mut Ui, root: &str, index: usize, path: &str) {
         let (rect, _) = ui.allocate_exact_size(vec2(98., 78.), Sense::hover());
         if ui.is_rect_visible(rect) {
@@ -597,6 +619,34 @@ impl Room {
                 title.push_str(&format!("  ·  {issue} at last import check"));
             }
         }
+        if let Some(id) = v["stack"].as_i64() {
+            let members = self.index.stacks.members(id);
+            if let Ok(pos) = stacks::find(&self.photos, members, i) {
+                title.push_str(&format!(
+                    "  ·  Stack {id}  ·  {} of {}",
+                    pos + 1,
+                    members.len()
+                ));
+                if !compact
+                    && rect.width() >= 100.
+                    && self.import_check.badge(string(v, "path")).is_none()
+                {
+                    let caption = if matches!(self.source, Source::Stack(_)) {
+                        format!("{} / {}", pos + 1, members.len())
+                    } else {
+                        format!("Stack  ·  {}", members.len())
+                    };
+                    let label = painter.layout_no_wrap(caption, theme::bold(11.), Color32::WHITE);
+                    let origin = rect.min + vec2(9., 8.);
+                    painter.rect_filled(
+                        Rect::from_min_size(origin, label.size()).expand(3.),
+                        3.,
+                        Color32::from_black_alpha(180),
+                    );
+                    painter.galley(origin, label, Color32::WHITE);
+                }
+            }
+        }
         let label = string(v, "label");
         if !label.is_empty() {
             title.push_str("  ·  ");
@@ -634,7 +684,7 @@ impl Room {
         let h = ui.available_height().clamp(48., 165.);
         let w = (h - 6.).max(76.);
         let stride = w + 5.;
-        let selected = self.visible.binary_search(&self.active).unwrap_or_default();
+        let selected = self.visible_position(self.active).unwrap_or_default();
         let mut area = egui::ScrollArea::horizontal().id_salt("filmstrip");
         if self.scroll {
             area = area.horizontal_scroll_offset(
@@ -747,7 +797,7 @@ impl Room {
             self.photo_grid(ui);
             return;
         }
-        let pos = self.visible.binary_search(&self.active).unwrap_or_default();
+        let pos = self.visible_position(self.active).unwrap_or_default();
         let ids = match self.view {
             View::Compare => self.comparison(pos),
             View::Survey => self

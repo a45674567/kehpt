@@ -57,7 +57,7 @@ impl Room {
         }
         self.before = false;
         if self.is_reference(self.active) {
-            if let Ok(pos) = self.visible.binary_search(&self.active) {
+            if let Ok(pos) = self.visible_position(self.active) {
                 self.select(self.visible[(pos + 1) % self.visible.len()]);
             }
         }
@@ -115,9 +115,10 @@ impl Room {
         });
     }
 
-    pub(super) fn enter_bursts(&mut self) {
-        if !matches!(self.source, Source::Burst(_)) {
-            self.burst_return = Some(Queue {
+    // Switching between temporary groups preserves the last ungrouped view.
+    pub(super) fn remember_queue(&mut self) {
+        if !matches!(self.source, Source::Burst(_) | Source::Stack(_)) {
+            self.group_return = Some(Queue {
                 source: std::mem::take(&mut self.source),
                 query: std::mem::take(&mut self.query),
                 min_star: self.min_star,
@@ -125,6 +126,10 @@ impl Room {
                 active: self.active,
             });
         }
+    }
+
+    pub(super) fn enter_bursts(&mut self) {
+        self.remember_queue();
         self.before = false;
         self.view = if self.reference.is_some() {
             View::Compare
@@ -133,8 +138,8 @@ impl Room {
         };
     }
 
-    fn leave_bursts(&mut self) {
-        let Some(queue) = self.burst_return.take() else {
+    pub(super) fn leave_group(&mut self) {
+        let Some(queue) = self.group_return.take() else {
             return;
         };
         self.source = queue.source;
@@ -204,13 +209,13 @@ impl Room {
                     self.browse_burst(1);
                 }
             });
-            if self.burst_return.is_some()
+            if self.group_return.is_some()
                 && ui
                     .button("Back to queue")
                     .on_hover_text("Restore your previous selection and filters")
                     .clicked()
             {
-                self.leave_bursts();
+                self.leave_group();
             }
         } else if ui
             .button(format!("Review bursts  ·  {count}"))
@@ -268,7 +273,7 @@ mod tests {
         assert_eq!(room.visible, [0, 3]);
         room.browse_burst(-1);
         assert_eq!(room.burst_position(), Some(0));
-        room.leave_bursts();
+        room.leave_group();
         assert!(room.source == Source::Suggested && room.view == View::Loupe);
         assert_eq!(room.query, "c");
         assert_eq!(room.min_star, 4);
@@ -301,7 +306,7 @@ mod tests {
         assert_eq!(room.photos[0], original);
         room.undo_action(false);
         assert_eq!(room.comparison(1), [0, 3]);
-        room.leave_bursts();
+        room.leave_group();
         assert_eq!(room.comparison(1), [0, 4]);
         assert_eq!(room.photos[4]["flag"], 1);
         assert!(!room.pending.contains(&0));
@@ -313,7 +318,7 @@ mod tests {
         room.browse_burst(0);
         room.source = Source::All;
         room.filter();
-        assert!(room.burst_return.is_none());
+        assert!(room.group_return.is_none());
         room.browse_burst(0);
         let rows: Vec<_> = ["a", "solo", "b", "c", "d", "e"]
             .iter()
@@ -322,7 +327,7 @@ mod tests {
             .collect();
         room.receive_suggestions(json!({"analysis":rows}));
         room.browse_burst(1);
-        assert!(room.burst_return.is_none() && room.source == Source::All);
+        assert!(room.group_return.is_none() && room.source == Source::All);
         assert_eq!(room.visible.len(), 7);
     }
 

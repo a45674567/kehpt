@@ -30,6 +30,7 @@ mod rejects;
 mod restore;
 mod review_history;
 mod scopes;
+mod stacks;
 mod sync;
 mod variations;
 mod welcome;
@@ -83,6 +84,7 @@ enum Source {
     Suggested,
     SecondLook,
     Burst(i64),
+    Stack(i64),
     Copies(Option<u64>),
     Variations(Option<variations::Kind>),
 }
@@ -162,7 +164,8 @@ pub(super) struct Room {
     client: std::collections::HashSet<usize>,
     active: usize,
     reference: Option<usize>,
-    burst_return: Option<bursts::Queue>,
+    group_return: Option<bursts::Queue>,
+    stack_browser: Option<stacks::Browser>,
     visible: Vec<usize>,
     source: Source,
     query: String,
@@ -351,6 +354,7 @@ impl Room {
     }
     fn loaded(&mut self, mut info: Value, index: library_index::Index) {
         self.index = index;
+        self.stack_browser = None;
         self.root = string(&info, "root").to_owned();
         self.photos = info["photos"]
             .take()
@@ -630,7 +634,7 @@ impl Room {
             self.message = "Variations pairs each frame automatically. Choose a different queue to pin a photo.".into();
             return;
         }
-        if self.visible.binary_search(&self.active).is_ok() {
+        if self.visible_position(self.active).is_ok() {
             self.reference = Some(self.active);
             self.view = View::Compare;
             self.ensure_candidate();
@@ -650,7 +654,7 @@ impl Room {
         }
     }
     fn step(&mut self, delta: isize) {
-        if let Ok(pos) = self.visible.binary_search(&self.active) {
+        if let Ok(pos) = self.visible_position(self.active) {
             let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
             if self.is_reference(self.visible[next]) {
                 let Some(candidate) = next

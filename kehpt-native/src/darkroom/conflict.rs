@@ -28,7 +28,14 @@ impl Room {
     }
 
     pub(super) fn accept_save(&mut self, index: usize, mut result: Value) {
+        let previous = &self.photos[index];
+        let regroup = ["stack", "position"]
+            .iter()
+            .any(|&k| previous[k] != result["disk"][k]);
         self.photos[index] = result["disk"].take();
+        if regroup {
+            self.index.stacks = stacks::Index::new(&self.photos);
+        }
         self.index.replace(index, &self.photos[index]);
         let forked = result["resolved"] == "both";
         let copy = self.photos.len();

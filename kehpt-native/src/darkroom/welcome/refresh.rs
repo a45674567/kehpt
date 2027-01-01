@@ -52,7 +52,19 @@ fn description(key: &str, item: &Value) -> String {
             "flag" => "Pick flag".into(),
             "keywords" => "Keywords".into(),
             "collections" => "Collections".into(),
-            "stack" => "Stack".into(),
+            "stack" | "position" => {
+                let (label, old, new) = if field == "stack" {
+                    ("Stack", "previousStack", "stack")
+                } else {
+                    ("Position", "previousPosition", "position")
+                };
+                let number = |key: &str| {
+                    item[key]
+                        .as_number()
+                        .map_or_else(|| "–".into(), ToString::to_string)
+                };
+                format!("{label} {} → {}", number(old), number(new))
+            }
             "name" => format!("Previously {}", string(item, "previous")),
             _ => continue,
         };
@@ -118,6 +130,21 @@ pub(super) fn show(ui: &mut Ui, changes: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stack_positions_are_named_even_when_the_stack_number_has_not_changed() {
+        let changed =
+            json!({"version":"Portrait","fields":["position"],"previousPosition":10,"position":2});
+        assert_eq!(
+            description("updates", &changed),
+            "Portrait  ·  Position 10 → 2"
+        );
+        let moved = json!({"version":"Portrait","fields":["stack","position"],"previousStack":12,"previousPosition":2});
+        assert_eq!(
+            description("copies", &moved),
+            "Portrait  ·  Stack 12 → –  ·  Position 2 → –"
+        );
+    }
 
     #[test]
     fn copies_distinguish_two_ratings_from_an_update() {

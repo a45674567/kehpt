@@ -1,5 +1,5 @@
-//! In-memory search for the current folder. Version indices always follow
-//! project order, including copies appended during the session.
+//! Keep version identities in project order. Imported stacks can display
+//! those same indices in Lightroom order without moving any edits.
 use super::*;
 
 struct Entry {
@@ -84,22 +84,57 @@ pub(super) fn terms(query: &str) -> Vec<&str> {
 }
 
 #[derive(Default)]
-pub(super) struct Index(Vec<Entry>);
+pub(super) struct Index {
+    entries: Vec<Entry>,
+    pub(super) stacks: stacks::Index,
+}
 
 impl Index {
     pub(super) fn new(photos: &[Value]) -> Self {
-        Self(photos.iter().map(Entry::new).collect())
+        Self {
+            entries: photos.iter().map(Entry::new).collect(),
+            stacks: stacks::Index::new(photos),
+        }
     }
 
     pub(super) fn replace(&mut self, i: usize, row: &Value) {
-        if let Some(entry) = self.0.get_mut(i) {
+        if let Some(entry) = self.entries.get_mut(i) {
             *entry = Entry::new(row);
         }
     }
 
+    pub(super) fn search_stacks(&self, query: &str) -> Vec<(i64, usize)> {
+        let query = query.to_lowercase();
+        let terms = terms(&query);
+        let wanted = query.trim().parse::<i64>().ok();
+        self.stacks
+            .order
+            .iter()
+            .filter_map(|&id| {
+                let members = self.stacks.members(id);
+                if terms.is_empty() || Some(id) == wanted {
+                    return Some((id, members[0]));
+                }
+                members
+                    .iter()
+                    .copied()
+                    .find(|&i| self.entries[i].matches(&Source::All, 0, &terms))
+                    .map(|i| (id, i))
+            })
+            .collect()
+    }
+
     fn extend(&mut self, photos: &[Value]) {
-        self.0.truncate(photos.len());
-        self.0.extend(photos[self.0.len()..].iter().map(Entry::new));
+        if self.entries.len() > photos.len()
+            || photos[self.entries.len()..]
+                .iter()
+                .any(|v| v["stack"].is_i64())
+        {
+            self.stacks = stacks::Index::new(photos);
+        }
+        self.entries.truncate(photos.len());
+        self.entries
+            .extend(photos[self.entries.len()..].iter().map(Entry::new));
     }
 }
 
@@ -116,6 +151,7 @@ impl Room {
             Source::Suggested => self.assisted.suggested(i),
             Source::SecondLook => self.assisted.second(i),
             Source::Burst(g) => self.assisted.group(i) == Some(*g),
+            Source::Stack(id) => self.photos[i]["stack"].as_i64() == Some(*id),
             Source::Copies(set) => self.assisted.in_copies(i, *set),
             Source::Variations(kind) => self.assisted.variations.includes(i, *kind),
             Source::Client => self.client.contains(&i),
@@ -144,28 +180,37 @@ impl Room {
         let terms = terms(&query);
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
-        if !matches!(self.source, Source::Burst(_)) {
-            self.burst_return = None;
+        if !matches!(self.source, Source::Burst(_) | Source::Stack(_)) {
+            self.group_return = None;
         }
-        if let Source::Burst(group) = self.source {
+        let group = match self.source {
+            Source::Stack(id) => Some(self.index.stacks.members(id)),
+            Source::Burst(id) => Some(self.assisted.bursts.members(id)),
+            _ => None,
+        };
+        if let Some(members) = group {
             visible.extend(
-                self.assisted
-                    .bursts
-                    .members(group)
-                    .iter()
-                    .copied()
-                    .filter(|&i| self.index.0[i].matches(&self.source, self.min_star, &terms)),
+                members.iter().copied().filter(|&i| {
+                    self.index.entries[i].matches(&self.source, self.min_star, &terms)
+                }),
             );
         } else if self.source == Source::All && self.min_star == 0 && terms.is_empty() {
             visible.extend(0..self.photos.len());
         } else {
-            visible.extend(self.index.0.iter().enumerate().filter_map(|(i, entry)| {
-                (entry.matches(&self.source, self.min_star, &terms) && self.in_source(i, entry))
-                    .then_some(i)
-            }));
+            visible.extend(
+                self.index
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, entry)| {
+                        (entry.matches(&self.source, self.min_star, &terms)
+                            && self.in_source(i, entry))
+                        .then_some(i)
+                    }),
+            );
         }
         self.visible = visible;
-        if self.visible.binary_search(&self.active).is_err() {
+        if self.visible_position(self.active).is_err() {
             self.select(self.visible.first().copied().unwrap_or_default());
         }
         self.ensure_candidate();
@@ -178,20 +223,20 @@ impl Room {
     pub(super) fn refilter_decision(&mut self, i: usize) {
         self.index.extend(&self.photos);
         self.index.replace(i, &self.photos[i]);
-        let entry = &self.index.0[i];
+        let entry = &self.index.entries[i];
         if entry.matches(
             &self.source,
             self.min_star,
             &terms(&self.query.to_lowercase()),
         ) && self.in_source(i, entry)
         {
-            if let Err(pos) = self.visible.binary_search(&i) {
+            if let Err(pos) = self.visible_position(i) {
                 self.visible.insert(pos, i);
                 self.pictures.invalidate_grid();
             }
             return;
         }
-        if let Ok(pos) = self.visible.binary_search(&i) {
+        if let Ok(pos) = self.visible_position(i) {
             self.visible.remove(pos);
             self.pictures.invalidate_grid();
             if self.active != i {

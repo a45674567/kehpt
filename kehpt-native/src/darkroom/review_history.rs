@@ -162,7 +162,7 @@ impl Room {
                     && mark.previous.as_ref().and_then(Value::as_i64) == Some(-1)
                     && mark.next == 0
                     && self.reference != Some(mark.index)
-                    && self.visible.binary_search(&mark.index).is_ok()
+                    && self.visible_position(mark.index).is_ok()
                     && mark.matches(&self.photos, true)
             })
         {
@@ -260,7 +260,7 @@ impl Room {
         }
         // A filter may have hidden the affected frame, even the last one.
         // Leave unrelated results and the user's search intact.
-        let visible = self.visible.binary_search(&i).is_ok();
+        let visible = self.visible_position(i).is_ok();
         if visible && !self.is_reference(i) {
             self.select(i);
         }

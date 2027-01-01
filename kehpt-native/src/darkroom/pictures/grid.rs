@@ -32,6 +32,7 @@ pub(super) struct GridLayout {
     cell: f32,
     rows: Vec<GridRow>,
     changed: Option<usize>,
+    project_order: bool,
     edge: u32,
     anchor: Option<ScrollAnchor>,
     height: f32,
@@ -109,14 +110,19 @@ impl GridLayout {
         let changed = self.changed.take();
         if self.width != width || self.cell != cell {
             self.rows.clear();
+            self.project_order = indices.is_sorted();
             self.width = width;
             self.cell = cell;
             self.height = 0.;
         } else {
             let index = changed?;
-            // The visible list is sorted in project order. All rows before
-            // the earliest arriving preview retain their shape and position.
-            let pos = indices.partition_point(|&i| i < index);
+            // Preview arrivals are coalesced by the smallest project index.
+            // In a reordered Lightroom stack that can be the final tile.
+            let pos = if self.project_order {
+                indices.partition_point(|&i| i < index)
+            } else {
+                0
+            };
             let keep = self.rows.partition_point(|row| row.span.end <= pos);
             self.height = self.rows.get(keep)?.top;
             self.rows.truncate(keep);
@@ -165,7 +171,7 @@ impl Room {
     // Use the actual tile centres. Portrait and landscape frames can make
     // adjacent rows have different numbers of photos.
     pub(in crate::darkroom) fn step_row(&mut self, delta: isize) {
-        let Ok(pos) = self.visible.binary_search(&self.active) else {
+        let Ok(pos) = self.visible_position(self.active) else {
             return;
         };
         let rows = &self.pictures.grid.rows;
@@ -213,6 +219,7 @@ impl Room {
                 Source::Variations(_) => "Variations",
                 Source::Client => "Client favourites",
                 Source::Burst(_) => "Burst",
+                Source::Stack(id) => &format!("Lightroom stack {id}"),
                 Source::Copies(None) => "Exact copies",
                 Source::Copies(Some(_)) => "Matching originals",
                 Source::Folder(f) | Source::Album(f) => f,
@@ -230,7 +237,10 @@ impl Room {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(8.);
                 let n = self.visible.len();
-                let total = self.photos.len();
+                let total = match self.source {
+                    Source::Stack(id) => self.index.stacks.members(id).len(),
+                    _ => self.photos.len(),
+                };
                 let count = if n < total {
                     format!("{n} of {total} photos")
                 } else if n == 1 {
@@ -243,12 +253,12 @@ impl Room {
         });
         let width = ui.available_width();
         let cell = self.cell.max(120.);
+        let selected = self.visible_position(self.active).ok();
         let layout = &mut self.pictures.grid;
         let preserved = layout.update(&self.visible, &self.pictures.aspects, width, cell);
         ui.spacing_mut().item_spacing = vec2(GUTTER, GUTTER);
         let mut grid = egui::ScrollArea::vertical().id_salt("library-grid");
         let height = ui.available_height();
-        let selected = self.visible.binary_search(&self.active).ok();
         let offset = if self.grid_scroll {
             self.grid_scroll = false;
             selected
@@ -350,6 +360,22 @@ mod tests {
         assert!(!cache.aspects.observe(0, 1.1));
         assert_eq!(cache.aspect(0), 0.7);
         assert!(!cache.aspects.observe(5, 1.0));
+    }
+
+    #[test]
+    fn reordered_stack_reflows_when_an_early_thumbnail_arrives_late() {
+        let mut grid = GridLayout::default();
+        let mut aspects = Aspects::default();
+        let order = [90, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 89];
+        grid.update(&order, &aspects, 520., 155.);
+        let first = grid.rows[0].clone();
+        grid.observe_preview(&mut aspects, 90, 2.4);
+        grid.observe_preview(&mut aspects, 89, 0.5);
+        grid.update(&order, &aspects, 520., 155.);
+        assert_ne!(first, grid.rows[0]);
+        let mut full = GridLayout::default();
+        full.update(&order, &aspects, 520., 155.);
+        assert_eq!(grid.rows, full.rows);
     }
 
     #[test]

@@ -156,6 +156,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Show the [histogram](#check-colour-and-clipping) and cycle channels | H |
 | Cycle [scopes in Fit](#read-the-waveform-parade-and-vectorscope) | Shift+H |
 | Move between photos | Left and right arrows |
+| [Browse Lightroom stacks](#browse-lightroom-stacks) in Library or Cull | Shift+S |
+| Open the selected photo’s stack or return to the queue | S |
 | Pin or replace a reference, clear it in Library or Cull | Shift+C, Shift+U |
 | Previous or next [burst in Cull](#compare-across-bursts) | `[`, `]` |
 | Move one row in the grid | Up and down arrows |
@@ -186,6 +188,17 @@ Use the sidebar button beside the menu to show or hide sources. The funnel besid
 The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).
+
+### Browse Lightroom stacks
+
+After copying a Lightroom Classic catalog, look for **Stacks** under **My photos** in Library or Cull. The number beside it counts stacks with at least one available version. Stacks come from the catalog and stay available in the project folder after you disconnect the original drive. You can use them before running **Suggest picks**.
+
+1. Select **Stacks** or press **Shift+S**. Each row shows a cover and the number of available versions. Press **Ctrl/Cmd F** to search by stack number or a member’s filename, version name, keyword or other photo metadata.
+2. Click a row, or use the up and down arrows and **Enter**. If your search found a different member from the cover, Kehpt selects the match. **Escape** closes the browser without changing your selection.
+3. To go straight from a photograph to its stack, press **S** or choose **Open stack**. The grid opens with the search and star filters cleared. The badge on each tile shows its place among available versions. Choose the cover in the sidebar to return to the first member.
+4. Use **E** for Loupe, **N** for Survey or **C** for Compare. Rate versions independently. **S** or **Back to queue** restores the selection, view and filters you had before entering a stack or burst. Choosing another source discards that return point.
+
+Kehpt uses the lowest available numeric position as the cover. Ties follow project order, with missing positions last. An offline original can leave a stack with only one member. A [manual refresh](#changes-after-the-move) shows changes to stack membership and position, including when a conflicting edit would create a separate version. Browsing a stack leaves the Lightroom catalog and saved positions untouched.
 
 ### Review rejected photos
 
@@ -869,7 +882,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 
 | Input | Behavior in this preview |
 | --- | --- |
-| Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
+| Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, [folder stacks and their order](#browse-lightroom-stacks) and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
 | Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [Dehaze](#reduce-haze-or-add-mist), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, [calibration](#adjust-colour-calibration), colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |

@@ -59,6 +59,12 @@ impl Changes {
             if let Some(previous) = old {
                 entry["previous"] = previous["name"].clone();
                 entry["previousStar"] = previous["star"].clone();
+                if previous["stack"] != new["stack"] || previous["position"] != new["position"] {
+                    entry["previousStack"] = previous["stack"].clone();
+                    entry["stack"] = new["stack"].clone();
+                    entry["previousPosition"] = previous["position"].clone();
+                    entry["position"] = new["position"].clone();
+                }
                 entry["fields"] = json!([
                     "settings",
                     "star",
@@ -67,6 +73,7 @@ impl Changes {
                     "keywords",
                     "collections",
                     "stack",
+                    "position",
                     "name"
                 ]
                 .into_iter()

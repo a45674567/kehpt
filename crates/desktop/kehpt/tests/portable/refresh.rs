@@ -219,3 +219,69 @@ fn paused_refresh_previews_local_edits_and_rejects_stale_resume() {
     resume(&plan, false);
     assert_eq!(open(), completed);
 }
+
+#[test]
+fn stack_order_changes_are_reviewed_and_local_versions_survive_a_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let catalog = d.join("work.lrcat");
+    let update = |sql| {
+        Connection::open(&catalog)
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap()
+    };
+    update("INSERT INTO AgLibraryFolderStackImage VALUES(6,20,2);");
+    let imported = invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "Project",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    assert_eq!(imported["stacks"], 1);
+    let open = || invoke(d, &["open", "Project"], None, true);
+    let mut film = open()["photos"][1].clone();
+    assert_eq!(film["name"], "Film");
+    assert_eq!(film["position"], 2);
+    film["star"] = json!(5);
+    invoke(d, &["save", "Project"], Some(&film), true);
+    update(
+        "UPDATE AgLibraryFolderStackImage SET position=2 WHERE image=5;
+            UPDATE AgLibraryFolderStackImage SET stack=31,position=1 WHERE image=6;",
+    );
+    let bytes = fs::read(&catalog).unwrap();
+    let plan = invoke(d, &CHECK, None, true);
+    let shift = &plan["changes"]["updates"][0];
+    assert_eq!(shift["fields"], json!(["position"]));
+    assert_eq!(shift["previousPosition"], 1);
+    assert_eq!(shift["position"], 2);
+    let moved = &plan["changes"]["copies"][0];
+    assert_eq!(moved["fields"], json!(["star", "stack", "position"]));
+    assert_eq!(moved["previousStack"], 20);
+    assert_eq!(moved["stack"], 31);
+    assert_eq!(open()["photos"][0]["position"], 1);
+    assert_eq!(apply(d, &plan, true)["conflicts"], 1);
+    let saved = open();
+    let versions = saved["photos"].as_array().unwrap();
+    assert_eq!(versions.len(), 3);
+    assert!(versions
+        .iter()
+        .any(|v| v["id"] == "lr-5" && v["position"] == 2));
+    assert!(versions
+        .iter()
+        .any(|v| v["id"] == "lr-6" && v["stack"] == 20 && v["star"] == 5));
+    assert!(versions
+        .iter()
+        .any(|v| v["stack"] == 31 && v["position"] == 1 && v["star"] == 3));
+    let again = invoke(d, &CHECK, None, true);
+    assert_eq!(again["changes"]["unchanged"], 2);
+    assert_eq!(fs::read(&catalog).unwrap(), bytes);
+}
