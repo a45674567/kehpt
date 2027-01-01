@@ -8,7 +8,8 @@ $previous = switch ($env:KEHPT_UPGRADE_BASELINE) {
     "rc3" { "previous-rc3" }
     "rc4" { "previous-rc4" }
     "rc9" { "previous-rc9" }
-    default { throw "Expected rc1, rc3, rc4 or rc9 as the upgrade baseline" }
+    "rc10" { "previous-rc10" }
+    default { throw "Expected rc1, rc3, rc4, rc9 or rc10 as the upgrade baseline" }
 }
 $trial = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
 $dest = Join-Path $trial "Kehpt Desktop"

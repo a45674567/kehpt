@@ -14,6 +14,7 @@ previous=/trial/previous.deb
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc3 ]]; then previous=/trial/previous-rc3.deb; fi
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc4 ]]; then previous=/trial/previous-rc4.deb; fi
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc9 ]]; then previous=/trial/previous-rc9.deb; fi
+if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc10 ]]; then previous=/trial/previous-rc10.deb; fi
 check_no_python
 apt-get update -qq -o APT::Update::Error-Mode=any
 apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri "$previous"

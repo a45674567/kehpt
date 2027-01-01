@@ -58,6 +58,7 @@ fn project_survives_installer_change() {
             Ok("rc7") => "0.5.0-rc.7",
             Ok("rc8") => "0.5.0-rc.8",
             Ok("rc9") => "0.5.0-rc.9",
+            Ok("rc10") => "0.5.0-rc.10",
             Ok("rc6") => "0.5.0-rc.6",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),
@@ -139,11 +140,14 @@ fn project_survives_installer_change() {
         "--favourites",
         "return.json",
     ];
-    // RC 9 already issued a fingerprint. Its unchanged proof must render
+    // Since RC 9, proofs have fingerprints. An unchanged proof must render
     // directly, while earlier proofs require explicit acknowledgement.
     let notice;
     if matches!(phase.as_str(), "upgrade" | "reinstall")
-        && env::var("KEHPT_UPGRADE_BASELINE").as_deref() != Ok("rc9")
+        && !matches!(
+            env::var("KEHPT_UPGRADE_BASELINE").as_deref(),
+            Ok("rc9" | "rc10")
+        )
     {
         let attempt = app.command().args(&delivery).output().unwrap();
         assert!(!attempt.status.success() && !project.join(&phase).exists());

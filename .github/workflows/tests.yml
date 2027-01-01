@@ -88,19 +88,19 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./packaging/windows/windows.ps1
-      - name: Verify published RC 1, RC 3, RC 4 and RC 9 installers and stage the Rust upgrade test
+      - name: Verify published RC 1, RC 3, RC 4, RC 9 and RC 10 installers and stage the Rust upgrade test
         shell: bash
         run: bash packaging/common/prepare-upgrade.sh
       - name: Exercise app replacement and rollback after ejecting the Mac disk image
         if: runner.os == 'macOS'
         run: |
-          for baseline in rc1 rc3 rc4 rc9; do
+          for baseline in rc1 rc3 rc4 rc9 rc10; do
             KEHPT_UPGRADE_BASELINE="$baseline" bash packaging/macos/upgrade-macos.sh
           done
       - name: Install, upgrade, downgrade and remove on Python-free Ubuntu
         if: runner.os == 'Linux'
         run: |
-          for baseline in rc1 rc3 rc4 rc9; do
+          for baseline in rc1 rc3 rc4 rc9 rc10; do
             docker run --rm -i -e KEHPT_UPGRADE_BASELINE="$baseline" \
               -v "$PWD/build/upgrade:/trial:ro" ubuntu:24.04 \
               bash -se < packaging/linux/upgrade-linux.sh
@@ -137,6 +137,24 @@ jobs:
           KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
           KEHPT_UPGRADE_BASELINE: rc9
         run: ./packaging/windows/upgrade-windows.ps1
+      - name: Upgrade, roll back and remove the Windows app from RC 10
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          KEHPT_TRIAL_ENVIRONMENT: ${{ runner.environment }}
+          KEHPT_UPGRADE_BASELINE: rc10
+        run: ./packaging/windows/upgrade-windows.ps1
+      - name: Record installer checksums for the release manifest
+        if: github.event_name == 'push'
+        shell: bash
+        working-directory: build/installers
+        run: |
+          if command -v sha256sum >/dev/null; then
+            sha256sum Kehpt-*
+          else
+            shasum -a 256 Kehpt-*
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push'
         with:
