@@ -1,4 +1,5 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
+mod alignment;
 mod archive;
 mod capture;
 mod classic;
@@ -52,6 +53,8 @@ enum Action {
         #[arg(long)]
         cameras: bool,
     },
+    /// Verify, save or remove the project's portable clock corrections.
+    ClockAlignment(alignment::Options),
     /// List unavailable Lightroom originals from the completed local migration report.
     Missing { folder: PathBuf },
     /// Verify a moved Lightroom catalog. Save its location only after reviewing the match.
@@ -134,6 +137,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
         Action::CaptureTimes { folder, cameras } => capture::run(&root(&folder)?, cameras),
+        Action::ClockAlignment(opts) => alignment::run(opts),
         Action::Missing { folder } => missing::list(&root(&folder)?),
         Action::LocateCatalog(opts) => locate_catalog::run(opts),
         Action::Archive(opts) => archive::run(opts),

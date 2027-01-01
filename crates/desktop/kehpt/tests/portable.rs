@@ -1,4 +1,6 @@
 //! Portable projects must work without an Adobe installation, a cull, or a database.
+#[path = "portable/alignment.rs"]
+mod alignment;
 #[path = "portable/archive.rs"]
 mod archive;
 #[path = "portable/capture.rs"]

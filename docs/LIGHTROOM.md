@@ -237,7 +237,7 @@ Use this when two cameras recorded the same event at different times. For exampl
 4. Click **Match reference** or enter signed seconds, up to 48 hours in either direction. A positive offset moves photos later. The preview shows the new time. If the group includes the pinned reference, choose a narrower group or cancel and use **Shift+U** to unpin it.
 5. Check the number of versions affected, including any hidden by filters. **Apply offset** replaces the previous correction for each dated version in that group. Undated files stay at the end. **Cancel** or **Esc** leaves the current order intact.
 
-To remove a correction, use **Zero** and **Apply offset** for its group. **Capture time → Reset all offsets** removes every correction. Reopening the project also clears them. The photo inspector shows both the recorded date and the aligned time. Only the viewing order changes. Camera files, Lightroom catalogs, sidecars, export metadata, and existing burst groups keep their original data.
+To remove a correction, use **Zero** and **Apply offset** for its group. **Capture time → Reset all offsets** clears the open session. [Save the alignment](#save-and-restore-clock-alignment) to use it again after reopening. The photo inspector shows both the recorded date and the aligned time. Only the viewing order changes. Camera files, Lightroom catalogs, sidecars, export metadata, and existing burst groups keep their original data.
 
 ### Correct clock drift
 
@@ -249,9 +249,21 @@ If the same camera runs 3 seconds fast at the start and 4 seconds fast at the en
 4. Select the second reference photo and press **Shift+C** to replace the pin. Select its match, then click **Review pair…** in the bar above the photos. The two moments can be entered in either order.
 5. Review the earlier and later offsets. Choose **Apply drift correction** to replace any existing correction on the dated versions in the group. **Esc** returns to the grid with the first pair available. **Discard first pair** ends the measurement. **Reset all offsets** restores the recorded times.
 
-Kehpt shifts frames gradually between the matched moments. Earlier and later frames use the closest measured offset. Undated versions remain last. Like a fixed offset, this affects viewing order for the open session only.
+Kehpt shifts frames gradually between the matched moments. Earlier and later frames use the closest measured offset. Undated versions remain last. Like a fixed offset, this affects viewing order and lasts until you close the project unless you save it.
 
 Use different originals at least one minute apart. A virtual copy of the first photo cannot supply the second measurement. To catch likely mismatches, Kehpt rejects an offset change larger than 1% of the elapsed camera time. If both offsets are identical, use **Fixed offset**. For a sudden clock reset, separate the sessions before aligning. Two matches alone cannot establish whether the drift was steady.
+
+### Save and restore clock alignment
+
+Save once to reuse fixed offsets and drift corrections after a move or archive restore. Opening a project always starts with the recorded times.
+
+1. After applying corrections, choose **Capture time → Save alignment… → Save to project**. This saves all corrected versions, including ones hidden by filters. Kehpt reads each affected original once to check its contents. Large RAW shoots can take a while. You can stop the check.
+2. After reopening, choose **Capture time** in the sort menu. Open the menu again and choose **Saved alignment… → Check saved alignment**.
+3. Review the verified and skipped counts. **Restore verified** replaces session offsets only on matching versions. **Cancel** leaves the order alone.
+
+Kehpt checks the relative path, version ID, recorded capture time and file contents. Restoring skips missing, renamed or changed originals and versions created since the save. A virtual copy made during editing can still inherit its source’s current session offset. To move a project, keep its folder structure and include the hidden `.kehpt` folder. Project archives include `.kehpt/clock-alignment.json`. This file holds the offsets for individual versions, so new frames need a fresh measurement.
+
+**Save to project** replaces the whole saved set after confirmation, including corrections for versions currently unavailable. **Remove saved…** deletes that set after confirmation and keeps your current session intact. If another session changed the saved set, choose **Read times again** and review it before saving.
 
 ### Filter by rating, flag and colour label
 

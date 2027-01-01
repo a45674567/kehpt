@@ -68,6 +68,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
             ),
+            "clock-alignment" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop before changing the saved alignment",
+            ),
             "capture-times" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current photo and keep the previous order",
@@ -162,6 +166,7 @@ impl Progress {
             ("project", "capture-times") if args.iter().any(|a| a == "--cameras") => {
                 "Reading camera models"
             }
+            ("project", "clock-alignment") => "Checking clock alignment",
             ("project", "capture-times") => "Reading capture times",
             ("project", "locate-catalog") => "Verifying Lightroom catalog",
             ("project", "missing") => "Reading missing originals",
@@ -250,6 +255,7 @@ impl Progress {
                     | "decisions"
                     | "retouch-source"
                     | "archive"
+                    | "clock-alignment"
                     | "capture-times"
                     | "locate-catalog"
             )
@@ -290,6 +296,7 @@ impl Progress {
                     | "library"
                     | "library-scan"
                     | "migration"
+                    | "clock-alignment"
                     | "capture-times"
                     | "locate-catalog"
                     | "delivery"

@@ -113,6 +113,9 @@ enum Task {
     Missing,
     LocateCatalog,
     CaptureTimes,
+    CheckAlignment,
+    SaveAlignment,
+    RemoveAlignment,
     CameraModels(usize, Option<usize>),
     Copy,
     Save(usize),
@@ -261,7 +264,7 @@ fn call(
             if args.get(1).is_some_and(|sub| {
                 matches!(
                     sub.as_str(),
-                    "deliver" | "mask" | "decisions" | "capture-times"
+                    "deliver" | "mask" | "decisions" | "capture-times" | "clock-alignment"
                 )
             }) {
                 let mut refs = tempfile::tempfile()?;
@@ -587,6 +590,8 @@ impl Room {
                     Task::Missing => self.missing_review = Some(missing::Review::new(&value, true)),
                     Task::LocateCatalog => self.catalog_checked(value),
                     Task::CaptureTimes => self.receive_times(value),
+                    Task::CheckAlignment => self.review_alignment(value),
+                    Task::SaveAlignment | Task::RemoveAlignment => self.alignment_written(value),
                     Task::CameraModels(target, reference) => {
                         self.receive_models(value, target, reference)
                     }

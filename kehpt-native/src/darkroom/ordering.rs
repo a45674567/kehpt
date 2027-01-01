@@ -190,6 +190,7 @@ impl Room {
             "Found capture times for {found} of {} versions",
             times.len()
         );
+        self.read_alignment_status(result["alignment"].take());
         self.order.clocks.refresh(&times);
         self.order.times = Some(times);
         self.set_order(Sort::Capture, reverse);
@@ -208,7 +209,13 @@ impl Room {
         };
         let scanning = matches!(
             self.job.as_ref().map(|j| &j.kind),
-            Some(Task::CaptureTimes | Task::CameraModels(..))
+            Some(
+                Task::CaptureTimes
+                    | Task::CameraModels(..)
+                    | Task::CheckAlignment
+                    | Task::SaveAlignment
+                    | Task::RemoveAlignment
+            )
         );
         ui.add_enabled_ui(!scanning, |ui| {
             ui.menu_button(title, |ui| self.sort_choices(ui))

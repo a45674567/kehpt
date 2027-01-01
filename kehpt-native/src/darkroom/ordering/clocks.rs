@@ -1,5 +1,6 @@
 //! Session clock corrections affect only capture order. Project dates stay intact.
 mod drift;
+mod saved;
 use super::*;
 use chrono::{NaiveDateTime, TimeDelta};
 use drift::{Pair, Plan};
@@ -73,6 +74,7 @@ pub(super) struct Clocks {
     adjusted: HashMap<usize, (i64, String)>,
     dialog: Option<Dialog>,
     first: Option<Pair>,
+    saved: saved::State,
 }
 impl Clocks {
     pub(super) fn invalidate(&mut self, i: usize) {
@@ -116,7 +118,7 @@ impl Clocks {
 
 impl Order {
     pub(in crate::darkroom) fn aligning(&self) -> bool {
-        self.clocks.dialog.is_some()
+        self.clocks.dialog.is_some() || self.clocks.saved.open()
     }
 
     pub(in crate::darkroom) fn aligned(&self, i: usize) -> Option<&str> {
@@ -244,7 +246,7 @@ impl Dialog {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.drift, false, "Fixed offset");
             ui.selectable_value(&mut self.drift, true, "Clock drift");
-            ui.weak("This session only");
+            ui.weak("Session only until saved");
         });
         ui.add_space(6.);
         if let Some(i) = self.reference {
@@ -385,7 +387,13 @@ impl Room {
             }
             ui.close_menu();
         }
-        if !self.order.clocks.adjusted.is_empty() && ui.button("Reset all offsets").clicked() {
+        self.alignment_menu(ui);
+        if !self.order.clocks.adjusted.is_empty()
+            && ui
+                .button("Reset all offsets")
+                .on_hover_text("Clear session offsets. A saved alignment stays in the project.")
+                .clicked()
+        {
             self.order.clocks.adjusted.clear();
             self.order.clocks.first = None;
             self.set_order(Sort::Capture, self.order.reverse);
@@ -479,6 +487,10 @@ impl Room {
     }
 
     pub(in crate::darkroom) fn clock_panel(&mut self, ctx: &Context) {
+        if self.order.clocks.saved.open() {
+            self.alignment_panel(ctx);
+            return;
+        }
         let Some(mut dialog) = self.order.clocks.dialog.take() else {
             return;
         };

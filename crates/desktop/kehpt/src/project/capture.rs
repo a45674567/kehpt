@@ -3,7 +3,7 @@ use super::*;
 use chrono::{DateTime, NaiveDateTime};
 use std::collections::HashMap;
 
-fn normalized(raw: &str) -> Option<String> {
+pub(super) fn normalized(raw: &str) -> Option<String> {
     let raw = raw.trim();
     let time = DateTime::parse_from_rfc3339(raw)
         .map(|d| d.naive_utc())
@@ -112,6 +112,9 @@ pub(super) fn run(dir: &Path, cameras: bool) -> Result<Value> {
     let mut result = json!({"times":times,"originals":originals.len()});
     if cameras {
         result["cameras"] = json!(models);
+    } else {
+        // Damage to optional viewing preferences must never block sorting.
+        result["alignment"] = alignment::status(dir).unwrap_or(Value::Null);
     }
     Ok(result)
 }
