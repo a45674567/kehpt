@@ -22,6 +22,9 @@ fn ffmpeg(t: &Path, args: &[&str]) -> Vec<u8> {
     out.stdout
 }
 
+#[path = "video/three_axes.rs"]
+mod three_axes;
+
 fn jitter(t: &Path, name: &str) -> f64 {
     frame_difference(t, name, 72)
 }

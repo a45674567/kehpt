@@ -357,6 +357,22 @@ Automatic timing compares roll measured on 128 × 128 centre crops with integrat
 
 The Linux engine matched the 125 ms offset on both charts. A separate trial used two generated photos in 180-frame clips, 1,280 × 720 and 720 × 1,280 at 30000/1001 fps. Sum three sines at 2.13, 3.81 and 8.2 Hz with respective amplitudes 0.021, 0.011 and 0.006 radians. Add a steady 0.001 rad/s roll. Write a 200 Hz log with orientation `YZx` and the negated angular velocity on sensor X, starting 200 ms early. The match recovered 200 ms on both. All four automatic MP4s matched the corresponding manually timed outputs byte for byte. A deliberately unrelated translation clip stopped without creating a delivery folder. Setting the offset manually to 300 ms increased measured jitter on both photographic examples. Test real sensor noise, drift and moving subjects before relying on this mode.
 
+#### Three-axis correction
+
+Run `cargo test --locked -p kehpt --test video -- three_axes:: --ignored --nocapture` with FFmpeg 6.1 or later, including v360, sendcmd, libx264 and AAC. The test projects rays onto a stationary chart using an independent rotation formula. The GCSV axis order is `Yzx` and the log starts 125 ms early. The 320 × 240 source has a 90° horizontal field of view. Check that picture timing, sound and source checksums survive, the output has no black edges and invalid or excessive crops publish nothing.
+
+On Linux with FFmpeg 7.1.5, the mean absolute difference between successive 240 × 160 greyscale centre crops was as follows. The percentages give the total fraction removed from each dimension.
+
+| Chart | Frames | Before | After | Crop |
+| --- | ---: | ---: | ---: | ---: |
+| Pitch | 48 | 18.200 | 0.429 | 9.74% |
+| Yaw, variable rate | 38 | 20.006 | 0.526 | 8.92% |
+| Combined rotation, variable rate | 38 | 16.524 | 0.389 | 10.70% |
+
+A separate 96-frame test used a 480 × 300 calibration chart at 24 fps. Apply yaw, pitch and roll in that order with sine amplitudes of 0.032, 0.025 and 0.037 radians, frequencies of 2, 4 and 3 Hz, and phases of 0, 0.3 and −0.4 radians. Use the body rates of that combined rotation in an XYZ log at 200 Hz, starting 300 ms early. With a 90° horizontal view, Kehpt kept 81.09° after a 14.45% crop per dimension. Two coloured markers still showed some residual tilt. The standard deviation of their angle fell from 1.50° to 0.32° across the 96 frames.
+
+Repeat on a rigidly mounted camera with measured horizontal view and a static background. Check that steady pans continue through the first and last frames, inspect straight edges for warping and compare with roll only. Test wide and narrow lenses and known sensor orientations. The synthetic check does not establish performance on real handheld footage.
+
 #### Linear clock drift
 
 Run `cargo test --locked -p kehpt --test video synced_roll -- --ignored --nocapture` with FFmpeg and FFprobe. The drift test generates a 30 fps chart with three varying roll frequencies, drops one frame in five and keeps 385 frames spanning 16 seconds. A 500 Hz log starts 200 ms before the first frame. Compare a fixed offset, a manually supplied change in offset and an automatic match. Check that the log and source are unchanged, all timestamps agree to within 1 ms, audio remains present and invalid settings produce no destination.

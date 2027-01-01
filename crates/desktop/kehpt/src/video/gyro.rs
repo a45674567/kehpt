@@ -1,6 +1,8 @@
-//! Short-clip roll correction for aligned Gyroflow GCSV sidecars.
+//! Short-clip rotational correction for aligned Gyroflow GCSV sidecars.
 //! No external strings enter the FFmpeg filter graph or command file.
+mod axes;
 mod drift;
+pub(super) use axes::field_of_view;
 mod sync;
 use super::{ffprobe, FORMATS};
 use anyhow::{ensure, Context, Result};
@@ -19,6 +21,7 @@ struct Track {
     // Seconds since the logger's first sample, integrated radians.
     angles: Vec<(f64, f64)>,
     orientation: String,
+    poses: Vec<axes::Rotation>,
 }
 
 fn number(s: &str) -> Result<f64> {
@@ -31,7 +34,7 @@ fn number(s: &str) -> Result<f64> {
 }
 
 impl Track {
-    fn parse(data: &str) -> Result<Self> {
+    fn parse(data: &str, three_axes: bool) -> Result<Self> {
         let mut lines = data.trim_start_matches('\u{feff}').lines().map(str::trim);
         ensure!(
             matches!(lines.next(), Some("GYROFLOW IMU LOG" | "CAMERA IMU LOG")),
@@ -70,15 +73,22 @@ impl Track {
         let mut axes = orientation.to_ascii_uppercase().into_bytes();
         axes.sort_unstable();
         ensure!(axes == b"XYZ", "Invalid gyro axis order");
-        // Third orientation letter selects the camera Z rate. Lowercase negates it.
-        let z = orientation.as_bytes()[2];
-        let axis = usize::from(z.to_ascii_uppercase() - b'X');
+        let axis = |i: usize, row: &[f64; 10]| {
+            let letter = orientation.as_bytes()[i];
+            let value = row[1 + usize::from(letter.to_ascii_uppercase() - b'X')];
+            if letter.is_ascii_lowercase() {
+                -value
+            } else {
+                value
+            }
+        };
         let time_scale = number(field("tscale")?)?;
         let scale = number(field("gscale")?)?;
         ensure!(time_scale > 0. && scale > 0., "Invalid gyro scale");
         let mut origin = None;
         let mut angles = Vec::new();
-        let mut previous = 0.;
+        let mut previous = [0.; 3];
+        let mut poses = Vec::new();
         for line in lines {
             ensure!(
                 angles.len() < 1_000_000 && line.len() <= 4096,
@@ -91,7 +101,8 @@ impl Track {
             }
             ensure!(fields.next().is_none(), "Extra gyro columns");
             let time = (row[0] - *origin.get_or_insert(row[0])) * time_scale;
-            let speed = row[axis + 1] * scale * if z.is_ascii_lowercase() { -1. } else { 1. };
+            let rates = [0, 1, 2].map(|i| axis(i, &row) * scale);
+            let speed = rates[2];
             ensure!(speed.abs() <= 100., "Invalid roll speed. Check gyro units.");
             let angle = if let Some(&(last, angle)) = angles.last() {
                 let dt = time - last;
@@ -99,16 +110,29 @@ impl Track {
                     dt > 0. && dt <= 0.050001,
                     "Gyro timestamps must increase, with no gaps over 50 ms"
                 );
-                angle + (speed + previous) * 0.5 * dt
+                angle + (speed + previous[2]) * 0.5 * dt
             } else {
                 0.
             };
+            if three_axes {
+                ensure!(
+                    rates.iter().all(|r| r.abs() <= 100.),
+                    "Invalid gyro speed. Check the log units."
+                );
+                let pose = if let Some(&(last, _)) = angles.last() {
+                    axes::Rotation::step(*poses.last().unwrap(), previous, rates, time - last)?
+                } else {
+                    axes::Rotation::IDENTITY
+                };
+                poses.push(pose);
+            }
             angles.push((time, angle));
-            previous = speed;
+            previous = rates;
         }
         ensure!(angles.len() >= 3, "Too few gyro readings");
         Ok(Self {
             angles,
+            poses,
             orientation: orientation.into(),
         })
     }
@@ -244,6 +268,58 @@ pub(super) struct Plan {
     times: Vec<f64>,
 }
 
+// Halfway between presentation times avoids rounding past the intended frame.
+fn trigger(times: &[f64], i: usize) -> f64 {
+    if i == 0 {
+        0.
+    } else {
+        (times[i - 1] + times[i]) * 0.5 - times[0]
+    }
+}
+
+fn roll_filter(
+    track: &Track,
+    times: &[f64],
+    clock: &Clock,
+    stage: &Path,
+    w: f64,
+    h: f64,
+) -> Result<(String, Value)> {
+    let mut file = BufWriter::new(File::create_new(stage.join("roll.cmd"))?);
+    let mut peak = 0.0_f64;
+    for (i, &t) in times.iter().enumerate() {
+        let angle = track.correction(clock.at(t))?;
+        ensure!(
+            angle.is_finite() && angle.abs() <= 0.25,
+            "Excessive roll. Check gyro units and timing."
+        );
+        peak = peak.max(angle.abs());
+        let trigger = trigger(times, i);
+        writeln!(file, "{trigger:.7} rotate angle {angle:.10};")?;
+    }
+    file.flush()?;
+    ensure!(
+        peak >= 0.0001,
+        "No measurable roll jitter. Check the sensor axis or choose Off."
+    );
+    // Fit the largest constant, same-aspect rectangle under every rotation.
+    let fit = (1. - 4. / w.min(h)) / (peak.cos() + peak.sin() * w.max(h) / w.min(h));
+    ensure!(
+        fit >= 0.75,
+        "Gyro correction would crop more than 25%. Check timing and sensor orientation."
+    );
+    let crop = |s: f64| (s * fit / 2.).floor() as u32 * 2;
+    let (cw, ch) = (crop(w), crop(h));
+    // Input already starts at the first frame. A setpts filter here can
+    // strip the last frame's duration even with passthrough timing.
+    let filter =
+        format!("sendcmd=f=roll.cmd,rotate=0,crop={cw}:{ch},scale={w}:{h}:flags=lanczos,setsar=1");
+    Ok((
+        filter,
+        json!({"axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch}),
+    ))
+}
+
 impl Plan {
     pub fn prepare(
         path: &Path,
@@ -265,7 +341,7 @@ impl Plan {
             "Use a gyro log up to 32 MiB"
         );
         let hash = format!("{:x}", Sha256::digest(&bytes));
-        let track = Track::parse(std::str::from_utf8(&bytes)?)?;
+        let track = Track::parse(std::str::from_utf8(&bytes)?, args.gyro_hfov.is_some())?;
         let times = timestamps(video)?;
         let end = *times.last().unwrap();
         let (offset_ms, drift_ms, correlation) = if args.gyro_auto_drift {
@@ -286,51 +362,27 @@ impl Plan {
             clock.at(end) <= track.angles.last().unwrap().0 + 1e-6,
             "Gyro log does not cover the last frame. Check the offset and drift."
         );
-        let mut file = BufWriter::new(File::create_new(stage.join("roll.cmd"))?);
-        let mut peak = 0.0_f64;
-        for (i, &t) in times.iter().enumerate() {
-            let angle = track.correction(clock.at(t))?;
-            ensure!(
-                angle.is_finite() && angle.abs() <= 0.25,
-                "Excessive roll. Check gyro units and timing."
-            );
-            peak = peak.max(angle.abs());
-            // Place each update halfway between frames to avoid rounding past
-            // its intended frame. Rotate expects positive clockwise radians.
-            let trigger = if i == 0 {
-                0.
-            } else {
-                (times[i - 1] + t) * 0.5 - times[0]
-            };
-            writeln!(file, "{trigger:.7} rotate angle {angle:.10};")?;
-        }
-        file.flush()?;
-        ensure!(
-            peak >= 0.0001,
-            "No measurable roll jitter. Check the sensor axis or choose Off."
-        );
         let w = info["width"].as_u64().context("Missing frame width")? as f64;
         let h = info["height"].as_u64().context("Missing frame height")? as f64;
-        // Fit the largest constant, same-aspect rectangle under every rotation.
-        let fit = (1. - 4. / w.min(h)) / (peak.cos() + peak.sin() * w.max(h) / w.min(h));
-        ensure!(
-            fit >= 0.75,
-            "Gyro correction would crop more than 25%. Check timing and sensor orientation."
-        );
-        let crop = |s: f64| (s * fit / 2.).floor() as u32 * 2;
-        let (cw, ch) = (crop(w), crop(h));
-        // Input already starts at the first frame. A setpts filter here can
-        // strip the last frame's duration even with passthrough timing.
-        let filter = format!(
-            "sendcmd=f=roll.cmd,rotate=0,crop={cw}:{ch},scale={w}:{h}:flags=lanczos,setsar=1"
-        );
+        let (filter, mut report) = if let Some(fov) = args.gyro_hfov {
+            axes::filter(&track, &times, &clock, stage, w, h, fov)?
+        } else {
+            roll_filter(&track, &times, &clock, stage, w, h)?
+        };
+        report["source_sha256"] = json!(hash);
+        report["orientation"] = json!(track.orientation);
+        report["offset_ms"] = json!(offset_ms);
+        report["drift_ms"] = json!(drift_ms);
+        report["drift_ppm"] = json!(f64::from(drift_ms) * 1000. / end);
+        report["sync_correlation"] = json!(correlation
+            .as_ref()
+            .map(|scores| scores.iter().copied().fold(1., f64::min)));
+        report["window_correlations"] = json!(correlation);
+        report["samples"] = json!(track.angles.len());
         Ok(Self {
             filter,
             times,
-            report: json!({"source_sha256":hash,"orientation":track.orientation,"offset_ms":offset_ms,
-            "drift_ms":drift_ms,"drift_ppm":f64::from(drift_ms)*1000./end,
-            "sync_correlation":correlation.as_ref().map(|scores| scores.iter().copied().fold(1.,f64::min)),
-            "window_correlations":correlation,"axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
+            report,
         })
     }
     pub fn verify(&self, log: &Path, output: &Path) -> Result<()> {
@@ -359,11 +411,11 @@ mod tests {
 
     #[test]
     fn reads_scaled_sensor_clock_and_signed_camera_axis() {
-        let track = Track::parse(LOG).unwrap();
+        let track = Track::parse(LOG, false).unwrap();
         assert!((track.sample(0.02) + 0.004).abs() < 1e-10);
         assert!((track.sample(0.03) + 0.008).abs() < 1e-10);
         assert!(track.correction(0.05).is_err());
-        let steady = Track::parse(&LOG.replace("YZx", "YxZ")).unwrap();
+        let steady = Track::parse(&LOG.replace("YZx", "YxZ"), false).unwrap();
         for t in [0., 0.01, 0.03, 0.04] {
             assert!(steady.correction(t).unwrap().abs() < 1e-10);
         }
@@ -382,7 +434,7 @@ mod tests {
             LOG.replace("10,4,2", "10,4"),
             LOG.replace("100,10", "100,1000000"),
         ] {
-            assert!(Track::parse(&bad).is_err());
+            assert!(Track::parse(&bad, false).is_err());
         }
     }
 }

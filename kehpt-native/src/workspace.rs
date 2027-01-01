@@ -21,7 +21,7 @@ use theme::{basename, bold, card};
 enum Motion {
     Off,
     Image,
-    Roll,
+    Gyro,
 }
 
 pub(super) struct Workspace {

@@ -222,6 +222,7 @@ mod tests {
             .collect();
         let track = Track {
             angles,
+            poses: Vec::new(),
             orientation: "XYZ".into(),
         };
         let trace: Vec<_> = (0..50)

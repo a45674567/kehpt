@@ -708,7 +708,7 @@ The new folder contains `video.mp4` and a manifest with the source and output ch
 
 #### Gyro roll on main
 
-For a short SDR clip with a matching [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **Deliver → Video → Gyro roll**. Select the clip before choosing the log. Choose one timing method.
+For a short SDR clip with a matching [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **Deliver → Video → Gyroflow** on main (**Gyro roll** in RC 10). Select the clip before choosing the log. Roll correction is the default. To smooth motion on all three axes, see [Correct pitch and yaw](#correct-pitch-and-yaw). Choose one timing method.
 
 - **Match timing from clip movement** searches for a single offset between 0 and 2,000 ms. The logger must start at or before the clip. Use footage with distinctive roll near the beginning. The first 181 frames must contain at least one second of video and at least 25 frames. Low contrast, steady shots, repeating motion and moving subjects can make a match unreliable. If the match is unclear, export stops. Switch off matching to set timing yourself.
 - **Match clock drift** is an extra option under automatic timing. Use it when a correction looks right at the start but slips later. It compares movement at the beginning, middle and end to estimate a steady difference between the camera and sensor clocks. The first and last frames must span at least 12 seconds. Use footage with distinctive roll in all three sections. An unclear match or inconsistent timing stops the export. Split clips with a timing jump or use a verified manual setting.
@@ -722,7 +722,22 @@ kehpt video Take.mov ManualReview --gyro Take.gcsv --gyro-offset-ms 125 --gyro-d
 
 This experiment uses the orientation and scale fields in GCSV 1.0–1.3 to smooth brief roll movements. It applies one fixed crop across the clip. It needs FFmpeg 6.1 or later with sendcmd and rotate. Use a square-pixel clip that starts on the first video frame, without a display rotation tag. Keep the log under 32 MiB and one million samples, with at most 50 ms between samples. The log must cover all 3–12,000 frames. The timing check uses FFprobe and can time out on large files.
 
-Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and drift and watch the whole review copy. The drift limit is 5 ms per second and 1,000 ms in total. Kehpt uses actual frame timestamps, including variable-rate video. The manifest records the drift in milliseconds and parts per million, each matched section’s correlation and the lowest correlation. This experimental correction assumes a constant difference in clock rates. Pitch and yaw, horizon lock, lens calibration and rolling-shutter correction remain open.
+Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and drift and watch the whole review copy. The drift limit is 5 ms per second and 1,000 ms in total. Kehpt uses actual frame timestamps, including variable-rate video. The manifest records the drift in milliseconds and parts per million, each matched section’s correlation and the lowest correlation. This experimental correction assumes a constant difference in clock rates. Horizon lock, lens calibration and rolling-shutter correction remain open.
+
+#### Correct pitch and yaw
+
+On main, you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Fisheye footage, changing zoom, electronic stabilisation and strong lens distortion can cause the image to swim.
+
+1. Choose **Deliver → Video → Gyroflow**, select the matching GCSV log and enable **Also correct pitch and yaw**.
+2. Enter the **Horizontal field of view** of the recorded image in degrees, between 15 and 120. Account for the video crop. Use the horizontal angle, even for portrait footage. A diagonal angle or focal length in millimetres will give the wrong correction. Leave this option off if the angle is unknown.
+3. Set timing as above. Automatic matching still uses roll. If the clip only pans or tilts, enter a measured offset. Changing the clip or log clears the field of view and returns to roll only.
+4. Choose **Render video**. Review the fixed crop and final field of view in the result, then check the whole clip. Kehpt stops if the crop would remove more than 25% of either dimension. Check the log orientation, timing and lens setting if this happens.
+
+```sh
+kehpt video Take.mov Review --gyro Take.gcsv --gyro-offset-ms 125 --gyro-hfov 83.5
+```
+
+This experimental mode requires FFmpeg 6.1 or later with `v360` and `sendcmd`. Try a short clip first. Reprojecting frames can be slow at high resolutions. The engine integrates angular rates as quaternions, estimates the local camera path around each frame and uses one fixed crop to keep all four corners inside the image. The manifest records the input and output angles, peak corrections and crop. This corrects rotation. It cannot undo translation, parallax or motion blur.
 
 ## Move a shoot or reconnect a drive
 

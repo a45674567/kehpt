@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Smooth pitch, yaw and roll](NATIVE.md#correct-pitch-and-yaw) in short video exports with a Gyroflow log and the recorded horizontal field of view. Review the fixed crop and final view after rendering.
+
 - [Save clock alignment in the project](docs/LIGHTROOM.md#save-and-restore-clock-alignment) and restore verified corrections after reopening, moving or restoring an archive. Review skipped versions before changing the order.
 
 - [Correct gradual camera clock drift](docs/LIGHTROOM.md#correct-clock-drift) using two matched moments from a shoot. Review the earlier and later offsets before adjusting photo order for the session.

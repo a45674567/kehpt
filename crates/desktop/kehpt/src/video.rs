@@ -36,6 +36,9 @@ pub struct Video {
     /// Correct roll using a synced Gyroflow GCSV log from this camera
     #[arg(long, conflicts_with = "stabilize")]
     gyro: Option<PathBuf>,
+    /// Also correct pitch and yaw. Supply the clip's horizontal field of view in degrees.
+    #[arg(long, requires = "gyro", value_parser = gyro::field_of_view)]
+    gyro_hfov: Option<f64>,
     /// Elapsed milliseconds in the gyro log at the first video frame
     #[arg(long, requires = "gyro")]
     gyro_offset_ms: Option<u32>,
@@ -280,12 +283,12 @@ pub fn export(args: &Video) -> Result<Value> {
     if input["interlaced"] == true {
         filters.push(DEINTERLACE);
     }
-    let roll = args
+    let motion = args
         .gyro
         .as_ref()
         .map(|path| gyro::Plan::prepare(path, args, &src, &input, stage.path()))
         .transpose()?;
-    if let Some(plan) = &roll {
+    if let Some(plan) = &motion {
         filters.push(plan.filter.as_str());
     }
     if args.stabilize {
@@ -331,7 +334,7 @@ pub fn export(args: &Video) -> Result<Value> {
         .tempfile_in(stage.path())?
         .into_temp_path();
     let mut render_cmd = render()?;
-    if roll.is_some() {
+    if motion.is_some() {
         render_cmd.args(["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"]);
     }
     run(
@@ -364,7 +367,7 @@ pub fn export(args: &Video) -> Result<Value> {
     )?;
     ensure!(digest(&src)? == hash, "Source changed during video export");
     let info = inspect(&output)?;
-    if let (Some(plan), Some(log)) = (&roll, &args.gyro) {
+    if let (Some(plan), Some(log)) = (&motion, &args.gyro) {
         plan.verify(log, &output)?;
         if let (Some(a), Some(b)) = (
             input["picture_duration"].as_f64(),
@@ -384,13 +387,17 @@ pub fn export(args: &Video) -> Result<Value> {
         ensure!((a - b).abs() <= 0.5, "Unexpected change in video duration");
     }
     let sha = digest(&output)?;
-    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize || roll.is_some(),"gyro":roll.map(|p|p.report),"deinterlaced":input["interlaced"],"source_codec":input["codec"],
+    let manifest = json!({"completed":true,"file":"video.mp4","source_sha256":hash,"sha256":sha,"stabilized":args.stabilize || motion.is_some(),"gyro":motion.map(|p|p.report),"deinterlaced":input["interlaced"],"source_codec":input["codec"],
         "lut_sha256":grade.as_ref().map(|g|&g.sha256),"lut_strength":grade.as_ref().map(|g|g.strength),"video":info});
     fs::create_dir(&dest)?;
     publish_new(output, &dest.join("video.mp4"))?;
     let path = dest.join("manifest.json");
     write_json(&path, &manifest, false)?;
     let mut result = json!({"rendered":1,"manifest":path});
+    if args.gyro_hfov.is_some() {
+        result["gyro_crop_fraction"] = manifest["gyro"]["crop_fraction"].clone();
+        result["gyro_output_hfov"] = manifest["gyro"]["output_horizontal_fov"].clone();
+    }
     if args.gyro_auto_sync {
         result["matched_gyro_offset_ms"] = manifest["gyro"]["offset_ms"].clone();
     }

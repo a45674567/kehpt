@@ -122,6 +122,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            poses: Vec::new(),
             orientation: "XYZ".into(),
         }
     }

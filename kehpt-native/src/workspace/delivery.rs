@@ -18,6 +18,8 @@ pub(super) struct GyroTiming {
     drift_ms: i32,
     auto_sync: bool,
     auto_drift: bool,
+    three_axes: bool,
+    hfov: String,
 }
 
 impl GyroTiming {
@@ -29,10 +31,38 @@ impl GyroTiming {
         };
     }
 
+    fn fov(&self) -> Option<f64> {
+        self.hfov
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| (15.0..=120.0).contains(v))
+    }
+
     fn controls(&mut self, ui: &mut Ui) {
+        crate::theme::check(ui, &mut self.three_axes, "Also correct pitch and yaw");
+        if self.three_axes {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Horizontal field of view");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.hfov)
+                        .char_limit(10)
+                        .desired_width(74.)
+                        .hint_text("15–120"),
+                );
+                ui.label("°");
+            });
+            if self.fov().is_none() {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "Enter the recorded view from 15° to 120°. Leave pitch and yaw off if unknown.",
+                );
+            }
+            note(ui, "For rectilinear video at fixed zoom. Use the field of view after any in-camera crop. Requires FFmpeg with v360.");
+        }
         crate::theme::check(ui, &mut self.auto_sync, "Match timing from clip movement");
         if self.auto_sync {
-            note(ui, "The logger must start up to two seconds before the clip. Unclear matches stop the export.");
+            note(ui, "Needs distinctive roll and a logger that starts up to two seconds before the clip. Unclear matches stop the export.");
             crate::theme::check(ui, &mut self.auto_drift, "Match clock drift");
             if self.auto_drift {
                 note(
@@ -57,8 +87,8 @@ impl GyroTiming {
         }
     }
 
-    fn args(&self) -> Vec<String> {
-        if self.auto_sync {
+    fn args(&self) -> Option<Vec<String>> {
+        let mut args = if self.auto_sync {
             let mut args = vec!["--gyro-auto-sync".into()];
             if self.auto_drift {
                 args.push("--gyro-auto-drift".into());
@@ -70,7 +100,11 @@ impl GyroTiming {
                 args.extend(["--gyro-drift-ms".into(), self.drift_ms.to_string()]);
             }
             args
+        };
+        if self.three_axes {
+            args.extend(["--gyro-hfov".into(), self.fov()?.to_string()]);
         }
+        Some(args)
     }
 }
 
@@ -188,7 +222,7 @@ impl Workspace {
                 for (mode, name) in [
                     (Motion::Off, "Off"),
                     (Motion::Image, "Image motion"),
-                    (Motion::Roll, "Gyro roll"),
+                    (Motion::Gyro, "Gyroflow"),
                 ] {
                     if choice(ui, name, self.motion == mode) {
                         self.motion = mode;
@@ -198,7 +232,7 @@ impl Workspace {
             match self.motion {
                 Motion::Off => (),
                 Motion::Image => note(ui, "Two passes with automatic crop. Requires libvidstab."),
-                Motion::Roll => {
+                Motion::Gyro => {
                     note(ui, "Experimental · Smooths roll with a Gyroflow log from this clip and crops the frame edges.");
                     if ui.button("Choose gyro log…").clicked() {
                         if let Some(p) = rfd::FileDialog::new()
@@ -221,26 +255,29 @@ impl Workspace {
                 "H.264 MP4 with the first audio track. Requires FFmpeg and FFprobe.",
             );
             let dest = delivery_path(&self.dest, &self.name);
+            let timing = self.gyro_timing.args();
             if primary(
                 ui,
                 "Render video",
                 dest.is_some()
                     && !self.video_file.is_empty()
-                    && (self.motion != Motion::Roll || !self.gyro_file.is_empty()),
+                    && (self.motion != Motion::Gyro
+                        || (!self.gyro_file.is_empty() && timing.is_some())),
             ) {
                 let source = self.video_file.clone();
                 let output = dest.unwrap();
                 let options = self.video_grade.args();
                 let mut args = vec!["video", &source, &output];
                 args.extend(options.iter().map(String::as_str));
-                let timing;
                 let log = self.gyro_file.clone();
                 match self.motion {
                     Motion::Off => (),
                     Motion::Image => args.push("--stabilize"),
-                    Motion::Roll => {
+                    Motion::Gyro => {
                         args.extend(["--gyro", &log]);
-                        timing = self.gyro_timing.args();
+                        let Some(timing) = &timing else {
+                            return;
+                        };
                         args.extend(timing.iter().map(String::as_str));
                     }
                 }
@@ -479,17 +516,46 @@ mod tests {
             drift_ms: -45,
             auto_sync: false,
             auto_drift: true,
+            ..Default::default()
         };
         assert_eq!(
-            timing.args(),
+            timing.args().unwrap(),
             ["--gyro-offset-ms", "150", "--gyro-drift-ms", "-45"]
         );
         timing.auto_sync = true;
-        assert_eq!(timing.args(), ["--gyro-auto-sync", "--gyro-auto-drift"]);
+        assert_eq!(
+            timing.args().unwrap(),
+            ["--gyro-auto-sync", "--gyro-auto-drift"]
+        );
         timing.reset();
-        assert_eq!(timing.args(), ["--gyro-auto-sync"]);
+        assert_eq!(timing.args().unwrap(), ["--gyro-auto-sync"]);
         timing.auto_sync = false;
-        assert_eq!(timing.args(), ["--gyro-offset-ms", "0"]);
+        assert_eq!(timing.args().unwrap(), ["--gyro-offset-ms", "0"]);
+    }
+
+    #[test]
+    fn three_axes_requires_known_fov_and_resets_on_clip_change() {
+        let mut timing = GyroTiming {
+            three_axes: true,
+            ..Default::default()
+        };
+        for invalid in ["", "14", "121", "NaN", "90:vflip=1"] {
+            timing.hfov = invalid.into();
+            assert!(timing.args().is_none());
+        }
+        timing.hfov = " 91.25 ".into();
+        assert_eq!(
+            timing.args().unwrap(),
+            ["--gyro-offset-ms", "0", "--gyro-hfov", "91.25"]
+        );
+        timing.auto_sync = true;
+        assert_eq!(
+            timing.args().unwrap(),
+            ["--gyro-auto-sync", "--gyro-hfov", "91.25"]
+        );
+        timing.reset();
+        assert!(timing.hfov.is_empty() && !timing.three_axes);
+        assert_eq!(timing.args().unwrap(), ["--gyro-auto-sync"]);
     }
 
     #[test]
@@ -505,8 +571,9 @@ mod tests {
                 auto_drift: true,
                 ..Default::default()
             };
-            for auto in [true, false] {
+            for (auto, axes) in [(true, true), (false, true), (true, false), (false, false)] {
                 timing.auto_sync = auto;
+                timing.three_axes = axes;
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,

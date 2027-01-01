@@ -180,6 +180,12 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
             text.push_str(&format!("\n… and {} more matches", changes.len() - 6));
         }
     }
+    if let (Some(crop), Some(view)) = (
+        v["gyro_crop_fraction"].as_f64(),
+        v["gyro_output_hfov"].as_f64(),
+    ) {
+        text.push_str(&format!("\nThree-axis correction   ·   {:.1}% crop per dimension   ·   {view:.1}° horizontal view",100.*crop));
+    }
     if let Some(ms) = v["matched_gyro_offset_ms"].as_u64() {
         text.push_str(&format!(
             "\nGyro timing matched   ·   First frame {ms} ms after log start"
@@ -454,6 +460,14 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn three_axis_summary_reports_the_fixed_crop_and_final_view() {
+        let result =
+            serde_json::json!({"rendered":1,"gyro_crop_fraction":0.115,"gyro_output_hfov":90.25});
+        let text = summary(&result).unwrap();
+        assert!(text.contains("11.5%") && text.contains("90.2°"));
+    }
+
     #[test]
     fn matched_clock_shows_signed_drift_only_when_measured() {
         let mut result = serde_json::json!({"rendered":1,"matched_gyro_offset_ms":120});
