@@ -3,6 +3,8 @@
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rotation {
+    /// Reflect the decoded image left to right before applying either rotation.
+    pub mirrored: bool,
     /// Clockwise quarter turns after decoding the camera orientation.
     pub turns: u8,
     /// Additional clockwise rotation in hundredths of a degree.
@@ -11,7 +13,24 @@ pub struct Rotation {
 
 impl Rotation {
     pub fn checked(turns: u8, angle: i16) -> Option<Self> {
-        (turns < 4 && (-4500..=4500).contains(&angle)).then_some(Self { turns, angle })
+        (turns < 4 && (-4500..=4500).contains(&angle)).then_some(Self {
+            turns,
+            angle,
+            mirrored: false,
+        })
+    }
+
+    /// Reflect in display space. Reversing the rotation keeps the
+    /// correction aligned with the same horizon after a flip.
+    pub fn flip_horizontal(&mut self) {
+        self.mirrored = !self.mirrored;
+        self.turns = (4 - self.turns) % 4;
+        self.angle = -self.angle;
+    }
+
+    pub fn flip_vertical(&mut self) {
+        self.flip_horizontal();
+        self.turns = (self.turns + 2) % 4;
     }
 
     pub fn swaps_axes(self) -> bool {
@@ -26,6 +45,7 @@ impl Rotation {
         let fit = 1. / (cos + sin.abs() * aspect.max(1. / aspect));
         Mapping {
             turns: self.turns,
+            mirrored: self.mirrored,
             sin,
             cos,
             aspect,
@@ -36,6 +56,7 @@ impl Rotation {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Mapping {
+    mirrored: bool,
     turns: u8,
     sin: f64,
     cos: f64,
@@ -54,16 +75,18 @@ impl Mapping {
         let y = (v - 0.5) * self.fit;
         let a = 0.5 + self.cos * x + self.sin * y / self.aspect;
         let b = 0.5 - self.sin * x * self.aspect + self.cos * y;
-        match self.turns {
+        let [x, y] = match self.turns {
             1 => [b, 1. - a],
             2 => [1. - a, 1. - b],
             3 => [1. - b, a],
             _ => [a, b],
-        }
+        };
+        [if self.mirrored { 1. - x } else { x }, y]
     }
 
     /// A marker can legitimately fall outside the visible frame.
     pub fn display(self, [x, y]: [f64; 2]) -> [f64; 2] {
+        let x = if self.mirrored { 1. - x } else { x };
         let (a, b) = match self.turns {
             1 => (1. - y, x),
             2 => (1. - x, 1. - y),
@@ -98,6 +121,45 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn display_flips_preserve_the_selected_point_and_are_involutions() {
+        for turns in 0..4 {
+            for angle in [-4500, -735, 0, 823, 4500] {
+                for mirrored in [true, false] {
+                    let r = Rotation {
+                        turns,
+                        angle,
+                        mirrored,
+                    };
+                    for aspect in [0.5, 1.5] {
+                        let p = [0.17, 0.66];
+                        let original = r.mapping(aspect).source(p);
+                        for (flip, expected) in [
+                            (Rotation::flip_horizontal as fn(&mut Rotation), [0.83, 0.66]),
+                            (Rotation::flip_vertical, [0.17, 0.34]),
+                        ] {
+                            let mut next = r;
+                            flip(&mut next);
+                            let map = next.mapping(aspect);
+                            assert!(map
+                                .display(original)
+                                .iter()
+                                .zip(expected)
+                                .all(|(u, v)| (u - v).abs() < 1e-12));
+                            assert!(map
+                                .source(expected)
+                                .iter()
+                                .zip(original)
+                                .all(|(u, v)| (u - v).abs() < 1e-12));
+                            flip(&mut next);
+                            assert_eq!(next, r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn clockwise_turn_moves_top_left_to_top_right() {
         let r = Rotation::checked(1, 0).unwrap();

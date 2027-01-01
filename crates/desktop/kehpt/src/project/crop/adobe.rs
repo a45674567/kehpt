@@ -12,16 +12,43 @@ use std::{
 #[derive(Clone, Copy)]
 struct Stored {
     aspect: f64,
-    turns: u8,
+    orientation: Rotation,
 }
 
-fn turns(code: u8) -> Option<u8> {
-    match code {
-        1 => Some(0),
-        6 => Some(1),
-        3 => Some(2),
-        8 => Some(3),
-        _ => None, // A reflection cannot be represented by a rotation.
+fn orientation(code: u8) -> Option<Rotation> {
+    // EXIF 5 and 7 describe a turn followed by a horizontal flip.
+    // Our renderer flips first, so the equivalent turn is reversed.
+    let (turns, mirrored) = match code {
+        1 => (0, false),
+        2 => (0, true),
+        3 => (2, false),
+        4 => (2, true),
+        5 => (3, true),
+        6 => (1, false),
+        7 => (1, true),
+        8 => (3, false),
+        _ => return None,
+    };
+    Some(Rotation {
+        turns,
+        mirrored,
+        angle: 0,
+    })
+}
+
+fn relative_orientation(stored: Rotation, target: Rotation) -> Rotation {
+    // The decoder already applied the file orientation. Compose the
+    // requested orientation with its inverse. A flip reverses a turn.
+    let mirrored = stored.mirrored != target.mirrored;
+    let turns = if mirrored {
+        target.turns + stored.turns
+    } else {
+        target.turns + 4 - stored.turns
+    };
+    Rotation {
+        turns: turns % 4,
+        mirrored,
+        angle: 0,
     }
 }
 
@@ -57,10 +84,10 @@ fn header(path: &Path) -> Option<Stored> {
 
 fn metadata(mut decoder: impl ImageDecoder) -> Option<Stored> {
     let (w, h) = decoder.dimensions();
-    let turns = turns(decoder.orientation().ok()?.to_exif())?;
+    let orientation = orientation(decoder.orientation().ok()?.to_exif())?;
     (w > 0 && h > 0).then_some(Stored {
         aspect: f64::from(w) / f64::from(h),
-        turns,
+        orientation,
     })
 }
 
@@ -79,7 +106,13 @@ impl<'a> Source<'a> {
     pub fn frame(&self, orientation: &Value) -> Frame<'_> {
         let declared = match orientation.as_str().map(str::trim) {
             None if orientation.is_null() => None,
+            // The positions of the stored top-left and top-right
+            // corners, with A through D clockwise from the top left.
             Some("AB") => Some(1),
+            Some("BA") => Some(2),
+            Some("DC") => Some(4),
+            Some("AD") => Some(5),
+            Some("CB") => Some(7),
             Some("BC") => Some(6),
             Some("CD") => Some(3),
             Some("DA") => Some(8),
@@ -124,7 +157,7 @@ impl Frame<'_> {
             // active area or rotation from a JPEG preview in a RAW file.
             Some(Stored {
                 aspect: 1.,
-                turns: 0,
+                orientation: Rotation::default(),
             })
         } else if raw {
             None
@@ -135,14 +168,11 @@ impl Frame<'_> {
             result.unresolved = self.declared.is_some();
             return result;
         };
-        let Some(target) = self.declared.map_or(Some(stored.turns), turns) else {
+        let Some(target) = self.declared.map_or(Some(stored.orientation), orientation) else {
             result.unresolved = true;
             return result;
         };
-        let delta = (target + 4 - stored.turns) % 4;
-        if delta != 0 {
-            result.rotation = Some(json!([delta, 0]));
-        }
+        let mut delta = relative_orientation(stored.orientation, target);
         if let Some((edges, angle)) = rectangle(fields, stored.aspect, target, raw) {
             for k in [
                 "CropLeft",
@@ -154,9 +184,10 @@ impl Frame<'_> {
                 fields.remove(k);
             }
             result.edges = Some(json!(edges));
-            if angle != 0 {
-                result.rotation = Some(json!([delta, angle]));
-            }
+            delta.angle = angle;
+        }
+        if delta != Rotation::default() {
+            result.rotation = Some(encoded(delta));
         }
         result
     }
@@ -172,7 +203,7 @@ pub(crate) struct Imported {
 fn rectangle(
     fields: &BTreeMap<&str, &str>,
     aspect: f64,
-    target: u8,
+    target: Rotation,
     raw: bool,
 ) -> Option<([f64; 4], i16)> {
     if fields
@@ -208,16 +239,13 @@ fn rectangle(
     if !(-45.0..=45.).contains(&degrees) || (raw && degrees != 0.) || !Crop::valid(bounds) {
         return None;
     }
-    if degrees == 0. && target == 0 {
+    if degrees == 0. && target == Rotation::default() {
         return Some((bounds, 0));
     }
     // Camera Raw measures the tilt of the frame. Rotate the photo in
     // the opposite direction, then account for the automatic edge trim.
-    let angle = (-100. * degrees).round() as i16;
-    let rotation = Rotation {
-        turns: target,
-        angle,
-    };
+    let angle = (degrees * if target.mirrored { 100. } else { -100. }).round() as i16;
+    let rotation = Rotation { angle, ..target };
     let map = rotation.mapping(if rotation.swaps_axes() {
         1. / aspect
     } else {
@@ -228,7 +256,8 @@ fn rectangle(
     let [u, v] = map.display([r, b]);
     // A diagonal that crosses over on either axis describes an
     // inverted frame, not a crop we can safely mirror into existence.
-    if (x < u) != matches!(target, 0 | 3) || (y < v) != matches!(target, 0 | 1) {
+    let [left, top] = target.mapping(1.).display([0., 0.]);
+    if (x < u) != (left == 0.) || (y < v) != (top == 0.) {
         return None;
     }
     let edges = [x.min(u), y.min(v), x.max(u), y.max(v)];

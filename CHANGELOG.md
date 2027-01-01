@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Flip a photo horizontally or vertically](docs/LIGHTROOM.md#crop-a-photo) in Develop. Crop frames, repairs and masks follow the photo. JPEG and TIFF imports now support mirrored camera, Lightroom and XMP orientations.
 - [Import Lightroom framing](docs/LIGHTROOM.md#check-imported-framing) on JPEG and TIFF photos. Kehpt accounts for camera orientation, turns virtual copies independently and converts straightened crops that fit inside the image. Review skipped fields before delivery.
 - [Straighten and rotate photos](docs/LIGHTROOM.md#crop-a-photo) in Develop. Draw along a horizon or vertical edge, adjust the angle and turn the image in 90° steps. The live preview trims empty borders. One undo restores the previous framing.
 - [Crop individual photo versions](docs/LIGHTROOM.md#crop-a-photo) with **R**. Resize or reposition the frame, undo a crop and carry supported Lightroom framing into Develop and client proofs.

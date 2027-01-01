@@ -48,10 +48,27 @@ pub(super) fn rotation(settings: &Value) -> Result<Rotation> {
     let Some(raw) = settings.get("rotation") else {
         return Ok(Rotation::default());
     };
-    let (turns, angle): (u8, i16) =
-        serde_json::from_value(raw.clone()).context("Invalid photo rotation")?;
-    Rotation::checked(turns, angle)
-        .context("Use 0 to 3 quarter turns and an angle within 45 degrees")
+    let (turns, angle, mirrored) = if raw.as_array().is_some_and(|a| a.len() == 3) {
+        serde_json::from_value::<(u8, i16, bool)>(raw.clone())
+            .context("Invalid photo reflection")?
+    } else {
+        let (turns, angle): (u8, i16) =
+            serde_json::from_value(raw.clone()).context("Invalid photo rotation")?;
+        (turns, angle, false)
+    };
+    let mut rotation = Rotation::checked(turns, angle)
+        .context("Use 0 to 3 quarter turns and an angle within 45 degrees")?;
+    rotation.mirrored = mirrored;
+    Ok(rotation)
+}
+
+// Retain the old two-element form for unmirrored edits and proof hashes.
+pub(super) fn encoded(r: Rotation) -> Value {
+    if r.mirrored {
+        json!([r.turns, r.angle, true])
+    } else {
+        json!([r.turns, r.angle])
+    }
 }
 
 pub(super) fn finish(

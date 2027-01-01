@@ -68,18 +68,35 @@ impl Straighten {
             "Drag the handles to resize. Drag inside or use arrow keys to move."
         }
     }
-    pub fn controls(&mut self, ui: &mut Ui) -> i8 {
-        let mut turn = 0;
+    pub(super) fn controls(&mut self, ui: &mut Ui) -> Option<FrameAction> {
+        let mut action = None;
         ui.horizontal_wrapped(|ui| {
             ui.label("Rotate");
             for (dir, text) in [(-1, "90° left"), (1, "90° right")] {
                 if ui.button(text).clicked() {
-                    self.stop();
-                    turn = dir;
-                    self.rotation.turns = (self.rotation.turns as i8 + dir).rem_euclid(4) as u8;
+                    action = Some(FrameAction::Turn(dir));
                 }
             }
-            ui.separator();
+            if ui
+                .button("Flip horizontal")
+                .on_hover_text("Swap left and right")
+                .clicked()
+            {
+                action = Some(FrameAction::FlipHorizontal);
+            }
+            if ui
+                .button("Flip vertical")
+                .on_hover_text("Swap top and bottom")
+                .clicked()
+            {
+                action = Some(FrameAction::FlipVertical);
+            }
+            // Keep the slider, numeric value and guide on one row.
+            if ui.max_rect().width() < 900. {
+                ui.end_row();
+            } else {
+                ui.separator();
+            }
             ui.label("Straighten");
             let mut degrees = f64::from(self.rotation.angle) / 100.;
             let response = ui.add(
@@ -109,7 +126,7 @@ impl Straighten {
                 self.rotation.angle = 0;
             }
         });
-        turn
+        action
     }
     pub fn draw(&mut self, ui: &mut Ui, photo: Rect, rsp: &egui::Response) {
         if rsp.hovered() || rsp.dragged() {

@@ -890,9 +890,17 @@ mod tests {
     }
     #[test]
     fn dragging_on_a_turned_crop_places_repair_in_original_coordinates() {
+        for (rotation, from, to) in [
+            (json!([1, 0]), 0.25, 0.75),
+            (json!([1, 0, true]), 0.75, 0.25),
+        ] {
+            check_repair(rotation, from, to);
+        }
+    }
+    fn check_repair(rotation: Value, from: f64, to: f64) {
         let ctx = Context::default();
         let mut room = Room {
-            photos: vec![json!({"settings":{"crop":[0.25,0.0,0.75,1.0],"rotation":[1,0]}})],
+            photos: vec![json!({"settings":{"crop":[0.25,0.0,0.75,1.0],"rotation":rotation}})],
             visible: vec![0],
             ..Default::default()
         };
@@ -931,9 +939,9 @@ mod tests {
             );
         }
         let spot = &room.photos[0]["settings"]["spots"][0];
-        assert_eq!(spot["x"], 0.25);
+        assert_eq!(spot["x"], from);
         assert_eq!(spot["y"], 0.625);
-        assert_eq!(spot["source_x"], 0.75);
+        assert_eq!(spot["source_x"], to);
         assert_eq!(spot["source_y"], 0.375);
         assert_eq!(room.changes.len(), 1);
     }

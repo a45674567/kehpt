@@ -39,7 +39,7 @@ fn classic_crops_stay_with_their_versions_and_skip_out_of_frame_copies() {
 }
 
 #[test]
-fn xmp_crop_is_photo_specific_and_must_be_complete_unmirrored_and_in_bounds() {
+fn xmp_crop_is_photo_specific_and_must_be_complete_and_in_bounds() {
     let t = tempfile::tempdir().unwrap();
     let d = t.path();
     seed(d);
@@ -53,7 +53,7 @@ fn xmp_crop_is_photo_specific_and_must_be_complete_unmirrored_and_in_bounds() {
     assert_eq!(presets["presets"][0]["settings"], json!({"exposure":0.25}));
     for modified in [
         xml.replace("True", "False"),
-        xml.replace("Orientation=\"1\"", "Orientation=\"2\""),
+        xml.replace("Orientation=\"1\"", "Orientation=\"9\""),
         xml.replace("crs:CropLeft=\"0.25\"", ""),
         xml.replace("CropLeft=\"0.25\"", "CropLeft=\"-0.1\""),
         xml.replace(
@@ -167,6 +167,8 @@ fn quarter_turns_move_local_edits_exactly_and_are_version_specific() {
         json!([0, -4501]),
         json!([1.5, 0]),
         json!([1, 0, 0]),
+        json!([1, 0, "true"]),
+        json!([3, 0, true, true]),
         json!(null),
     ] {
         row["settings"]["rotation"] = bad;
@@ -184,6 +186,14 @@ fn quarter_turns_move_local_edits_exactly_and_are_version_specific() {
         row["settings"]["rotation"] = json!([turn, 0]);
         assert_eq!(frame(d, &row, &[]), expected);
     }
+    row["settings"]["rotation"] = json!([0, 0, true]);
+    assert_eq!(frame(d, &row, &[]), image::imageops::flip_horizontal(&base));
+    assert_eq!(
+        frame(d, &row, &["--overlay", "0"]),
+        image::imageops::flip_horizontal(&overlay)
+    );
+    row["settings"]["rotation"] = json!([2, 0, true]);
+    assert_eq!(frame(d, &row, &[]), image::imageops::flip_vertical(&base));
     row["settings"]["rotation"] = json!([1, 0]);
     row["settings"]["crop"] = json!([0., 0., 0.5, 1.]);
     assert_eq!(
@@ -208,6 +218,21 @@ fn quarter_turns_move_local_edits_exactly_and_are_version_specific() {
     .unwrap();
     let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
     assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
+    // An explicit false flag is equivalent to a previously issued proof.
+    for (flip, changes) in [(false, 0), (true, 1)] {
+        saved["settings"]["rotation"] = json!([1, 0, flip]);
+        invoke(d, &["save", "photos"], Some(&saved), true);
+        let reopened = open();
+        assert_eq!(reopened["settings"], saved["settings"]);
+        saved = reopened;
+        assert_eq!(
+            invoke(d, &review, None, true)["changed"]
+                .as_array()
+                .unwrap()
+                .len(),
+            changes
+        );
+    }
     saved["settings"]["rotation"] = json!([1, 250]);
     invoke(d, &["save", "photos"], Some(&saved), true);
     assert_eq!(open()["settings"], saved["settings"]);
@@ -295,10 +320,10 @@ fn xmp_crop_follows_stored_pixels_across_all_camera_and_edit_turns() {
     let xmp = path.with_extension("xmp");
     let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
     let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><rdf:Description crs:CropLeft="0.125" crs:CropTop="0.25" crs:CropRight="0.75" crs:CropBottom="1">ORIENT</rdf:Description></rdf:RDF>"#;
-    for camera in [1, 6, 3, 8] {
+    for camera in 1..=8 {
         let source = tagged_jpeg(&path, camera);
         let region = image::imageops::crop_imm(&source, 20, 24, 100, 72).to_image();
-        for target in [None, Some(1), Some(6), Some(3), Some(8)] {
+        for target in std::iter::once(None).chain((1..=8).map(Some)) {
             let tag = target
                 .map(|o| format!("<tiff:Orientation>{o}</tiff:Orientation>"))
                 .unwrap_or_default();
@@ -306,6 +331,10 @@ fn xmp_crop_follows_stored_pixels_across_all_camera_and_edit_turns() {
             let row = open();
             let expected = match target.unwrap_or(camera) {
                 1 => region.clone(),
+                2 => image::imageops::flip_horizontal(&region),
+                4 => image::imageops::flip_vertical(&region),
+                5 => image::imageops::flip_horizontal(&image::imageops::rotate90(&region)),
+                7 => image::imageops::flip_horizontal(&image::imageops::rotate270(&region)),
                 6 => image::imageops::rotate90(&region),
                 3 => image::imageops::rotate180(&region),
                 8 => image::imageops::rotate270(&region),
@@ -342,6 +371,8 @@ fn classic_orientation_only_copy_and_turned_master_have_independent_framing() {
     Connection::open(d.join("work.lrcat")).unwrap().execute_batch("
         ALTER TABLE Adobe_images ADD COLUMN orientation TEXT;
         UPDATE Adobe_images SET orientation=CASE WHEN id_local=5 THEN 'BC' ELSE 'DA' END;
+        INSERT INTO Adobe_images VALUES (8,1,0,0,'Left-right',5,'BA'), (9,1,0,0,'Top-bottom',5,'DC'),
+            (10,1,0,0,'Transpose',5,'AD'), (11,1,0,0,'Transverse',5,'CB');
         UPDATE Adobe_imageDevelopSettings SET text='s = { CropLeft=0.125,CropTop=0.25,CropRight=0.75,CropBottom=1 }';
     ").unwrap();
     let args = ["migrate", "work.lrcat", "New", "--root", "10=photos"];
@@ -362,6 +393,21 @@ fn classic_orientation_only_copy_and_turned_master_have_independent_framing() {
     let region = image::imageops::crop_imm(&stored, 20, 24, 100, 72).to_image();
     assert!(render(master) == image::imageops::rotate90(&region).into_raw());
     assert!(render(film) == image::imageops::rotate270(&stored).into_raw());
+    for (name, expected) in [
+        ("Left-right", image::imageops::flip_horizontal(&stored)),
+        ("Top-bottom", image::imageops::flip_vertical(&stored)),
+        (
+            "Transpose",
+            image::imageops::flip_horizontal(&image::imageops::rotate90(&stored)),
+        ),
+        (
+            "Transverse",
+            image::imageops::flip_vertical(&image::imageops::rotate90(&stored)),
+        ),
+    ] {
+        let copy = rows.iter().find(|x| x["name"] == name).unwrap();
+        assert!(render(copy) == expected.into_raw(), "{name}");
+    }
     assert_eq!(before, fs::read(path).unwrap());
 }
 
@@ -402,7 +448,7 @@ fn adobe_diagonal_on_a_tilted_chart_matches_the_requested_region_after_a_turn() 
     );
     fs::write(&side, &xml).unwrap();
     let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
-    let mut row = open();
+    let row = open();
     assert_eq!(row["settings"]["rotation"], json!([1, -800]));
     let im = frame(d, &row, &[]);
     assert!(im.width().abs_diff(180) <= 1 && im.height().abs_diff(300) <= 1);
@@ -411,6 +457,17 @@ fn adobe_diagonal_on_a_tilted_chart_matches_the_requested_region_after_a_turn() 
         assert!(im[(mid - 8, y)][0] > 210 && im[(mid + 8, y)][0] < 50);
     }
     assert_eq!(im[(mid, im.height() / 2)][0], 110);
+    let xml = xml.replace("Orientation=\"6\"", "Orientation=\"5\"");
+    fs::write(&side, &xml).unwrap();
+    let mut row = open();
+    assert_eq!(row["settings"]["rotation"], json!([3, 800, true]));
+    let reflected = frame(d, &row, &[]);
+    assert_eq!(im.dimensions(), reflected.dimensions());
+    assert!(image::imageops::flip_horizontal(&im)
+        .iter()
+        .zip(reflected.iter())
+        .all(|(a, b)| a.abs_diff(*b) <= 1));
+    let im = reflected;
     let presets = invoke(d, &["presets", "photos", "photos/tilt.xmp"], None, true);
     assert_eq!(presets["presets"][0]["settings"], json!({"exposure":0.0}));
     row["star"] = json!(5);

@@ -123,7 +123,7 @@ Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrt
 
 Press **R** on an editable version or open **Develop → Crop** beside Profile. The editor shows your adjustments and shades the area outside the frame.
 
-1. Turn a sideways photo with **90° left** or **90° right**. The frame turns with the photo.
+1. Turn a sideways photo with **90° left** or **90° right**. Choose **Flip horizontal** to swap left and right or **Flip vertical** to swap top and bottom. The frame follows the subject. Flipping reverses the angle shown in **Straighten** to keep the same edge level.
 2. Select **Draw line** and drag along a horizon or a vertical edge in either direction. Kehpt levels the edge and trims empty corners while preserving the photo’s proportions. Fine-tune the angle with **Straighten** or type a value between −45° and +45°. Positive values turn clockwise. **Zero angle** keeps the quarter turns.
 3. Choose **Free** to resize each side independently, **Original** for the photo’s proportions or a fixed ratio. **Swap sides** switches between portrait and landscape.
 4. Drag a handle to resize. Drag inside the frame or use the arrow keys to move it. Hold Shift for larger steps. The **−** and **+** buttons resize around the centre. The percentages estimate the width and height retained after straightening and cropping.
@@ -133,15 +133,15 @@ Cropping leaves the original file intact. Kehpt applies masks, repairs and globa
 
 ### Check imported framing
 
-Kehpt reads crop rectangles from Lightroom Classic and Camera Raw XMP beside a photo. On JPEG and TIFF files, it accounts for the camera orientation before applying Lightroom’s quarter turns and straightening. A virtual copy can have a different orientation from its master. When the XMP has no orientation, Kehpt follows the original file. A shared preset leaves framing alone.
+Kehpt reads crop rectangles from Lightroom Classic and Camera Raw XMP beside a photo. On JPEG and TIFF files, it reconciles all eight camera orientations with Lightroom or XMP, including mirrored orientations, before applying straightening. A virtual copy can have a different orientation from its master. When the XMP has no orientation, Kehpt follows the original file. A shared preset leaves framing alone.
 
 Compare a portrait, a landscape and a straightened photo with Lightroom exports. In **Library → Check imported edits**, look for skipped orientation or crop fields. Use **R** to set the frame yourself when the conversion would trim more of the photo than you chose.
 
 - All four edges must be present and the crop must retain at least 1% of each dimension. A tilted crop must fit inside Kehpt’s automatic border trim. Angles are rounded to 0.01° and limited to ±45°.
-- Mirroring, perspective corrections and conflicting orientation tags can prevent conversion. Kehpt keeps other supported adjustments where possible.
-- RAW files still use the simpler upright crop import. Check the active area and orientation against a reference export. Kehpt skips rotated RAW crops.
+- Separate flip adjustment fields, perspective corrections and conflicting orientation tags can prevent conversion. Kehpt keeps other supported adjustments where possible.
+- RAW files still use the simpler upright crop import. Check the active area and orientation against a reference export. Kehpt skips rotated and mirrored RAW crops on import. You can still turn or flip a RAW photo in Develop.
 
-The conversion follows the [LightCraft description of Lightroom crop coordinates](https://github.com/storytold/lightcraft/blob/main/crates/engine/src/crs.rs). The tests use synthetic catalogs, EXIF-tagged JPEGs and a tilted TIFF chart. Real Lightroom exports still need comparison.
+The conversion follows the [LightCraft description of Lightroom crop coordinates](https://github.com/storytold/lightcraft/blob/main/crates/engine/src/crs.rs). The tests cover all 64 combinations of camera and XMP orientation plus eight cases without an override, synthetic catalog copies and a tilted TIFF chart. Real Lightroom exports still need comparison.
 
 ## Inspect focus at 1:1
 

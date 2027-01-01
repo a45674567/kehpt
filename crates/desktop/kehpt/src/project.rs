@@ -165,7 +165,7 @@ impl Recipe {
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
         if self.rotation != Default::default() {
-            self.global["rotation"] = json!([self.rotation.turns, self.rotation.angle]);
+            self.global["rotation"] = crop::encoded(self.rotation);
         }
         if let Some(crop) = self.crop {
             self.global["crop"] = crop.edges();

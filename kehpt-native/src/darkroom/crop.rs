@@ -18,9 +18,14 @@ const RATIOS: [(&str, f32); 7] = [
     ("16:9", 16. / 9.),
 ];
 pub(super) fn rotation(settings: &Value) -> Rotation {
-    serde_json::from_value::<(u8, i16)>(settings["rotation"].clone())
-        .ok()
-        .and_then(|(turns, angle)| Rotation::checked(turns, angle))
+    let raw = &settings["rotation"];
+    let Ok((turns, angle, mirrored)) = serde_json::from_value::<(u8, i16, bool)>(raw.clone())
+        .or_else(|_| serde_json::from_value::<(u8, i16)>(raw.clone()).map(|(t, a)| (t, a, false)))
+    else {
+        return Rotation::default();
+    };
+    Rotation::checked(turns, angle)
+        .map(|r| Rotation { mirrored, ..r })
         .unwrap_or_default()
 }
 
@@ -161,6 +166,12 @@ impl Drag {
     }
 }
 
+enum FrameAction {
+    Turn(i8),
+    FlipHorizontal,
+    FlipVertical,
+}
+
 pub(super) struct Editor {
     index: usize,
     row: Value,
@@ -205,23 +216,44 @@ impl Editor {
         let factor = scale.max(0.01 / s.min_elem()).min(1. / s.max_elem());
         self.frame = centered(self.frame.center(), s * factor);
     }
-    fn turn_frame(&mut self, dir: i8) {
-        let r = self.frame;
-        self.frame = if dir > 0 {
-            Rect::from_min_max(
-                pos2(1. - r.bottom(), r.left()),
-                pos2(1. - r.top(), r.right()),
-            )
-        } else {
-            Rect::from_min_max(
-                pos2(r.top(), 1. - r.right()),
-                pos2(r.bottom(), 1. - r.left()),
-            )
-        };
-        if self.ratio > 2 {
-            self.flip = !self.flip;
-        }
+    fn transform_frame(&mut self, action: FrameAction) {
+        self.level.stop();
         self.drag = None;
+        let r = self.frame;
+        let rotation = &mut self.level.rotation;
+        self.frame = match action {
+            FrameAction::FlipHorizontal => {
+                rotation.flip_horizontal();
+                Rect::from_min_max(
+                    pos2(1. - r.right(), r.top()),
+                    pos2(1. - r.left(), r.bottom()),
+                )
+            }
+            FrameAction::FlipVertical => {
+                rotation.flip_vertical();
+                Rect::from_min_max(
+                    pos2(r.left(), 1. - r.bottom()),
+                    pos2(r.right(), 1. - r.top()),
+                )
+            }
+            FrameAction::Turn(dir) => {
+                rotation.turns = (rotation.turns as i8 + dir).rem_euclid(4) as u8;
+                if self.ratio > 2 {
+                    self.flip = !self.flip;
+                }
+                if dir > 0 {
+                    Rect::from_min_max(
+                        pos2(1. - r.bottom(), r.left()),
+                        pos2(1. - r.top(), r.right()),
+                    )
+                } else {
+                    Rect::from_min_max(
+                        pos2(r.top(), 1. - r.right()),
+                        pos2(r.bottom(), 1. - r.left()),
+                    )
+                }
+            }
+        };
     }
     fn overlay(&mut self, ui: &mut Ui, photo: Rect) {
         let rsp = ui.interact(
@@ -328,7 +360,11 @@ impl Editor {
                     if ui
                         .add_enabled(
                             !matches!(self.ratio, 0 | 2),
-                            egui::Button::new("Swap sides"),
+                            egui::Button::new(if ui.max_rect().width() < 660. {
+                                "Swap"
+                            } else {
+                                "Swap sides"
+                            }),
                         )
                         .on_hover_text("Switch portrait and landscape")
                         .clicked()
@@ -338,9 +374,8 @@ impl Editor {
                     }
                 });
                 ui.add_enabled_ui(self.aspect.is_some(), |ui| {
-                    let dir = self.level.controls(ui);
-                    if dir != 0 {
-                        self.turn_frame(dir);
+                    if let Some(action) = self.level.controls(ui) {
+                        self.transform_frame(action);
                     }
                 });
             });
@@ -374,6 +409,9 @@ impl Editor {
                         .on_hover_text(
                             "Width and height retained after straightening and cropping",
                         );
+                    }
+                    if ui.max_rect().width() < 840. {
+                        ui.end_row();
                     }
                     ui.label(self.level.hint());
                 });
@@ -469,10 +507,15 @@ impl Room {
     }
     fn apply_crop(&mut self, frame: Rect, transform: Rotation) {
         let mut settings = self.photos[self.active]["settings"].clone();
-        if read(&settings) == frame && rotation(&settings) == transform {
+        // Reversing a flip can leave a sub-pixel f32 difference.
+        // Preserve the exact imported edges for an unchanged frame.
+        let original = read(&settings);
+        let moved = original.min.distance(frame.min) > 2. * f32::EPSILON
+            || original.max.distance(frame.max) > 2. * f32::EPSILON;
+        if !moved && rotation(&settings) == transform {
             return;
         }
-        if read(&settings) != frame {
+        if moved {
             let rounded = |v: f32| (f64::from(v.clamp(0., 1.)) * 1e6).round() / 1e6;
             let mut edges = [frame.left(), frame.top(), frame.right(), frame.bottom()].map(rounded);
             // Quantising each edge independently can undershoot the 1% floor.
@@ -491,7 +534,11 @@ impl Room {
         if transform == Rotation::default() {
             settings.as_object_mut().unwrap().remove("rotation");
         } else {
-            settings["rotation"] = json!([transform.turns, transform.angle]);
+            settings["rotation"] = if transform.mirrored {
+                json!([transform.turns, transform.angle, true])
+            } else {
+                json!([transform.turns, transform.angle])
+            };
         }
         self.last_change = None;
         self.adjust(settings);
@@ -590,9 +637,10 @@ mod tests {
         let transform = Rotation {
             turns: 1,
             angle: -318,
+            mirrored: false,
         };
-        editor.level.rotation = transform;
-        editor.turn_frame(1);
+        editor.level.rotation.angle = transform.angle;
+        editor.transform_frame(FrameAction::Turn(1));
         r.apply_crop(editor.frame, editor.level.rotation);
         assert_eq!(
             r.photos[0]["settings"]["crop"],
@@ -616,6 +664,41 @@ mod tests {
     }
 
     #[test]
+    fn flipping_a_straightened_frame_preserves_edits_and_reopens() {
+        let mut r = room();
+        r.photos[0]["settings"] =
+            json!({"exposure":0.4,"crop":[0.1,0.2,0.6,0.9],"rotation":[1,-350]});
+        let old = r.photos.clone();
+        r.begin_crop();
+        let mut editor = r.crop.take().unwrap();
+        editor.transform_frame(FrameAction::FlipHorizontal);
+        editor.transform_frame(FrameAction::FlipHorizontal);
+        r.apply_crop(editor.frame, editor.level.rotation);
+        assert!(r.changes.is_empty());
+        assert_eq!(r.photos, old);
+        editor.transform_frame(FrameAction::FlipHorizontal);
+        r.apply_crop(editor.frame, editor.level.rotation);
+        assert_eq!(
+            r.photos[0]["settings"],
+            json!({"exposure":0.4,"crop":[0.4,0.2,0.9,0.9],"rotation":[3,350,true]})
+        );
+        r.pending.clear();
+        r.begin_crop();
+        let mut reopened = r.crop.take().unwrap();
+        assert_eq!(reopened.level.rotation, editor.level.rotation);
+        assert_eq!(reopened.row["settings"], json!({"exposure":0.4}));
+        reopened.transform_frame(FrameAction::FlipVertical);
+        r.apply_crop(reopened.frame, reopened.level.rotation);
+        assert_eq!(
+            r.photos[0]["settings"],
+            json!({"exposure":0.4,"crop":[0.4,0.1,0.9,0.8],"rotation":[3,-350]})
+        );
+        r.undo(false);
+        r.undo(false);
+        assert_eq!(r.photos, old);
+    }
+
+    #[test]
     fn angle_only_preserves_precise_imported_crop_edges() {
         let mut r = room();
         let edges = json!([0.1023456789, 0.0, 0.87123456789, 1.0]);
@@ -626,6 +709,7 @@ mod tests {
             Rotation {
                 turns: 0,
                 angle: 234,
+                mirrored: false,
             },
         );
         assert_eq!(r.photos[0]["settings"]["crop"], edges);
