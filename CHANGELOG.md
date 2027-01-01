@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Import Lightroom framing](docs/LIGHTROOM.md#check-imported-framing) on JPEG and TIFF photos. Kehpt accounts for camera orientation, turns virtual copies independently and converts straightened crops that fit inside the image. Review skipped fields before delivery.
 - [Straighten and rotate photos](docs/LIGHTROOM.md#crop-a-photo) in Develop. Draw along a horizon or vertical edge, adjust the angle and turn the image in 90° steps. The live preview trims empty borders. One undo restores the previous framing.
 - [Crop individual photo versions](docs/LIGHTROOM.md#crop-a-photo) with **R**. Resize or reposition the frame, undo a crop and carry supported Lightroom framing into Develop and client proofs.
 - [Correct steady clock drift in Gyro roll](NATIVE.md#gyro-roll-on-main). Enter the measured change in timing or match roll at three points in a clip. Unclear matches stop before delivery.

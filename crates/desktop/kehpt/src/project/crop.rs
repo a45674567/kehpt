@@ -3,7 +3,7 @@
 use super::*;
 use kehpt_render::framing::Rotation;
 use rayon::prelude::*;
-use std::collections::BTreeMap;
+pub(crate) mod adobe;
 
 #[derive(Clone, Copy)]
 pub(super) struct Crop([f64; 4]);
@@ -122,45 +122,4 @@ fn interpolate(image: &image::RgbImage, x: f64, y: f64) -> [u8; 3] {
         let mix = |p: u8, q: u8| linear[p as usize] * (1. - dx) + linear[q as usize] * dx;
         edit::srgb(mix(a[i], b[i]) * (1. - dy) + mix(c[i], d[i]) * dy)
     })
-}
-
-// Only per-photo settings may carry framing. Do not silently straighten,
-// mirror or clamp an Adobe crop, or apply it as part of a shared preset.
-pub(crate) fn import(fields: &mut BTreeMap<&str, &str>) -> Option<Value> {
-    if fields
-        .get("HasCrop")
-        .is_some_and(|x| !matches!(*x, "true" | "True" | "1"))
-    {
-        return None;
-    }
-    let edges = ["CropLeft", "CropTop", "CropRight", "CropBottom"];
-    let number = |k: &str| fields.get(k)?.parse::<f64>().ok();
-    let v = [
-        number(edges[0])?,
-        number(edges[1])?,
-        number(edges[2])?,
-        number(edges[3])?,
-    ];
-    if !Crop::valid(v)
-        || fields.iter().any(|(&k, &value)| match k {
-            "PerspectiveScale" => value.parse::<f64>() != Ok(100.),
-            "CropAngle"
-            | "StraightenAngle"
-            | "Rotate"
-            | "FlipHorizontal"
-            | "FlipVertical"
-            | "CropConstrainToWarp"
-            | "UprightTransformCount" => {
-                !matches!(value, "false" | "False" | "Off") && value.parse::<f64>() != Ok(0.)
-            }
-            _ => k.starts_with("Perspective") && value.parse::<f64>() != Ok(0.),
-        })
-    {
-        return None;
-    }
-    for k in edges {
-        fields.remove(k);
-    }
-    fields.remove("CropAngle");
-    Some(json!(v))
 }

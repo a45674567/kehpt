@@ -224,7 +224,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         }
         Ok(())
     };
-    let catalog = classic::load(&path, &redirects, &check_stop)?;
+    let mut catalog = classic::load(&path, &redirects, &check_stop)?;
     for folder in catalog.roots.values() {
         if folder.is_absolute() && folder.is_dir() {
             ensure!(
@@ -285,7 +285,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     };
     let mut stacks = BTreeSet::new();
     let mut checking = Scan::new("Checking originals", catalog.photos.len());
-    for (index, photo) in catalog.photos.iter().enumerate() {
+    for (index, photo) in catalog.photos.iter_mut().enumerate() {
         check_stop()?;
         checking.update(index, checked_bytes);
         let ext = photo::ext(&photo.path);
@@ -304,6 +304,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             continue;
         }
         let revision = stamp(&photo.path)?;
+        photo.develop(&catalog.adjustments);
         let fingerprint = digest(&photo.path)?;
         let location = imported.target(&out, photo, &fingerprint)?;
         let name = relative(&location)?;
@@ -352,6 +353,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         });
     }
     check_stop()?;
+    drop(catalog.adjustments);
     checking.update(checking.total, checked_bytes);
     let inventory = checkpoint::inventory(&planned, &extra, &meta)?;
     let issues = if opt.resume {

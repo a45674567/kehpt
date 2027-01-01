@@ -389,7 +389,7 @@ fn open(dir: &Path) -> Result<Value> {
         } else {
             let mut v = initial();
             if let Some(x) = presets::companion(p) {
-                presets::apply_xmp(&mut v, &x);
+                presets::apply_xmp(&mut v, &x, p);
             }
             json!({"versions":[v]})
         };

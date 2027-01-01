@@ -1276,11 +1276,14 @@ fn preview(d: &Path, row: &Value, args: &[&str]) -> image::RgbImage {
         .into_rgb8()
 }
 fn pixels(d: &Path, row: &Value, sub: &str, args: &[&str]) -> Vec<u8> {
+    project_pixels(d, "photos", row, sub, args)
+}
+fn project_pixels(d: &Path, folder: &str, row: &Value, sub: &str, args: &[&str]) -> Vec<u8> {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"))
         .current_dir(d)
         .env("HOME", d)
         .env("USERPROFILE", d)
-        .args(["project", sub, "photos"])
+        .args(["project", sub, folder])
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

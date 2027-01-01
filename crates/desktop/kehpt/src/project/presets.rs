@@ -1,4 +1,5 @@
 use super::*;
+use crop::adobe::{Frame, Source};
 use std::collections::{BTreeMap, BTreeSet};
 pub fn discover() -> Result<Value> {
     let base = home()?.parent().unwrap().to_owned();
@@ -61,10 +62,10 @@ pub fn companion(path: &Path) -> Option<PathBuf> {
 
 // Lightroom serialises settings as Lua tables. Read flat scalar assignments
 // only. Never load an interpreter or evaluate a template.
-fn translate(data: &str, allow_crop: bool) -> Result<Value> {
+fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<Value> {
     ensure!(data.len() <= 512 * 1024, "Adjustment data too large");
     if data.trim_start().starts_with('<') {
-        return crate::preset::parse_for(data, allow_crop);
+        return crate::preset::parse_for(data, frame);
     }
     let mut fields = BTreeMap::new();
     let mut curves = BTreeMap::new();
@@ -135,16 +136,22 @@ fn translate(data: &str, allow_crop: bool) -> Result<Value> {
             "Duplicate adjustment {key}"
         );
     }
-    crate::preset::translate(data, fields, curves, allow_crop)
+    crate::preset::translate(data, fields, curves, frame)
 }
-pub fn apply(v: &mut Value, data: &str, photo: bool) {
-    if data.trim().is_empty() {
+pub fn apply(v: &mut Value, data: &str, frame: Option<Frame<'_>>) {
+    if data.trim().is_empty() && frame.is_none() {
         return;
     }
-    let allow_crop =
-        photo && (v["orientation"].is_null() || v["orientation"] == "AB" || v["orientation"] == 1);
-    match translate(data, allow_crop) {
+    match translate(data, frame) {
         Ok(result) => {
+            if result["changes"] == json!({}) {
+                if result["skipped"].as_array().is_some_and(Vec::is_empty) {
+                    return;
+                }
+                v["status"] = json!("Untranslated");
+                v["skipped"] = result["skipped"].clone();
+                return;
+            }
             v["settings"] = result["changes"].clone();
             v["status"] = json!(if result["skipped"].as_array().is_none_or(Vec::is_empty) {
                 "Approximated"
@@ -159,7 +166,7 @@ pub fn apply(v: &mut Value, data: &str, photo: bool) {
         }
     }
 }
-pub fn apply_xmp(v: &mut Value, path: &Path) {
+pub fn apply_xmp(v: &mut Value, path: &Path, original: &Path) {
     if !path.metadata().is_ok_and(|m| m.len() <= 512 * 1024) {
         v["status"] = json!("Untranslated");
         return;
@@ -168,8 +175,8 @@ pub fn apply_xmp(v: &mut Value, path: &Path) {
         v["status"] = json!("Untranslated");
         return;
     };
-    if data.contains("camera-raw-settings") {
-        apply(v, &data, true);
+    if data.contains("camera-raw-settings") || data.contains("http://ns.adobe.com/tiff/1.0/") {
+        apply(v, &data, Some(Source::new(original).frame(&Value::Null)));
     }
     if let Ok(doc) = roxmltree::Document::parse(&data) {
         for n in doc.descendants().filter(|n| n.is_element()) {
@@ -270,7 +277,7 @@ pub fn library(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Value>> {
                 }
             }
             let mut v = json!({"name":name,"group":group});
-            apply(&mut v, &s, false);
+            apply(&mut v, &s, None);
             if v["settings"].is_object() {
                 out.push(v)
             } else {
@@ -295,7 +302,7 @@ pub fn install(dir: &Path, files: Vec<PathBuf>) -> Result<Value> {
         );
         ensure!(p.metadata()?.len() <= 512 * 1024, "Preset exceeds 512 KiB");
         let data = fs::read_to_string(&p)?;
-        translate(&data, false).with_context(|| format!("Cannot apply {}", p.display()))?;
+        translate(&data, None).with_context(|| format!("Cannot apply {}", p.display()))?;
         let h = hash(data.as_bytes());
         let target = dir
             .join(".kehpt/presets")

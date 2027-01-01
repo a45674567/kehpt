@@ -1,6 +1,7 @@
 //! Map global Camera Raw XMP controls to editable Kehpt settings. Do not
 //! interpret local masks, profiles or nested descriptions. Only individual
 //! project photos may import crop coordinates.
+use crate::project::crop::adobe::Frame;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -53,10 +54,10 @@ fn read_points(node: roxmltree::Node<'_, '_>) -> Result<Value> {
 }
 
 pub fn parse(xml: &str) -> Result<Value> {
-    parse_for(xml, false)
+    parse_for(xml, None)
 }
 
-pub(crate) fn parse_for(xml: &str, mut allow_crop: bool) -> Result<Value> {
+pub(crate) fn parse_for(xml: &str, mut frame: Option<Frame<'_>>) -> Result<Value> {
     ensure!(xml.len() <= LIMIT, "XMP exceeds 512 KiB");
     let doc = roxmltree::Document::parse_with_options(
         xml,
@@ -78,17 +79,14 @@ pub(crate) fn parse_for(xml: &str, mut allow_crop: bool) -> Result<Value> {
                 .any(|p| p.has_tag_name((RDF, "Description")))
     }) {
         const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
-        if node
-            .attribute((TIFF, "Orientation"))
-            .into_iter()
-            .chain(
+        if let Some(frame) = &mut frame {
+            for value in node.attribute((TIFF, "Orientation")).into_iter().chain(
                 node.children()
                     .filter(|c| c.has_tag_name((TIFF, "Orientation")))
                     .map(|c| c.text().unwrap_or_default()),
-            )
-            .any(|value| value.trim() != "1")
-        {
-            allow_crop = false;
+            ) {
+                frame.declare(value);
+            }
         }
         let attrs = node
             .attributes()
@@ -124,21 +122,20 @@ pub(crate) fn parse_for(xml: &str, mut allow_crop: bool) -> Result<Value> {
             }
         }
     }
-    translate(xml, fields, curves, allow_crop)
+    translate(xml, fields, curves, frame)
 }
 
 pub(crate) fn translate<'a>(
     xml: &str,
     mut fields: BTreeMap<&'a str, &'a str>,
     mut curves: BTreeMap<&'a str, Value>,
-    allow_crop: bool,
+    frame: Option<Frame<'_>>,
 ) -> Result<Value> {
-    let crop = if allow_crop {
-        crate::project::crop::import(&mut fields)
-    } else {
-        None
-    };
+    let framing = frame.map(|f| f.import(&mut fields)).unwrap_or_default();
     let mut skipped = BTreeSet::new();
+    if framing.unresolved {
+        skipped.insert("Orientation");
+    }
     let mut changes = json!({});
     if curves.contains_key("ToneCurvePV2012") && curves.remove("ToneCurve").is_some() {
         skipped.insert("ToneCurve");
@@ -232,7 +229,7 @@ pub(crate) fn translate<'a>(
         };
     }
     ensure!(
-        crop.is_some() || changes != json!({}),
+        frame.is_some() || changes != json!({}),
         "No supported global Camera Raw adjustments"
     );
     let mut settings = crate::edit::defaults();
@@ -240,7 +237,10 @@ pub(crate) fn translate<'a>(
         settings[k] = v.clone();
     }
     crate::edit::validate(&settings)?;
-    if let Some(v) = crop {
+    if let Some(v) = framing.rotation {
+        changes["rotation"] = v;
+    }
+    if let Some(v) = framing.edges {
         changes["crop"] = v;
     }
     Ok(

@@ -8,13 +8,33 @@ pub struct Photo {
     pub path: PathBuf,
     pub target: PathBuf,
     pub versions: Vec<Value>,
+    develop_keys: Vec<Option<i64>>,
 }
 pub struct Catalog {
     pub photos: Vec<Photo>,
+    pub adjustments: HashMap<i64, Value>,
     pub groups: Vec<Value>,
     pub roots: BTreeMap<i64, PathBuf>,
     pub snapshot: tempfile::TempDir,
     pub signature: String,
+}
+impl Photo {
+    // Wait until the drive is online and the original is being verified.
+    // Read metadata inside the same stamp checks as the source digest.
+    pub fn develop(&mut self, adjustments: &HashMap<i64, Value>) {
+        let header = crop::adobe::Source::new(&self.path);
+        for (v, key) in self.versions.iter_mut().zip(self.develop_keys.drain(..)) {
+            let frame = header.frame(&v["orientation"]);
+            match key {
+                Some(k) => match adjustments.get(&k).and_then(Value::as_str) {
+                    Some(data) => presets::apply(v, data, Some(frame)),
+                    None => v["status"] = json!("Untranslated"),
+                },
+                None if !v["orientation"].is_null() => presets::apply(v, "", Some(frame)),
+                None => (),
+            }
+        }
+    }
 }
 fn files(path: &Path) -> Result<Vec<(PathBuf, &'static str, String)>> {
     let suffix = |s: &str| {
@@ -241,7 +261,7 @@ pub fn load(
         }
         ids.insert(int(&r["id_local"]), r["text"].clone());
     }
-    let mut byfile = HashMap::<i64, Vec<Value>>::new();
+    let mut byfile = HashMap::<i64, Vec<(Value, Option<i64>)>>::new();
     check_stop()?;
     let versions = read(&db,"Adobe_images","id_local id_global rootFile rating pick colorLabels copyName masterImage captureTime developSettingsID orientation",true)?;
     let mut progress = Scan::new("Reading photo versions", versions.len());
@@ -283,17 +303,8 @@ pub fn load(
         let key = r["developSettingsID"]
             .as_i64()
             .or_else(|| edits.get(&id).copied());
-        if let Some(data) = key.and_then(|k| ids.get(&k)) {
-            if let Some(source) = data.as_str() {
-                presets::apply(&mut v, source, true)
-            } else {
-                v["status"] = json!("Untranslated")
-            }
-        } else if key.is_some() {
-            v["status"] = json!("Untranslated")
-        }
         let file = r["rootFile"].as_i64().context("Missing original file ID")?;
-        byfile.entry(file).or_default().push(v);
+        byfile.entry(file).or_default().push((v, key));
     }
     progress.update(progress.total, 0);
     check_stop()?;
@@ -308,7 +319,7 @@ pub fn load(
     for (index, r) in files.into_iter().enumerate() {
         check_stop()?;
         locating.update(index, 0);
-        let Some(mut versions) = byfile.remove(&int(&r["id_local"])) else {
+        let Some(mut pending) = byfile.remove(&int(&r["id_local"])) else {
             continue;
         };
         let (id, folder) = folders
@@ -340,11 +351,13 @@ pub fn load(
         let target = PathBuf::from(format!("Root-{id}"))
             .join(folder)
             .join(source.file_name().context("Invalid filename")?);
-        versions.sort_by_key(|v| v["name"] != "Original");
+        pending.sort_by_key(|(v, _)| v["name"] != "Original");
+        let (versions, develop_keys) = pending.into_iter().unzip();
         photos.push(Photo {
             path: source,
             target,
             versions,
+            develop_keys,
         });
     }
     locating.update(locating.total, 0);
@@ -352,6 +365,7 @@ pub fn load(
     photos.sort_by(|a, b| a.target.cmp(&b.target));
     Ok(Catalog {
         photos,
+        adjustments: ids,
         groups,
         roots,
         snapshot,

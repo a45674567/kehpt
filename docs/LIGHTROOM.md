@@ -131,7 +131,17 @@ Press **R** on an editable version or open **Develop → Crop** beside Profile. 
 
 Cropping leaves the original file intact. Kehpt applies masks, repairs and global effects to the full photo first, so a clone can use an area outside the crop. Framing follows the version through history, snapshots, previews, exports and proof review. Shared presets, Copy and Sync leave each destination’s framing alone. Check tight crops at **1:1** because Fit uses a reduced preview.
 
-Kehpt reads complete upright crop rectangles from Lightroom Classic develop text and Camera Raw XMP beside a photo. The four normalised edges must lie inside the picture and retain at least 1% of each dimension. Check the framing against a Lightroom export, especially for RAW files and images without orientation information. Rotated, mirrored or perspective-adjusted crops with recognised transform flags are skipped. Kehpt keeps other supported adjustments where possible.
+### Check imported framing
+
+Kehpt reads crop rectangles from Lightroom Classic and Camera Raw XMP beside a photo. On JPEG and TIFF files, it accounts for the camera orientation before applying Lightroom’s quarter turns and straightening. A virtual copy can have a different orientation from its master. When the XMP has no orientation, Kehpt follows the original file. A shared preset leaves framing alone.
+
+Compare a portrait, a landscape and a straightened photo with Lightroom exports. In **Library → Check imported edits**, look for skipped orientation or crop fields. Use **R** to set the frame yourself when the conversion would trim more of the photo than you chose.
+
+- All four edges must be present and the crop must retain at least 1% of each dimension. A tilted crop must fit inside Kehpt’s automatic border trim. Angles are rounded to 0.01° and limited to ±45°.
+- Mirroring, perspective corrections and conflicting orientation tags can prevent conversion. Kehpt keeps other supported adjustments where possible.
+- RAW files still use the simpler upright crop import. Check the active area and orientation against a reference export. Kehpt skips rotated RAW crops.
+
+The conversion follows the [LightCraft description of Lightroom crop coordinates](https://github.com/storytold/lightcraft/blob/main/crates/engine/src/crs.rs). The tests use synthetic catalogs, EXIF-tagged JPEGs and a tilted TIFF chart. Real Lightroom exports still need comparison.
 
 ## Inspect focus at 1:1
 
@@ -303,8 +313,8 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [upright crops](#crop-a-photo). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
-| Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, rotated crops, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, rotated RAW crops, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |
 | Earlier Kehpt shoots | Use the menu for classic AI culling, review, masks, older proof returns, film and database-based output. These still use the classic database and some open a browser. Existing database edits stay protected. Portable edits are separate and are exported from native Deliver. |

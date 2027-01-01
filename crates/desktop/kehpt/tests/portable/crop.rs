@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn classic_crops_stay_with_their_versions_and_skip_transformed_copies() {
+fn classic_crops_stay_with_their_versions_and_skip_out_of_frame_copies() {
     let t = tempfile::tempdir().unwrap();
     let d = t.path();
     seed(d);
@@ -39,7 +39,7 @@ fn classic_crops_stay_with_their_versions_and_skip_transformed_copies() {
 }
 
 #[test]
-fn xmp_crop_is_photo_specific_and_must_be_complete_upright_and_in_bounds() {
+fn xmp_crop_is_photo_specific_and_must_be_complete_unmirrored_and_in_bounds() {
     let t = tempfile::tempdir().unwrap();
     let d = t.path();
     seed(d);
@@ -53,7 +53,7 @@ fn xmp_crop_is_photo_specific_and_must_be_complete_upright_and_in_bounds() {
     assert_eq!(presets["presets"][0]["settings"], json!({"exposure":0.25}));
     for modified in [
         xml.replace("True", "False"),
-        xml.replace("Orientation=\"1\"", "Orientation=\"6\""),
+        xml.replace("Orientation=\"1\"", "Orientation=\"2\""),
         xml.replace("crs:CropLeft=\"0.25\"", ""),
         xml.replace("CropLeft=\"0.25\"", "CropLeft=\"-0.1\""),
         xml.replace(
@@ -268,4 +268,156 @@ fn straighten_sloped_horizon_without_empty_borders_and_match_export() {
         )
         .unwrap();
     assert_eq!(jpeg, fs::read(d.join("level.jpg")).unwrap());
+}
+
+// Insert a minimal little-endian EXIF IFD so the source pixels remain
+// identical for every camera orientation.
+fn tagged_jpeg(path: &Path, exif: u8) -> image::RgbImage {
+    image::RgbImage::from_fn(160, 96, |x, y| {
+        image::Rgb([x as u8, y as u8, (x + y) as u8])
+    })
+    .save(path)
+    .unwrap();
+    let bytes = fs::read(path).unwrap();
+    let mut tag =
+        b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    tag.extend([exif, 0, 0, 0, 0, 0, 0, 0]);
+    fs::write(path, [&bytes[..2], &tag[..], &bytes[2..]].concat()).unwrap();
+    image::load_from_memory(&bytes).unwrap().to_rgb8()
+}
+
+#[test]
+fn xmp_crop_follows_stored_pixels_across_all_camera_and_edit_turns() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    seed(d);
+    let path = d.join("photos/Day 1/a.JPG");
+    let xmp = path.with_extension("xmp");
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><rdf:Description crs:CropLeft="0.125" crs:CropTop="0.25" crs:CropRight="0.75" crs:CropBottom="1">ORIENT</rdf:Description></rdf:RDF>"#;
+    for camera in [1, 6, 3, 8] {
+        let source = tagged_jpeg(&path, camera);
+        let region = image::imageops::crop_imm(&source, 20, 24, 100, 72).to_image();
+        for target in [None, Some(1), Some(6), Some(3), Some(8)] {
+            let tag = target
+                .map(|o| format!("<tiff:Orientation>{o}</tiff:Orientation>"))
+                .unwrap_or_default();
+            fs::write(&xmp, xml.replace("ORIENT", &tag)).unwrap();
+            let row = open();
+            let expected = match target.unwrap_or(camera) {
+                1 => region.clone(),
+                6 => image::imageops::rotate90(&region),
+                3 => image::imageops::rotate180(&region),
+                8 => image::imageops::rotate270(&region),
+                _ => unreachable!(),
+            };
+            assert!(
+                frame(d, &row, &[]) == expected,
+                "camera={camera} target={target:?} {:?}",
+                row["settings"]
+            );
+        }
+    }
+    let conflicting = xml.replace(
+        "ORIENT",
+        "<tiff:Orientation>1</tiff:Orientation><tiff:Orientation>6</tiff:Orientation>",
+    );
+    fs::write(&xmp, conflicting).unwrap();
+    let row = open();
+    assert_eq!(row["settings"], json!({}));
+    assert!(row["skipped"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Orientation")));
+}
+
+#[test]
+fn classic_orientation_only_copy_and_turned_master_have_independent_framing() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    seed(d);
+    let path = d.join("photos/Day 1/a.JPG");
+    let stored = tagged_jpeg(&path, 6);
+    let before = fs::read(&path).unwrap();
+    Connection::open(d.join("work.lrcat")).unwrap().execute_batch("
+        ALTER TABLE Adobe_images ADD COLUMN orientation TEXT;
+        UPDATE Adobe_images SET orientation=CASE WHEN id_local=5 THEN 'BC' ELSE 'DA' END;
+        UPDATE Adobe_imageDevelopSettings SET text='s = { CropLeft=0.125,CropTop=0.25,CropRight=0.75,CropBottom=1 }';
+    ").unwrap();
+    let args = ["migrate", "work.lrcat", "New", "--root", "10=photos"];
+    let plan = invoke(d, &args, None, true);
+    let mut write = args.to_vec();
+    write.extend(["--write", "--expect", plan["plan"].as_str().unwrap()]);
+    invoke(d, &write, None, true);
+    let result = invoke(d, &["open", "New"], None, true);
+    let rows = result["photos"].as_array().unwrap();
+    let master = rows.iter().find(|x| x["name"] == "Original").unwrap();
+    let film = rows.iter().find(|x| x["name"] == "Film").unwrap();
+    assert_eq!(master["settings"], json!({"crop":[0.0,0.125,0.75,0.75]}));
+    assert_eq!(film["settings"], json!({"rotation":[2,0]}));
+    let render = |row| {
+        let bytes = project_pixels(d, "New", row, "detail", &[]);
+        bytes[12..].to_vec()
+    };
+    let region = image::imageops::crop_imm(&stored, 20, 24, 100, 72).to_image();
+    assert!(render(master) == image::imageops::rotate90(&region).into_raw());
+    assert!(render(film) == image::imageops::rotate270(&stored).into_raw());
+    assert_eq!(before, fs::read(path).unwrap());
+}
+
+#[test]
+fn adobe_diagonal_on_a_tilted_chart_matches_the_requested_region_after_a_turn() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    let folder = d.join("photos");
+    fs::create_dir(&folder).unwrap();
+    let path = folder.join("tilt.tif");
+    let side = path.with_extension("xmp");
+    let (sin, cos) = 8f64.to_radians().sin_cos();
+    // Draw a tilted two-tone chart with a feature at the crop centre.
+    // The desired crop is 300 x 180, centred off-axis at (335,180).
+    image::RgbImage::from_fn(600, 400, |x, y| {
+        let dx = f64::from(x) + 0.5 - 335.;
+        let dy = f64::from(y) + 0.5 - 180.;
+        let tone = if dx.hypot(dy) < 6. {
+            110
+        } else if dy * cos > dx * sin {
+            220
+        } else {
+            40
+        };
+        image::Rgb([tone; 3])
+    })
+    .save(&path)
+    .unwrap();
+    let source = fs::read(&path).unwrap();
+    let dx = 150. * cos - 90. * sin;
+    let dy = 150. * sin + 90. * cos;
+    let xml = format!(
+        r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><rdf:Description tiff:Orientation="6" crs:CropAngle="+8.0" crs:CropLeft="{}" crs:CropTop="{}" crs:CropRight="{}" crs:CropBottom="{}" crs:Exposure2012="0"/></rdf:RDF>"#,
+        (335. - dx) / 600.,
+        (180. - dy) / 400.,
+        (335. + dx) / 600.,
+        (180. + dy) / 400.
+    );
+    fs::write(&side, &xml).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    assert_eq!(row["settings"]["rotation"], json!([1, -800]));
+    let im = frame(d, &row, &[]);
+    assert!(im.width().abs_diff(180) <= 1 && im.height().abs_diff(300) <= 1);
+    let mid = im.width() / 2;
+    for y in 0..im.height() {
+        assert!(im[(mid - 8, y)][0] > 210 && im[(mid + 8, y)][0] < 50);
+    }
+    assert_eq!(im[(mid, im.height() / 2)][0], 110);
+    let presets = invoke(d, &["presets", "photos", "photos/tilt.xmp"], None, true);
+    assert_eq!(presets["presets"][0]["settings"], json!({"exposure":0.0}));
+    row["star"] = json!(5);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let saved = open();
+    assert_eq!(row["settings"], saved["settings"]);
+    assert!(im == frame(d, &saved, &[]));
+    assert_eq!(source, fs::read(path).unwrap());
+    assert_eq!(xml, fs::read_to_string(side).unwrap());
 }

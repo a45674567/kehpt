@@ -91,7 +91,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         } else {
             let mut v = initial();
             if let Some(x) = presets::companion(&path) {
-                presets::apply_xmp(&mut v, &x);
+                presets::apply_xmp(&mut v, &x, &path);
             }
             v
         };
