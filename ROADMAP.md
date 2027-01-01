@@ -4,7 +4,7 @@
 
 [Desktop RC 11](README.md#downloads) brings [folder projects and Lightroom Classic migration](docs/LIGHTROOM.md) into the native workspace. The priority before a stable release is to check migration fidelity, edit recovery and delivery on backed-up shoots across all three desktop platforms.
 
-[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [Field checks](#field-checks-after-rc-11) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
+[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [Rust dependencies · 13–16](#rust-dependency-roadmap) · [Field checks](#field-checks-after-rc-11) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
 
 ## Feature coverage
 
@@ -55,6 +55,19 @@ All seven phases have working tools. The last column describes the next test for
 Start with phase 8. Once the measurements and request format are stable, phases 9 and 10 can proceed in parallel. Phase 11 can benchmark search independently. Introduce resource limits in phase 8 and tune them under combined load in phase 12.
 
 [Performance targets](#performance-targets) · [Benchmark protocol](#benchmark-protocol) · [Engineering references](#engineering-references)
+
+## Rust dependency roadmap
+
+**Phases 13–16 are proposed experiments.** Use the [phase 8 traces](#phase-8-persistent-engine-and-profiling) to choose where Rust can save time or memory. Keep a working fallback for every format, camera and device until the replacement passes the same checks.
+
+| Phase | First experiment | Effort | Decision metric |
+| --- | --- | --- | --- |
+| [13 · Metadata](#phase-13-native-metadata-and-media-inspection) | Read common photo and video headers without starting a helper for each file. | Medium | Time to browse a drive, metadata agreement and fallback rate. |
+| [14 · Image processing](#phase-14-simd-image-processing-and-memory) | Fuse conversion and resize passes and reuse tile buffers. | Large | Time to sharp preview, bytes copied and peak memory. |
+| [15 · RAW](#phase-15-native-raw-decoding-and-gpu-demosaicing) | Decode one documented DNG layout and demosaic it on CPU and GPU. | Very large | Time to first edit, colour accuracy and full-resolution export time. |
+| [16 · AI](#phase-16-native-inference-and-hardware-kernels) | Compare one Rust inference path with the optimised phase 11 baseline. | Very large | Photos per second, missed keepers, search quality and peak device memory. |
+
+Start with the most expensive measured step. For example, if decoding accounts for 30% of elapsed time, a 10× faster decoder would speed up the whole job by about **1.37×** if everything else stayed the same. Report both numbers using the [benchmark protocol](#benchmark-protocol).
 
 ## Before a stable release
 
@@ -247,6 +260,45 @@ Reserve capacity for the active photo. Limit concurrent CPU work, GPU submission
 
 **Acceptance test.** Edit a 60 MP image while importing a second shoot, indexing an archive and exporting 1,000 JPEGs. Run for at least ten minutes. Record frame stalls, time to first reviewable photo, throughput for each job, memory pressure and thermal throttling. Interrupt and resume transfers, then verify originals, sidecars, manifests and export counts.
 
+### Phase 13. Native metadata and media inspection
+
+- [ ] Measure external process starts, bytes read and time per file in [desktop library scans](crates/desktop/kehpt/src/library/scan.rs) and [Studio indexing](services/studio/src/media/index.rs). Compare a Rust reader with batching existing helper calls.
+- [ ] Extend [Kehpt’s existing RAW metadata reader](crates/desktop/kehpt/src/photo/raw_exif.rs) for missing fields. Start with bounded EXIF, IPTC and XMP reads and common MP4 and MOV headers. Preserve time zones, orientation, timecode, frame-rate fractions and GPS opt-in.
+- [ ] Cache verified results by source identity and parser version. Invalidate changed files. Use FFprobe or ExifTool where needed and flag unavailable fields. Keep FFmpeg for decoding and frame-accurate export checks.
+
+**Acceptance test.** Scan 10,000 mixed files from local and removable storage, then rescan after changing one folder. Compare required fields against reference outputs. Include truncated files, variable-rate clips, disconnected drives and missing helpers. Verify that a cancelled scan preserves the previous catalogue and that disabling location indexing keeps coordinates out of the index.
+
+### Phase 14. SIMD image processing and memory
+
+- [ ] Use the [preview resize tests](CONTRIBUTING.md#local-checks) to profile JPEG decoding, orientation, colour conversion, resizing and thumbnail encoding separately. Start with [the current Rust resizer](crates/desktop/kehpt/src/photo/preview.rs) as the reference.
+- [ ] Compare scalar Rust, ARM NEON and x86 AVX2 for the most expensive loops. Detect CPU support at runtime. Fuse compatible passes, reuse scratch buffers and measure the cost of transferring pixels to the phase 9 renderer.
+- [ ] Track allocations and peak live buffers for a full export. A 60 MP image needs about 120 MB as a 16-bit sensor mosaic and 720 MB as floating-point RGB. Benchmark processing strips or tiles against materialising several full-frame intermediates.
+
+**Acceptance test.** Render landscape and portrait images at 24, 48 and 60 MP, including odd widths and small tiles. Compare every output pixel with the reference for lossless changes. Set tolerances before testing approximate filters and check highlights, transparent edges, seams and colour profiles. Repeat the phase 12 editing and export workload with SIMD disabled.
+
+### Phase 15. Native RAW decoding and GPU demosaicing
+
+- [ ] Build a small decoder interface alongside [LibRaw](crates/desktop/kehpt/src/photo.rs). Select by camera, sensor pattern, compression and bit depth. Begin with uncompressed, single-plane Bayer DNG. Route unsupported layouts and camera-specific corrections to LibRaw before rendering.
+- [ ] Keep the sensor mosaic compact through unpacking. Validate active area, black and white levels, orientation, white balance and colour matrices. Establish a CPU reference before prototyping GPU demosaicing with the phase 9 texture pipeline.
+- [ ] Add compressed formats one camera family at a time. Record supported modes, decoder version and fallback reason. Preserve existing projects’ rendering choices and allow an immediate return to the reference path.
+
+**Acceptance test.** Compare unpacked samples with known synthetic mosaics. Use the [RAW framing](docs/release-checklist.md#raw-framing) and [camera profile](docs/release-checklist.md#camera-profile-assessment) checks on public samples, then calibrated charts. Inspect fine detail, moiré, skin tones and clipped highlights at 1:1. Measure cold decode, first visible edit and final TIFF separately. Test unsupported compression, malformed inputs and GPU loss without modifying originals.
+
+### Phase 16. Native inference and hardware kernels
+
+- [ ] Start with one image embedding model. Hold weights, preprocessing, precision and batch size constant while comparing a Rust implementation with the [phase 11](#phase-11-ai-and-catalogue-search) ONNX Runtime path. Measure model startup, transfers and inference separately.
+- [ ] Profile preprocessing, layout conversions and normalisation before writing custom kernels. Test CPU and GPU paths across supported devices. Evaluate lower precision separately so its effect on speed and accuracy is clear.
+- [ ] Extend successful experiments to face analysis and transcription only after comparing MediaPipe and whisper.cpp on the same fixtures. Keep model caches versioned, respect People opt-in and fall back on unsupported operators or limited device memory.
+
+**Acceptance test.** Compare [keeper recall](docs/LIGHTROOM.md#compare-keep-rates), [retrieval relevance and speech errors](NATIVE.md#measure-library-search-and-speech), and face false matches on appropriate labelled data. Test cold startup and sustained batches alongside interactive editing. Reject a faster path if it exceeds the agreed quality limits or changes manual decisions.
+
+### When to replace a dependency
+
+1. Record a reproducible bottleneck and compare the existing implementation, an improved integration and the proposed Rust path. Include distribution size, licence obligations and maintenance cost.
+2. Keep SQLite as the authoritative catalogue while testing rebuildable Rust indexes. Keep rclone for provider access unless measurements isolate a local bottleneck. Evaluate video codec changes separately from faster media inspection.
+3. Introduce specialised modules behind existing interfaces. Extract a shared crate when two workflows need the same code. Keep an explicit fallback and verify upgrades and rollback on macOS, Windows and Linux before changing a default.
+4. Publish the results by workload and hardware. The [50× goal](#performance-targets) applies to specific measured operations. A successful experiment can also justify retaining an existing dependency.
+
 ### Benchmark protocol
 
 1. **Pin the comparison.** Record both commit IDs, release settings, fixture and model versions, OS, CPU, GPU, driver, RAM, storage, display resolution and refresh rate. Include a low-memory laptop, an Apple silicon Mac, a Windows workstation and a Linux machine. Include a CPU-only run.
@@ -262,5 +314,8 @@ Reserve capacity for the active photo. Limit concurrent CPU work, GPU submission
 | Imaging | [libvips](https://github.com/libvips/libvips) for demand-driven tiles, [darktable](https://github.com/darktable-org/darktable) and [RawTherapee](https://github.com/RawTherapee/RawTherapee) for RAW pipeline design. |
 | Rendering and memory | [wgpu](https://github.com/gfx-rs/wgpu), [fast_image_resize](https://github.com/Cykooz/fast_image_resize) and [mimalloc](https://github.com/microsoft/mimalloc) for measured GPU, SIMD and allocation experiments. |
 | Inference and retrieval | [Candle](https://github.com/huggingface/candle) and [Burn](https://github.com/tracel-ai/burn) for Rust inference, [USearch](https://github.com/unum-cloud/usearch) and [Qdrant](https://github.com/qdrant/qdrant) for vector indexing. |
+| RAW decoding and editing | [dnglab](https://github.com/dnglab/dnglab) and [rawloader](https://github.com/pedrocr/rawloader) for camera formats, [RapidRAW](https://github.com/CyberTimon/RapidRAW) for editor architecture. |
+| Image and media processing | [zune-image](https://github.com/etemesi254/zune-image) for image codecs, [Symphonia](https://github.com/pdeljanov/Symphonia) for audio and container parsing, [rav1e](https://github.com/xiph/rav1e) for AV1 encoding. |
+| Compute and indexing | [CubeCL](https://github.com/tracel-ai/cubecl) for portable compute kernels and [Tantivy](https://github.com/quickwit-oss/tantivy) for text search. |
 
 Treat these projects as research references. Review [licences and redistribution terms](LICENSES-THIRD-PARTY.md#photography-workflow-references) before importing code, models or runtimes. For projects with incompatible licences, implement the workflow independently in Rust.
