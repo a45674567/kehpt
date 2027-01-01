@@ -2123,11 +2123,14 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
     let pkg = fixture(t);
-    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42"/></r:RDF>"#;
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"/></r:RDF>"#;
     fs::write(t.join("detail.xmp"), xml).unwrap();
     let preset = pkg.run(&["inspect-preset", "detail.xmp"]);
     assert_eq!(preset["skipped"], json!([]));
-    assert_eq!(preset["changes"], json!({"texture":-65,"clarity":42}));
+    assert_eq!(
+        preset["changes"],
+        json!({"texture":-65,"clarity":42,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4})
+    );
     pkg.run(&["cull", "shoot", "--no-export"]);
     let server = pkg.start(&["review", "shoot"]);
     let html = String::from_utf8(server.get("/edit/1")).unwrap();
@@ -2138,8 +2141,15 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         assert_eq!(frame["defaults"][key], 0);
         frame["settings"][key] = preset["changes"][key].clone();
     }
+    let presence = server.post("/edit/1/download", &frame);
+    assert!(presence != plain);
+    assert!(html.contains(r#"id="sharpen_radius" type="range" min="0.5" max="3" step="0.1""#));
+    assert!(html.contains(r#"id="sharpen" type="range" min="0" max="150""#));
+    for key in kehpt_render::sharpen::KEYS {
+        frame["settings"][key] = preset["changes"][key].clone();
+    }
     let enhanced = server.post("/edit/1/download", &frame);
-    assert!(enhanced != plain);
+    assert!(enhanced != presence);
     server.post("/edit/1/save", &frame);
     assert_eq!(server.state()["settings"], frame["settings"]);
     pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
@@ -2152,6 +2162,14 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         "-65",
         "--clarity",
         "42",
+        "--sharpen",
+        "117",
+        "--sharpen-radius",
+        "1.7",
+        "--sharpen-detail",
+        "70",
+        "--sharpen-masking",
+        "4",
     ]);
     for name in ["proof", "preset", "manual"] {
         assert!(

@@ -254,7 +254,7 @@ input[type=range]:disabled{cursor:default}
 {% for key in keys %}
 <label>
 <span class="row">{{ controls[key][0] }}<output for="{{ key }}"></output></span>
-<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="{{ controls[key][3] if session_tools and controls[key]|length > 3 else 100 }}" step="1">
+<input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="{{ controls[key][3] if session_tools and controls[key]|length > 3 else 100 }}" step="{{ controls[key][4] if session_tools and controls[key]|length > 4 else 1 }}">
 </label>
 {% endfor %}
 </details>

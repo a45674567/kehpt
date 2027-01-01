@@ -173,6 +173,15 @@ impl Room {
             ),
             ("Colour grading", &[][..]),
             (
+                "Sharpening",
+                &[
+                    ("sharpen", "Amount", 0., 150.),
+                    ("sharpen_radius", "Radius (px)", 0.5, 3.),
+                    ("sharpen_detail", "Detail", 0., 100.),
+                    ("sharpen_masking", "Masking", 0., 100.),
+                ][..],
+            ),
+            (
                 "Effects",
                 &[
                     ("vignette", "Vignette", -100., 100.),
@@ -198,6 +207,21 @@ impl Room {
             fold(ui, title, false, |ui| {
                 if title == "Colour" {
                     self.balance_panel(ui, &mut settings);
+                }
+                if title == "Sharpening" {
+                    let label = if self.detail.enabled {
+                        "Return to Fit"
+                    } else {
+                        "Inspect at 1:1"
+                    };
+                    if ui
+                        .button(label)
+                        .on_hover_text("Toggle actual pixels (Z)")
+                        .clicked()
+                    {
+                        self.toggle_actual_pixels();
+                    }
+                    ui.add_space(4.);
                 }
                 for &(key, name, low, high) in controls {
                     self.adjustment(ui, &mut settings, key, name, low, high);
@@ -239,7 +263,13 @@ impl Room {
         let (low, high) = range.into_inner();
         let prior = settings[key].as_f64().unwrap_or(default);
         let mut value = prior;
-        let step = if high <= 4. { 0.01 } else { 1. };
+        let (step, precision) = if key == "sharpen_radius" {
+            (0.1, 1)
+        } else if high <= 4. {
+            (0.01, 2)
+        } else {
+            (1., 0)
+        };
         let mut changed = false;
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.;
@@ -254,6 +284,10 @@ impl Room {
                     .on_hover_text(match key {
                         "texture" => "Soften or enhance fine detail. Check at 1:1. Double-click to reset.",
                         "clarity" => "Soften or strengthen contrast across larger shapes. Double-click to reset.",
+                        "sharpen" => "Strengthen edges. Zero turns sharpening off without resetting the other controls.",
+                        "sharpen_radius" => "Use a small radius for fine detail and a larger one for broader edges.",
+                        "sharpen_detail" => "Bring out fine texture. High values can also emphasise noise.",
+                        "sharpen_masking" => "Raise to protect smooth areas such as skin and sky.",
                         _ => "Double-click to reset",
                     });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -265,9 +299,8 @@ impl Room {
                             .speed(step)
                             .range(low..=high)
                             .clamp_existing_to_range(false)
-                            .fixed_decimals(if step < 1. { 2 } else { 0 })
+                            .fixed_decimals(precision)
                             .custom_formatter(move |n, _| {
-                                let precision = if step < 1. { 2 } else { 0 };
                                 if n > 0. && low < 0. {
                                     format!("+{n:.precision$}")
                                 } else {
@@ -337,7 +370,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()
@@ -357,6 +390,13 @@ mod tests {
                     let output = ctx.run(input, |ctx| {
                         egui::CentralPanel::default().show(ctx, |ui| {
                             let available = ui.available_width();
+                            let id = ui.make_persistent_id(("develop", "Sharpening"));
+                            let mut fold =
+                                egui::collapsing_header::CollapsingState::load_with_default_open(
+                                    ctx, id, true,
+                                );
+                            fold.set_open(true);
+                            fold.store(ctx);
                             room.adjustments(ui);
                             let used = ui.min_rect().width();
                             assert!(used <= available + 1., "Used {used} of {available}");

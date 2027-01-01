@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 13] = [
+const GROUPS: [&str; 14] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -17,6 +17,7 @@ const GROUPS: [&str; 13] = [
     "B&W mix",
     "Presence",
     "Colour grading",
+    "Sharpening",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -32,6 +33,7 @@ fn group(key: &str) -> Option<usize> {
         "linear" => 3,
         "saturation" | "vibrance" => 4,
         "texture" | "clarity" => 11,
+        _ if kehpt_render::sharpen::KEYS.contains(&key) => 13,
         _ if kehpt_render::grading::controls().any(|field| field.key == key) => 12,
         "point_curves" => 6,
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => 7,
@@ -559,7 +561,7 @@ mod tests {
         let source = SourceEdit::capture(
             0,
             &json!({"settings":{
-                "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
+                "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
                 "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
@@ -581,6 +583,15 @@ mod tests {
                 presence_only
             ),
             json!({"texture":32,"contrast":1.5,"grain":9})
+        );
+        let mut sharpen_only = [false; GROUPS.len()];
+        sharpen_only[13] = true;
+        assert_eq!(
+            source.apply(
+                &json!({"sharpen_detail":41,"sharpen_masking":70,"texture":18,"clarity":-5}),
+                sharpen_only
+            ),
+            json!({"sharpen":82,"sharpen_radius":1.4,"texture":18,"clarity":-5})
         );
         let mut grade_only = [false; GROUPS.len()];
         grade_only[12] = true;
@@ -604,7 +615,7 @@ mod tests {
         assert_eq!(
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
-            "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
+            "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
             "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));

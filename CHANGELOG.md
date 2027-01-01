@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Sharpen edges at 1:1](docs/LIGHTROOM.md#sharpen-edges) in Develop with Amount, Radius, Detail and Masking. Bring in Lightroom sharpening settings, sync them across picks and check the result before delivery. Existing edits keep sharpening off until you enable it or import new settings.
+
 - [Review a moved shoot or Library drive](NATIVE.md#move-a-shoot-or-reconnect-a-drive) before reconnecting. Check progress, stop between files and see both locations. Kehpt asks for another check if the move changes after review.
 
 - [Search a small album](docs/studio.md#measure-exact-semantic-search) using its membership index. Kehpt can now find similar photos in that album without scanning the full library’s photo vectors.

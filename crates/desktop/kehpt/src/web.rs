@@ -580,6 +580,10 @@ pub fn review(
                     for (k, name, low, default) in edit::CONTROLS {
                         controls[k] = json!([name, low, default])
                     }
+                    controls["sharpen"] = json!(["Amount", 0, 0, 150]);
+                    controls["sharpen_radius"] = json!(["Radius (px)", 0.5, 1, 3, 0.1]);
+                    controls["sharpen_detail"] = json!(["Detail", 0, 25]);
+                    controls["sharpen_masking"] = json!(["Masking", 0, 0]);
                     controls["texture"] = json!(["Texture", -100, 0]);
                     controls["clarity"] = json!(["Clarity", -100, 0]);
                     controls["whites"] = json!(["Whites", -100, 0]);
@@ -632,6 +636,7 @@ pub fn review(
                             ]
                         ],
                         ["Presence", ["texture", "clarity"]],
+                        ["Sharpening", kehpt_render::sharpen::KEYS],
                         ["Colour grading", grading],
                         [
                             "Vignette",

@@ -252,6 +252,21 @@ Kehpt reads global `Texture`, `Clarity2012` and legacy `Clarity` values from Lig
 
 Kehpt uses its own local contrast filter on rendered RGB pixels. The effect depends on image resolution, so Fit can differ from a full-size export. Check the result against a Lightroom reference before applying a preset across a shoot.
 
+## Sharpen edges
+
+Open **Develop → Sharpening** and choose **Inspect at 1:1**. Drag to an edge you want crisp, such as an eyelash. Check a second area with little texture, such as sky. Wait for **Updating detail** to clear after each change.
+
+| Control | What to look for |
+| --- | --- |
+| Amount (0–150) | Start around 40. Reduce it if bright or dark outlines appear. Zero turns sharpening off and remembers the other sliders. |
+| Radius (0.5–3.0 px) | Start at 1.0. Try a smaller radius for fine feathers and a larger one for broader edges. |
+| Detail (0–100) | Raise it for fine texture. Lower it if noise becomes distracting. |
+| Masking (0–100) | Raise it to protect smooth areas while retaining stronger edges. This control uses local contrast across the image and creates no saved mask. |
+
+Double-click a label to reset that slider. Choose **Return to Fit** or press **Z** to see the whole photo. The Fit preview uses fewer pixels, so use 1:1 to judge the full-size export. In [Sync](#sync-develop-settings), **Sharpening** copies all four values together. **Presence** controls Texture and Clarity separately.
+
+Kehpt reads global `Sharpness`, `SharpenRadius`, `SharpenDetail` and `SharpenEdgeMasking` values from Lightroom Classic, Camera Raw XMP and legacy presets. Reapply a preset or [review a catalog refresh](#changes-after-the-move) for existing versions. A partial preset changes only the fields it contains. Kehpt sharpens luminance after Presence and before grain. Compare with a Lightroom export because edge contrast and masking can differ between renderers.
+
 ## Grade shadows, midtones and highlights
 
 In **Develop → Colour grading**, choose **Shadows**, **Midtones**, **Highlights** or **Global**. A dot marks a wheel with stored adjustments. Try a blue shadow at 225° and a warm highlight at 30°, starting with saturation around 15 on each.
@@ -514,7 +529,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [sharpening](#sharpen-edges), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |

@@ -146,11 +146,7 @@ impl Room {
             self.local.toggle_overlay();
         }
         if consume(Key::Z) {
-            if self.view != View::Compare {
-                self.view = View::Loupe;
-            }
-            self.zoom = 1.;
-            self.detail.toggle(None);
+            self.toggle_actual_pixels();
         }
         if consume(Key::D) {
             self.select_module(Module::Develop)

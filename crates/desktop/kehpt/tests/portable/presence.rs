@@ -9,14 +9,14 @@ fn classic_preserves_presence_on_masters_copies_and_legacy_presets() {
         .unwrap()
         .execute_batch(
             "
-        UPDATE Adobe_imageDevelopSettings SET text='s = { Texture=10, Clarity2012=-36 }';
-        INSERT INTO Adobe_imageDevelopSettings VALUES(21,6,'s = { Texture=-17, Clarity=55 }');
+        UPDATE Adobe_imageDevelopSettings SET text='s = { Texture=10, Clarity2012=-36, Sharpness=82, SharpenRadius=1.3 }';
+        INSERT INTO Adobe_imageDevelopSettings VALUES(21,6,'s = { Texture=-17, Clarity=55, Sharpness=0 }');
     ",
         )
         .unwrap();
     fs::write(
         d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate"),
-        "s = { title = 'Sun', value = { settings = { Clarity=-24, Texture=0, }, }, }",
+        "s = { title = 'Sun', value = { settings = { Clarity=-24, Texture=0, SharpenDetail=34, SharpenEdgeMasking=60, }, }, }",
     )
     .unwrap();
     let catalog = fs::read(d.join("work.lrcat")).unwrap();
@@ -37,11 +37,17 @@ fn classic_preserves_presence_on_masters_copies_and_legacy_presets() {
     let rows = project["photos"].as_array().unwrap();
     let master = rows.iter().find(|v| v["name"] == "Original").unwrap();
     let copy = rows.iter().find(|v| v["name"] == "Film").unwrap();
-    assert_eq!(master["settings"], json!({"texture":10,"clarity":-36}));
-    assert_eq!(copy["settings"], json!({"texture":-17,"clarity":55}));
+    assert_eq!(
+        master["settings"],
+        json!({"texture":10,"clarity":-36,"sharpen":82,"sharpen_radius":1.3})
+    );
+    assert_eq!(
+        copy["settings"],
+        json!({"texture":-17,"clarity":55,"sharpen":0})
+    );
     assert_eq!(
         project["presets"][0]["settings"],
-        json!({"clarity":-24,"texture":0})
+        json!({"clarity":-24,"texture":0,"sharpen_detail":34,"sharpen_masking":60})
     );
     assert_eq!(fs::read(d.join("work.lrcat")).unwrap(), catalog);
 }
@@ -59,11 +65,14 @@ fn presence_survives_reopening_and_native_detail_matches_export_and_proof_review
     .save(&path)
     .unwrap();
     let before = fs::read(&path).unwrap();
-    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-80" c:Clarity2012="+64"/></r:RDF>"#;
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-80" c:Clarity2012="+64" c:Sharpness="89" c:SharpenRadius="1.2" c:SharpenDetail="57" c:SharpenEdgeMasking="18"/></r:RDF>"#;
     fs::write(path.with_extension("xmp"), xml).unwrap();
     let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
     let mut row = open();
-    assert_eq!(row["settings"], json!({"texture":-80,"clarity":64}));
+    assert_eq!(
+        row["settings"],
+        json!({"texture":-80,"clarity":64,"sharpen":89,"sharpen_radius":1.2,"sharpen_detail":57,"sharpen_masking":18})
+    );
     row["settings"]["look"] = json!("mono");
     invoke(d, &["save", "photos"], Some(&row), true);
     let mut saved = open();
@@ -88,8 +97,9 @@ fn presence_survives_reopening_and_native_detail_matches_export_and_proof_review
     .unwrap();
     let review = ["deliver", "photos", "Final", "--favourites", "return.json"];
     assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
-    for key in ["texture", "clarity"] {
-        for invalid in [json!(-101), json!(101), json!(17.25), json!("10")] {
+    for key in ["texture", "clarity", "sharpen"] {
+        let max = if key == "sharpen" { 150 } else { 100 };
+        for invalid in [json!(-101), json!(max + 1), json!(17.25), json!("10")] {
             let mut bad = saved.clone();
             bad["settings"][key] = invalid;
             invoke(d, &["save", "photos"], Some(&bad), false);

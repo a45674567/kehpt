@@ -2,6 +2,7 @@ mod endpoints;
 mod grading;
 mod recipe;
 pub mod scopes;
+mod sharpening;
 pub mod snapshots;
 use crate::{
     faces,
@@ -71,6 +72,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
         grading::proof(values);
+        sharpening::omit(values, true);
         for key in ["texture", "clarity"] {
             if values.get(key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(key);
@@ -88,6 +90,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
         grading::omit_defaults(object);
+        sharpening::omit(object, false);
         for (key, default) in SPLITS
             .into_iter()
             .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
@@ -111,6 +114,7 @@ pub fn defaults() -> Value {
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
     }
+    sharpening::defaults(&mut v);
     for control in kehpt_render::grading::controls() {
         v[control.key] = json!(control.default);
     }
@@ -148,6 +152,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .remove("point_curves");
     let mut optional = serde_json::Map::new();
     grading::validate(&mut v, &mut optional)?;
+    sharpening::validate(&mut v, &mut optional)?;
     for key in optional_keys() {
         let value = v.as_object_mut().unwrap().remove(&key).unwrap_or(json!(0));
         ensure!(
@@ -387,6 +392,14 @@ pub fn render(
         number(&v["texture"]) as f32,
         number(&v["clarity"]) as f32,
     );
+    kehpt_render::sharpen::apply(
+        im.as_mut(),
+        width,
+        number(&v["sharpen"]) as f32,
+        number(&v["sharpen_radius"]),
+        number(&v["sharpen_detail"]) as f32,
+        number(&v["sharpen_masking"]) as f32,
+    );
     let count = if number(&v["soften"]) > 0. {
         soften_faces(im, number(&v["soften"]))
     } else {
@@ -484,6 +497,18 @@ pub struct Controls {
     /// Adjust broader local contrast (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub clarity: i32,
+    /// Sharpen fine edges (0 to 150)
+    #[arg(long, default_value_t = 0)]
+    pub sharpen: i32,
+    /// Sharpening radius in pixels (0.5 to 3.0)
+    #[arg(long, default_value_t = 1.)]
+    pub sharpen_radius: f64,
+    /// High-frequency detail (0 to 100)
+    #[arg(long, default_value_t = 25)]
+    pub sharpen_detail: i32,
+    /// Protect smooth areas from sharpening (0 to 100)
+    #[arg(long, default_value_t = 0)]
+    pub sharpen_masking: i32,
     #[command(flatten, next_help_heading = "B&W mix with --look mono (−100 to 100)")]
     #[serde(flatten)]
     pub monochrome: MonoControls,

@@ -477,6 +477,14 @@ impl Room {
                 || !self.local.drawing(self.active))
     }
 
+    pub(super) fn toggle_actual_pixels(&mut self) {
+        if self.view != View::Compare {
+            self.view = View::Loupe;
+        }
+        self.zoom = 1.;
+        self.detail.toggle(None);
+    }
+
     pub(super) fn toggle_peaking(&mut self) {
         if !self.can_peak() {
             return;

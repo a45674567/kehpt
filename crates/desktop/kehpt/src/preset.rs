@@ -241,6 +241,10 @@ pub(crate) fn translate<'a>(
                 "ColorGradeGlobalLum" => "grade_global_lum",
                 "SplitToningBalance" => "grade_balance",
                 "ColorGradeBlending" => "grade_blending",
+                "Sharpness" => "sharpen",
+                "SharpenRadius" => "sharpen_radius",
+                "SharpenDetail" => "sharpen_detail",
+                "SharpenEdgeMasking" => "sharpen_masking",
                 "Texture" => "texture",
                 "Clarity" | "Clarity2012" => "clarity",
                 "ToneCurve"
@@ -290,7 +294,9 @@ pub(crate) fn translate<'a>(
             .parse::<f64>()
             .with_context(|| format!("Invalid {key}"))?;
         ensure!(number.is_finite(), "Invalid {key}");
-        if setting.starts_with("grade_") {
+        if setting.starts_with("grade_")
+            || matches!(setting, "sharpen" | "sharpen_detail" | "sharpen_masking")
+        {
             ensure!(number.fract() == 0., "Invalid {key}");
         }
         if bw.is_some() || matches!(setting, "texture" | "clarity") {
@@ -300,6 +306,7 @@ pub(crate) fn translate<'a>(
             );
         }
         changes[setting] = match setting {
+            "sharpen_radius" => json!(number),
             "exposure" => json!((number * 100.).round() / 100.),
             "contrast" | "saturation" => json!((100. + number.round()) / 100.),
             _ => json!(number.round() as i64),
@@ -457,5 +464,27 @@ fn legacy_split_tones_and_partial_grades_remain_distinct() {
         ("40", "NaN"),
     ] {
         assert!(parse(&xml.replace(key, invalid)).is_err());
+    }
+}
+
+#[test]
+fn sharpening_preserves_partial_presets_and_ignores_mask_values() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:SharpenRadius="+1.2" c:Sharpness="150"><c:SharpenDetail>35</c:SharpenDetail>
+        <c:Mask><r:Description c:SharpenEdgeMasking="85" c:Sharpness="0"/></c:Mask>
+        </r:Description></r:RDF>"#
+    );
+    let result = parse(&xml).unwrap();
+    assert_eq!(
+        result["changes"],
+        json!({"sharpen":150,"sharpen_radius":1.2,"sharpen_detail":35})
+    );
+    assert_eq!(result["skipped"], json!(["Mask"]));
+    for bad in ["NaN", "0.4", "3.1", "1.29"] {
+        assert!(parse(&xml.replace("+1.2", bad)).is_err());
+    }
+    for bad in ["-1", "151", "30.5"] {
+        assert!(parse(&xml.replace("150", bad)).is_err());
     }
 }
