@@ -4,6 +4,68 @@
 
 [Desktop RC 11](README.md#downloads) brings [folder projects and Lightroom Classic migration](docs/LIGHTROOM.md) into the native workspace. The priority before a stable release is to check migration fidelity, edit recovery and delivery on backed-up shoots across all three desktop platforms.
 
+[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [Field checks](#field-checks-after-rc-11) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
+
+## Feature coverage
+
+**35 of 46 tracked capabilities** have shipped or reached a release candidate. Ten are partially implemented. Support for R3D and BRAW video depends on the terms of the vendors’ software licences.
+
+```text
+Shipped             9  █████████
+Release candidate  26  ██████████████████████████
+Partial            10  ██████████
+At risk             1  █
+```
+
+| RC 11 comparison | Shipped | Candidate | Partial | At risk | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Aftershoot](docs/feature-coverage.md#3a-aftershoot-parity) | 8 | 7 | 9 | 0 | 24 |
+| [Diem](docs/feature-coverage.md#3b-diem-parity) | 1 | 19 | 1 | 1 | 22 |
+
+Each block represents one row in the [feature map](docs/feature-coverage.md#3-parity-map). A candidate feature still needs field testing. The count gives each feature equal weight, regardless of the work left.
+
+## Seven-phase photography roadmap
+
+All seven phases have working tools. The last column describes the next test for each phase. For setup and optional model requirements, see [Studio and Library](docs/studio.md).
+
+| Phase | What you can do | Next field test |
+| --- | --- | --- |
+| **1 · Import** | [Select frames](docs/studio.md#desktop-selection-in-rc-10) on a progressive contact sheet, watch background jobs and resume a verified copy. | Interrupt a [RAW + JPEG transfer](NATIVE.md#keep-raw-and-jpeg-together-during-import) on a slow card. Check both files after resuming. |
+| **2 · Search** | [Combine a photo and text](docs/studio.md#search-by-example-and-description), check model availability and save queries against a compact FP16 index. | Measure first-query time, memory and relevance on large offline catalogues. |
+| **3 · Review** | [Compare similar photos](docs/studio.md#review-similar-photos-and-faces), confirm faces and review keyword suggestions. Exact matches stay visible when you dismiss similar pairs. | Measure false matches on consented portraits and [missed keepers](docs/LIGHTROOM.md#check-saved-picks) on independently rated shoots. |
+| **4 · RAW** | Sample a neutral point, inspect detail at 1:1 and [export 16-bit or floating-point TIFFs](docs/LIGHTROOM.md#save-a-working-tiff). | Compare [linear colour tests](docs/LIGHTROOM.md#linear-colour-checks-on-linux) with calibrated camera charts and measure full-resolution preview latency. |
+| **5 · Enhancement** | Denoise with SwinIR or enlarge with Real-ESRGAN. Blend the result with the original or a Lanczos enlargement in linear light. | Inspect prints for lost detail and artefacts, then time a full shoot. |
+| **6 · Merging** | [Inspect alignment](docs/studio.md#inspect-alignment-before-export) before exposure fusion, HDR or focus stacking. Compensate for small changes in framing as focus shifts. | Check for ghosting, parallax and focus breathing on handheld brackets and real lenses. |
+| **7 · Panorama and GPU** | Stitch horizontal or vertical sweeps and apply white balance on the CPU or GPU. | Compare physical Metal, Vulkan and DirectX devices with CPU output. Check wide-angle seams and fallback when a GPU is unavailable. |
+
+[RC 6 introduced the first tools](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md). [RC 7 expanded them](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/docs/studio.md). See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
+
+## Performance roadmap
+
+**Phases 8–12 are planned.** The goal is to keep the next photo, brush stroke or slider adjustment responsive during imports, AI analysis and exports. The [feature count](#feature-coverage) tracks functionality separately.
+
+| Phase | First deliverable | Evidence to collect |
+| --- | --- | --- |
+| [8 · Persistent engine](#phase-8-persistent-engine-and-profiling) | Reuse one Rust preview worker and its decoded image during a Develop session. | Process launches, RAW decodes, bytes copied and time to visible edit. |
+| [9 · GPU editing](#phase-9-interactive-gpu-editing) | Adjust exposure and white balance on a texture that stays on the GPU. | Frame times, transfers and colour differences against the CPU renderer. |
+| [10 · Predictive loading](#phase-10-predictive-loading-and-memory) | Prepare the next visible photos and render only the detail needed at the current zoom. | Time to sharp detail, cache hits, wasted reads and peak memory. |
+| [11 · AI and search](#phase-11-ai-and-catalogue-search) | Reuse model sessions, batch analysis and test indexed search over a million photos. | Photos per second, missed keepers, search latency and recall. |
+| [12 · Heavy workloads](#phase-12-scheduling-and-regression-tests) | Keep editing responsive while other jobs share the CPU, GPU and drives. | Frame stalls, completed work, power use and recovery after interruption. |
+
+Start with phase 8. Once the measurements and request format are stable, phases 9 and 10 can proceed in parallel. Phase 11 can benchmark search independently. Introduce resource limits in phase 8 and tune them under combined load in phase 12.
+
+[Performance targets](#performance-targets) · [Benchmark protocol](#benchmark-protocol) · [Engineering references](#engineering-references)
+
+## Before a stable release
+
+- [ ] **Protect originals.** Interrupt a transfer, move a project and restore a backup. Verify the original files, sidecars, ratings and edit versions at each step.
+- [ ] **Check the Lightroom handover.** Compare imported settings, framing and preset output with reference exports across catalog generations.
+- [ ] **Review a complete shoot.** Measure missed picks, review time, RAW colour and detail. Match returned favourites to the right versions after a folder move.
+- [ ] **Check distribution.** Test clean installs, upgrades and rollback on macOS, Windows and Linux. Track Apple notarisation and Windows publisher signing in the [release checks](docs/release-checklist.md).
+
+<details>
+<summary>Explore the native workspace by stage, including supported edits and recovery tools</summary>
+
 | Stage | Available in RC 11 | Before a stable release |
 | --- | --- | --- |
 | Lightroom Classic migration | Catalog discovery, preview, [reconnecting moved catalogs](docs/LIGHTROOM.md#locate-a-moved-lightroom-catalog), drive mapping, verified copy, [resume with drive checks and an edit preview](docs/LIGHTROOM.md#resume-a-lightroom-copy), [searchable project presets](docs/LIGHTROOM.md#find-a-lightroom-preset), [stack browsing in catalog order](docs/LIGHTROOM.md#browse-lightroom-stacks), [preset compatibility review before and after copying](docs/LIGHTROOM.md#review-preset-compatibility), [partial edit recovery and review by setting](docs/LIGHTROOM.md#check-imported-edits), [refresh preview with new originals, version updates and conflicts](docs/LIGHTROOM.md#changes-after-the-move) and [offline search and remapping for missing originals](docs/LIGHTROOM.md#review-missing-originals) | Test multiple real catalog generations, physical drive removal during writes and large libraries on macOS, Windows and Linux. Measure the extra read time for content checks. Check the report against Lightroom metadata and reference renders. |
@@ -11,7 +73,7 @@
 | Library and Cull | [Capture time, filename and rating sorts](docs/LIGHTROOM.md#sort-photos), [clock alignment by reference photo or offset](docs/LIGHTROOM.md#align-camera-clocks), [two-pair clock drift correction](docs/LIGHTROOM.md#correct-clock-drift), [portable clock corrections](docs/LIGHTROOM.md#save-and-restore-clock-alignment), [preview memory budgets](docs/LIGHTROOM.md#choose-preview-settings), [automatic recovery of damaged project thumbnails](docs/release-checklist.md#raw-preview-recovery), shared selection, filmstrip, [metadata search, keyboard grid navigation and decision undo](docs/LIGHTROOM.md#work-through-a-shoot), [combined rating, flag and colour filters](docs/LIGHTROOM.md#filter-by-rating-flag-and-colour-label), loupe, [linked 1:1 comparison with focus peaking](docs/LIGHTROOM.md#inspect-focus-at-11), [pinned comparisons across bursts](docs/LIGHTROOM.md#compare-across-bursts), [paired variation review](docs/LIGHTROOM.md#compare-variations), survey, rating shortcuts, [reversible reject review](docs/LIGHTROOM.md#review-rejected-photos), [classic pick review](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks), suggested picks, [exact copies across folders](docs/LIGHTROOM.md#review-exact-copies), [import checks](docs/LIGHTROOM.md#check-imported-files-in-library) and [single-edit restore](docs/LIGHTROOM.md#restore-a-missing-imported-edit), Second Look and a [read-only check against saved keepers](docs/LIGHTROOM.md#check-saved-picks) | Measure keeper recall, surfaced rejects and review time on independently labelled shoots. Test older databases and large batches on external drives. Measure keypress to display latency on real shoots alongside the [synthetic search and grid tests](CONTRIBUTING.md#local-checks). Check screen reader and high contrast support on each platform. |
 | Develop and Deliver | [Film negative conversion and selective sync](docs/LIGHTROOM.md#convert-a-film-negative), [external editing and verified retouch returns](docs/LIGHTROOM.md#edit-a-copy-in-another-application) with [source comparison after renames](docs/LIGHTROOM.md#compare-a-retouch-after-a-rename), [16-bit and float working TIFFs](docs/LIGHTROOM.md#save-a-working-tiff), [Shadow tint and RGB primaries](docs/LIGHTROOM.md#adjust-colour-calibration), [Linear RAW colour and grey-point sampling](docs/LIGHTROOM.md#set-white-balance-from-the-original), [histogram and clipping warnings](docs/LIGHTROOM.md#check-colour-and-clipping), [waveform, parade and vectorscope](docs/LIGHTROOM.md#read-the-waveform-parade-and-vectorscope) with [selected-mask readings](docs/LIGHTROOM.md#measure-a-mask), [full-resolution RGB pins](docs/LIGHTROOM.md#compare-rgb-readings), [reversible Lightroom panel switches](docs/LIGHTROOM.md#turn-adjustments-on-or-off), [selective settings sync](docs/LIGHTROOM.md#sync-develop-settings), [reversible cropping, rotation, flipping and straightening](docs/LIGHTROOM.md#crop-a-photo), [manual lens distortion correction](docs/LIGHTROOM.md#correct-lens-distortion), [Lightroom framing with mirrored orientations, tilt correction and DNG crop margins](docs/LIGHTROOM.md#check-imported-framing), [four colour wheels and split toning](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [Dehaze](docs/LIGHTROOM.md#reduce-haze-or-add-mist), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), [Whites and Blacks with Lightroom preset support](docs/LIGHTROOM.md#set-whites-and-blacks), separate eight-band [black-and-white](docs/LIGHTROOM.md#mix-black-and-white) and colour mixers, [four adjustable tone curve regions](docs/LIGHTROOM.md#adjust-tone-curve-regions), editable RGB and channel curves, [sampled colour](docs/LIGHTROOM.md#select-a-colour-range) and [luminance ranges](docs/LIGHTROOM.md#select-a-luminance-range), guided and automatic masks, [four mask inspection views](docs/LIGHTROOM.md#inspect-mask-edges), brushes, heal and clone, preset import, single JPEGs and [resumable batches](docs/LIGHTROOM.md#resume-a-jpeg-batch), [resumable offline proof galleries](docs/LIGHTROOM.md#resume-a-proof-gallery), [resumable client deliveries](docs/LIGHTROOM.md#resume-a-client-delivery), [delivery history and JPEG lookup](docs/LIGHTROOM.md#find-an-exported-jpeg), [reopening verified edits in Develop](docs/LIGHTROOM.md#reopen-a-delivered-edit) after [moving originals](docs/LIGHTROOM.md#after-moving-an-original), [verified returns after renames](docs/LIGHTROOM.md#return-favourites-after-a-rename) and [per-version proof comparisons and export choices](docs/LIGHTROOM.md#compare-changed-favourites) | Compare framing with real Lightroom exports across camera orientations and RAW active areas. Check tilted crops, mirrored images and manual distortion correction on real lens charts. Check RAW colour against calibrated charts and camera reference renders. Validate full-size edges, repairs and 1:1 latency on real shoots. Compare the [1,000-proof synthetic check](CONTRIBUTING.md#local-checks) with real galleries on external drives and measure review time with full-size originals. Compare results against independent reference edits. |
 
-The [feature map](docs/feature-coverage.md) tracks earlier milestones. Advanced work follows the core photography workflow.
+</details>
 
 ## Completed
 
@@ -50,25 +112,11 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS, M2TS, DV and M2T clips. New video thumbnails account for non-square pixels.
 - **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4, RC 9 and RC 10. The Linux package runs a [4,000-frame repeatability check](docs/release-checklist.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
-### Optional tools in RC 6
+### Optional masks and video stabilisation
 
 [Automatic masks](NATIVE.md#automatic-subject-masks-on-main) use optional BiRefNet Lite for selection and ViTMatte for edge refinement. Both run locally in the Rust editor. The [ten-composite check](docs/release-checklist.md#automatic-mask-checks-on-main) shows lower average edge error after refinement, with substantial residual error in a busy scene. Real-hair validation and performance on target hardware remain open.
 
 [Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion to a log that started up to two seconds early. On main, optional clock drift matching checks the beginning, middle and end. [Three-axis correction](NATIVE.md#correct-pitch-and-yaw) adds pitch and yaw for rectilinear footage with a known horizontal field of view. [Gyroflow lens profiles](NATIVE.md#use-a-gyroflow-lens-profile) let you correct calibrated OpenCV Standard and Fisheye footage before stabilisation. Three-axis exports use a faster perspective transform for eligible clips up to 512 frames on supported FFmpeg builds. [Synthetic video tests](docs/release-checklist.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
-
-### Seven-phase photography roadmap
-
-[Desktop RC 6](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md) has the first implementation. [Desktop RC 7](docs/studio.md) adds the following changes. See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
-
-| Phase | Available in RC 6 | Added in RC 7 | Next acceptance check |
-| --- | --- | --- | --- |
-| 1 | Progressive contact sheet and live job progress | Stop import, checks or verification and retry safely | Interrupt [paired imports](NATIVE.md#keep-raw-and-jpeg-together-during-import) on slow removable drives |
-| 2 | Mixed search, model status and compact FP16 index | Save and reopen image and text queries, including offline references | Measure latency and relevance on large catalogues |
-| 3 | Visual comparison, explicit face decisions and keyword suggestions | Dismiss and restore visual pairs while preserving checksum matches | Measure false positives on consented portrait sets |
-| 4 | Linear RAW development, detail previews and 16-bit or floating TIFF | Sample a neutral point and inspect a larger crop | Compare [synthetic ramps](docs/LIGHTROOM.md#linear-colour-checks-on-linux) with calibrated camera charts |
-| 5 | Local tiled SwinIR and Real-ESRGAN | Blend with the original or a Lanczos enlargement in linear light | Check print quality, artifacts and processing time across a full shoot |
-| 6 | Translation-aligned fusion, HDR and focus stacking | Compensate for small focus breathing when the scene supports it | Test motion and breathing across real lenses |
-| 7 | Horizontal panoramas and optional GPU finishing | Vertical sweeps and CPU/GPU white balance | Test physical Metal, Vulkan and DirectX adapters and wide-angle distortion |
 
 ## Field checks after RC 11
 
@@ -112,3 +160,107 @@ See [the coverage table](docs/feature-coverage.md) for feature-level scope.
 ## Rust migration
 
 The Rust executable runs the full workflow from card import to proof return. Next compare rankings, face detection, colour and saved-edit output against reference shoots, then validate install and rollback on clean machines. Track the milestones and compatibility requirements in [RUST-01](docs/feature-coverage.md#4-full-rust-migration).
+
+## Performance targets
+
+These are **proposed stretch targets** for a release build on named reference hardware. Record the baseline before choosing which targets to enforce on each device.
+
+| Workflow | Start and finish | Target |
+| --- | --- | ---: |
+| Launch | Start a fresh process → first usable window, excluding project restore | < 1 s |
+| Open a 100,000-photo catalogue | Select an indexed local catalogue → first screen of usable thumbnails | < 1 s |
+| Start an import | Confirm import → first reviewable photo while verification continues | < 2 s |
+| Rate a photo | Key event → rating applied to the active version in memory | < 5 ms |
+| Navigate | Arrow key → correct cached photo presented on a high-refresh display | < 16 ms |
+| Change a preset | Click → first updated preview with the base image cached | < 16 ms |
+| Zoom | Request 1:1 → cached original detail visible at the pointer | < 50 ms |
+| Adjust exposure | Drag continuously with the image resident on a 120 Hz display | 120 fps |
+| Search one million photos | Submit an existing query vector → display the first 20 ranked results on a warm index | < 100 ms |
+| Edit during export | Adjust exposure during a sustained full-resolution batch | 60 fps |
+
+For latency, use the 95th percentile (p95), the time within which 95% of actions finish. For 60 and 120 fps, check frame intervals against 16.7 and 8.4 ms respectively and count dropped frames. Record rating persistence, final-quality render time, uncached navigation and text-to-vector time separately. A placeholder never counts as a sharp photo.
+
+**Where to look for 50×.** Start with repeated slider edits, small brush strokes and warm catalogue queries. Divide baseline p95 by candidate p95 for the same operation, hardware, data and cache state. A drop from 800 ms to 16 ms would be 50× for that operation. That example is hypothetical. Report preview and full-resolution results separately, including any change in image quality or search recall.
+
+### Phase 8. Persistent engine and profiling
+
+The [desktop preview queue](kehpt-native/src/darkroom/pictures.rs) already limits concurrent requests and skips intermediate slider settings. Cache misses use the [engine command path](kehpt-native/src/darkroom.rs). The [linear preview cache](crates/desktop/kehpt/src/project/linear.rs) already reuses some work on disk.
+
+- [ ] Trace one request from input through queueing, process startup, cache lookup, decode, resize, adjustments, histogram, upload and presentation. Record local timings without image paths or photo contents.
+- [ ] Introduce a long-lived, read-only Rust preview worker. Keep the existing CLI as a fallback. Tag each request with the project, source identity, edit version, resolution and revision. Cancel superseded work between stages and discard late results.
+- [ ] Keep the active linear image in memory. Reuse bounded buffers and compare shared memory with the current pipe transport. Measure copies before adopting a more complex transport.
+- [ ] Benchmark SIMD resize and colour operations on ARM and x86. Coordinate Rayon, decoder and inference thread counts so they share one CPU budget.
+
+**Acceptance test.** Drag exposure through 100 updates on one cached RAW. After warm-up, trace zero extra process starts and zero repeat RAW decodes while the base stays resident. Switch versions mid-render, replace a source and restart a failed worker. Verify the correct preview returns, unsaved edits survive and the CLI can still render the same final image.
+
+### Phase 9. Interactive GPU editing
+
+Build on [Studio’s existing CPU and wgpu paths](crates/desktop/kehpt/src/studio/grade.rs). The desktop currently uses OpenGL through eframe. First compare wgpu presentation with the cost of copying a rendered frame back to the existing UI.
+
+- [ ] Upload one linear working image. Keep it resident and change shader parameters during exposure and white-balance drags. Measure texture uploads and readbacks per frame.
+- [ ] Track dependencies from decode and geometry through colour, tone curves, LUTs, masks, sharpening and display. Recompute only affected stages. A tone curve change should reuse the decoded and lens-corrected image.
+- [ ] Render at viewport resolution during interaction and refine after release. Update only touched tiles for local edits, with overlap for blur and sharpening. Recompute the whole frame when an operation depends on global image statistics.
+- [ ] Reduce histograms on the GPU where supported. Keep a CPU path for unsupported effects, low memory and device loss. Always export from full-resolution sources.
+
+**Acceptance test.** Replay a slider sweep and brush strokes crossing tile boundaries on 24, 48 and 60 MP fixtures. Compare the settled result with [linear colour references](docs/LIGHTROOM.md#linear-colour-checks-on-linux) and full-frame CPU renders. Record pixel error, clipping, mask seams, p95 frame time and recovery after device loss on Metal, Vulkan and DirectX 12.
+
+### Phase 10. Predictive loading and memory
+
+- [ ] Build a multiresolution pyramid of thumbnails, fit previews and 1:1 tiles. Reuse embedded previews for rapid browsing. Distinguish provisional views from developed images and require original detail for focus inspection.
+- [ ] Start with two photos ahead and one behind in the filtered order. Adapt to navigation speed, direction, burst groups and pinned comparisons. Cancel speculative reads on reversal, filter change or project close.
+- [ ] Keep active textures on the GPU, nearby decoded images in RAM and reusable proxies on local SSD. Key caches by source identity, edit revision, orientation, colour transform, render version and scale. Keep originals and sidecars independent of cache eviction.
+- [ ] Extend the [manual preview budgets](docs/LIGHTROOM.md#choose-preview-settings) with an optional adaptive budget. Count shared CPU and GPU allocations once on unified-memory systems. Evict speculative work first and stop prefetching under memory pressure.
+
+| Installed RAM | 8 GB | 16 GB | 32 GB | 64 GB | 128 GB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Working cache limits to test | 1–2 GB | 3–5 GB | 6–10 GB | 12–20 GB | 24–40 GB |
+
+These are experimental ceilings. Start small, respect manual limits and leave headroom for the OS, other applications, AI and exports.
+
+**Acceptance test.** Navigate forward, reverse, jump between bursts and zoom on a 10,000-photo shoot. Repeat with prefetch disabled, a slow removable drive and limited memory. Report useful cache hits, unused bytes fetched, peak RAM and GPU memory, and time to the correct sharp frame. Check that replacing an original or restoring an edit invalidates stale previews.
+
+### Phase 11. AI and catalogue search
+
+- [ ] Keep verified model sessions warm while a job or interactive tool needs them. Share preprocessing across compatible models, batch inputs where the model supports it and shrink batches under memory pressure. Cache embeddings by source, model and preprocessing version.
+- [ ] Compare CPU inference with Core ML on Apple silicon, CUDA or TensorRT on NVIDIA, DirectML on Windows, ROCm on supported AMD hardware and OpenVINO on Intel. Detect support per model. Keep CPU fallback and test FP16 and INT8 against full precision before enabling either.
+- [ ] Test a staged cull. Run inexpensive quality checks and burst grouping first, then spend more inference time on ambiguous groups. Preserve manual picks and protected brackets. Compare with running the full model on every frame.
+- [ ] Benchmark an optional HNSW index against [exact search](#reproduce-the-search-check). Retrieve candidates, enforce album and metadata filters, then rerank with exact scores. Use exact search for small selections or insufficient matches. Keep checksum-based duplicate detection exact.
+- [ ] Evaluate memory-mapped vectors, bitmap filters, batched SQLite updates and WAL on compatible local storage. Publish a replacement index only after verification. Test interrupted updates, deletions, model changes and rebuilds from the catalogue.
+
+**Acceptance test.** Compare [keeper recall and review effort](docs/LIGHTROOM.md#compare-keep-rates) on held-out labelled shoots. For search, measure cold and warm queries at 100,000 and one million assets. Aim for at least 99% average overlap with the exact top 20 across a fixed query set, including filtered queries. Report query embedding time and [human-rated relevance](NATIVE.md#measure-library-search-and-speech) separately. Keep the exact path available if quality falls short.
+
+### Phase 12. Scheduling and regression tests
+
+Reserve capacity for the active photo. Limit concurrent CPU work, GPU submissions and reads per drive. Yield between tiles, files or inference batches and give waiting jobs a minimum share so a long editing session cannot stall a backup.
+
+| Priority | Work | Behaviour under load |
+| --- | --- | --- |
+| P0 | Input, navigation and drawing | Keep blocking disk and model work off the UI thread. |
+| P1 | Active photo, crop, zoom and masks | Run the newest visible request first. |
+| P2 | Neighbouring frames and nearby tiles | Discard predictions when navigation changes. |
+| P3 | Import, verification, culling, AI and export | Bound concurrency and preserve resumable progress. |
+| P4 | Index maintenance and cache cleanup | Defer during interaction or high storage load. |
+
+- [ ] Compare **Battery Saver** with limited prefetch and deferred AI, **Balanced** with adaptive defaults, **Performance** with deeper prefetch and **Workstation** with larger bounded batches. Test on battery and mains power. Keep verification and export quality identical across modes.
+- [ ] Evaluate hardware video decoding and encoding separately. Compare timing, audio sync, colours and quality with the [software video checks](docs/release-checklist.md#camera-video-checks). Fall back when the device or codec is unsupported.
+- [ ] Run deterministic correctness tests in CI. Track timing regressions on fixed machines, rerun outliers and attach a trace to reproducible slowdowns. Start by investigating a p95 slowdown above 10% on two consecutive runs.
+
+**Acceptance test.** Edit a 60 MP image while importing a second shoot, indexing an archive and exporting 1,000 JPEGs. Run for at least ten minutes. Record frame stalls, time to first reviewable photo, throughput for each job, memory pressure and thermal throttling. Interrupt and resume transfers, then verify originals, sidecars, manifests and export counts.
+
+### Benchmark protocol
+
+1. **Pin the comparison.** Record both commit IDs, release settings, fixture and model versions, OS, CPU, GPU, driver, RAM, storage, display resolution and refresh rate. Include a low-memory laptop, an Apple silicon Mac, a Windows workstation and a Linux machine. Include a CPU-only run.
+2. **Separate cold and warm work.** Repeat identical navigation and edit sequences with empty application caches and again after warm-up. Record OS file caching separately. Alternate build order, use at least five runs per configuration and collect at least 100 events for interactive percentiles. Report individual startup times when samples are sparse.
+3. **Start with reproducible fixtures.** Use the [grid and resize tests](CONTRIBUTING.md#local-checks), [4,000-frame culling check](docs/release-checklist.md#repeatable-large-shoot-check) and [catalogue tests](#reproduce-the-search-check). Add 10,000- and 100,000-photo navigation runs. Use public or synthetic data first. Keep any later permissioned shoots and labels out of the repository.
+4. **Publish comparable results.** For each operation, report median, p95, worst stall, throughput, peak memory, quality checks and the hardware used. Distinguish time to prepared draw commands from time to a displayed frame. Include first preview and final refinement. Investigate any lost edit, stale frame or verification failure before enabling a faster path.
+
+### Engineering references
+
+| Area | Ideas to evaluate |
+| --- | --- |
+| Interaction and scheduling | [Zed](https://github.com/zed-industries/zed) for low-latency input, [Rerun](https://github.com/rerun-io/rerun) for streaming data and [Blender](https://github.com/blender/blender) for dependency tracking. |
+| Imaging | [libvips](https://github.com/libvips/libvips) for demand-driven tiles, [darktable](https://github.com/darktable-org/darktable) and [RawTherapee](https://github.com/RawTherapee/RawTherapee) for RAW pipeline design. |
+| Rendering and memory | [wgpu](https://github.com/gfx-rs/wgpu), [fast_image_resize](https://github.com/Cykooz/fast_image_resize) and [mimalloc](https://github.com/microsoft/mimalloc) for measured GPU, SIMD and allocation experiments. |
+| Inference and retrieval | [Candle](https://github.com/huggingface/candle) and [Burn](https://github.com/tracel-ai/burn) for Rust inference, [USearch](https://github.com/unum-cloud/usearch) and [Qdrant](https://github.com/qdrant/qdrant) for vector indexing. |
+
+Treat these projects as research references. Review [licences and redistribution terms](LICENSES-THIRD-PARTY.md#photography-workflow-references) before importing code, models or runtimes. For projects with incompatible licences, implement the workflow independently in Rust.

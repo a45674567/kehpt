@@ -11,6 +11,7 @@ A local photo workspace for macOS, Windows and Linux, built in Rust.</p>
   <a href="#downloads">Download RC 11</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="docs/README.md">Guides</a> ·
+  <a href="#project-status">Project status</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
@@ -58,6 +59,8 @@ A manual refresh keeps conflicting edits as separate versions. Rendering is appr
 
 ## Downloads
 
+Check [GitHub Releases](https://github.com/a45674567/kehpt/releases) for the latest published installers. If a candidate is still being packaged, [build from source](#build-from-source) to try the changes on `main`.
+
 [Desktop RC 11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11) includes the Rust engine and LibRaw. The desktop installers run without Python. Start with [your first folder](docs/LIGHTROOM.md#choose-how-to-start) or [back up before upgrading](NATIVE.md#upgrade-or-restore-the-desktop-app).
 
 | System | Desktop RC 11 | Installation |
@@ -69,6 +72,18 @@ A manual refresh keeps conflicting edits as separate versions. Rendering is appr
 | Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
 
 **Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+
+## Project status
+
+**All seven photography phases have working tools.** Of the [46 capabilities tracked against Aftershoot and Diem](ROADMAP.md#feature-coverage), 9 have shipped and 26 are in release candidates. The next priority is testing a complete shoot on real cameras and external drives.
+
+| Workflow | Try it | What we’re checking next |
+| --- | --- | --- |
+| Import → Library | [Resume a card import](docs/studio.md#desktop-selection-in-rc-10) or [search by photo and text](docs/studio.md#search-by-example-and-description) | Interrupt a transfer and reconnect a large catalogue offline. |
+| Cull → Develop | [Compare keep rates](docs/LIGHTROOM.md#compare-keep-rates) and [inspect mask edges at 1:1](docs/LIGHTROOM.md#inspect-mask-edges) | Measure missed keepers, RAW colour accuracy and fine hair detail. |
+| Develop → Deliver | [Resume an export](docs/LIGHTROOM.md#resume-a-jpeg-batch) and [collect favourites](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) | Reopen a moved shoot and match each returned favourite to the correct edit. |
+
+[Seven-phase roadmap](ROADMAP.md#seven-phase-photography-roadmap) · [Stable release checklist](ROADMAP.md#before-a-stable-release) · [Release history](CHANGELOG.md)
 
 ## Build from source
 
