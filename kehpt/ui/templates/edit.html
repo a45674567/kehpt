@@ -96,6 +96,7 @@ input[type=range]:disabled{cursor:default}
 #swatches button::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--chip);border:1px solid var(--line);forced-color-adjust:none}
 #swatches button[aria-pressed=true]::before{outline:2px solid var(--text);outline-offset:3px}
 /* These samples identify editable hue ranges, independent of the UI theme. */
+#bw-mix [data-band]::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--chip);border:1px solid currentColor;margin-right:7px}
 [data-band=Red]{--chip:red}[data-band=Orange]{--chip:darkorange}
 [data-band=Yellow]{--chip:gold}[data-band=Green]{--chip:limegreen}
 [data-band=Aqua]{--chip:turquoise}[data-band=Blue]{--chip:royalblue}
@@ -274,6 +275,17 @@ input[type=range]:disabled{cursor:default}
 <button id="paste" data-adjust title="Apply copied edits and keep this frame’s exposure">Paste look</button>
 <button id="paste-all" data-adjust title="Apply copied edits including exposure">Paste all</button>
 </div>
+</details>
+<details id="bw-mix" hidden open>
+<summary>B&amp;W mix<small></small></summary>
+<p>Lighten or darken the original colours.</p>
+{% for band in bands %}
+<label>
+<span class="row"><span data-band="{{ band }}">{{ band }}</span><output for="bw_{{ band|lower }}"></output></span>
+<input aria-label="{{ band }} brightness" id="bw_{{ band|lower }}" type="range" min="-100" max="100" step="1">
+</label>
+{% endfor %}
+<button type="button" id="reset-bw">Reset mix</button>
 </details>
 <details id="mixer">
 <summary>Colour mixer<small></small></summary>
@@ -933,6 +945,10 @@ function message(text,error=false){
   el('status').classList.toggle('error',error);
 }
 if(el('mixer')){
+  el('reset-bw').onclick=()=>{
+    for(const input of el('bw-mix').querySelectorAll('input'))input.value=0;
+    comparing=false;schedule(0);remember();
+  };
   const tabs=el('swatches').querySelectorAll('button');
   for(const tab of tabs)tab.onclick=()=>{
     for(const button of tabs)button.setAttribute('aria-pressed',String(tab===button));
@@ -981,7 +997,14 @@ function refresh(){
   }
   el('status').dataset.busy=String(busy||waiting||loadingOriginal);
   el('photo').setAttribute('aria-busy',String(waiting||loadingOriginal));
-  if(el('mixer'))el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
+  if(el('mixer')){
+    const mono=el('look').value==='mono';
+    el('bw-mix').hidden=!mono;
+    el('mixer').hidden=mono;
+    for(const key of ['saturation','vibrance'])el(key).closest('label').hidden=mono;
+    el('reset-bw').disabled=busy||!Array.from(el('bw-mix').querySelectorAll('input')).some(input=>Number(input.value)!==0);
+    el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
+  }
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
   el('download').disabled=busy||waiting||!ready||comparing||loadingOriginal;
   el('reset').disabled=busy;

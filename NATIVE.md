@@ -434,6 +434,16 @@ Kehpt adapts LightCraft’s eight-band mixer and vibrance to an sRGB workflow. I
 kehpt develop SHOOT Muted --vibrance -20
 ```
 
+### Convert to black and white
+
+In Review, choose **Monochrome** under **Look**, then open **B&W mix**. Each slider changes the brightness of that colour in the monochrome output. Switch back to colour to return to the colour mixer. In the [native workspace](docs/LIGHTROOM.md#mix-black-and-white), select **B&W** in Develop.
+
+```sh
+kehpt develop SHOOT Silver --look mono --bw-blue -40 --bw-orange 20
+```
+
+The eight `--bw-` options are `red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `purple` and `magenta`. They accept integers from −100 to +100 and require `--look mono`. Kehpt uses the hue after exposure and point curves, then blends the two neighbouring bands. A zero mix preserves the original monochrome conversion.
+
 ### Edit point curves
 
 Open **Point curves** in **Develop**. Select RGB for the master curve or work on Red, Green or Blue separately. Drag a point or enter **Input** and **Output** values from 0 to 255. Add a point to control a narrower tonal range. You can undo changes or reset one channel. Choose **Save edits** to keep your changes. The source file stays untouched.

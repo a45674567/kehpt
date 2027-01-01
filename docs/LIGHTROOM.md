@@ -202,6 +202,17 @@ Lightroom stores basic Shadows and Highlights separately from the same names in 
 
 Existing Kehpt versions keep their saved rendering. To bring in newly supported Lightroom settings, [refresh the catalog](#changes-after-the-move) or reapply the preset. Compare with a Lightroom export before delivery because the two renderers use different tone curves.
 
+## Mix black and white
+
+In **Develop**, choose **B&W** or set **Profile** to **B&W**. Open **B&W mix** to adjust how bright each original colour appears in the monochrome image.
+
+- Lower **Blue** to darken a clear sky. Raise **Orange** to lighten warm skin tones. Adjust **Aqua** or **Red** if nearby hues need attention. The bands blend at their edges. Neutral greys stay unchanged.
+- Drag a slider or enter a number from −100 to +100. Double-click the colour name to reset one band. **Reset mix** clears all eight bands and leaves the rest of the edit intact.
+- Switch to **Colour** to see the colour edit. Kehpt keeps the B&W mix with this version and ignores it for colour previews, exports and proof comparisons.
+- In [Sync](#sync-develop-settings), choose **B&W mix** to copy the eight sliders. Include **Profile** to switch the destination versions to B&W too. **Mixer** copies the separate colour adjustments.
+
+Kehpt reads Lightroom’s saved `GrayMixer` values from Classic catalogs, XMP and legacy presets. A preset with mix values alone leaves the current profile unchanged. If Lightroom’s automatic mix is enabled, Kehpt flags that switch for review and uses any explicit slider values available. It cannot reconstruct missing automatic values. Compare a portrait and a landscape with Lightroom exports before applying the mix to a shoot.
+
 ## Refine a preset in Develop
 
 ![The point curve open on the same NASA photograph](native-curves.jpg)

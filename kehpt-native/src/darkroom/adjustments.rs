@@ -7,7 +7,7 @@ fn fold(ui: &mut Ui, title: &str, nested: bool, body: impl FnOnce(&mut Ui)) {
     let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
         ui.ctx(),
         id,
-        matches!(title, "Light" | "Effects"),
+        matches!(title, "Light" | "B&W mix" | "Effects"),
     );
     let (r, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), if nested { 30. } else { 38. }),
@@ -178,6 +178,15 @@ impl Room {
                 ][..],
             ),
         ] {
+            if title == "Colour" && settings["look"] == "mono" {
+                fold(ui, "B&W mix", false, |ui| {
+                    colour::monochrome(ui, &mut settings)
+                });
+                fold(ui, "Colour", false, |ui| {
+                    self.balance_panel(ui, &mut settings)
+                });
+                continue;
+            }
             fold(ui, title, false, |ui| {
                 if title == "Colour" {
                     self.balance_panel(ui, &mut settings);

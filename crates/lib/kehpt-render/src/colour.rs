@@ -63,6 +63,54 @@ fn hue(degrees: f32) -> f32 {
     b.atan2(a).rem_euclid(TAU)
 }
 
+const HUES: [f32; 8] = [0., 30., 60., 120., 180., 225., 270., 315.];
+
+// LightCraft raised-cosine weights. Only the two neighbours contribute.
+fn neighbours(centres: &[f32; 8], angle: f32) -> (usize, usize, f32) {
+    let mut h = angle.rem_euclid(TAU);
+    if h < centres[0] {
+        h += TAU
+    }
+    let left = centres.partition_point(|&centre| centre <= h) - 1;
+    let right = (left + 1) % 8;
+    let end = centres[right] + if right == 0 { TAU } else { 0. };
+    let t = (h - centres[left]) / (end - centres[left]);
+    (left, right, 0.5 - 0.5 * (t * PI).cos())
+}
+
+/// Eight independent brightness trims for a monochrome conversion.
+/// The caller supplies the existing grey value so unchanged bands retain
+/// the same rounding, contrast pivot and appearance as earlier versions.
+pub struct Monochrome {
+    bands: [f32; 8],
+    centres: [f32; 8],
+    decode: [f32; 256],
+}
+
+impl Monochrome {
+    pub fn new(bands: [f32; 8]) -> Option<Self> {
+        (bands != [0.; 8]).then(|| Self {
+            bands: bands.map(|v| v.clamp(-100., 100.) / 100.),
+            centres: HUES.map(hue),
+            decode: std::array::from_fn(|i| linear(i as f32 / 255.)),
+        })
+    }
+
+    pub fn apply(&self, pixel: [u8; 3], grey: u8) -> u8 {
+        if pixel[0] == pixel[1] && pixel[1] == pixel[2] {
+            return grey;
+        }
+        let [_, a, b] = lab(pixel.map(|c| self.decode[c as usize]));
+        let (left, right, t) = neighbours(&self.centres, b.atan2(a));
+        let trim = self.bands[left] * (1. - t) + self.bands[right] * t;
+        let chroma = ((a * a + b * b).sqrt() / 0.12).min(1.);
+        // Fade on near-neutrals and approach both endpoints smoothly.
+        // For fixed hue and chroma the curve is increasing even at ±100.
+        let y = f32::from(grey) / 255.;
+        ((y + 0.9 * trim * chroma * y * (1. - y)) * 255.).round() as u8
+    }
+}
+
 pub struct Mixer {
     vibrance: f32,
     bands: [[f32; 3]; 8],
@@ -83,24 +131,15 @@ impl Mixer {
         Some(Self {
             vibrance: vibrance / 100.,
             bands: bands.map(|[h, s, l]| [h * 0.005, s * 0.01, l * 0.0018]),
-            centres: [0., 30., 60., 120., 180., 225., 270., 315.].map(hue),
+            centres: HUES.map(hue),
             skin: hue(25.),
             decode: std::array::from_fn(|i| linear(i as f32 / 255.)),
             mixing,
         })
     }
 
-    // LightCraft raised-cosine weights. Only the two neighbours contribute.
     fn adjustment(&self, angle: f32) -> [f32; 3] {
-        let mut h = angle.rem_euclid(TAU);
-        if h < self.centres[0] {
-            h += TAU
-        }
-        let left = self.centres.partition_point(|&centre| centre <= h) - 1;
-        let right = (left + 1) % 8;
-        let end = self.centres[right] + if right == 0 { TAU } else { 0. };
-        let t = (h - self.centres[left]) / (end - self.centres[left]);
-        let weight = 0.5 - 0.5 * (t * PI).cos();
+        let (left, right, weight) = neighbours(&self.centres, angle);
         std::array::from_fn(|i| self.bands[left][i] * (1. - weight) + self.bands[right][i] * weight)
     }
 
@@ -139,6 +178,53 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monochrome_separates_all_eight_bands_and_preserves_neutral_steps() {
+        assert!(Monochrome::new([0.; 8]).is_none());
+        let anchors = [
+            [255, 0, 0],
+            [255, 128, 0],
+            [255, 255, 0],
+            [0, 255, 0],
+            [0, 255, 255],
+            [0, 64, 255],
+            [128, 0, 255],
+            [255, 0, 191],
+        ];
+        for (i, &pixel) in anchors.iter().enumerate() {
+            for delta in [-100., 100.] {
+                let mut values = [0.; 8];
+                values[i] = delta;
+                let mix = Monochrome::new(values).unwrap();
+                for grey in 0..=255 {
+                    assert_eq!(mix.apply([grey; 3], grey), grey);
+                }
+                let levels: [u8; 256] = std::array::from_fn(|n| mix.apply(pixel, n as u8));
+                assert!(levels.is_sorted());
+                assert_eq!((levels[0], levels[255]), (0, 255));
+                assert!((f32::from(levels[128]) - 128.) * delta > 3000.);
+                for (other, &colour) in anchors.iter().enumerate() {
+                    if other != i {
+                        assert_eq!(mix.apply(colour, 128), 128);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn monochrome_fades_toward_grey_and_blends_across_red() {
+        let mix = Monochrome::new([100., 0., 0., 0., 0., 0., 0., -100.]).unwrap();
+        assert!(mix.apply([129, 128, 128], 128) <= 130);
+        let mut last = mix.apply([255, 0, 191], 128);
+        for blue in (0..=191).rev() {
+            let current = mix.apply([255, 0, blue], 128);
+            assert!(current.abs_diff(last) <= 3);
+            last = current;
+        }
+        assert!(last > 170);
+    }
+
     #[test]
     fn neutral_greys_and_unselected_hues_remain_exact() {
         assert!(Mixer::new(0., [[0.; 3]; 8]).is_none());

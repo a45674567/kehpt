@@ -15,7 +15,7 @@ pub(super) fn fingerprint(
     icc: Option<&str>,
 ) -> Result<Value> {
     let mut adjustments = validate(settings)?;
-    super::endpoints::omit_neutral(&mut adjustments);
+    super::omit_inactive(&mut adjustments);
     if let Some(points) = adjustments.as_object_mut().unwrap().remove("point_curves") {
         let tables = crate::curves::tables(&points)?;
         if tables

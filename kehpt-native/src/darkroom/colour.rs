@@ -68,6 +68,71 @@ fn insert(points: &mut Vec<[u8; 2]>, point: [u8; 2]) -> usize {
         }
     }
 }
+fn reset_mix(settings: &mut Value) {
+    if let Some(values) = settings.as_object_mut() {
+        for (name, _) in BANDS {
+            values.remove(&format!("bw_{}", name.to_ascii_lowercase()));
+        }
+    }
+}
+
+pub(super) fn monochrome(ui: &mut Ui, settings: &mut Value) {
+    ui.label(
+        RichText::new("Lighten or darken the original colours.")
+            .color(theme::sub(ui))
+            .size(12.),
+    );
+    let mut active = false;
+    for (name, [r, g, b]) in BANDS {
+        let key = format!("bw_{}", name.to_ascii_lowercase());
+        let prior = settings[&key].as_f64().unwrap_or_default() as i64;
+        let mut amount = prior;
+        ui.push_id(&key, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                ui.spacing_mut().interact_size = vec2(38., 22.);
+                ui.spacing_mut().button_padding = vec2(3., 2.);
+                let chip = ui.allocate_exact_size(vec2(10., 14.), Sense::hover()).0;
+                ui.painter().circle(
+                    chip.center(),
+                    4.5,
+                    Color32::from_rgb(r, g, b),
+                    Stroke::new(0.7_f32, ui.visuals().text_color()),
+                );
+                let label = ui
+                    .add_sized(
+                        [56., 22.],
+                        egui::Label::new(RichText::new(name).size(12.))
+                            .halign(egui::Align::Min)
+                            .sense(Sense::click()),
+                    )
+                    .on_hover_text("Double-click to reset this colour");
+                ui.spacing_mut().slider_width = (ui.available_width() - 50.).max(35.);
+                ui.add(egui::Slider::new(&mut amount, -100..=100).show_value(false))
+                    .labelled_by(label.id);
+                ui.add_sized(
+                    [42., 22.],
+                    egui::DragValue::new(&mut amount)
+                        .range(-100..=100)
+                        .speed(1.),
+                )
+                .labelled_by(label.id);
+                if label.double_clicked() {
+                    amount = 0;
+                }
+            });
+        });
+        active |= amount != 0;
+        if amount != prior {
+            settings[&key] = json!(amount);
+        }
+    }
+    if ui.add_enabled(active, Button::new("Reset mix")).clicked() {
+        reset_mix(settings);
+    }
+    ui.add_space(6.);
+}
+
 impl Room {
     pub(super) fn colour_controls(&mut self, ui: &mut Ui, settings: &mut Value) {
         ui.separator();
@@ -269,6 +334,43 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn black_and_white_mix_fits_the_sidebar_and_only_resets_its_own_bands() {
+        let colour = json!({"look":"mono","exposure":0.3,"luminance_blue":-25,"hue_red":8,
+            "point_curves":{"red":[[0,2],[255,255]]}});
+        let mut settings = colour.clone();
+        apply_preset(&mut settings, &json!({"bw_blue":-100,"bw_orange":65.0}));
+        let before = settings.clone();
+        for (width, mode, high) in [
+            (228., egui::Theme::Light, true),
+            (354., egui::Theme::Dark, false),
+        ] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            ctx.set_theme(mode);
+            theme::appearance(&ctx, high);
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(width, 500.),
+                    )),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let available = ui.available_width();
+                        monochrome(ui, &mut settings);
+                        let used = ui.min_rect().width();
+                        assert!(used <= available + 1., "Mix used {used} of {available}");
+                    });
+                });
+                assert_eq!(settings, before);
+            }
+        }
+        reset_mix(&mut settings);
+        assert_eq!(settings, colour);
+    }
     #[test]
     fn partial_presets_and_channel_resets_preserve_the_rest_of_the_grade() {
         let mut v = json!({"exposure":1.25,"point_curves":{"green":[[0,40],[255,210]]}});

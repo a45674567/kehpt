@@ -1263,6 +1263,69 @@ fn evaluate_library_search_on_disconnected_drive_and_reject_invalid_references()
 }
 
 #[test]
+fn monochrome_mixer_matches_the_saved_editor_preset_command_line_and_proof() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:ConvertToGrayscale="True" c:GrayMixerRed="15" c:GrayMixerOrange="50" c:GrayMixerYellow="-25" c:GrayMixerGreen="7" c:GrayMixerAqua="-12" c:GrayMixerBlue="-80" c:GrayMixerPurple="30" c:GrayMixerMagenta="-16"/></r:RDF>"#;
+    fs::write(t.join("mix.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "mix.xmp"]);
+    assert_eq!(preset["skipped"], json!([]));
+    let bands = [
+        ("red", 15),
+        ("orange", 50),
+        ("yellow", -25),
+        ("green", 7),
+        ("aqua", -12),
+        ("blue", -80),
+        ("purple", 30),
+        ("magenta", -16),
+    ];
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    let mut frame = server.state();
+    frame["settings"]["look"] = json!("mono");
+    let plain = server.post("/edit/1/download", &frame);
+    let mut cmd = pkg.command();
+    cmd.args(["develop", "shoot", "manual", "--look", "mono"]);
+    for (band, value) in bands {
+        let key = format!("bw_{band}");
+        assert!(html.contains(&format!(r#"id="{key}" type="range""#)));
+        assert_eq!(preset["changes"][&key], value);
+        assert_eq!(frame["defaults"][&key], 0);
+        frame["settings"][&key] = json!(value);
+        cmd.arg(format!("--bw-{band}")).arg(value.to_string());
+    }
+    let mixed = server.post("/edit/1/download", &frame);
+    assert!(plain != mixed);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    pkg.run(&["develop", "shoot", "preset", "--preset", "mix.xmp"]);
+    for folder in ["manual", "proof", "preset"] {
+        assert!(
+            fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == mixed,
+            "{folder}"
+        );
+    }
+    let invalid = pkg
+        .command()
+        .args(["develop", "shoot", "ignored", "--bw-red", "22"])
+        .output()
+        .unwrap();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("--look mono"));
+    assert!(!t.join("ignored").exists());
+}
+
+#[test]
 fn regional_tone_curve_transfers_to_editor_and_delivery_beside_basic_tones() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();

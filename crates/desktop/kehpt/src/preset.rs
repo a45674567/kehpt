@@ -192,7 +192,11 @@ pub(crate) fn translate<'a>(
                 .contains(&band)
                 .then(|| crate::edit::colour_key(component, band))
         });
-        let setting = if let Some(field) = colour.as_deref() {
+        let bw = key
+            .strip_prefix("GrayMixer")
+            .filter(|band| crate::edit::BANDS.contains(band))
+            .map(|band| crate::edit::colour_key("bw", band));
+        let setting = if let Some(field) = colour.as_deref().or(bw.as_deref()) {
             field
         } else {
             match key {
@@ -225,6 +229,7 @@ pub(crate) fn translate<'a>(
                 "GrainAmount" => "grain",
                 "GrainSize" => "grain_size",
                 "GrainFrequency" => "roughness",
+                "AutoGrayscaleMix" if matches!(value, "False" | "false" | "0") => continue,
                 "ConvertToGrayscale" => {
                     changes["look"] = match value {
                         "True" | "true" | "1" => json!("mono"),
@@ -245,6 +250,12 @@ pub(crate) fn translate<'a>(
             .parse::<f64>()
             .with_context(|| format!("Invalid {key}"))?;
         ensure!(number.is_finite(), "Invalid {key}");
+        if bw.is_some() {
+            ensure!(
+                (-100.0..=100.0).contains(&number) && number.fract() == 0.,
+                "Invalid {key}"
+            );
+        }
         changes[setting] = match setting {
             "exposure" => json!((number * 100.).round() / 100.),
             "contrast" | "saturation" => json!((100. + number.round()) / 100.),
@@ -321,4 +332,30 @@ fn basic_and_region_controls_are_independent_and_only_complete_boundaries_transf
     let partial = parse(&xml.replace(r#"c:ParametricMidtoneSplit="40""#, "")).unwrap();
     assert_eq!(partial["skipped"].as_array().unwrap().len(), 2);
     assert!(partial["changes"].get("shadow_split").is_none());
+}
+
+#[test]
+fn grayscale_mix_keeps_explicit_values_separate_from_colour_adjustments() {
+    let sample = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:ConvertToGrayscale="True" c:GrayMixerBlue="-37" c:LuminanceAdjustmentBlue="20"
+        c:AutoGrayscaleMix="False" c:GrayMixerOrange="+42"><c:GrayMixerRed>14</c:GrayMixerRed>
+        </r:Description></r:RDF>"#
+    );
+    let result = parse(&sample).unwrap();
+    assert_eq!(
+        result["changes"],
+        json!({"look":"mono","bw_blue":-37,"bw_orange":42,"bw_red":14,"luminance_blue":20})
+    );
+    assert_eq!(result["skipped"], json!([]));
+    assert_eq!(
+        parse(&sample.replace("False", "True")).unwrap()["skipped"],
+        json!(["AutoGrayscaleMix"])
+    );
+    let dormant = parse(&sample.replace(r#"c:ConvertToGrayscale="True""#, "")).unwrap();
+    assert!(dormant["changes"].get("look").is_none());
+    assert_eq!(dormant["changes"]["bw_orange"], 42);
+    for invalid in ["NaN", "42.5", "-100.1", "101"] {
+        assert!(parse(&sample.replace("-37", invalid)).is_err());
+    }
 }

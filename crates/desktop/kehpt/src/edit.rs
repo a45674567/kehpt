@@ -1,4 +1,4 @@
-pub(crate) mod endpoints;
+mod endpoints;
 mod recipe;
 pub mod scopes;
 pub mod snapshots;
@@ -53,11 +53,26 @@ fn optional_keys() -> impl Iterator<Item = String> {
     ]
     .into_iter()
     .map(str::to_owned)
+    .chain(BANDS.map(|band| colour_key("bw", band)))
     .chain(
         BANDS
             .into_iter()
             .flat_map(|band| MIX.map(|component| colour_key(component, band))),
     )
+}
+
+// Only hash the B&W mix while it affects the image. The stored edit
+// keeps its values when switching between colour and monochrome.
+pub(crate) fn omit_inactive(settings: &mut Value) {
+    endpoints::omit_neutral(settings);
+    let mono = settings["look"] == "mono";
+    if let Some(values) = settings.as_object_mut() {
+        for key in BANDS.map(|band| colour_key("bw", band)) {
+            if !mono || values.get(&key).and_then(Value::as_f64) == Some(0.) {
+                values.remove(&key);
+            }
+        }
+    }
 }
 
 // Keep neutral edits readable by versions that predate the colour mixer and endpoints.
@@ -302,15 +317,33 @@ pub fn render(
             *entry = b;
         }
     }
-    let mut sum = 0u64;
-    for p in im.pixels_mut() {
-        p.0 = std::array::from_fn(|i| lut[i][p[i] as usize]);
-        let lum = gray(p.0);
-        sum += lum as u64;
-        if look == "mono" {
-            p.0 = [lum; 3]
+    let mono = look == "mono";
+    let bw = if mono {
+        kehpt_render::colour::Monochrome::new(
+            BANDS.map(|band| number(&v[colour_key("bw", band)]) as f32),
+        )
+    } else {
+        None
+    };
+    // Keep the original contrast pivot. Adjusting a blue sky should not
+    // change a neutral foreground, even with contrast above 100%.
+    let convert = |chunk: &mut [u8]| {
+        let mut sum = 0u64;
+        for p in chunk.as_chunks_mut::<3>().0 {
+            *p = std::array::from_fn(|i| lut[i][p[i] as usize]);
+            let lum = gray(*p);
+            sum += u64::from(lum);
+            if mono {
+                *p = [bw.as_ref().map_or(lum, |mix| mix.apply(*p, lum)); 3];
+            }
         }
-    }
+        sum
+    };
+    let sum: u64 = if bw.is_some() {
+        im.as_mut().par_chunks_mut(3 * 4096).map(convert).sum()
+    } else {
+        convert(im.as_mut())
+    };
     let mean = (sum as f64 / im.width() as f64 / im.height() as f64).round() as u8;
     let contrast = number(&v["contrast"]);
     let saturation = number(&v["saturation"]);
@@ -321,14 +354,17 @@ pub fn render(
             p.0 = p.0.map(|c| blend(lum, c, saturation));
         }
     }
-    let bands =
-        BANDS.map(|band| MIX.map(|component| number(&v[colour_key(component, band)]) as f32));
-    if let Some(mixer) = kehpt_render::colour::Mixer::new(number(&v["vibrance"]) as f32, bands) {
-        im.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
-            for p in chunk.as_chunks_mut::<3>().0 {
-                *p = mixer.apply(*p)
-            }
-        });
+    if !mono {
+        let bands =
+            BANDS.map(|band| MIX.map(|component| number(&v[colour_key(component, band)]) as f32));
+        if let Some(mixer) = kehpt_render::colour::Mixer::new(number(&v["vibrance"]) as f32, bands)
+        {
+            im.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
+                for p in chunk.as_chunks_mut::<3>().0 {
+                    *p = mixer.apply(*p)
+                }
+            });
+        }
     }
     let count = if number(&v["soften"]) > 0. {
         soften_faces(im, number(&v["soften"]))
@@ -386,6 +422,25 @@ pub struct Batch {
     pub auto_exposure: bool,
 }
 #[derive(clap::Args, serde::Serialize)]
+pub struct MonoControls {
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_red: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_orange: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_yellow: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_green: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_aqua: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_blue: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_purple: i32,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub bw_magenta: i32,
+}
+#[derive(clap::Args, serde::Serialize)]
 pub struct Controls {
     #[arg(long, default_value = "neutral")]
     pub look: String,
@@ -398,6 +453,9 @@ pub struct Controls {
     /// LightCraft vibrance for muted colours (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub vibrance: i32,
+    #[command(flatten, next_help_heading = "B&W mix with --look mono (−100 to 100)")]
+    #[serde(flatten)]
+    pub monochrome: MonoControls,
     #[arg(long, default_value_t = 0.)]
     pub soften: f64,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
@@ -529,6 +587,13 @@ pub fn batch(
     let db = db(&dir, false, false)?;
     let lut = args.grade.load()?;
     let mut base = validate(&json!(args.settings))?;
+    ensure!(
+        base["look"] == "mono"
+            || BANDS
+                .iter()
+                .all(|band| number(&base[colour_key("bw", band)]) == 0.),
+        "Use --look mono with B&W mix controls"
+    );
     let preset = args
         .preset
         .as_deref()

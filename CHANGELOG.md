@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Mix black and white by original colour](docs/LIGHTROOM.md#mix-black-and-white). Adjust eight bands in Develop, import Lightroom’s saved mix and sync it independently. Switching to colour preserves the mix for later.
 - [Edit tone curve regions](docs/LIGHTROOM.md#adjust-tone-curve-regions) independently of the basic Shadows and Highlights sliders. Lightroom imports now retain both sets of values and complete region boundaries. Sync regions separately from basic tone and point curves.
 - [Adjust Whites and Blacks in Develop](docs/LIGHTROOM.md#set-whites-and-blacks) and bring both settings across from Lightroom catalogs, XMP and older presets. Find Lights and Darks under **Light → Curve**.
 - [Bring RAW framing into Develop](docs/LIGHTROOM.md#check-imported-framing) from Lightroom Classic or XMP. The bundled decoder reads the original camera orientation and accounts for DNG default crop margins. Refresh keeps a previously converted frame if the decoder can no longer verify it.

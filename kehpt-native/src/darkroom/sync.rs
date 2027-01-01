@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 10] = [
+const GROUPS: [&str; 11] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -14,6 +14,7 @@ const GROUPS: [&str; 10] = [
     "Vignette",
     "Grain",
     "Regions",
+    "B&W mix",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -33,9 +34,15 @@ fn group(key: &str) -> Option<usize> {
         "grain" | "grain_size" | "roughness" => 8,
         _ => match key.split_once('_')? {
             (
-                "hue" | "saturation" | "luminance",
+                component @ ("hue" | "saturation" | "luminance" | "bw"),
                 "red" | "orange" | "yellow" | "green" | "aqua" | "blue" | "purple" | "magenta",
-            ) => 5,
+            ) => {
+                if component == "bw" {
+                    10
+                } else {
+                    5
+                }
+            }
             _ => return None,
         },
     })
@@ -550,12 +557,18 @@ mod tests {
             &json!({"settings":{
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
-                "hue_red":4,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
+                "hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
         );
         let mut groups = source.edited();
         assert!(groups.iter().all(|&g| g));
+        let mut mix_only = [false; GROUPS.len()];
+        mix_only[10] = true;
+        assert_eq!(
+            source.apply(&json!({"look":"warm","bw_blue":15,"hue_red":7}), mix_only),
+            json!({"look":"warm","bw_red":-27,"hue_red":7})
+        );
         groups[6] = false;
         groups[9] = false;
         let basic = source.apply(&json!({"curve_highlights":10}), groups);
@@ -570,7 +583,7 @@ mod tests {
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"hue_red":4,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30},"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(
