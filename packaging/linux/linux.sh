@@ -22,7 +22,7 @@ install -Dm 644 kehpt-native/assets/app-icon/kehpt.svg "$root/usr/share/icons/hi
 install -Dm 644 kehpt-native/assets/app-icon/kehpt-symbolic.svg "$root/usr/share/icons/hicolor/symbolic/apps/kehpt-symbolic.svg"
 cat > "$root/DEBIAN/control" <<'CONTROL'
 Package: kehpt
-Version: 0.5.0~rc11-1
+Version: 0.5.0~rc12-1
 Architecture: amd64
 Maintainer: Kehpt contributors <a45674567@users.noreply.github.com>
 Section: graphics

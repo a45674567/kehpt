@@ -59,6 +59,7 @@ fn project_survives_installer_change() {
             Ok("rc8") => "0.5.0-rc.8",
             Ok("rc9") => "0.5.0-rc.9",
             Ok("rc10") => "0.5.0-rc.10",
+            Ok("rc11") => "0.5.0-rc.11",
             Ok("rc6") => "0.5.0-rc.6",
             Ok("rc1") | Err(env::VarError::NotPresent) => "0.5.0-rc.1",
             _ => panic!("Unknown upgrade baseline"),
@@ -146,7 +147,7 @@ fn project_survives_installer_change() {
     if matches!(phase.as_str(), "upgrade" | "reinstall")
         && !matches!(
             env::var("KEHPT_UPGRADE_BASELINE").as_deref(),
-            Ok("rc9" | "rc10")
+            Ok("rc9" | "rc10" | "rc11")
         )
     {
         let attempt = app.command().args(&delivery).output().unwrap();
@@ -170,7 +171,80 @@ fn project_survives_installer_change() {
     }
     assert!(fs::read(project.join("shoot/photo.dng")).unwrap() == dng::test_negative());
     compare_chart(&app, &phase);
+    if env::var("KEHPT_UPGRADE_BASELINE").as_deref() == Ok("rc11") {
+        check_folder_edits(&app, &phase);
+    }
     println!("Verified {phase} with Kehpt {expected_version}");
+}
+
+// RC 11 introduced folder edits. An existing manual correction must win
+// over newly understood XMP. A second photo saved on upgrade must also
+// remain editable by RC 11 if the photographer rolls back.
+fn check_folder_edits(app: &Installation, phase: &str) {
+    use std::{io::Write, process::Stdio};
+    let folder = app.path().join("portable");
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:LensManualDistortionAmount="42"/></rdf:RDF>"#;
+    if phase == "initial" {
+        fs::create_dir(&folder).unwrap();
+    }
+    for (name, first, rating, amount) in [
+        ("edited", "initial", 5, -27),
+        ("incoming", "upgrade", 3, 42),
+    ] {
+        let path = format!("{name}.dng");
+        let source = folder.join(&path);
+        let companion = folder.join(format!("{name}.xmp"));
+        let sidecar = folder.join(format!("{path}.kehpt.json"));
+        let snapshot = app.path().join(format!("{name}.snapshot"));
+        if phase == "initial" {
+            fs::write(&source, dng::test_negative()).unwrap();
+            fs::write(&companion, xmp).unwrap();
+        }
+        let open = || {
+            let project = app.run(&["project", "open", "portable"]);
+            project["photos"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["path"] == path)
+                .unwrap()
+                .clone()
+        };
+        if phase == "initial" && first == "upgrade" {
+            assert!(open()["settings"].get("distortion").is_none());
+            assert!(!sidecar.exists());
+            continue;
+        }
+        if phase == first {
+            let mut row = open();
+            if first == "initial" {
+                row["settings"] = json!({"distortion":amount});
+            } else {
+                assert_eq!(row["settings"]["distortion"], amount);
+            }
+            row["star"] = json!(rating);
+            let mut save = app
+                .command()
+                .args(["project", "save", "portable"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            save.stdin
+                .take()
+                .unwrap()
+                .write_all(row.to_string().as_bytes())
+                .unwrap();
+            assert!(save.wait().unwrap().success());
+            fs::copy(&sidecar, &snapshot).unwrap();
+        }
+        let saved = open();
+        assert_eq!(saved["star"], rating);
+        assert_eq!(saved["settings"]["distortion"], amount);
+        assert_eq!(fs::read(sidecar).unwrap(), fs::read(snapshot).unwrap());
+        assert_eq!(fs::read_to_string(companion).unwrap(), xmp);
+        assert!(fs::read(source).unwrap() == dng::test_negative());
+    }
 }
 
 // Use a fresh project per phase so this comparison cannot pass by using a

@@ -6,6 +6,7 @@ if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc3 ]]; then previous=build/upgrade/prev
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc4 ]]; then previous=build/upgrade/previous-rc4.dmg; fi
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc9 ]]; then previous=build/upgrade/previous-rc9.dmg; fi
 if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc10 ]]; then previous=build/upgrade/previous-rc10.dmg; fi
+if [[ ${KEHPT_UPGRADE_BASELINE:-rc1} == rc11 ]]; then previous=build/upgrade/previous-rc11.dmg; fi
 trial=$(mktemp -d)
 app="$trial/Applications/Kehpt.app"
 export KEHPT_UPGRADE_PROJECT="$trial/Client shoot"
