@@ -180,6 +180,11 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
             text.push_str(&format!("\n… and {} more matches", changes.len() - 6));
         }
     }
+    if let Some(fov) = v["gyro_rectified_hfov"].as_f64() {
+        text.push_str(&format!(
+            "\nLens corrected   ·   {fov:.1}° horizontal view before stabilisation"
+        ));
+    }
     if let (Some(crop), Some(view)) = (
         v["gyro_crop_fraction"].as_f64(),
         v["gyro_output_hfov"].as_f64(),
@@ -465,7 +470,15 @@ mod tests {
         let result =
             serde_json::json!({"rendered":1,"gyro_crop_fraction":0.115,"gyro_output_hfov":90.25});
         let text = summary(&result).unwrap();
-        assert!(text.contains("11.5%") && text.contains("90.2°"));
+        assert!(
+            text.contains("11.5%") && text.contains("90.2°") && !text.contains("Lens corrected")
+        );
+        let mut result = result;
+        result["gyro_rectified_hfov"] = serde_json::json!(95.8);
+        let text = summary(&result).unwrap();
+        assert!(
+            text.contains("95.8°") && text.contains("Lens corrected") && text.contains("90.2°")
+        );
     }
 
     #[test]

@@ -20,6 +20,8 @@ pub(super) struct GyroTiming {
     auto_drift: bool,
     three_axes: bool,
     hfov: String,
+    use_profile: bool,
+    profile: Option<std::path::PathBuf>,
 }
 
 impl GyroTiming {
@@ -43,22 +45,30 @@ impl GyroTiming {
         crate::theme::check(ui, &mut self.three_axes, "Also correct pitch and yaw");
         if self.three_axes {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Horizontal field of view");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.hfov)
-                        .char_limit(10)
-                        .desired_width(74.)
-                        .hint_text("15–120"),
-                );
-                ui.label("°");
+                ui.selectable_value(&mut self.use_profile, false, "Field of view");
+                ui.selectable_value(&mut self.use_profile, true, "Lens profile");
             });
-            if self.fov().is_none() {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    "Enter the recorded view from 15° to 120°. Leave pitch and yaw off if unknown.",
-                );
+            if self.use_profile {
+                self.profile_controls(ui);
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Horizontal field of view");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.hfov)
+                            .char_limit(10)
+                            .desired_width(74.)
+                            .hint_text("15–120"),
+                    );
+                    ui.label("°");
+                });
+                if self.fov().is_none() {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "Enter 15° to 120°. Leave pitch and yaw off if unknown.",
+                    );
+                }
+                note(ui, "For rectilinear video at fixed zoom. Use the field of view after any in-camera crop. Requires FFmpeg with v360.");
             }
-            note(ui, "For rectilinear video at fixed zoom. Use the field of view after any in-camera crop. Requires FFmpeg with v360.");
         }
         crate::theme::check(ui, &mut self.auto_sync, "Match timing from clip movement");
         if self.auto_sync {
@@ -87,6 +97,31 @@ impl GyroTiming {
         }
     }
 
+    fn profile_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            let label = if self.profile.is_some() {
+                "Change profile…"
+            } else {
+                "Choose profile…"
+            };
+            if ui.button(label).clicked() {
+                if let Some(file) = rfd::FileDialog::new()
+                    .add_filter("Gyroflow lens profile", &["json"])
+                    .pick_file()
+                {
+                    self.profile = Some(file);
+                }
+            }
+            if let Some(file) = &self.profile {
+                if let Some(name) = file.file_name() {
+                    ui.add(egui::Label::new(name.to_string_lossy()).truncate())
+                        .on_hover_text(file.display().to_string());
+                }
+            }
+        });
+        note(ui,"Choose a fixed Gyroflow OpenCV fisheye profile for this clip’s resolution and lens setting. Kehpt calculates the field of view. Extra edge cropping may occur.");
+    }
+
     fn args(&self) -> Option<Vec<String>> {
         let mut args = if self.auto_sync {
             let mut args = vec!["--gyro-auto-sync".into()];
@@ -102,7 +137,14 @@ impl GyroTiming {
             args
         };
         if self.three_axes {
-            args.extend(["--gyro-hfov".into(), self.fov()?.to_string()]);
+            if self.use_profile {
+                args.extend([
+                    "--gyro-lens".into(),
+                    self.profile.as_ref()?.to_str()?.to_owned(),
+                ]);
+            } else {
+                args.extend(["--gyro-hfov".into(), self.fov()?.to_string()]);
+            }
         }
         Some(args)
     }
@@ -559,6 +601,73 @@ mod tests {
     }
 
     #[test]
+    fn lens_selection_is_explicit_mutually_exclusive_and_clip_local() {
+        let mut timing = GyroTiming {
+            three_axes: true,
+            use_profile: true,
+            hfov: "82".into(),
+            ..Default::default()
+        };
+        assert!(timing.args().is_none());
+        timing.profile = Some("Lens, wide [1].json".into());
+        assert_eq!(
+            timing.args().unwrap(),
+            [
+                "--gyro-offset-ms",
+                "0",
+                "--gyro-lens",
+                "Lens, wide [1].json"
+            ]
+        );
+        timing.use_profile = false;
+        assert_eq!(
+            timing.args().unwrap(),
+            ["--gyro-offset-ms", "0", "--gyro-hfov", "82"]
+        );
+        timing.use_profile = true;
+        timing.three_axes = false;
+        assert_eq!(timing.args().unwrap(), ["--gyro-offset-ms", "0"]);
+        timing.reset();
+        assert!(timing.profile.is_none() && !timing.use_profile);
+    }
+
+    #[test]
+    fn keyboard_can_switch_from_manual_view_to_lens_profile() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.style_mut(|s| s.visuals.override_text_color = Some(egui::Color32::WHITE));
+        let mut timing = GyroTiming {
+            three_axes: true,
+            hfov: "80".into(),
+            ..Default::default()
+        };
+        // Move through the three-axis checkbox and the two lens options.
+        for key in [
+            egui::Key::Tab,
+            egui::Key::Tab,
+            egui::Key::Tab,
+            egui::Key::Enter,
+        ] {
+            for pressed in [true, false] {
+                let input = egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| timing.controls(ui));
+                });
+            }
+        }
+        assert!(timing.use_profile && timing.args().is_none());
+    }
+
+    #[test]
     fn gyro_controls_fit_both_timing_modes() {
         for (width, light) in [(300., true), (680., false)] {
             let ctx = egui::Context::default();
@@ -566,12 +675,23 @@ mod tests {
             if light {
                 ctx.set_visuals(egui::Visuals::light());
             }
-            theme::appearance(&ctx, light);
+            theme::appearance(&ctx, !light);
             let mut timing = GyroTiming {
                 auto_drift: true,
                 ..Default::default()
             };
-            for (auto, axes) in [(true, true), (false, true), (true, false), (false, false)] {
+            for (auto, axes, profile) in [
+                (true, true, true),
+                (false, true, true),
+                (true, true, false),
+                (false, true, false),
+                (true, false, false),
+                (false, false, false),
+            ] {
+                timing.use_profile = profile;
+                timing.profile = Some(
+                    "A very long lens profile name that would overflow a narrow window.json".into(),
+                );
                 timing.auto_sync = auto;
                 timing.three_axes = axes;
                 let input = egui::RawInput {

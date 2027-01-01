@@ -2,6 +2,7 @@
 //! No external strings enter the FFmpeg filter graph or command file.
 mod axes;
 mod drift;
+mod profile;
 pub(super) use axes::field_of_view;
 mod sync;
 use super::{ffprobe, FORMATS};
@@ -341,7 +342,15 @@ impl Plan {
             "Use a gyro log up to 32 MiB"
         );
         let hash = format!("{:x}", Sha256::digest(&bytes));
-        let track = Track::parse(std::str::from_utf8(&bytes)?, args.gyro_hfov.is_some())?;
+        let width = info["width"].as_u64().context("Missing frame width")?;
+        let height = info["height"].as_u64().context("Missing frame height")?;
+        let lens = args
+            .gyro_lens
+            .as_deref()
+            .map(|file| profile::Lens::load(file, width, height))
+            .transpose()?;
+        let fov = lens.as_ref().map(|p| p.fov).or(args.gyro_hfov);
+        let track = Track::parse(std::str::from_utf8(&bytes)?, fov.is_some())?;
         let times = timestamps(video)?;
         let end = *times.last().unwrap();
         let (offset_ms, drift_ms, correlation) = if args.gyro_auto_drift {
@@ -362,13 +371,17 @@ impl Plan {
             clock.at(end) <= track.angles.last().unwrap().0 + 1e-6,
             "Gyro log does not cover the last frame. Check the offset and drift."
         );
-        let w = info["width"].as_u64().context("Missing frame width")? as f64;
-        let h = info["height"].as_u64().context("Missing frame height")? as f64;
-        let (filter, mut report) = if let Some(fov) = args.gyro_hfov {
+        let (w, h) = (width as f64, height as f64);
+        let (mut filter, mut report) = if let Some(fov) = fov {
             axes::filter(&track, &times, &clock, stage, w, h, fov)?
         } else {
             roll_filter(&track, &times, &clock, stage, w, h)?
         };
+        if let Some(lens) = lens {
+            filter = format!("{},{}", lens.maps(stage)?, filter);
+            report["lens"] =
+                json!({"model":"opencv_fisheye","sha256":lens.hash,"width":width,"height":height});
+        }
         report["source_sha256"] = json!(hash);
         report["orientation"] = json!(track.orientation);
         report["offset_ms"] = json!(offset_ms);
@@ -385,7 +398,10 @@ impl Plan {
             report,
         })
     }
-    pub fn verify(&self, log: &Path, output: &Path) -> Result<()> {
+    pub fn verify(&self, log: &Path, lens: Option<&Path>, output: &Path) -> Result<()> {
+        if let Some(path) = lens {
+            profile::verify(path, &self.report["lens"]["sha256"])?;
+        }
         ensure!(
             super::digest(log)? == self.report["source_sha256"],
             "Gyro log changed during rendering"

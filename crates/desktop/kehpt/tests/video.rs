@@ -22,6 +22,9 @@ fn ffmpeg(t: &Path, args: &[&str]) -> Vec<u8> {
     out.stdout
 }
 
+#[path = "video/lens.rs"]
+mod lens;
+
 #[path = "video/three_axes.rs"]
 mod three_axes;
 

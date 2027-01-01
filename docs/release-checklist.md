@@ -373,6 +373,14 @@ A separate 96-frame test used a 480 × 300 calibration chart at 24 fps. Apply ya
 
 Repeat on a rigidly mounted camera with measured horizontal view and a static background. Check that steady pans continue through the first and last frames, inspect straight edges for warping and compare with roll only. Test wide and narrow lenses and known sensor orientations. The synthetic check does not establish performance on real handheld footage.
 
+#### Calibrated fisheye export
+
+For [lens profile import](../NATIVE.md#use-a-gyroflow-lens-profile), run `cargo test --locked -p kehpt --bin kehpt -- video::gyro::profile` and `cargo test --locked -p kehpt --test video -- lens:: --ignored --nocapture`. Use FFmpeg with PGM decoding, movie, scale, remap, sendcmd, v360, libx264 and AAC. Check that wrong dimensions, malformed coefficients, digital lens settings, a changed profile or a request combining a profile with an explicit field of view cannot publish an export.
+
+The Linux test generates a fisheye recording of a stationary chart with the optical centre offset from the image centre. The test camera solves the distortion equation numerically. The renderer projects in the opposite direction using the four coefficients from a local profile. Compare every output luma sample against an ideal rectilinear chart at the reported final angle. With FFmpeg 7.1.5 the average absolute error was 2.60 levels across 19 variable-rate frames at 192 × 128. The horizontal view after stabilisation was 77.90°. Check both chroma planes, edge fill, audio, a full one-second picture duration and unchanged clip, sensor log and profile bytes.
+
+A separate compatibility check used the public [Hawkeye SplitV5 profile](https://github.com/gyroflow/lens_profiles/blob/f93bef657d34fa5700a9fc68f5db00bbc370d0b2/Hawkeye/Hawkeye_SplitV5_2K.json) with three uniform 2560 × 1440 frames at 60 fps and a generated yaw log. The rectified view was 95.29° and the final view was 92.81°. All 11,059,200 luma samples measured 205, including the corners. This checks profile parsing and edge coverage. No camera recording or calibration data ships with Kehpt. Repeat on real footage with straight lines across the field, checking the exact recording mode, edge curvature, colour fringes and export time.
+
 #### Linear clock drift
 
 Run `cargo test --locked -p kehpt --test video synced_roll -- --ignored --nocapture` with FFmpeg and FFprobe. The drift test generates a 30 fps chart with three varying roll frequencies, drops one frame in five and keeps 385 frames spanning 16 seconds. A 500 Hz log starts 200 ms before the first frame. Compare a fixed offset, a manually supplied change in offset and an automatic match. Check that the log and source are unchanged, all timestamps agree to within 1 ms, audio remains present and invalid settings produce no destination.

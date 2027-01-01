@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Use a Gyroflow lens profile](NATIVE.md#use-a-gyroflow-lens-profile) to correct fisheye footage before three-axis stabilisation. Check the rectified and final horizontal angles after rendering.
+
 - [Smooth pitch, yaw and roll](NATIVE.md#correct-pitch-and-yaw) in short video exports with a Gyroflow log and the recorded horizontal field of view. Review the fixed crop and final view after rendering.
 
 - [Save clock alignment in the project](docs/LIGHTROOM.md#save-and-restore-clock-alignment) and restore verified corrections after reopening, moving or restoring an archive. Review skipped versions before changing the order.

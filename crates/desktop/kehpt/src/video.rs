@@ -39,6 +39,9 @@ pub struct Video {
     /// Also correct pitch and yaw. Supply the clip's horizontal field of view in degrees.
     #[arg(long, requires = "gyro", value_parser = gyro::field_of_view)]
     gyro_hfov: Option<f64>,
+    /// Rectify and stabilise with a matching Gyroflow OpenCV fisheye profile
+    #[arg(long, requires = "gyro", conflicts_with = "gyro_hfov")]
+    gyro_lens: Option<PathBuf>,
     /// Elapsed milliseconds in the gyro log at the first video frame
     #[arg(long, requires = "gyro")]
     gyro_offset_ms: Option<u32>,
@@ -368,7 +371,7 @@ pub fn export(args: &Video) -> Result<Value> {
     ensure!(digest(&src)? == hash, "Source changed during video export");
     let info = inspect(&output)?;
     if let (Some(plan), Some(log)) = (&motion, &args.gyro) {
-        plan.verify(log, &output)?;
+        plan.verify(log, args.gyro_lens.as_deref(), &output)?;
         if let (Some(a), Some(b)) = (
             input["picture_duration"].as_f64(),
             info["picture_duration"].as_f64(),
@@ -394,7 +397,10 @@ pub fn export(args: &Video) -> Result<Value> {
     let path = dest.join("manifest.json");
     write_json(&path, &manifest, false)?;
     let mut result = json!({"rendered":1,"manifest":path});
-    if args.gyro_hfov.is_some() {
+    if args.gyro_lens.is_some() {
+        result["gyro_rectified_hfov"] = manifest["gyro"]["horizontal_fov"].clone();
+    }
+    if args.gyro_hfov.is_some() || args.gyro_lens.is_some() {
         result["gyro_crop_fraction"] = manifest["gyro"]["crop_fraction"].clone();
         result["gyro_output_hfov"] = manifest["gyro"]["output_horizontal_fov"].clone();
     }
