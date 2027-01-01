@@ -1,5 +1,7 @@
 //! Black-box checks on the packaged interface. No interpreter, models or network.
 mod common;
+#[path = "workflows/import_greycard.rs"]
+mod import_greycard;
 #[path = "workflows/import_pairs.rs"]
 mod import_pairs;
 use rusqlite::Connection;

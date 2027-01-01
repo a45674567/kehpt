@@ -168,6 +168,9 @@ impl Workspace {
             if let Some(flag) = self.import_pairs.flag() {
                 args.push(flag);
             }
+            if self.import_greycard {
+                args.push("--greycard");
+            }
             if !self.import_xmp {
                 args.push("--no-xmp");
             }
@@ -274,6 +277,10 @@ impl Workspace {
             }
             ui.separator();
             theme::check(ui, &mut self.import_xmp, "Include XMP edits and ratings");
+            theme::check(ui, &mut self.import_greycard, "Preserve Greycard edits");
+            if self.import_greycard {
+                note(ui, "Keep original and alternate edits beside each photo or in its hidden Greycard folder. Kehpt copies the files without applying the edits.");
+            }
             ui.separator();
             self.import_pairs.controls(ui);
             ui.separator();

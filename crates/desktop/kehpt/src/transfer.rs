@@ -1,7 +1,9 @@
+mod companions;
 mod sidecars;
 use crate::{photo::*, storage::*};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Local};
+use companions::{greycard_owner, Role};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -250,10 +252,13 @@ pub struct Import {
     #[arg(long, conflicts_with = "list_cards")]
     pub expect_plan: Option<String>,
     /// Retry a saved selection using its original library, backup and filenames.
-    #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","skip_paired_jpegs","pair_raw_jpeg","folder_format","rename","cull"])]
+    #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","greycard","skip_paired_jpegs","pair_raw_jpeg","folder_format","rename","cull"])]
     pub resume: Option<PathBuf>,
     #[arg(long)]
     pub no_xmp: bool,
+    /// Preserve exact Greycard .gcd and .gcd.other files beside photos and in .greycard folders.
+    #[arg(long)]
+    pub greycard: bool,
     /// Leave a JPEG on the card when exactly one RAW shares its folder and stem. Applies to both destinations.
     #[arg(long, conflicts_with = "pair_raw_jpeg")]
     pub skip_paired_jpegs: bool,
@@ -400,12 +405,12 @@ fn cards() -> Vec<PathBuf> {
     candidates.dedup();
     candidates
 }
-// Keep stem-based and full-name XMP files attached to the same photo even
+// Keep each edit attached to the same photo even
 // when either destination name needs a collision suffix.
 struct Companion {
     path: PathBuf,
     hash: String,
-    full: bool,
+    role: Role,
 }
 
 fn xmp_name(photo: &Path, full: bool, extension: &str) -> Result<PathBuf> {
@@ -446,26 +451,29 @@ struct PhotoCopy<'a> {
     source: &'a Path,
     hash: String,
     companions: Vec<Companion>,
+    greycard: bool,
 }
 
 impl<'a> PhotoCopy<'a> {
-    fn read(source: &'a Path, include_xmp: bool) -> Result<Self> {
+    fn read(source: &'a Path, include_xmp: bool, greycard: bool) -> Result<Self> {
         let mut companions = vec![];
-        if include_xmp {
-            for full in [false, true] {
-                if let Some(path) = existing_xmp(source, full)? {
-                    companions.push(Companion {
-                        hash: digest(&path)?,
-                        path,
-                        full,
-                    });
-                }
+        for role in Role::all(greycard) {
+            if !include_xmp && !matches!(role, Role::Greycard { .. }) {
+                continue;
+            }
+            if let Some(path) = role.existing(source)? {
+                companions.push(Companion {
+                    hash: digest(&path)?,
+                    path,
+                    role,
+                });
             }
         }
         Ok(Self {
             source,
             hash: digest(source)?,
             companions,
+            greycard,
         })
     }
 
@@ -518,26 +526,19 @@ impl<'a> PhotoCopy<'a> {
         if reserved.contains_key(&utf(photo)?.to_lowercase()) {
             return Ok(false);
         }
-        for full in [false, true] {
-            let companion = self.companions.iter().find(|c| c.full == full);
+        for role in Role::all(self.greycard) {
+            let companion = self.companions.iter().find(|c| c.role == role);
             // A renamed RAW and JPEG can share a stem. Only share an XMP
             // when both sources expect the same edits (or both have none).
-            let key = utf(&xmp_name(photo, full, "xmp")?)?.to_lowercase();
+            let key = utf(&role.name(photo, None)?)?.to_lowercase();
             let expected = companion.map_or("", |c| c.hash.as_str());
             if reserved.get(&key).is_some_and(|hash| hash != expected) {
                 return Ok(false);
             }
-            let existing = existing_xmp(photo, full)?;
+            let existing = role.existing(photo)?;
             match (companion, existing) {
                 (Some(c), Some(path)) if digest(&path)? == c.hash => targets.push(path),
-                (Some(c), None) => targets.push(xmp_name(
-                    photo,
-                    full,
-                    c.path
-                        .extension()
-                        .and_then(|s| s.to_str())
-                        .context("Missing sidecar extension")?,
-                )?),
+                (Some(c), None) => targets.push(role.name(photo, Some(&c.path))?),
                 (None, None) => (),
                 // Reuse an identical photo even when sidecars were opted out.
                 (None, Some(_)) if photo.is_file() => (),
@@ -555,7 +556,7 @@ impl<'a> PhotoCopy<'a> {
         shared: bool,
     ) -> Result<()> {
         for (c, path) in self.companions.iter().zip(targets) {
-            if !shared || c.full {
+            if !shared || c.role != Role::StemXmp {
                 transfer(entries, &c.path, &path, &c.hash)?;
             }
         }
@@ -606,10 +607,10 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
         .iter()
         .zip(&paths)
         .map(|(v, (path, jpeg))| -> Result<_> {
-            let photo = PhotoCopy::read(path, !cmd.no_sidecars)?;
+            let photo = PhotoCopy::read(path, !cmd.no_sidecars, false)?;
             crate::recovery::check(&db, int(&v["id"]), path, &photo.hash)?;
             let paired = if let Some(jpeg) = jpeg {
-                let paired = PhotoCopy::read(jpeg, !cmd.no_sidecars)?;
+                let paired = PhotoCopy::read(jpeg, !cmd.no_sidecars, false)?;
                 ensure!(
                     crate::recovery::check(&db, int(&v["jpeg_id"]), jpeg, &paired.hash)?,
                     "Missing paired JPEG checksum"
@@ -617,7 +618,7 @@ pub fn picks(cmd: &Picks) -> Result<Value> {
                 let shared = |p: &PhotoCopy<'_>| {
                     p.companions
                         .iter()
-                        .find(|c| !c.full)
+                        .find(|c| c.role == Role::StemXmp)
                         .map(|c| c.hash.clone())
                 };
                 ensure!(

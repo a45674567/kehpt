@@ -148,12 +148,26 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         .as_array()
         .filter(|v| !v.is_empty())
     {
-        summary.push(format!(
-            "JPEG-only XMP files left on card   {}",
-            skipped.len()
-        ));
+        summary.push(format!("JPEG sidecars left on card   {}", skipped.len()));
+    }
+    if let Some(count) = v["greycard_files"].as_u64() {
+        summary.push(format!("Greycard files found   {count}"));
+        if let Some(n) = v["greycard_other"].as_u64().filter(|n| *n > 0) {
+            summary.push(format!("Alternate Greycard edits   {n}"));
+        }
     }
     let mut text = summary.join("     ·     ");
+    if let Some(n) = v["greycard_omitted"].as_u64().filter(|n| *n > 0) {
+        text.insert_str(
+            0,
+            &format!("Keep the card. Greycard files skipped to protect existing photos   {n}\n"),
+        );
+        if let Some(paths) = v["greycard_skipped_paths"].as_array() {
+            for path in paths.iter().filter_map(serde_json::Value::as_str).take(3) {
+                text.push_str(&format!("\nSkipped   {path}"));
+            }
+        }
+    }
     if let Some(changes) = v["renamed"].as_array() {
         for change in changes.iter().take(6) {
             text.push_str(&format!(
@@ -180,11 +194,8 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
     if let Some(path) = v["profile"].as_str() {
         text.push_str(&format!("\nStyle saved to {path}"));
     }
-    if v["needs_review"] == true {
-        text.insert_str(
-            0,
-            "Review the skipped XMP edits before clearing the card.\n",
-        );
+    if v["needs_review"] == true && v["greycard_omitted"].as_u64().unwrap_or_default() == 0 {
+        text.insert_str(0, "Review the skipped edits before clearing the card.\n");
     }
     if let Some(path) = v["selection_manifest"].as_str() {
         text.push_str(&format!("\nSaved selection   {path}"));
@@ -410,6 +421,22 @@ impl Workspace {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn greycard_report_distinguishes_alternates_and_protected_duplicates() {
+        let report = super::summary(&serde_json::json!({
+            "greycard_files":4, "greycard_other":2, "greycard_omitted":1,
+            "excluded":{"companions":["shot.JPG.gcd"]}
+        }))
+        .unwrap();
+        assert!(report.contains("Greycard files found   4"));
+        assert!(report.contains("Alternate Greycard edits   2"));
+        assert!(report.contains("Keep the card."));
+        assert!(report.contains("JPEG sidecars left on card   1"));
+        let report =
+            super::summary(&serde_json::json!({"greycard_files":0,"greycard_omitted":0})).unwrap();
+        assert!(!report.contains("Keep the card."));
+    }
+
     #[test]
     fn import_distinguishes_files_and_captures() {
         let text = super::summary(&serde_json::json!({

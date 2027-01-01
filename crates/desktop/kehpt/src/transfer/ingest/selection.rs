@@ -60,8 +60,10 @@ pub(super) fn filter(cmd: &Import, src: &Path, files: &mut Vec<PathBuf>) -> Resu
                 excluded
                     .paired
                     .push(files[jpeg].strip_prefix(src)?.to_owned());
-                if let Some(p) = existing_xmp(&files[jpeg], true)? {
-                    excluded.companions.push(p.strip_prefix(src)?.to_owned());
+                for role in Role::all(cmd.greycard).skip(1) {
+                    if let Some(p) = role.existing(&files[jpeg])? {
+                        excluded.companions.push(p.strip_prefix(src)?.to_owned());
+                    }
                 }
             }
         }
@@ -147,6 +149,7 @@ pub(super) fn save(
     backup: Option<&Path>,
     items: &[Item],
     excluded: Exclusions,
+    greycard: bool,
 ) -> Result<PathBuf> {
     let mut files = Vec::new();
     for i in items {
@@ -163,7 +166,9 @@ pub(super) fn save(
         });
     }
     let bytes = serde_json::to_vec(&Plan {
-        schema: if items.iter().any(|i| i.paired_next) {
+        schema: if greycard {
+            3
+        } else if items.iter().any(|i| i.paired_next) {
             2
         } else {
             1
@@ -183,21 +188,76 @@ pub(super) struct Batch {
     pub items: Vec<Item>,
     pub folders: std::collections::BTreeSet<PathBuf>,
     pub excluded: Exclusions,
+    pub greycard: bool,
 }
-fn checked(root: &Path, path: &Path, image: bool) -> Result<PathBuf> {
+fn checked(root: &Path, path: &Path, image: bool, greycard: bool) -> Result<PathBuf> {
     let path = within(root, path)?;
-    ensure!(
-        path.strip_prefix(root)?
-            .components()
+    let rel = path.strip_prefix(root)?;
+    let visible = |p: &Path| {
+        p.components()
             .all(|s| !s.as_os_str().to_string_lossy().starts_with('.'))
-            && if image {
-                photo(&path)
-            } else {
-                ext(&path) == "xmp"
-            },
-        "Invalid file in import plan"
-    );
+    };
+    let valid = if image {
+        photo(rel) && visible(rel)
+    } else if ext(rel) == "xmp" {
+        visible(rel)
+    } else {
+        greycard && greycard_owner(rel).is_some_and(|(_, owner)| visible(&owner))
+    };
+    ensure!(valid, "Invalid file in import plan");
     Ok(path)
+}
+
+// A retry must not attach an unrelated edit to an original that has yet
+// to be copied. Also reject a saved path redirected to another photo.
+fn validate_greycard(items: &[Item]) -> Result<()> {
+    for group in items.split_inclusive(|i| i.kind == "image") {
+        let (image, edits) = group.split_last().context("Missing original")?;
+        let mut roles = Vec::new();
+        for edit in edits {
+            let Some((role, owner)) = greycard_owner(&edit.source) else {
+                ensure!(
+                    edit.primary
+                        .iter()
+                        .chain(&edit.backup)
+                        .all(|p| ext(p) == "xmp"),
+                    "Invalid XMP destination"
+                );
+                continue;
+            };
+            ensure!(
+                owner == image.source && !roles.contains(&role),
+                "Invalid Greycard companion"
+            );
+            roles.push(role);
+            for (target, original) in [
+                (&edit.primary, &image.primary),
+                (&edit.backup, &image.backup),
+            ] {
+                if let Some(path) = target {
+                    let photo = original.as_ref().context("Missing Greycard original")?;
+                    ensure!(
+                        role.name(photo, None)? == *path,
+                        "Greycard edit belongs to another photo"
+                    );
+                }
+            }
+        }
+        for target in image.primary.iter().chain(&image.backup) {
+            if target.try_exists()? {
+                continue;
+            }
+            for role in Role::greycard() {
+                let path = role.name(target, None)?;
+                let saved = edits
+                    .iter()
+                    .any(|e| e.primary.as_ref() == Some(&path) || e.backup.as_ref() == Some(&path));
+                ensure!(saved == roles.contains(&role) && (saved || !path.try_exists()?),
+                    "Greycard edits changed for {}. Check the card and destination before resuming.", target.display());
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn load(
@@ -214,26 +274,35 @@ pub(super) fn load(
     );
     let plan: Plan = serde_json::from_slice(&bytes)?;
     ensure!(
-        matches!(plan.schema, 1 | 2)
-            && plan.destination == dest
+        plan.destination == dest
             && plan.backup.as_deref() == backup
-            && (plan.schema == 2) == plan.files.iter().any(|r| r.paired_next),
+            && (plan.schema == 3
+                || plan.schema
+                    == if plan.files.iter().any(|r| r.paired_next) {
+                        2
+                    } else {
+                        1
+                    }),
         "Supply the original library and backup for this selection"
     );
     let mut items = vec![];
     let mut folders = std::collections::BTreeSet::new();
+    let greycard = plan.schema == 3;
     let n = plan.files.len();
     for (index, r) in plan.files.into_iter().enumerate() {
         preflight(stop)?;
         ensure!(r.source.is_relative(), "Invalid source");
         let image = photo(&r.source);
-        let source = checked(src, &src.join(&r.source), image)?;
+        let source = checked(src, &src.join(&r.source), image, greycard)?;
         ensure!(
             source.is_file() && source.metadata()?.len() == r.size && digest(&source)? == r.hash,
             "Source changed or missing: {}",
             r.source.display()
         );
-        let mut primary = r.primary.map(|p| checked(dest, &p, image)).transpose()?;
+        let mut primary = r
+            .primary
+            .map(|p| checked(dest, &p, image, greycard))
+            .transpose()?;
         ensure!(!image || primary.is_some(), "Missing primary destination");
         let mut status = "image-skipped";
         if let Some(p) = &primary {
@@ -265,7 +334,7 @@ pub(super) fn load(
         let second = r
             .backup
             .zip(backup)
-            .map(|(p, b)| checked(b, &p, image))
+            .map(|(p, b)| checked(b, &p, image, greycard))
             .transpose()?;
         if let Some(p) = &second {
             ensure!(
@@ -293,9 +362,13 @@ pub(super) fn load(
         "Incomplete selection"
     );
     pairs::validate(&items)?;
+    if greycard {
+        validate_greycard(&items)?;
+    }
     Ok(Batch {
         items,
         folders,
+        greycard,
         excluded: plan.excluded,
     })
 }

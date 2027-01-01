@@ -312,7 +312,7 @@ fn plan_new(
             // reuse them without mistaking a partial group for a library duplicate.
             for (i, c) in photo.companions.iter().enumerate() {
                 // A stem XMP belongs to the capture. Record and verify it once.
-                if position == 1 && !c.full {
+                if position == 1 && c.role == Role::StemXmp {
                     continue;
                 }
                 // Retrying an interrupted import must include previously verified
@@ -325,7 +325,7 @@ fn plan_new(
                     "image-skipped"
                 };
                 if status == "duplicate" {
-                    if let Some(path) = existing_xmp(&target, c.full)? {
+                    if let Some(path) = c.role.existing(&target)? {
                         let path = within(dest, &path)?;
                         if digest(&path)? == c.hash {
                             primary = Some(path);
@@ -351,6 +351,7 @@ fn plan_new(
         items: plan,
         folders,
         excluded,
+        greycard: cmd.greycard,
     })
 }
 
@@ -384,6 +385,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         items: plan,
         folders,
         excluded,
+        greycard,
     } = if let Some(path) = &cmd.resume {
         selection::load(path, &src, &dest, backup.as_deref(), stop)?
     } else {
@@ -406,6 +408,24 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         "duplicates_in_source":count("duplicate-in-source"),"bytes":bytes,
         "sidecars":plan.iter().filter(|i|i.kind=="sidecar" && i.status=="new").count(),
         "folders":folders,"dry_run":cmd.options.dry_run});
+    if greycard {
+        let mut edits = 0;
+        let mut conflicts = 0;
+        let mut skipped = Vec::new();
+        for item in &plan {
+            if let Some((Role::Greycard { other, .. }, _)) = greycard_owner(&item.source) {
+                edits += 1;
+                conflicts += usize::from(other);
+                if item.primary.is_none() {
+                    skipped.push(item.source.strip_prefix(&src)?);
+                }
+            }
+        }
+        outcome["greycard_files"] = json!(edits);
+        outcome["greycard_other"] = json!(conflicts);
+        outcome["greycard_omitted"] = json!(skipped.len());
+        outcome["greycard_skipped_paths"] = json!(skipped);
+    }
     if cmd.options.pair_raw_jpeg || pairs > 0 {
         outcome["raw_jpeg_pairs"] = json!(pairs);
         outcome["captures"] = json!(file_count - pairs);
@@ -448,8 +468,9 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
     if selective || !excluded.companions.is_empty() {
         outcome["excluded"] = json!(excluded);
     }
-    if selective {
-        outcome["needs_review"] = json!(omitted > 0);
+    let needs_review = (selective || greycard) && omitted > 0;
+    if selective || greycard {
+        outcome["needs_review"] = json!(needs_review);
     }
     if matching > 0 {
         outcome["matching_sidecars"] = json!(matching);
@@ -510,7 +531,15 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         let frozen = if let Some(path) = &cmd.resume {
             absolute(path)?
         } else {
-            selection::save(&log, &src, &dest, backup.as_deref(), &plan, excluded)?
+            selection::save(
+                &log,
+                &src,
+                &dest,
+                backup.as_deref(),
+                &plan,
+                excluded,
+                greycard,
+            )?
         };
         outcome["selection_manifest"] = json!(frozen);
         summary["selection_manifest"] = json!(frozen);
@@ -533,7 +562,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         stop,
     );
     let cancelled = matches!(result, Ok(Completion::Stopped));
-    let complete = matches!(result, Ok(Completion::Complete)) && !(selective && omitted > 0);
+    let complete = matches!(result, Ok(Completion::Complete)) && !needs_review;
     progress("Saving verification report", 0, 0, 0);
     let copied = entries.iter().filter(|e| e["copied"] == true).count();
     outcome["manifest"] = json!(manifest);
@@ -544,7 +573,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         .as_object_mut()
         .unwrap()
         .extend(outcome.as_object().unwrap().clone());
-    // The persisted count covers all library XMP records, as expected by
+    // The persisted count covers all library sidecars, as expected by
     // verify-import (including older clients). The UI counts new files alone.
     summary["sidecars"] = json!(plan
         .iter()
@@ -814,6 +843,7 @@ mod tests {
             expect_plan: None,
             resume: None,
             skip_paired_jpegs: false,
+            greycard: false,
             list_cards: false,
             yes: true,
             cull: false,

@@ -42,7 +42,7 @@ pub(super) fn scan<'a>(
             frames.push(Frame {
                 when: date(path, &data)?,
                 data,
-                photo: PhotoCopy::read(path, !cmd.no_xmp)?,
+                photo: PhotoCopy::read(path, !cmd.no_xmp, cmd.greycard)?,
             });
             done += 1;
             progress("Reading photos and checksums", done, files.len(), 0);
@@ -53,7 +53,7 @@ pub(super) fn scan<'a>(
                     .photo
                     .companions
                     .iter()
-                    .find(|c| !c.full)
+                    .find(|c| c.role == Role::StemXmp)
                     .map(|c| c.hash.clone())
             };
             ensure!(
@@ -149,7 +149,7 @@ pub(super) fn existing(
                 anchor.display()
             );
             for (c, output) in photo.companions.iter().zip(&edits) {
-                ensure!(c.full || output.is_file(),
+                ensure!(c.role != Role::StemXmp || output.is_file(),
                     "Shared XMP is missing beside {}. Review existing edits before adding its partner.",anchor.display());
             }
         }

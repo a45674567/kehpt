@@ -112,6 +112,7 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     // once and require all references to agree before reading any media.
     let mut plan = BTreeMap::new();
     let mut counts = [[0usize; 2]; 2];
+    let mut owners = Vec::new();
     for entry in &summary.entries {
         if stop() {
             return Err(ingest::stopped(
@@ -136,7 +137,18 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             entry.sha256.len() == 64 && entry.sha256.bytes().all(|c| c.is_ascii_hexdigit()),
             "Invalid SHA-256"
         );
-        let sidecar = ext(relative) == "xmp";
+        let sidecar = if let Some((_, owner)) = greycard_owner(relative) {
+            ensure!(
+                owner
+                    .components()
+                    .all(|s| !s.as_os_str().to_string_lossy().starts_with('.')),
+                "Invalid Greycard folder"
+            );
+            owners.push((i, owner));
+            true
+        } else {
+            ext(relative) == "xmp"
+        };
         ensure!(
             photo(relative) || sidecar,
             "Unexpected file in import summary"
@@ -159,6 +171,12 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
                 }
             && counts[1].iter().sum::<usize>() == summary.backed_up,
         "Missing image or sidecar records"
+    );
+    ensure!(
+        owners
+            .iter()
+            .all(|(i, owner)| plan.contains_key(&(*i, owner.as_path()))),
+        "Missing original for Greycard edit"
     );
     let mut verified = [0usize; 2];
     let mut failed = 0;

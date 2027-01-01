@@ -118,6 +118,20 @@ kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 
 In **Import**, choose **File Names** to keep the original name or add the date, time or a sequence. For example, **Date + original** saves `DSC_0421.NEF` as `20260418_DSC_0421.NEF` for a capture on 18 April 2026. **Include XMP edits and ratings** is on by default.
 
+### Preserve Greycard edits during import
+
+In a build from main, turn on **Import → Preserve Greycard edits** to bring the original edit files into your destination and optional backup. This setting starts off. Kehpt copies and verifies the files without interpreting or applying the adjustments.
+
+For a photo named `A.NEF`, Kehpt looks for `A.NEF.gcd` and `A.NEF.gcd.other` both beside it and inside the same folder’s `.greycard` directory. It can preserve all four. A file called `A.gcd` is ambiguous and stays on the card. The JPEG in a pair has its own files. Skipping or deselecting the JPEG also excludes its edits. XMP has a separate switch.
+
+```sh
+kehpt import CARD LIBRARY --greycard --pair-raw-jpeg --backup BACKUP --rename "Roll-{seq}" --dry-run
+```
+
+Choose **Check Import** to see how many Greycard files were found, including the alternate copies. For a renamed photo, `.greycard/A.NEF.gcd` could become `.greycard/Roll-0001.NEF.gcd`. The backup keeps the card layout. A name already used by an unrelated edit can add a suffix to the whole capture.
+
+**Keep the card if edits were skipped.** When a matching original already exists, Kehpt leaves its edits alone. An unmatched sidecar sets `needs_review` and leaves `completed` false. Compare the original with the destination and check `greycard_skipped_paths` in `summary.json`. Use the source build to resume or verify imports containing Greycard edits. These files stay out of client deliveries made with `copy-picks`.
+
 ### Keep RAW and JPEG together during import
 
 The source build offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
@@ -139,7 +153,7 @@ Include both paths in a [selection list](docs/studio.md#desktop-selection-in-rc-
 
 Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use the source build to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
 
-Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
+Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude XMP files during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 
 ### Card suggestions
 

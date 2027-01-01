@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Preserve Greycard edits during import](NATIVE.md#preserve-greycard-edits-during-import) with the optional **Preserve Greycard edits** setting. Alternate and hidden copies follow their photos through rename, backup, resume and verification.
+
 - [Keep RAW and JPEG together during import](NATIVE.md#keep-raw-and-jpeg-together-during-import) with one sequence number, a shared collision suffix and separate verification of each file. **Check Import** previews paired names. **Resume** keeps the original pairing.
 
 - [Convert film negatives](docs/LIGHTROOM.md#convert-a-film-negative) in **Develop → Colour**. Sample the clear film border, tune highlights and midtones, then sync the conversion across a roll while keeping each frame’s white balance.
