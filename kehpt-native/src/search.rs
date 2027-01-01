@@ -8,6 +8,7 @@ pub struct Tools {
     onnx: Option<PathBuf>,
     whisper: Option<PathBuf>,
     ffmpeg: Option<PathBuf>,
+    ffplay: Option<PathBuf>,
     probe: Option<PathBuf>,
     bloodshot: Option<PathBuf>,
 }
@@ -15,8 +16,38 @@ pub struct Tools {
 impl Tools {
     pub fn film(&mut self, ui: &mut Ui) {
         picker(ui, "FFmpeg", &mut self.ffmpeg);
+        picker(ui, "FFplay", &mut self.ffplay);
         picker(ui, "Bloodshot CLI", &mut self.bloodshot);
     }
+    pub fn recording_tools(&self) -> io::Result<(Command, Command)> {
+        fn tool(selected: &Option<PathBuf>, key: &str, default: &str) -> io::Result<Command> {
+            let path = selected
+                .clone()
+                .or_else(|| std::env::var_os(key).map(PathBuf::from));
+            if path
+                .as_ref()
+                .is_some_and(|p| !p.is_absolute() || !p.is_file())
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Choose a trusted absolute path for {default}"),
+                ));
+            }
+            #[cfg_attr(not(windows), allow(unused_mut))]
+            let mut cmd = Command::new(path.unwrap_or_else(|| default.into()));
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            Ok(cmd)
+        }
+        Ok((
+            tool(&self.ffmpeg, "KEHPT_FFMPEG", "ffmpeg")?,
+            tool(&self.ffplay, "KEHPT_FFPLAY", "ffplay")?,
+        ))
+    }
+
     pub fn choose_onnx(&mut self, ui: &mut Ui) {
         picker(ui, "ONNX Runtime library", &mut self.onnx);
     }

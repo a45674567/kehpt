@@ -552,32 +552,20 @@ pub(super) fn movie(
         "pipe:0",
     ]);
     if let Some(sound) = audio {
-        ensure!(
-            sound.is_file() && !sound.is_symlink(),
-            "Choose a local audio file"
-        );
-        // Trim and pad to the frame clock. FFmpeg's -shortest can keep buffered
-        // audio packets beyond the last frame on short exports.
-        let fps = u64::from(film.fps);
-        let samples = (u64::from(end - from) * 48000 + fps / 2) / fps;
-        let seek = f64::from(from) / f64::from(film.fps);
+        let filter = kehpt_render::playback::recording(
+            &mut cmd,
+            &std::path::absolute(&sound)?,
+            from,
+            end,
+            film.fps,
+        )?;
         cmd.args([
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            "wav,flac,mp3,aiff",
-            "-ss",
-            &seek.to_string(),
-            "-i",
-        ])
-        .arg(absolute(&sound)?)
-        .args([
             "-map",
             "0:v:0",
             "-map",
             "1:a:0",
             "-af",
-            &format!("aresample=48000,asetpts=N/SR/TB,apad=whole_len={samples},atrim=end_sample={samples}"),
+            &filter,
             "-c:a",
             if matches!(codec, Codec::Prores) {
                 "pcm_s16le"

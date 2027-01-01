@@ -4,6 +4,46 @@ use std::io::{self, Read, Write};
 
 pub const EDGE: u32 = 640;
 
+/// Seek a local recording and normalize its duration to the same 48 kHz
+/// sample boundaries for movie export and the desktop sound preview.
+pub fn recording(
+    command: &mut std::process::Command,
+    path: &std::path::Path,
+    from: u32,
+    end: u32,
+    fps: u32,
+) -> io::Result<String> {
+    if !path.is_absolute() || path.is_symlink() || !path.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Choose a local audio file",
+        ));
+    }
+    if !(1..=60).contains(&fps) || end <= from || end > fps * 3600 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Invalid recording range",
+        ));
+    }
+    let seek = f64::from(from) / f64::from(fps);
+    let rate = u64::from(fps);
+    let samples = (u64::from(end - from) * 48000 + rate / 2) / rate;
+    command
+        .args([
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            "wav,flac,mp3,aiff",
+            "-ss",
+            &seek.to_string(),
+            "-i",
+        ])
+        .arg(path);
+    Ok(format!(
+        "aresample=48000,asetpts=N/SR/TB,apad=whole_len={samples},atrim=end_sample={samples}"
+    ))
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Picture {
     pub size: [u32; 2],

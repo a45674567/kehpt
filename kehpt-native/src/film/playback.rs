@@ -1,6 +1,7 @@
 //! Stream a bounded draft from the bundled engine. The clock begins with the
 //! first picture, so PNG verification and decoding don't eat into the shot.
-use super::{egui, Film, Preview};
+mod sound;
+use super::{egui, theme, Film, Preview, Tools};
 use kehpt_render::playback::Picture;
 use std::{
     io,
@@ -21,6 +22,8 @@ pub(super) struct Player {
     _worker: Worker,
     _changes: Option<tempfile::TempDir>,
     feed: Feed,
+    recording: Option<sound::Recording>,
+    sound: Option<sound::Sound>,
 }
 
 struct Feed {
@@ -28,6 +31,7 @@ struct Feed {
     until: u32,
     end: u32,
     clock: Option<Clock>,
+    synced: bool,
 }
 
 struct Clock {
@@ -51,7 +55,17 @@ impl Clock {
 }
 
 impl Player {
-    fn start(film: &Film, from: u32, end: u32) -> io::Result<Self> {
+    fn start(film: &Film, from: u32, end: u32, tools: &Tools) -> io::Result<Self> {
+        let recording = if film.preview_sound && !film.audio.is_empty() {
+            let (decoder, output) = tools.recording_tools()?;
+            Some(sound::Recording {
+                file: film.audio.clone().into(),
+                decoder,
+                output,
+            })
+        } else {
+            None
+        };
         let mut cmd = crate::engine()?;
         let frames = film
             .draft
@@ -100,8 +114,39 @@ impl Player {
                 until: from,
                 end,
                 clock: None,
+                synced: recording.is_some(),
             },
+            recording,
+            sound: None,
         })
+    }
+
+    fn tick(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &mut u32,
+        preview: &mut Option<Preview>,
+    ) -> Result<bool, &'static str> {
+        let mut now = Instant::now();
+        if let (Some(sound), Some(clock)) = (&mut self.sound, &self.feed.clock) {
+            let Some(elapsed) = sound.elapsed(now)? else {
+                ctx.request_repaint_after(Duration::from_millis(8));
+                return Ok(true);
+            };
+            now = clock.origin + elapsed;
+        }
+        let playing = self.feed.tick(ctx, now, frame, preview)?;
+        // Start sound only after the first picture has been decoded and shown.
+        if let Some(clock) = &self.feed.clock {
+            if let Some(recording) = self.recording.take() {
+                self.sound = Some(recording.start(clock, self.feed.end)?);
+                if let Some(p) = preview {
+                    p.title = "Starting sound…".into();
+                }
+                ctx.request_repaint();
+            }
+        }
+        Ok(playing)
     }
 }
 
@@ -113,16 +158,29 @@ impl Feed {
         frame: &mut u32,
         preview: &mut Option<Preview>,
     ) -> Result<bool, &'static str> {
+        let label = if self.synced {
+            "Preview with sound"
+        } else {
+            "Silent preview"
+        };
         let mut due = self.clock.as_ref().map_or(self.until, |c| c.frame(now));
         if due >= self.until {
             if self.until == self.end {
                 *frame = self.end - 1;
                 if let Some(p) = preview {
-                    p.title = format!("Silent preview   ·   Frame {frame}");
+                    p.title = format!("{label}   ·   Frame {frame}");
                 }
                 return Ok(false);
             }
-            let picture = match self.pictures.try_recv() {
+            if self.synced
+                && self.clock.as_ref().is_some_and(|clock| {
+                    now.saturating_duration_since(clock.deadline(self.until))
+                        > Duration::from_millis(250)
+                })
+            {
+                return Err("Pictures fell behind the recording. Turn off preview sound or render this range.");
+            }
+            let mut picture = match self.pictures.try_recv() {
                 Ok(pic) => pic,
                 Err(TryRecvError::Empty) => {
                     ctx.request_repaint_after(Duration::from_millis(8));
@@ -134,6 +192,19 @@ impl Feed {
                     )
                 }
             };
+            // A slow refresh can span several picture changes. Keep audio
+            // continuous and show the latest due picture in the bounded queue.
+            if self.synced {
+                for _ in 0..3 {
+                    if due < picture.until {
+                        break;
+                    }
+                    let Ok(newer) = self.pictures.try_recv() else {
+                        break;
+                    };
+                    picture = newer;
+                }
+            }
             let clock = self.clock.get_or_insert(Clock {
                 origin: now,
                 first: self.until,
@@ -141,8 +212,9 @@ impl Feed {
             });
             // Don't race through a sequence of shots to catch up after a slow
             // disk read or a hidden window.
-            if now.saturating_duration_since(clock.deadline(self.until))
-                > Duration::from_millis(100)
+            if !self.synced
+                && now.saturating_duration_since(clock.deadline(self.until))
+                    > Duration::from_millis(100)
             {
                 clock.origin = now;
                 clock.first = self.until;
@@ -164,7 +236,7 @@ impl Feed {
         }
         *frame = due.min(self.until - 1);
         if let Some(p) = preview {
-            p.title = format!("Silent preview   ·   Frame {frame}");
+            p.title = format!("{label}   ·   Frame {frame}");
         }
         let next = self.clock.as_ref().unwrap().deadline(*frame + 1);
         ctx.request_repaint_after(next.saturating_duration_since(now));
@@ -195,14 +267,14 @@ impl Film {
                 .draft
                 .as_mut()
                 .map_or(&mut self.frame, |draft| &mut draft.cursor);
-            match player
-                .feed
-                .tick(ctx, Instant::now(), frame, &mut self.preview)
-            {
+            match player.tick(ctx, frame, &mut self.preview) {
                 Ok(true) => (),
                 Ok(false) => self.player = None,
                 Err(message) => {
                     self.player = None;
+                    if let Some(p) = &mut self.preview {
+                        p.title = format!("Preview stopped   ·   Frame {frame}");
+                    }
                     self.warning = message.into();
                 }
             }
@@ -222,7 +294,13 @@ impl Film {
         (from, last + 1)
     }
 
-    pub(super) fn transport(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn transport(&mut self, ui: &mut egui::Ui, tools: &Tools) {
+        if !self.audio.is_empty()
+            && theme::check(ui, &mut self.preview_sound, "Preview sound").changed()
+        {
+            self.player = None;
+            self.warning.clear();
+        }
         let caption = if self.player.is_some() {
             "Pause"
         } else if self.draft.is_some() {
@@ -232,7 +310,7 @@ impl Film {
         };
         if ui
             .button(caption)
-            .on_hover_text("Preview without sound (Space)")
+            .on_hover_text("Play or pause the film (Space)")
             .clicked()
             || play_shortcut(ui)
         {
@@ -240,7 +318,7 @@ impl Film {
                 self.player = None;
             } else {
                 let (from, end) = self.play_range();
-                match Player::start(self, from, end) {
+                match Player::start(self, from, end, tools) {
                     Ok(player) => {
                         self.warning.clear();
                         self.preview = None;
@@ -297,7 +375,7 @@ mod tests {
                             frames: 1,
                             ..Default::default()
                         };
-                        ui.horizontal_wrapped(|ui| film.transport(ui));
+                        ui.horizontal_wrapped(|ui| film.transport(ui, &Tools::default()));
                         assert!(ui.min_rect().width() <= available + 1.);
                         assert!(film.player.is_none() && film.warning.is_empty());
                     });
@@ -331,6 +409,49 @@ mod tests {
     }
 
     #[test]
+    fn sound_catches_up_to_the_current_frame_and_stops_on_a_long_stall() {
+        let ctx = egui::Context::default();
+        let (tx, pictures) = sync_channel(4);
+        let mut feed = Feed {
+            pictures,
+            until: 8,
+            end: 24,
+            clock: None,
+            synced: true,
+        };
+        for end in 9..=12 {
+            tx.send(picture(end)).unwrap();
+        }
+        let mut frame = 8;
+        let mut preview = None;
+        let now = Instant::now();
+        assert!(feed.tick(&ctx, now, &mut frame, &mut preview).unwrap());
+        assert!(feed
+            .tick(
+                &ctx,
+                now + Duration::from_millis(130),
+                &mut frame,
+                &mut preview
+            )
+            .unwrap());
+        assert_eq!(frame, 11);
+        assert!(preview
+            .as_ref()
+            .unwrap()
+            .title
+            .starts_with("Preview with sound"));
+        assert!(feed
+            .tick(
+                &ctx,
+                now + Duration::from_millis(500),
+                &mut frame,
+                &mut preview
+            )
+            .unwrap_err()
+            .contains("behind"));
+    }
+
+    #[test]
     fn first_picture_starts_clock_and_last_frame_gets_full_duration() {
         let ctx = egui::Context::default();
         let (tx, pictures) = sync_channel(2);
@@ -339,6 +460,7 @@ mod tests {
             until: 8,
             end: 12,
             clock: None,
+            synced: false,
         };
         let mut frame = 8;
         let mut preview = None;
@@ -380,6 +502,7 @@ mod tests {
             until: 0,
             end: 20,
             clock: None,
+            synced: false,
         };
         let mut frame = 0;
         let mut preview = None;

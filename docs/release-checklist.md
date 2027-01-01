@@ -190,6 +190,21 @@ Run `cargo test --locked -p kehpt --test workflows -- film`. With FFmpeg and FFp
 
 A Linux test used two alternating 32 × 32 RGB PNGs across 1,000 shots of 216 frames each at 60 fps. Reverse their start positions in one revision and swap their track numbers. The draft stream matched the saved cut byte for byte across 216,000 timeline frames. All 1,000 picture runs ended at the expected frame, and the original JSON remained byte-identical. This checks long-timeline ordering and timing with static shots. Real-time playback with full-size photos, mixed-rate footage and sound still needs validation.
 
+### Recording playback
+
+With FFmpeg and FFplay on PATH, run `cargo test --locked -p kehpt-desktop --bin kehpt-desktop -- --ignored preview_seeks_the_recording`. The test uses SDL’s dummy audio output. It seeks 400 ms into a stereo WAV with a single impulse at 500 ms. Check that the impulse lands at sample 4,800 in the 48 kHz preview and that the audio clock reaches the selected end. The extra half second of silent buffering belongs only to playback.
+
+A Linux check with FFmpeg 7.1.5 compared the decoded stereo preview with PCM extracted from ProRes exports of the same range. A 750 ms recording contained a single impulse at 500 ms, and each export ended at one second. The selected audio matched sample for sample in all four cases, excluding the player’s extra silent buffer.
+
+| Input | Frame rate | First frame | Cue position at 48 kHz |
+| --- | ---: | ---: | ---: |
+| FLAC | 24 | 6 | 12,000 |
+| WAV | 25 | 10 | 4,800 |
+| MP3 | 30 | 12 | 4,800 |
+| AIFF | 60 | 18 | 9,600 |
+
+On a physical audio device, attach a recording with a known cue and place a cut at the cue. Test **Preview sound** on a saved range and after moving the shot in **Edit Shots…**. Pause, change the playhead and resume. Check the cue against a rendered ProRes range. Leave Film while playing and confirm the sound stops. Remove the recording and check that **Play** still works without FFplay.
+
 ### Camera video checks
 
 Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, DV, MPEG-2, AAC, MP2, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.

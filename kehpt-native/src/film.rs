@@ -29,6 +29,7 @@ pub struct Film {
     project: String,
     advanced: bool,
     audio: String,
+    preview_sound: bool,
     size: usize,
     seconds: u32,
     fps: u32,
@@ -55,6 +56,7 @@ impl Default for Film {
             project: String::new(),
             advanced: false,
             audio: String::new(),
+            preview_sound: false,
             size: 0,
             seconds: 3,
             fps: 24,
@@ -121,6 +123,7 @@ impl Film {
         self.draft = None;
         self.range = None;
         self.audio.clear();
+        self.preview_sound = false;
         self.preview = None;
         self.pending = None;
         self.warning.clear();
@@ -135,10 +138,12 @@ impl Film {
         if let Some(path) = data["project"].as_str() {
             if data["film"] == "revised" {
                 let frame = self.draft.as_ref().map_or(0, editing::Draft::start);
+                let preview_sound = self.preview_sound;
                 let audio = std::mem::take(&mut self.audio);
                 self.open(path.into());
                 self.frame = frame;
                 self.audio = audio;
+                self.preview_sound = preview_sound;
             } else {
                 self.open(path.into());
             }
@@ -456,7 +461,7 @@ impl Film {
             ui.colored_label(ui.visuals().error_fg_color, &self.warning);
         }
         if self.draft.is_some() {
-            return self.edit_controls(ui);
+            return self.edit_controls(ui, tools);
         }
         ui.horizontal_wrapped(|ui| {
             if !self.project.is_empty() && ui.button("New Film").clicked() {
@@ -464,6 +469,7 @@ impl Film {
                 self.advanced = false;
             }
             if ui.button("Open Film…").clicked() {
+                self.player = None;
                 if let Some(file) = rfd::FileDialog::new()
                     .add_filter("Bloodshot project", &["json"])
                     .pick_file()
@@ -585,7 +591,7 @@ impl Film {
                 }
                 ui.horizontal_wrapped(|ui| {
                     if !self.advanced {
-                        self.transport(ui);
+                        self.transport(ui, tools);
                     }
                     if ui.button("Preview Frame").clicked() {
                         launch = self.preview_job(false);
@@ -610,11 +616,13 @@ impl Film {
                 });
                 if !self.advanced {
                     if ui.button("Add Recording…").clicked() {
+                        self.player = None;
                         if let Some(file) = rfd::FileDialog::new()
                             .add_filter("Recording", &["wav", "flac", "aiff", "mp3"])
                             .pick_file()
                         {
                             self.audio = file.display().to_string();
+                            self.preview_sound = false;
                         }
                     }
                     if !self.audio.is_empty() {
@@ -626,13 +634,16 @@ impl Film {
                                     .to_string_lossy(),
                             );
                             if ui.button("Remove").clicked() {
+                                self.player = None;
+                                self.preview_sound = false;
                                 self.audio.clear();
                             }
                         });
                     }
-                    note(ui, "FFmpeg encodes the movie. A recording starts at frame zero and is trimmed or padded to fit.");
+                    note(ui, "FFmpeg trims or pads the recording from frame zero. Preview sound also needs FFplay. Muting the preview keeps the recording in your movie.");
                 }
                 if action(ui, "Render Movie…", true, true) {
+                    self.player = None;
                     let (_, codec, ext) = CODECS[self.codec];
                     if let Some(out) = rfd::FileDialog::new()
                         .set_file_name(format!("Film.{ext}"))

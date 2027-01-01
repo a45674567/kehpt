@@ -165,7 +165,11 @@ impl Film {
         Ok(args)
     }
 
-    pub(super) fn edit_controls(&mut self, ui: &mut Ui) -> Option<Vec<String>> {
+    pub(super) fn edit_controls(
+        &mut self,
+        ui: &mut Ui,
+        tools: &super::Tools,
+    ) -> Option<Vec<String>> {
         let draft = self.draft.as_mut()?;
         let before = (draft.selected, draft.shots[draft.selected]);
         draft.controls(ui, &self.spans, self.frame_limit);
@@ -194,7 +198,7 @@ impl Film {
             );
         }
         ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(conflict.is_none(), |ui| self.transport(ui));
+            ui.add_enabled_ui(conflict.is_none(), |ui| self.transport(ui, tools));
             if ui.button("Cancel").clicked() {
                 self.player = None;
                 self.preview = None;
@@ -270,6 +274,7 @@ mod tests {
         );
         assert_eq!(film.frame_limit, 86400);
         film.audio = "recording.wav".into();
+        film.preview_sound = true;
         film.range = Some((4, 7));
         let mut draft = Draft::new(&film.spans, 0);
         draft.shots[0] = [2, 8, 1];
@@ -295,6 +300,7 @@ mod tests {
         assert_eq!(film.project, "cut.json");
         assert_eq!(film.revision, "second");
         assert_eq!(film.audio, "recording.wav");
+        assert!(film.preview_sound);
         assert_eq!(film.frame, 2);
         assert_eq!(film.range, None);
         assert_eq!(film.spans, [[2, 8, 1]]);
@@ -326,7 +332,7 @@ mod tests {
             let _ = ctx.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let available = ui.available_width();
-                    assert!(film.edit_controls(ui).is_none());
+                    assert!(film.edit_controls(ui, &Default::default()).is_none());
                     assert!(ui.min_rect().width() <= available + 1.);
                 });
             });
