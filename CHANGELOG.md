@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Reopen a delivered edit](docs/LIGHTROOM.md#reopen-a-delivered-edit) as a new version in Develop. Kehpt checks that the saved adjustments reproduce the exact JPEG before saving a copy.
+
 - [Find an exported JPEG](docs/LIGHTROOM.md#find-an-exported-jpeg) by its contents in **Deliver → Delivery history**. See the source version, proof number and edit choice even if the file was renamed. The history stays in the project.
 
 - [Resume a client delivery](docs/LIGHTROOM.md#resume-a-client-delivery) with the original favourites in client order. Review which photos use the proofed or current edit before finishing the export.

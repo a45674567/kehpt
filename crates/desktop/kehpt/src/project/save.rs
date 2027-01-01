@@ -17,7 +17,7 @@ pub(super) struct Options {
 
 // Restore the same transient fields as project open, without rescanning a
 // potentially large folder or replacing other queued edits in the desktop.
-fn view(version: &Value, path: &Path, dir: &Path, source: &Value) -> Result<Value> {
+pub(super) fn view(version: &Value, path: &Path, dir: &Path, source: &Value) -> Result<Value> {
     let mut row = version.clone();
     row["revision"] = json!(hash(&serde_json::to_vec(version)?));
     row["path"] = json!(relative(path.strip_prefix(dir)?)?);
@@ -54,6 +54,39 @@ fn fork(versions: &mut Vec<Value>, mut local: Value, token: &str) -> Result<Valu
     Ok(local)
 }
 
+// A first sidecar must preserve existing Classic decisions and XMP defaults.
+pub(super) fn starting(
+    dir: &Path,
+    path: &Path,
+    h: &str,
+    unsaved: bool,
+    from_classic: bool,
+) -> Result<Value> {
+    let classic = legacy_records(dir, Some(path))?.remove(&relative(path.strip_prefix(dir)?)?);
+    ensure!(
+        unsaved || (from_classic && classic.is_some()),
+        "Sidecar is missing. Reopen the folder."
+    );
+    let original = if let Some(mut record) = classic {
+        ensure!(
+            record["source"].is_null() || record["source"] == h,
+            "Classic original changed. Check the photo before saving."
+        );
+        record["versions"][0].take()
+    } else {
+        let mut v = initial();
+        if let Some(x) = presets::companion(path) {
+            presets::apply_xmp(&mut v, &x, path);
+        }
+        v
+    };
+    ensure!(
+        original["legacy"] != true,
+        "Use the classic editor for this photo"
+    );
+    Ok(original)
+}
+
 pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
     let dir = &root(&options.folder)?;
     let path = original(dir, &row)?;
@@ -77,28 +110,13 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         document(&sc)?
     } else {
         ensure!(row["new"] != true, "Save the original version first");
-        let classic = legacy_records(dir, Some(&path))?.remove(&relative(path.strip_prefix(dir)?)?);
-        ensure!(
-            row["source"].is_null() || (row["from_classic"] == true && classic.is_some()),
-            "Sidecar is missing. Reopen the folder."
-        );
-        let original = if let Some(mut record) = classic {
-            ensure!(
-                record["source"].is_null() || record["source"] == h,
-                "Classic original changed. Check the photo before saving."
-            );
-            record["versions"][0].take()
-        } else {
-            let mut v = initial();
-            if let Some(x) = presets::companion(&path) {
-                presets::apply_xmp(&mut v, &x, &path);
-            }
-            v
-        };
-        ensure!(
-            original["legacy"] != true,
-            "Use the classic editor for this photo"
-        );
+        let original = starting(
+            dir,
+            &path,
+            &h,
+            row["source"].is_null(),
+            row["from_classic"] == true,
+        )?;
         json!({"format":"kehpt.photo/1","source":h,"versions":[original]})
     };
     ensure!(

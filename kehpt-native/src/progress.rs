@@ -143,6 +143,12 @@ impl Progress {
             }
             ("project", "export-queue") => "Reading saved batches",
             ("project", "deliveries") if args.iter().any(|arg| arg == "--jpeg") => "Matching JPEG",
+            ("project", "deliveries") if args.iter().any(|arg| arg == "--write") => {
+                "Verifying and saving a new version"
+            }
+            ("project", "deliveries") if args.iter().any(|arg| arg.starts_with("--file=")) => {
+                "Checking the delivered edit"
+            }
             ("project", "deliveries") => "Reading delivery history",
             ("import", _) if check => "Checking import",
             ("import", _) => "Importing photos",

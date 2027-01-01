@@ -1,5 +1,6 @@
 //! One immutable receipt per completed native delivery. Filenames in a receipt
 //! are labels only. A lookup reads only a JPEG explicitly supplied by the user.
+mod reopen;
 use super::*;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,15 @@ pub(in crate::project) struct Options {
     /// Return all exact byte matches, even if the JPEG was renamed.
     #[arg(long)]
     jpeg: Option<PathBuf>,
+    /// Check whether one delivered filename can be reopened in Develop.
+    #[arg(long, requires = "id")]
+    file: Option<String>,
+    /// Save a verified edit as a separate version.
+    #[arg(long, requires_all = ["file", "expect"])]
+    write: bool,
+    /// Plan from checking this delivery and filename.
+    #[arg(long, requires = "write")]
+    expect: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -164,7 +174,11 @@ fn read(dir: &Path, id: &str) -> Result<Receipt> {
 pub(in crate::project) fn run(opt: Options) -> Result<Value> {
     let dir = root(&opt.folder)?;
     if let Some(id) = opt.id {
-        return Ok(json!({"id":id,"delivery":read(&dir, &id)?}));
+        let receipt = read(&dir, &id)?;
+        if let Some(file) = opt.file {
+            return reopen::run(&dir, receipt, &id, &file, opt.expect.as_deref());
+        }
+        return Ok(json!({"id":id,"delivery":receipt}));
     }
     let wanted = if let Some(file) = &opt.jpeg {
         ensure!(

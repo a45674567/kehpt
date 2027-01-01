@@ -417,6 +417,24 @@ fn paused_returns_recheck_private_receipt_moves_and_mixed_edits_in_client_order(
     assert_eq!(earlier["kind"], "proof");
     assert_eq!(final_set["kind"], "returns");
     assert_eq!(earlier["gallery"], final_set["gallery"]);
+    let verify = |file: &str| {
+        invoke(
+            d,
+            &[
+                "deliveries",
+                "photos",
+                "--id",
+                result["history_id"].as_str().unwrap(),
+                "--file",
+                file,
+            ],
+            None,
+            true,
+        )["matched"]
+            .clone()
+    };
+    assert_eq!(verify("photo-000001.jpg"), json!({"current":true}));
+    assert_eq!(verify("photo-000002.jpg"), json!({"history":0}));
     for (i, j) in [3, 1, 0, 2].into_iter().enumerate() {
         let delivered = &final_set["entries"][i];
         let proof = &earlier["entries"][j];

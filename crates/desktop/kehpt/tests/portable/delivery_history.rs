@@ -110,3 +110,146 @@ fn history_failure_does_not_turn_a_completed_delivery_into_a_retry() {
         fs::read(d.join("Photos/photo-000001.jpg")).unwrap()
     );
 }
+
+#[test]
+fn reopening_a_first_export_preserves_the_master_and_requires_a_fresh_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let rows = setup(d);
+    let export = invoke(
+        d,
+        &["export", "project", "Portrait.jpg"],
+        Some(&rows[0]),
+        true,
+    );
+    let id = export["history_id"].as_str().unwrap();
+    let args = [
+        "deliveries",
+        "project",
+        "--id",
+        id,
+        "--file",
+        "Portrait.jpg",
+    ];
+    let check = invoke(d, &args, None, true);
+    assert_eq!(check["matched"], json!({"current":true}));
+    assert_eq!(check["written"], false);
+    assert!(!d.join("project/private.jpg.kehpt.json").exists());
+    invoke(
+        d,
+        &["deliveries", "project", "--id", id, "--file", "unknown.jpg"],
+        None,
+        false,
+    );
+    let mut write = args.to_vec();
+    write.extend(["--write", "--expect", check["plan"].as_str().unwrap()]);
+    let saved = invoke(d, &write, None, true);
+    invoke(d, &write, None, false);
+    let versions = invoke(d, &["open", "project"], None, true)["photos"].clone();
+    assert_eq!(versions.as_array().unwrap().len(), 3);
+    assert_eq!(versions[0]["revision"], rows[0]["revision"]);
+    assert_eq!(versions[1], saved["local"]);
+    assert_eq!(versions[1]["path"], rows[0]["path"]);
+    assert_ne!(versions[1]["id"], rows[0]["id"]);
+    invoke(
+        d,
+        &["export", "project", "Again.jpg"],
+        Some(&versions[1]),
+        true,
+    );
+    assert_eq!(
+        fs::read(d.join("Portrait.jpg")).unwrap(),
+        fs::read(d.join("Again.jpg")).unwrap()
+    );
+}
+
+#[test]
+fn reopen_uses_saved_adjustments_and_rechecks_the_sidecar_and_original() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let mut row = setup(d)[0].clone();
+    let master = || invoke(d, &["open", "project"], None, true)["photos"][0].clone();
+    let original = d.join("project/private.jpg");
+    let sc = d.join("project/private.jpg.kehpt.json");
+    let issued = json!({"exposure":0.75});
+    row["settings"] = issued.clone();
+    row["snapshots"] = json!({"Studio":issued});
+    invoke(d, &["save", "project"], Some(&row), true);
+    let batch = ["deliver", "project", "Photos", "--all", "--edge", "320"];
+    let plan = invoke(d, &batch, None, true);
+    let receipt = write_batch(d, &batch, None, &plan, true);
+    let id = receipt["history_id"].as_str().unwrap();
+    let args = [
+        "deliveries",
+        "project",
+        "--id",
+        id,
+        "--file",
+        "photo-000001.jpg",
+    ];
+    let mut now = master();
+    now["settings"] = json!({"exposure":-1.25});
+    now["star"] = json!(4);
+    invoke(d, &["save", "project"], Some(&now), true);
+    let checked = invoke(d, &args, None, true);
+    assert!(checked["matched"]["history"].is_number());
+    let write = |check: &Value, ok| {
+        let mut opts = args.to_vec();
+        opts.extend(["--write", "--expect", check["plan"].as_str().unwrap()]);
+        invoke(d, &opts, None, ok)
+    };
+    let mut doc: Value = serde_json::from_slice(&fs::read(&sc).unwrap()).unwrap();
+    doc["versions"][0]["history"] = json!([]);
+    fs::write(&sc, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let before = master();
+    write(&checked, false);
+    let check = invoke(d, &args, None, true);
+    assert_eq!(check["matched"], json!({"snapshot":"Studio"}));
+    image::RgbImage::new(70, 40).save(&original).unwrap();
+    write(&check, false);
+    fs::copy(d.join("project/twin.jpg"), original).unwrap();
+    let check = invoke(d, &args, None, true);
+    let saved = write(&check, true);
+    assert_eq!(master()["revision"], before["revision"]);
+    assert_eq!(master()["settings"], now["settings"]);
+    assert_eq!(saved["local"]["settings"], issued);
+    assert_eq!(saved["local"]["star"], 4);
+    assert!(saved["local"]["history"].is_null());
+    assert!(saved["local"]["snapshots"].is_null());
+}
+
+#[test]
+fn missing_recipe_or_inexact_reproduction_cannot_create_a_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let mut row = setup(d)[0].clone();
+    row["settings"] = json!({"exposure":1.25});
+    let report = invoke(d, &["export", "project", "Test.jpg"], Some(&row), true);
+    let id = report["history_id"].as_str().unwrap();
+    let verify = |id: &str| {
+        invoke(
+            d,
+            &["deliveries", "project", "--id", id, "--file", "Test.jpg"],
+            None,
+            false,
+        )
+    };
+    verify(id);
+    invoke(d, &["save", "project"], Some(&row), true);
+    let folder = d.join("project/.kehpt/deliveries");
+    let mut fake: Value =
+        serde_json::from_slice(&fs::read(folder.join(format!("{id}.json"))).unwrap()).unwrap();
+    fake["entries"][0]["sha256"] = json!("0".repeat(64));
+    use sha2::{Digest, Sha256};
+    let data = serde_json::to_vec(&fake).unwrap();
+    let new_id = format!("{:x}", Sha256::digest(&data));
+    fs::write(folder.join(format!("{new_id}.json")), data).unwrap();
+    verify(&new_id);
+    assert_eq!(
+        invoke(d, &["open", "project"], None, true)["photos"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}

@@ -7,6 +7,7 @@ pub(super) struct History {
     list: Value,
     detail: Value,
     selected: usize,
+    check: Value,
 }
 
 fn kind(row: &Value) -> &'static str {
@@ -93,7 +94,9 @@ impl History {
                         .add_sized([ui.available_width(), 25.], button)
                         .on_hover_text(file)
                         .clicked()
+                        && self.selected != i
                     {
+                        self.check = Value::Null;
                         self.selected = i;
                     }
                 }
@@ -101,6 +104,56 @@ impl History {
         if let Some(item) = entries.get(self.selected) {
             details(ui, item);
         }
+    }
+
+    fn verified(&self) -> bool {
+        self.check["plan"].is_string()
+            && self.check["receipt"] == self.detail["id"]
+            && self.check["file"] == self.detail["entries"][self.selected]["file"]
+    }
+
+    fn reopen(&mut self, ui: &mut Ui, ready: bool, root: &str) -> Option<Vec<String>> {
+        let file = self.detail["entries"][self.selected]["file"].as_str()?;
+        let id = self.detail["id"].as_str()?;
+        ui.separator();
+        let verified = self.verified();
+        let button = if verified {
+            let matched = &self.check["matched"];
+            let origin = if let Some(name) = matched["snapshot"].as_str() {
+                format!("Snapshot “{name}”")
+            } else if matched["history"].is_number() {
+                "Edit history".into()
+            } else if matched["neutral"] == true {
+                "Original settings".into()
+            } else {
+                "Current settings".into()
+            };
+            ui.label(format!("{origin} reproduced the delivered JPEG."));
+            ui.weak("The current version stays unchanged.");
+            "Open as new version"
+        } else {
+            ui.weak("Look for saved adjustments that reproduce this JPEG.");
+            "Check edit"
+        };
+        if !theme::action(ui, button, ready, true) {
+            return None;
+        }
+        let mut args = vec![
+            "deliveries".into(),
+            root.into(),
+            "--id".into(),
+            id.into(),
+            format!("--file={file}"),
+        ];
+        if verified {
+            args.extend([
+                "--write".into(),
+                "--expect".into(),
+                string(&self.check, "plan").into(),
+            ]);
+        }
+        self.check = Value::Null;
+        Some(args)
     }
 
     fn browse(&mut self, ui: &mut Ui, ready: bool) -> Option<String> {
@@ -159,10 +212,42 @@ impl History {
 }
 
 impl Room {
+    fn open_delivered(&mut self, mut result: Value) {
+        let local = result["local"].take();
+        for row in &mut self.photos {
+            if row["path"] == local["path"]
+                && row["id"] == result["version"]
+                && row["stamp"] == local["stamp"]
+            {
+                // The delivery copy may have created the first sidecar.
+                row["source"] = local["source"].clone();
+                row.as_object_mut().unwrap().remove("from_classic");
+            }
+        }
+        self.delivery.history = History::default();
+        self.photos.push(local);
+        self.source = Source::All;
+        self.min_star = 0;
+        self.query.clear();
+        self.filter();
+        self.select(self.photos.len() - 1);
+        self.select_module(Module::Develop);
+        self.drawer = Drawer::Versions;
+        self.message = format!("Opened {} as a new version", string(&result, "file"));
+    }
+
     pub(in crate::darkroom) fn receive_history(&mut self, mut result: Value) {
+        if result["written"] == true {
+            self.open_delivered(result);
+            return;
+        }
         let history = &mut self.delivery.history;
-        if result["delivery"].is_object() {
+        if result["plan"].is_string() {
+            history.check = result;
+        } else if result["delivery"].is_object() {
+            history.check = Value::Null;
             history.detail = result["delivery"].take();
+            history.detail["id"] = result["id"].take();
             history.selected = 0;
         } else {
             *history = History {
@@ -183,9 +268,13 @@ impl Room {
         if !self.delivery.history.detail.is_null() {
             if theme::action(ui, "Back to list", ready, false) {
                 self.delivery.history.detail = Value::Null;
+                self.delivery.history.check = Value::Null;
                 return;
             }
             self.delivery.history.files(ui);
+            if let Some(args) = self.delivery.history.reopen(ui, ready, &self.root) {
+                self.start(ui.ctx(), Task::Deliveries, args, None);
+            }
             return;
         }
         if theme::action(ui, "Back to Deliver", ready, false) {
@@ -218,6 +307,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checked_edit_is_bound_to_one_delivery_file_and_opens_in_develop() {
+        let mut room = Room::default();
+        room.delivery.title = "Draft".into();
+        room.photos
+            .push(json!({"path":"a.jpg","id":"master","settings":{"exposure":1.0}}));
+        room.query = "missing".into();
+        room.min_star = 5;
+        room.receive_history(
+            json!({"id":"a","delivery":{"entries":[{"file":"3.jpg"},{"file":"4.jpg"}]}}),
+        );
+        room.receive_history(json!({"plan":"token","receipt":"a","file":"3.jpg"}));
+        assert!(room.delivery.history.verified());
+        room.delivery.history.selected = 1;
+        assert!(!room.delivery.history.verified());
+        room.delivery.history.selected = 0;
+        room.delivery.history.detail["id"] = json!("b");
+        assert!(!room.delivery.history.verified());
+        room.receive_history(json!({"written":true,"version":"master","file":"3.jpg",
+            "local":{"path":"a.jpg","source":"digest","id":"copy","settings":{}}}));
+        assert!(room.module == Module::Develop);
+        assert_eq!(room.active, 1);
+        assert_eq!(room.visible, vec![0, 1]);
+        assert_eq!(room.photos[0]["source"], "digest");
+        assert_eq!(room.photos[0]["settings"]["exposure"], 1.0);
+        assert_eq!(room.photos[1]["id"], "copy");
+        assert_eq!(room.delivery.title, "Draft");
+    }
+
+    #[test]
     fn history_keeps_the_draft_and_limits_drawing_to_visible_rows() {
         let mut room = Room::default();
         room.delivery.mode = Mode::Proof;
@@ -244,7 +362,8 @@ mod tests {
                     2 => {
                         let mut detail = record.clone();
                         detail["entries"] = Value::Array(vec![item.clone(); 1000]);
-                        room.receive_history(json!({"delivery":detail}));
+                        room.receive_history(json!({"id":digest,"delivery":detail}));
+                        room.receive_history(json!({"receipt":digest,"file":item["file"],"plan":digest,"matched":{"snapshot":long}}));
                     }
                     _ => room.receive_history(json!({"sha256":digest,"deliveries":[]})),
                 }

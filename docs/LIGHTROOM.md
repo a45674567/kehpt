@@ -410,6 +410,21 @@ History starts with exports made in this version. Earlier deliveries and classic
 
 From the command line, use `kehpt project deliveries PROJECT` to list deliveries, `kehpt project deliveries PROJECT --id ID` to inspect one or `kehpt project deliveries PROJECT --jpeg FILE` to find exact matches.
 
+### Reopen a delivered edit
+
+1. In **Deliver → Delivery history…**, choose **View files** and select a JPEG. If more than one file matches, check the original and version name.
+2. Choose **Check edit**. Kehpt checks the original at its project location and looks for the delivered adjustments in that version’s current settings, history, snapshots and unedited defaults. It renders the photo at the delivered size and checks for a byte-for-byte match. This step leaves your edits alone.
+3. Choose **Open as new version**. Kehpt repeats the check and opens a separate editable copy in **Develop**. The copy shares the original and inherits the version’s current rating, flag, keywords and collections. The existing version keeps its own settings, snapshots and history.
+
+The receipt stores fingerprints. It cannot reconstruct adjustments that were never saved or have dropped out of history. Save a named snapshot for important looks. A missing mask, changed original, moved photo within the project or different renderer can prevent verification. Moving the entire project together is fine.
+
+To check from the command line, use the delivery ID and the **exported filename** in its record. Use the returned plan to confirm the copy.
+
+```sh
+kehpt project deliveries PROJECT --id ID --file=photo-000001.jpg
+kehpt project deliveries PROJECT --id ID --file=photo-000001.jpg --write --expect PLAN
+```
+
 ### Resume a JPEG batch
 
 1. In **Deliver → Batch**, turn on **Allow resume** before checking the delivery. Leave enough space on this computer for a second copy of the JPEGs. Kehpt saves completed photos under `~/.kehpt/export-queue`, separate from the destination.
