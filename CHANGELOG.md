@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Search a small album](docs/studio.md#measure-exact-semantic-search) using its membership index. Kehpt can now find similar photos in that album without scanning the full library’s photo vectors.
+
 - [Undo and redo ratings, flags and colour labels](docs/LIGHTROOM.md#work-through-a-shoot) in Library and Cull. The shortcuts work after auto-advance and even when a filter has hidden the last photo.
 
 - [Resume an interrupted Lightroom copy or refresh](docs/LIGHTROOM.md#resume-a-lightroom-copy) with the remaining changes visible. Kehpt checks for local edits made after review and stops if the project checkpoint disappears or is replaced during copying.

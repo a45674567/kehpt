@@ -516,7 +516,9 @@ pub(crate) fn query_profiled(
     let mut args = Vec::<Value>::new();
     let mut filters = vec!["1"];
     if let Some(album) = &f.album {
-        filters.push("EXISTS(SELECT 1 FROM labels WHERE kind='album' AND name=? AND asset=a.id)");
+        // Start from the album's by_label index. A correlated EXISTS walks
+        // both vector tables even when the album has only a few photos.
+        filters.push("a.id IN (SELECT asset FROM labels WHERE kind='album' AND name=?)");
         args.push(json!(album));
     } else {
         filters.push("a.present=1")
@@ -644,8 +646,10 @@ pub(crate) fn query_profiled(
         }
     });
     let start = profile.as_ref().map(|_| std::time::Instant::now());
-    let result = rows(db, &sql, params_from_iter(args));
+    let mut statement = db.prepare(&sql)?;
+    let result = statement_rows(&mut statement, params_from_iter(args));
     if let (Some(p), Some(start)) = (profile, start) {
+        p.fullscan_steps = statement.get_status(rusqlite::StatementStatus::FullscanStep);
         eprintln!("{}", p.metrics(start.elapsed()));
     }
     result

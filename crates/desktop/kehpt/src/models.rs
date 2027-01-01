@@ -444,6 +444,7 @@ pub fn reference(conn: &Connection, id: i64) -> Result<(String, Vec<f32>)> {
 
 #[derive(Default)]
 pub struct SearchProfile {
+    pub(crate) fullscan_steps: i32,
     encoder_us: u64,
     prepare_us: u64,
     calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
@@ -453,7 +454,8 @@ impl SearchProfile {
     pub fn metrics(&self, sql: std::time::Duration) -> Value {
         use std::sync::atomic::Ordering::Relaxed;
         json!({"event":"semantic_search","encoder_open_us":self.encoder_us,"prepare_us":self.prepare_us,
-        "sql_us":sql.as_micros() as u64,"vectors":self.calls.load(Relaxed),"similarity_us":self.similarity_ns.load(Relaxed)/1000})
+        "sql_us":sql.as_micros() as u64,"fullscan_steps":self.fullscan_steps,
+        "vectors":self.calls.load(Relaxed),"similarity_us":self.similarity_ns.load(Relaxed)/1000})
     }
 }
 
@@ -820,6 +822,51 @@ mod search_tests {
     }
 
     #[test]
+    fn album_search_preserves_rank_and_skips_scans_of_unrelated_photos() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("catalog.sql"))?;
+        seed_catalogue(&mut db, 800)?;
+        // Album contains the reference, an older FP32 index, two FP16
+        // entries, a stale preview and an offline photo.
+        db.execute_batch(
+            "INSERT INTO labels VALUES (1,'album','test'), (11,'album','test');
+             UPDATE assets SET preview='new' WHERE id=200;
+             UPDATE assets SET present=0 WHERE id=400;",
+        )?;
+        let mut f = crate::library::Find {
+            limit: 800,
+            semantic: true,
+            similar: Some(1),
+            ..Default::default()
+        };
+        let expected: Vec<_> = crate::library::find(&db, &f)?
+            .into_iter()
+            .filter(|row| matches!(row["id"].as_i64(), Some(11 | 600 | 800)))
+            .collect();
+        assert_eq!(expected.len(), 3);
+        f.album = Some("TEST".into());
+        let mut profile = SearchProfile::default();
+        let hits = crate::library::query_profiled(&db, &f, false, Some(&mut profile))?;
+        assert_eq!(hits, expected);
+        assert!(profile.fullscan_steps < 80);
+        f.limit = 1;
+        f.offset = 1;
+        assert_eq!(crate::library::find(&db, &f)?, expected[1..2]);
+
+        // Metadata browsing still includes offline album members.
+        f.semantic = false;
+        f.similar = None;
+        f.limit = 10;
+        f.offset = 0;
+        let members = crate::library::find(&db, &f)?;
+        assert_eq!(members.len(), 6);
+        assert!(members.iter().any(|row| row["id"] == 400));
+        f.album = Some("missing".into());
+        assert!(crate::library::find(&db, &f)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn compact_batches_preserve_legacy_rank_and_skip_stale_vectors() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut db = Connection::open_in_memory()?;
@@ -916,6 +963,37 @@ mod search_tests {
 #[test]
 #[ignore = "seeded semantic search benchmark, no downloads"]
 fn seeded_catalogue_latency() -> Result<()> {
+    let count = benchmark_count()?;
+    let mut conn = Connection::open_in_memory()?;
+    conn.execute_batch(include_str!("catalog.sql"))?;
+    seed_catalogue(&mut conn, count)?;
+    for filtered in [true, false] {
+        measure_search(&conn, count, filtered)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "file-backed semantic search benchmark, no downloads"]
+fn seeded_catalogue_file_latency() -> Result<()> {
+    let count = benchmark_count()?;
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().canonicalize()?;
+    seed_catalogue(&mut db(&dir, true, true)?, count)?;
+    let bytes = database_path(&dir, true)?.metadata()?.len();
+    eprintln!("catalogue_bytes={bytes}");
+    for filtered in [true, false] {
+        // A new SQLite page cache for each first query. The OS may cache files.
+        let now = std::time::Instant::now();
+        let conn = crate::recovery::existing(&dir, true, true)?;
+        eprintln!("open_us={}", now.elapsed().as_micros());
+        measure_search(&conn, count, filtered)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+fn benchmark_count() -> Result<usize> {
     let count: usize = std::env::var("KEHPT_BENCH_ASSETS")
         .unwrap_or_else(|_| "100000".into())
         .parse()?;
@@ -923,8 +1001,11 @@ fn seeded_catalogue_latency() -> Result<()> {
         (2000..=1_000_000).contains(&count),
         "Choose 2000 to 1000000 assets"
     );
-    let mut db = Connection::open_in_memory()?;
-    db.execute_batch(include_str!("catalog.sql"))?;
+    Ok(count)
+}
+
+#[cfg(test)]
+fn seed_catalogue(db: &mut Connection, count: usize) -> Result<()> {
     db.execute_batch("INSERT INTO drives(id,name) VALUES(1,'Trial')")?;
     let tx = db.transaction()?;
     let mut seed = 1781u32;
@@ -954,36 +1035,46 @@ fn seeded_catalogue_latency() -> Result<()> {
         }
     }
     tx.commit()?;
-    for filtered in [true, false] {
-        let f = crate::library::Find {
-            similar: Some(1),
-            semantic: true,
-            limit: 10,
-            album: filtered.then(|| "test".into()),
-            ..Default::default()
-        };
-        let mut samples = Vec::new();
-        let mut first = None;
-        for n in 0..11 {
-            let now = std::time::Instant::now();
-            let mut profile = SearchProfile::default();
-            let hits = crate::library::query_profiled(&db, &f, false, Some(&mut profile))?;
-            let elapsed = now.elapsed().as_micros();
-            assert_eq!(hits.len(), 10);
-            assert_eq!(
-                profile.calls.load(std::sync::atomic::Ordering::Relaxed),
-                if filtered { count / 200 } else { count - 1 }
+    Ok(())
+}
+
+#[cfg(test)]
+fn measure_search(db: &Connection, count: usize, filtered: bool) -> Result<()> {
+    let f = crate::library::Find {
+        similar: Some(1),
+        semantic: true,
+        limit: 10,
+        album: filtered.then(|| "test".into()),
+        ..Default::default()
+    };
+    let mut samples = Vec::new();
+    let mut first = None;
+    for n in 0..11 {
+        let now = std::time::Instant::now();
+        let mut profile = SearchProfile::default();
+        let hits = crate::library::query_profiled(db, &f, false, Some(&mut profile))?;
+        let elapsed = now.elapsed().as_micros();
+        assert_eq!(hits.len(), 10);
+        assert_eq!(
+            profile.calls.load(std::sync::atomic::Ordering::Relaxed),
+            if filtered { count / 200 } else { count - 1 }
+        );
+        if filtered {
+            assert!(
+                profile.fullscan_steps < (count / 10) as i32,
+                "album searched unrelated rows: {}",
+                profile.fullscan_steps
             );
-            if n == 0 {
-                eprintln!("assets={count} filtered={filtered} first_us={elapsed}");
-                first = Some(hits);
-            } else {
-                assert_eq!(first.as_ref(), Some(&hits));
-                samples.push(elapsed);
-            }
         }
-        samples.sort();
-        eprintln!("warm p50_us={} p95_us={}", samples[4], samples[9]);
+        if n == 0 {
+            eprintln!("assets={count} filtered={filtered} first_us={elapsed}");
+            first = Some(hits);
+        } else {
+            assert_eq!(first.as_ref(), Some(&hits));
+            samples.push(elapsed);
+        }
     }
+    samples.sort();
+    eprintln!("warm p50_us={} p95_us={}", samples[4], samples[9]);
     Ok(())
 }

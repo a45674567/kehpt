@@ -78,18 +78,19 @@ These features require a [source build](README.md#build-from-source). Each row i
 | --- | --- | --- |
 | RC 11 · Cull | **Review → Second Look** explains weak keepers, borderline misses and alternatives with better focus or fewer blink flags. Manual picks and protected brackets stay out. [Check saved picks](docs/LIGHTROOM.md#check-saved-picks) measures the two queues with decisions hidden. | Compare keeper recall, false alarms and review time with and without the queue on independently labelled shoots. Check preference learning on unseen events. |
 | RC 12 · Develop | In **Local masks**, enable **Refine hair and soft edges with ViTMatte** before automatic selection. The two local workers run in sequence. A narrower trimap can preserve small foreground regions. | Measure hair edges, spill and undo on labelled portraits. Check supported RAW colour, memory use and latency on each platform. |
-| RC 13 · Library | Exact scoring reuses fixed-size buffers for FP16 and FP32. CI exercises 100k and 1M synthetic assets. In **Reconnect → Shoot**, find missing verified photos by checksum and review the proposed names. | Check disk-backed cold starts, relevance and memory on real catalogues. Test recovery across disconnected drives and conflicting sidecars. |
+| RC 13 · Library | Album searches use the membership index. Exact scoring reuses fixed-size buffers for FP16 and FP32. CI exercises 100k and 1M synthetic assets in memory and reopens a 100k catalogue on disk. In **Reconnect → Shoot**, find missing verified photos by checksum and review the proposed names. | Check disk-backed cold starts, relevance and memory on real catalogues. Test recovery across disconnected drives and conflicting sidecars. |
 | RC 14 · Processing | Exposure fusion and HDR use the reference near moving edges across tile boundaries. [Reopen saved merges](docs/studio.md#reopen-a-saved-merge) with verified originals and review alignment before re-rendering. | Test handheld brackets, parallax and moving people. Check GPU output and fallback across physical adapters before expanding GPU coverage. |
 | RC 15 · Film | The [shot timeline](docs/FILM.md#shot-timeline-on-main) shows overlaps and lets you choose an export range. | Validate playback, track editing and sound on long, mixed-rate timelines. |
 
 ### Reproduce the search check
 
-The Linux workflow seeds a fresh in-memory database for each size. Each album and whole-library query runs once and then ten more times. The test checks the number of vectors compared and identical results, and prints first, median and 95th percentile times in microseconds. It excludes model startup, disk reads and indexing time. Record hardware and build profile with timing results.
+The Linux workflow runs the same album and whole-library queries in memory and on disk. Each test checks that repeated queries return the same results, counts vector comparisons and catches full scans on the small album. It prints first, median and 95th percentile times in microseconds. The file test opens a fresh SQLite connection for each query type and reports open time separately. The operating system may still cache the file. Both tests exclude model startup and indexing time. Record hardware, storage and build profile with timing results.
 
 ```sh
 for n in 100000 1000000; do
   KEHPT_BENCH_ASSETS="$n" cargo test --release --locked -p kehpt --bin kehpt models::seeded_catalogue_latency -- --ignored --exact --nocapture
 done
+KEHPT_BENCH_ASSETS=100000 cargo test --release --locked -p kehpt --bin kehpt models::seeded_catalogue_file_latency -- --ignored --exact --nocapture
 ```
 
 ### Reconnect renamed originals on main

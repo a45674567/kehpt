@@ -235,7 +235,9 @@ pub fn db(dir: &Path, library: bool, create: bool) -> Result<Connection> {
     Ok(db)
 }
 pub fn rows(db: &Connection, sql: &str, args: impl Params) -> Result<Vec<Value>> {
-    let mut st = db.prepare(sql)?;
+    statement_rows(&mut db.prepare(sql)?, args)
+}
+pub fn statement_rows(st: &mut rusqlite::Statement<'_>, args: impl Params) -> Result<Vec<Value>> {
     let cols = st
         .column_names()
         .iter()

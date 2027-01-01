@@ -36,6 +36,10 @@ jobs:
           for n in 100000 1000000; do
             KEHPT_BENCH_ASSETS="$n" cargo test --locked --offline --release -p kehpt --bin kehpt models::seeded_catalogue_latency -- --ignored --exact --nocapture
           done
+      - name: Check search after reopening a 100k catalogue on disk
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: KEHPT_BENCH_ASSETS=100000 cargo test --locked --offline --release -p kehpt --bin kehpt models::seeded_catalogue_file_latency -- --ignored --exact --nocapture
       - name: Stage application, checksum and licenses
         shell: bash
         run: bash script/rust/package_native.sh

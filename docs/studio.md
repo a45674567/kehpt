@@ -70,14 +70,15 @@ If edits changed or an older proof lacks a fingerprint, delivery pauses before c
 
 ### Measure exact semantic search
 
-Set `KEHPT_SEARCH_PROFILE=1` for a semantic query to print phase timings and vector counts to standard error. Encoder startup is included in preparation. Vector comparison time is included in SQL time. The diagnostic line omits paths, descriptions and embeddings.
+Set `KEHPT_SEARCH_PROFILE=1` for a semantic query to print phase timings and vector counts to standard error. Encoder startup is included in preparation. Vector comparison time is included in SQL time. The diagnostic line omits paths, descriptions and embeddings. Compare `vectors` (photos scored) with `fullscan_steps` (SQLite steps through full table scans). A whole-library search can scan every vector. A small album should need only its members. Full scan steps do not measure physical disk reads.
 
 ```sh
 KEHPT_SEARCH_PROFILE=1 kehpt library find --semantic --similar 42
 cargo test --locked -p kehpt --bin kehpt seeded_catalogue_latency -- --ignored --nocapture
+cargo test --locked -p kehpt --bin kehpt seeded_catalogue_file_latency -- --ignored --nocapture
 ```
 
-The offline benchmark seeds 100,000 synthetic 512-dimensional vectors in SQLite memory, mixing current and legacy encodings. It checks the top ten on repeated searches and counts scoring calls. Set `KEHPT_BENCH_ASSETS` from 2,000 to 1,000,000 to vary the workload. The first query and ten warm queries measure this build on this machine. They do not measure text encoding, cold disk access or relevance to a photographer.
+The first benchmark uses an in-memory database. The second creates a temporary catalogue, closes it and reopens it read-only for each search type. Allow at least 400 MB of free temporary space for the default file test, including its write log. Each benchmark seeds 100,000 synthetic 512-dimensional vectors, mixing current and legacy encodings. Both check the top ten on repeated searches and count scoring calls. Set `KEHPT_BENCH_ASSETS` from 2,000 to 1,000,000 to vary the workload. The first query and ten warm queries measure this build on this machine. They do not measure text encoding, cold disk access or relevance to a photographer.
 
 ## Import and monitor jobs
 
