@@ -71,11 +71,38 @@ pub(super) fn encoded(r: Rotation) -> Value {
     }
 }
 
-pub(super) fn finish(
-    image: image::RgbImage,
-    crop: Option<Crop>,
-    rotation: Rotation,
-) -> image::RgbImage {
+// Preserve the original integer display path and let a working TIFF
+// use the same framing without quantising or clamping its linear samples.
+pub(super) trait Sample: image::Primitive + Send + Sync + 'static {
+    fn light(self) -> f64;
+    fn encode(value: f64) -> Self;
+}
+
+impl Sample for u8 {
+    fn light(self) -> f64 {
+        static LINEAR: std::sync::OnceLock<[f64; 256]> = std::sync::OnceLock::new();
+        LINEAR.get_or_init(|| std::array::from_fn(|i| edit::linear(i as u8)))[self as usize]
+    }
+    fn encode(value: f64) -> Self {
+        edit::srgb(value)
+    }
+}
+
+impl Sample for f32 {
+    fn light(self) -> f64 {
+        f64::from(self)
+    }
+    fn encode(value: f64) -> Self {
+        value as f32
+    }
+}
+
+type Frame<T> = image::ImageBuffer<image::Rgb<T>, Vec<T>>;
+
+pub(super) fn finish<T: Sample>(image: Frame<T>, crop: Option<Crop>, rotation: Rotation) -> Frame<T>
+where
+    image::Rgb<T>: image::Pixel<Subpixel = T>,
+{
     if rotation == Rotation::default() {
         let Some(crop) = crop else {
             return image;
@@ -93,7 +120,7 @@ pub(super) fn finish(
     let dim = |size| (f64::from(size) * map.fit()).round().max(1.) as u32;
     let (width, height) = (dim(width), dim(height));
     let (x, y, w, h) = crop.unwrap_or(Crop([0., 0., 1., 1.])).bounds(width, height);
-    let mut output = image::RgbImage::new(w, h);
+    let mut output = Frame::<T>::new(w, h);
     // Sample directly into the final crop. Exact quarter turns are a
     // permutation of the original bytes, including for odd dimensions.
     output
@@ -118,11 +145,12 @@ pub(super) fn finish(
     output
 }
 
-fn interpolate(image: &image::RgbImage, x: f64, y: f64) -> [u8; 3] {
+fn interpolate<T: Sample>(image: &Frame<T>, x: f64, y: f64) -> [T; 3]
+where
+    image::Rgb<T>: image::Pixel<Subpixel = T>,
+{
     // Interpolate in linear light so high contrast edges do not acquire
     // a dark fringe. Pixel centres are half a pixel inside the image.
-    static LINEAR: std::sync::OnceLock<[f64; 256]> = std::sync::OnceLock::new();
-    let linear = LINEAR.get_or_init(|| std::array::from_fn(|i| edit::linear(i as u8)));
     let axis = |p: f64, n: u32| {
         let p = p.clamp(0., f64::from(n - 1));
         (p as u32, (p as u32 + 1).min(n - 1), p.fract())
@@ -136,7 +164,7 @@ fn interpolate(image: &image::RgbImage, x: f64, y: f64) -> [u8; 3] {
         image[(x1, y1)],
     );
     std::array::from_fn(|i| {
-        let mix = |p: u8, q: u8| linear[p as usize] * (1. - dx) + linear[q as usize] * dx;
-        edit::srgb(mix(a[i], b[i]) * (1. - dy) + mix(c[i], d[i]) * dy)
+        let mix = |p: T, q: T| p.light() * (1. - dx) + q.light() * dx;
+        T::encode(mix(a[i], b[i]) * (1. - dy) + mix(c[i], d[i]) * dy)
     })
 }

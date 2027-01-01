@@ -163,7 +163,7 @@ Use the sidebar button beside the menu to show or hide sources. The funnel besid
 
 The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
 
-In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
+In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).
 
 ## Find a Lightroom preset
 
@@ -403,7 +403,7 @@ In **Develop → Colour**, turn on **Linear colour** for the current version. Fo
 
 Turning off **Linear colour** removes these adjustments and restores the previous rendering method. **Undo** restores them. Existing versions stay on their original processing path until you opt in. These controls use relative colour changes. Lightroom temperature, tint and camera profiles still need a visual check.
 
-Kehpt applies white balance, exposure and roll-off in floating point before converting to 8-bit sRGB for repairs, masks, creative adjustments and JPEG output. The preview uses reduced linear data and can differ in fine detail. Sampling and delivery always read the original. For high-bit TIFF output, use [Studio](studio.md) separately.
+Kehpt applies white balance, exposure and roll-off in floating point before converting to 8-bit sRGB for repairs, masks, creative adjustments and JPEG output. The preview uses reduced linear data and can differ in fine detail. Sampling and delivery always read the original. To continue editing in another application, [save a working TIFF](#save-a-working-tiff) directly from this version.
 
 ## Mask and repair a photo
 
@@ -549,6 +549,31 @@ For example, if moving to 30% adds 50 frames and finds two more saved keepers, y
 Choose **Back to saved picks** or press Escape to keep the current target and return to the same frame. **Use 30% in Cull** sets the chosen percentage and returns to Cull. Run **Suggest picks** to refresh your queues. Suggestions honour existing flags and ratings, so the final shortlist can differ from this check.
 
 For scripts, each entry in `pick_check.targets` contains `target`, `shortlist`, `extra`, `missed`, `shortlist_recall` and `review_recall`. The detailed `frames` list covers the requested percentage only.
+
+## Save a working TIFF
+
+Choose a working TIFF to continue editing a single photo in another application. Kehpt reads the full-resolution original and applies **Linear colour**, exposure and framing. These files include the sampled white balance, warmth, tint, highlight roll-off, flips, turns, straightening and crop.
+
+1. In **Develop → Colour**, turn on **Linear colour** and check the exposure. RAW decoding can look different after enabling this option.
+2. Open **Deliver → Single** and choose a format.
+3. Choose **Save working TIFF…** and a new filename outside the project. Kehpt checks the original before and after processing. It leaves existing files alone.
+
+| Format | When to use it |
+| --- | --- |
+| **Finished JPEG** | Send the photo with all current edits applied. |
+| **Working TIFF · 16-bit** | Continue retouching in an application that reads sRGB. Values above white are clipped. |
+| **Working TIFF · 32-bit** | Keep highlight values above white in linear sRGB. Use an editor that supports floating-point TIFFs. Leave Roll-off at zero to keep uncompressed highlight values. |
+
+Both TIFFs use lossless Deflate compression and contain an ICC profile. They leave out repairs, masks, calibration, curves, grading, sharpening and other finishing edits. The canvas shows the finished version, so the working file may look different. These intermediate files stay out of client proofs and delivery history. Kehpt leaves the project path, captions, keywords and edit history out of the TIFF.
+
+### Export a working TIFF from the command line
+
+Supply one photo version from `kehpt project open` as JSON on standard input. The version must have Linear colour enabled. If it contains finishing edits, review them first and add `--before-finishing` to explicitly leave them out.
+
+```sh
+kehpt project working-tiff Shoot Portrait.tif < version.json
+kehpt project working-tiff Shoot Highlights.tif --float --before-finishing < version.json
+```
 
 ## Deliver a set and collect favourites
 

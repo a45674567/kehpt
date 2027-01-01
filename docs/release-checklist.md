@@ -124,6 +124,22 @@ A Linux engine staged with the current LibRaw 0.22.0 extension opened the ten pu
 
 Nine files matched across all 3,781,190 output pixels. The FinePix S5000 RAF produced a skipped framing warning. The package tests also exercise eight synthetic DNG orientations with an inset crop, an XMP override and a catalog refresh after losing access to the decoder. Compare against independent Lightroom exports before claiming camera-specific framing accuracy.
 
+#### Working TIFFs from a folder project
+
+Run `cargo test --locked -p kehpt --test portable -- working_tiff:: crop:: linear_colour linear_ramps` to exercise 1,024 distinct ramp levels, recovery of over-white values after reopening a 32-bit file, ICC profiles, framing, finishing-edit warnings and destination safety.
+
+For an independent check, open a copy of each RAW, turn on Linear colour, set Warmth to +10 and Tint to −6, add two stops of exposure and leave roll-off at zero. Save both [working TIFF formats](LIGHTROOM.md#save-a-working-tiff). Check the dimensions, sample type and embedded ICC header with a separate TIFF reader. Clamp a copy of the linear samples to 0–1, apply the standard sRGB transfer function and round to the nearest 16-bit value. Compare every sample with the 16-bit export and verify the original file digests.
+
+On Linux, libtiff read all six Deflate-compressed outputs and their ICC headers. Across all three photos, the independent conversion differed by at most one 16-bit level per channel. All source digests matched. These checks measure output consistency. Colour accuracy still requires a calibrated target.
+
+| RAW sample | Dimensions | Channel samples above white in the float TIFF |
+| --- | ---: | ---: |
+| Nikon D3S NEF, NASA ISS030-E-122639 | 4,284 × 2,844 | 79,901 |
+| Canon EOS 40D sRAW CR2 | 1,944 × 1,296 | 754,368 |
+| Sigma SD9 X3F | 2,266 × 1,510 | 0 |
+
+The Nikon and Canon checks used the system LibRaw. The system decoder could not open this X3F and a stock LibRaw 0.22 build lacked usable camera white balance for it. The Sigma check passed with the Linux package’s LibRaw 0.22 extension and automatic fallback.
+
 #### Mixed-camera and pairing trials
 
 The Linux package processed all ten public RAW files together. Auto-exposure proofs and delivery JPEGs matched byte for byte at an 800-pixel maximum edge. A mixed-camera ICC batch stopped before writing. A 100-file run with ten links per original gave identical scores, ratings and decisions on repeat. This measures repeatability on ten distinct inputs.

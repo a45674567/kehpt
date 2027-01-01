@@ -150,6 +150,7 @@ impl Progress {
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
             ("project", "export") => "Exporting photograph",
+            ("project", "working-tiff") => "Saving working TIFF",
             ("project", "export-queue") if args.iter().any(|arg| arg == "--discard") => {
                 "Discarding saved batch"
             }
@@ -234,6 +235,8 @@ impl Progress {
             title,
             byte_label: if command == "library-scan" {
                 "read"
+            } else if command == "project" && sub == "working-tiff" {
+                "written"
             } else {
                 "verified"
             },

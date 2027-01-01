@@ -100,10 +100,11 @@ fn encode(v: f32) -> u16 {
     (65535. * srgb).round() as u16
 }
 
-fn save_tiff(
+pub(crate) fn save_tiff(
     file: &mut std::fs::File,
     image: Rgb32FImage,
     float: bool,
+    compression: tiff::encoder::Compression,
     recipe: &Value,
 ) -> Result<()> {
     use tiff::{
@@ -114,7 +115,7 @@ fn save_tiff(
         tags::Tag,
     };
     let (w, h) = image.dimensions();
-    let mut tiff = TiffEncoder::new(file)?;
+    let mut tiff = TiffEncoder::new(file)?.with_compression(compression);
     let description = serde_json::to_string(recipe)?;
     if float {
         let mut frame = tiff.new_image::<RGB32Float>(w, h)?;
@@ -135,6 +136,17 @@ fn save_tiff(
         frame
             .encoder()
             .write_tag(Tag::ImageDescription, description.as_str())?;
+        // The tiff crate enables compression only inside write_data.
+        // Keep the strip-sized buffer for uncompressed Studio exports.
+        if compression != tiff::encoder::Compression::Uncompressed {
+            let mut samples = Vec::new();
+            samples
+                .try_reserve_exact(image.as_raw().len())
+                .context("Not enough memory to encode the working TIFF")?;
+            samples.extend(image.into_raw().into_iter().map(encode));
+            frame.write_data(&samples)?;
+            return Ok(());
+        }
         let mut samples = image.as_raw().iter().copied();
         while frame.next_strip_sample_count() > 0 {
             let count = frame.next_strip_sample_count() as usize;
@@ -397,7 +409,13 @@ pub fn run(args: Options) -> Result<Value> {
         let png = image::RgbImage::from_raw(w, h, raw).context("Invalid preview dimensions")?;
         png.write_to(temp.as_file_mut(), image::ImageFormat::Png)?;
     } else {
-        save_tiff(temp.as_file_mut(), image, args.float, &recipe)?;
+        save_tiff(
+            temp.as_file_mut(),
+            image,
+            args.float,
+            tiff::encoder::Compression::Uncompressed,
+            &recipe,
+        )?;
     }
     temp.flush()?;
     temp.as_file().sync_all()?;

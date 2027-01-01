@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Save a working TIFF](docs/LIGHTROOM.md#save-a-working-tiff) from **Deliver → Single**. Continue editing in 16-bit sRGB or 32-bit linear sRGB with exposure, linear colour and framing applied. Finished JPEGs remain the default for all edits.
+
 - [Adjust shadow tint and RGB primaries](docs/LIGHTROOM.md#adjust-colour-calibration) in Develop. Kehpt imports all seven Calibration sliders and their switch from Lightroom Classic catalogs, XMP and legacy presets. Sync them independently of the colour mixer.
 
 - [Find Lightroom presets](docs/LIGHTROOM.md#find-a-lightroom-preset) by title, group or filename. The legacy importer now keeps text in names, comments and local corrections out of global adjustments and recovers valid curves when a channel is damaged.

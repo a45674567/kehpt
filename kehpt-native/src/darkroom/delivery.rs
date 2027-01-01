@@ -1,5 +1,6 @@
 mod history;
 mod queue;
+mod single;
 use super::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +21,7 @@ impl Mode {
 #[derive(Default)]
 pub(super) struct Delivery {
     mode: Mode,
+    single: single::Format,
     queue: queue::Queue,
     history: history::History,
     picks: bool,
@@ -339,28 +341,7 @@ impl Room {
         }
         ui.add_enabled_ui(ready, |ui| self.delivery.controls(ui));
         match self.delivery.mode {
-            Mode::Single => {
-                section(ui, "Current version");
-                ui.label("Full-size JPEG   ·   sRGB");
-                let active = !self.visible.is_empty() && self.photos[self.active]["legacy"] != true;
-                if !active {
-                    ui.weak("Select an editable version in the library.");
-                }
-                if theme::action(ui, "Export JPEG…", ready && active, true) {
-                    if let Some(p) = rfd::FileDialog::new()
-                        .set_file_name("Select.jpg")
-                        .add_filter("JPEG", &["jpg", "jpeg"])
-                        .save_file()
-                    {
-                        self.start(
-                            ui.ctx(),
-                            Task::Export,
-                            vec!["export".into(), self.root.clone(), p.display().to_string()],
-                            Some(self.photos[self.active].clone()),
-                        );
-                    }
-                }
-            }
+            Mode::Single => self.single_panel(ui, ready),
             _ => self.batch_panel(ui, ready),
         }
         if let Some(detail) = self.delivery.finished["history_warning"].as_str() {

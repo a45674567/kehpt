@@ -13,6 +13,7 @@ mod record;
 mod restore;
 mod save;
 mod suggest;
+mod working_tiff;
 use crate::{
     edit, photo,
     retouch::{self, gradient},
@@ -71,6 +72,8 @@ enum Action {
     Deliveries(deliver::history::Options),
     /// Read a photo version on stdin and write a new JPEG.
     Export { folder: PathBuf, output: PathBuf },
+    /// Write a high-precision TIFF after Linear colour, exposure and framing.
+    WorkingTiff(working_tiff::Options),
     /// Stream uncompressed display pixels to the desktop's private scratch file.
     #[command(hide = true)]
     Detail {
@@ -138,6 +141,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Deliver(options) => deliver::run(options),
         Action::ExportQueue(options) => deliver::queue::run(options),
         Action::Deliveries(options) => deliver::history::run(options),
+        Action::WorkingTiff(options) => working_tiff::run(options, input()?),
         Action::Export { folder, output } => {
             deliver::history::single(&root(&folder)?, &output, input()?)
         }

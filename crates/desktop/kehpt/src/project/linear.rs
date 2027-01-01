@@ -51,26 +51,42 @@ impl Linear {
             Some(edge) => preview(path, edge)?,
             None => read(path)?,
         };
-        let gain = self.gain(stops);
-        let knee = 1. - 0.008 * f32::from(self.rolloff);
+        let adjust = self.transform(stops);
         Ok(RgbImage::from_fn(
             source.width(),
             source.height(),
-            |x, y| {
-                let rgb = source[(x, y)].0;
-                let adjusted: [f32; 3] = std::array::from_fn(|i| rgb[i] * gain[i]);
-                let peak = adjusted.into_iter().fold(0., f32::max);
-                // Compress the brightest component asymptotically and apply
-                // its scale to all channels to keep ratios through the shoulder.
-                let ratio = if self.rolloff > 0 && peak > knee {
-                    let room = 1. - knee;
-                    (knee + room * (peak - knee) / (room + peak - knee)) / peak
-                } else {
-                    1.
-                };
-                image::Rgb(adjusted.map(|v| edit::srgb(f64::from(v * ratio))))
-            },
+            |x, y| image::Rgb(adjust(source[(x, y)].0).map(|v| edit::srgb(f64::from(v)))),
         ))
+    }
+
+    fn transform(&self, stops: f32) -> impl Fn([f32; 3]) -> [f32; 3] + '_ {
+        let gain = self.gain(stops);
+        let knee = 1. - 0.008 * f32::from(self.rolloff);
+        move |rgb| {
+            let adjusted: [f32; 3] = std::array::from_fn(|i| rgb[i] * gain[i]);
+            let peak = adjusted.into_iter().fold(0., f32::max);
+            // Compress the brightest component asymptotically and apply
+            // its scale to all channels to keep ratios through the shoulder.
+            if self.rolloff > 0 && peak > knee {
+                let room = 1. - knee;
+                let ratio = (knee + room * (peak - knee) / (room + peak - knee)) / peak;
+                adjusted.map(|v| v * ratio)
+            } else {
+                adjusted
+            }
+        }
+    }
+
+    pub(super) fn full_precision(&self, path: &Path, stops: f32) -> Result<Rgb32FImage> {
+        use rayon::prelude::*;
+        let mut image = read(path)?;
+        let adjust = self.transform(stops);
+        image.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
+            for pixel in chunk.as_chunks_mut::<3>().0 {
+                *pixel = adjust(*pixel);
+            }
+        });
+        Ok(image)
     }
 }
 fn read(path: &Path) -> Result<Rgb32FImage> {

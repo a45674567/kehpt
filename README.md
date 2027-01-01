@@ -44,6 +44,8 @@ Open a folder, compare frames, pick the keepers and develop them in one window. 
 
 *Photographs from [NASA’s Apollo 11 archive](https://images.nasa.gov/search?q=Apollo%2011) in a synthetic test catalog.*
 
+For retouching in another editor, [save a 16-bit or floating-point working TIFF](docs/LIGHTROOM.md#save-a-working-tiff) before finishing edits.
+
 [Deliver a set](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) as JPEGs or an offline proof gallery. Clients can mark favourites and send you a list. Keep the private project folder and send only the exported files.
 
 Already culled a shoot in an earlier Kehpt build? [Review your classic picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) to save selected decisions beside the originals and keep conflicting ratings as separate versions.
