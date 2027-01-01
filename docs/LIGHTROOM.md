@@ -537,6 +537,16 @@ Use this source-build check when you suspect an edit was left behind, an origina
 
 **Changed can mean a newer edit.** Keep both versions until you have compared them. **Copy file path** copies the location of the counterpart to the clipboard. The review never writes to your photos or sidecars. Check for a renamed file before recovering a missing copy, then choose **Check again**. If no library files match, check the folder you opened first.
 
+### Restore a missing imported edit
+
+After [checking the import](#check-imported-files-in-library) with its backup connected, select a missing XMP or Greycard file on the library drive. **Restore missing edit…** appears when the associated original or RAW/JPEG pair matches the import and there is a single verified backup for that edit.
+
+1. Check whether the edit was intentionally moved or renamed. Close other editors.
+2. Choose **Restore missing edit…**. Compare the backup path, destination and associated photos. Press **Esc** to cancel without writing.
+3. Choose **Restore and Verify** to recheck both folders and return this one file to its original library location. A large import can take time to recheck. The result shows the restored path and any remaining issues.
+
+Kehpt never replaces an existing file. A changed original, a different backup, a conflicting filename or an extra photo that could share the XMP stops the restore. Check again after resolving the conflict. Reopen the folder to refresh imported metadata. Greycard files remain in their original format and existing Kehpt versions stay unchanged. For missing Kehpt versions, use [Restore Edits](#restore-missing-or-damaged-edits).
+
 ### Review exact copies
 
 After **Cull → Suggest picks**, choose **Exact copies** to see every file whose original bytes match another file in this project. The queue appears only when matches exist. Its count includes every matching path once, even if the photo has several virtual versions.

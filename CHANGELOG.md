@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Restore a missing XMP or Greycard edit](docs/LIGHTROOM.md#restore-a-missing-imported-edit) from a verified card backup. Review the affected photos and both paths before copying. Existing files are protected.
+
 - [Check imported files in Library](docs/LIGHTROOM.md#check-imported-files-in-library). Find a missing or changed XMP or Greycard edit, see which photos it belongs to and check your backup without reconnecting the card.
 
 - [Preserve Greycard edits during import](NATIVE.md#preserve-greycard-edits-during-import) with the optional **Preserve Greycard edits** setting. Alternate and hidden copies follow their photos through rename, backup, resume and verification.

@@ -186,6 +186,14 @@ kehpt verify-import summary.json --library /media/Library --backup /media/Backup
 
 With `--review`, a successful command means the report was generated. Check `failed` for the number of mismatches. Each entry in `issues` lists its location, relative path, status, related photos and corresponding copies on the other checked drive. Omit `--backup` for a library-only check. Older reports without source paths cannot link copies across drives. Leave off `--review` in scripts that depend on a nonzero exit for mismatches.
 
+To [restore one missing edit](docs/LIGHTROOM.md#restore-a-missing-imported-edit), inspect its `photos` and `copies` in the two-drive review above. Use the eligible issue’s `restore_token` in a separate command. Replace `TOKEN` with the value from that issue.
+
+```sh
+kehpt verify-import summary.json --library /media/Library --backup /media/Backup --restore-edit TOKEN
+```
+
+Use only a trusted summary. A token ties the selection to the reviewed report, folders and file. It cannot authenticate the report. Both destinations are rechecked before writing. On success, `restored_edit` gives the relative library path and `issues` lists any remaining problems. Run the ordinary verification command to require a complete match.
+
 ### Cull, export and proof
 
 Culling uses two decode workers and four scoring workers by default. Reduce `--workers` and `--score-workers` for high-resolution shoots on memory-constrained machines. Run individual steps with `--stages ingest,cluster,score,select`. A run without the selection stage leaves decisions and exports alone. The review reasons distinguish blinks, soft focus, poor exposure, weaker duplicates and frames below the cutoff. A group winner can still carry a focus or blink warning.

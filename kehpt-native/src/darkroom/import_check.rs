@@ -9,6 +9,7 @@ pub(super) struct Review {
     root: String,
     scroll_to_selection: bool,
     pictures: pictures::Cache,
+    confirm: Option<String>,
     manifest: String,
     backup: String,
     report: Value,
@@ -55,7 +56,21 @@ impl Review {
         args
     }
 
+    fn restore_args(&self) -> Option<Vec<String>> {
+        let token = self.confirm.as_deref()?;
+        let index = *self.visible.get(self.selected)?;
+        let row = &self.report["issues"][index];
+        if self.backup.is_empty() || token.is_empty() || row["restore_token"] != token {
+            return None;
+        }
+        let mut args = self.args(&self.root);
+        args.retain(|s| s != "--review");
+        args.extend(["--restore-edit".into(), token.to_owned()]);
+        Some(args)
+    }
+
     fn filter(&mut self, filter: &'static str) {
+        self.confirm = None;
         self.filter = filter;
         self.selected = 0;
         self.visible = rows(&self.report["issues"])
@@ -174,6 +189,44 @@ impl Room {
         let ready = self.ready();
         let review = &mut self.import_check;
         let mut back = ready && ctx.input(|i| i.key_pressed(Key::Escape));
+        if ready && review.confirm.is_some() {
+            let Some(args) = review.restore_args() else {
+                review.confirm = None;
+                return;
+            };
+            let issue = &review.report["issues"][review.visible[review.selected]];
+            let mut restore = false;
+            egui::CentralPanel::default().show(ctx,|ui|{
+                ScrollArea::vertical().show(ui,|ui|{
+                    ui.add_space(16.);
+                    ui.set_max_width(650.);
+                    ui.heading("Restore this missing edit?");
+                    ui.label("Kehpt will check both folders again, then copy this file from the backup. If an edit already exists at the destination, the restore will stop.");
+                    ui.add_space(12.);
+                    theme::card(ui).show(ui,|ui|{
+                        section(ui,"From backup");
+                        ui.label(PathBuf::from(&review.backup).join(string(&issue["copies"][0],"path")).display().to_string());
+                        section(ui,"To library");
+                        ui.label(PathBuf::from(&review.root).join(string(issue,"path")).display().to_string());
+                        section(ui,"Associated photos");
+                        for owner in rows(&issue["photos"]){ui.label(string(owner,"path"));}
+                    });
+                    ui.add_space(12.);
+                    ui.label("Check that you did not move or rename this edit. Close other editors before restoring.");
+                    ui.horizontal_wrapped(|ui|{
+                        back|=theme::action(ui,"Cancel",true,false);
+                        restore=theme::action(ui,"Restore and Verify",true,true);
+                    });
+                });
+            });
+            if back {
+                review.confirm = None;
+            } else if restore {
+                review.receive(Value::Null, &[]);
+                self.start(ctx, Task::ImportCheck, args, None);
+            }
+            return;
+        }
         let mut clear = false;
         let mut run = false;
         let mut show = None;
@@ -308,6 +361,14 @@ impl Room {
                 return;
             }
             ScrollArea::vertical().show(ui, |ui| {
+                if let Some(path)=review.report["restored_edit"].as_str() {
+                    theme::card(ui).show(ui,|ui|{
+                        ui.strong("Edit restored and verified");
+                        ui.label(path);
+                        ui.weak("Reopen the folder to refresh imported metadata. Your Kehpt versions are unchanged.");
+                    });
+                    ui.add_space(10.);
+                }
                 if !self.fault.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &self.fault);
                     ui.label("Choose a completed import summary and check the current folders.");
@@ -427,7 +488,14 @@ fn details(ui: &mut Ui, review: &mut Review, index: usize) -> Option<usize> {
         });
     }
     ui.add_space(10.);
-    ui.weak("Read-only check. Run it again after moving or editing files.");
+    if let Some(token) = issue["restore_token"].as_str() {
+        if theme::action(ui, "Restore missing edit…", true, true) {
+            review.confirm = Some(token.to_owned());
+        }
+        ui.weak("Review the backup and destination before restoring.");
+    } else {
+        ui.weak("Read-only check. Run it again after moving or editing files.");
+    }
     show
 }
 
@@ -461,6 +529,63 @@ mod tests {
         review.receive(json!({"failed":0,"issues":[]}), &[]);
         assert_eq!(review.badge("roll/A.NEF"), None);
         assert!(review.visible.is_empty());
+    }
+
+    #[test]
+    fn restore_requires_the_confirmed_issue_and_escape_keeps_the_report() {
+        let mut room = Room::default();
+        let check = &mut room.import_check;
+        check.open = true;
+        check.root = "/current".into();
+        check.backup = "/second".into();
+        check.manifest = "/logs/summary.json".into();
+        let mut result = report();
+        result["issues"][0]["restore_token"] = json!("approved");
+        check.receive(result, &[]);
+        assert!(check.restore_args().is_none());
+        check.confirm = Some("approved".into());
+        assert_eq!(
+            check.restore_args().unwrap(),
+            [
+                "verify-import",
+                "/logs/summary.json",
+                "--library",
+                "/current",
+                "--backup",
+                "/second",
+                "--restore-edit",
+                "approved"
+            ]
+        );
+        check.selected = 1;
+        assert!(check.restore_args().is_none());
+        check.selected = 0;
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(520., 500.),
+            )),
+            events: vec![egui::Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| room.import_check_panel(ctx));
+        assert!(room.import_check.open && room.import_check.confirm.is_none());
+        assert_eq!(room.import_check.visible.len(), 3);
+        assert!(room.job.is_none());
+        room.import_check.confirm = Some("approved".into());
+        room.import_check.filter("missing");
+        assert!(room.import_check.confirm.is_none());
+        room.import_check
+            .receive(json!({"issues":[],"restored_edit":"roll/A.xmp"}), &[]);
+        assert!(room.import_check.affected.is_empty());
     }
 
     #[test]

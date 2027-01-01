@@ -169,6 +169,9 @@ impl Progress {
             ("project", "deliveries") => "Reading delivery history",
             ("import", _) if check => "Checking import",
             ("import", _) => "Importing photos",
+            ("verify-import", _) if args.iter().any(|arg| arg == "--restore-edit") => {
+                "Checking copies before restoring the edit"
+            }
             ("verify-import", _) => "Verifying import",
             ("cull", _) => "Scoring photos and choosing keepers",
             ("export", _) => "Writing ratings and selections",

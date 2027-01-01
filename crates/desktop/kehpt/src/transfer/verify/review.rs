@@ -30,9 +30,9 @@ pub(super) fn issues(
     problems: &Problems,
     dirs: &[Option<PathBuf>; 2],
     stop: &impl Fn() -> bool,
-) -> Result<Value> {
+) -> Result<Vec<Value>> {
     if problems.is_empty() {
-        return Ok(json!([]));
+        return Ok(vec![]);
     }
     let mut photos = BTreeMap::<_, BTreeSet<_>>::new();
     let mut copies = BTreeMap::<_, BTreeSet<&Path>>::new();
@@ -125,5 +125,5 @@ pub(super) fn issues(
             "status":status,"kind":kind,"photos":owners,"copies":other}),
         );
     }
-    Ok(Value::Array(files))
+    Ok(files)
 }

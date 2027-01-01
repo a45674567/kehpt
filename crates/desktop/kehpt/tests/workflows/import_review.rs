@@ -179,3 +179,156 @@ fn one_backup_xmp_can_cover_separately_renamed_frames() {
     assert_eq!(shared["photos"].as_array().unwrap().len(), 2);
     assert_eq!(shared["copies"][1]["status"], "verified");
 }
+
+fn restore(t: &Path, token: &str) -> Output {
+    invoke(t, &[BOTH, &["--restore-edit", token]].concat())
+}
+
+#[test]
+fn restore_one_missing_sidecar_leaves_other_issues_and_originals_alone() {
+    let tmp = trial();
+    let t = tmp.path();
+    let shared = "Roll%/new-A.xmp";
+    let hidden = "Roll%/.greycard/new-A.NEF.gcd.other";
+    let edit = t.join("moved").join(shared);
+    let grey = t.join("moved").join(hidden);
+    for path in [&edit, &grey] {
+        fs::remove_file(path).unwrap();
+    }
+    fs::remove_dir(grey.parent().unwrap()).unwrap();
+    let before = fs::read(t.join("summary.json")).unwrap();
+    let original = fs::read(t.join("moved/Roll%/new-A.JPG")).unwrap();
+    let first = review(t);
+    let token = issue(&first, shared)["restore_token"].as_str().unwrap();
+    assert!(!edit.exists() && !grey.exists());
+    assert!(
+        !invoke(t, &[BOTH, &["--review", "--restore-edit", token]].concat())
+            .status
+            .success()
+    );
+    assert!(!restore(t, "invalid").status.success());
+    let done = run(t, &[BOTH, &["--restore-edit", token]].concat());
+    assert_eq!(done["restored_edit"], shared);
+    assert_eq!(done["failed"], 1);
+    assert_eq!(done["library_verified"], 6);
+    assert_eq!(done["verified"], 13);
+    assert_eq!(
+        fs::read(&edit).unwrap(),
+        fs::read(t.join("backup/A.xmp")).unwrap()
+    );
+    assert!(!grey.exists());
+    assert!(!restore(t, token).status.success());
+    let second = issue(&done, hidden)["restore_token"].as_str().unwrap();
+    let restored = run(t, &[BOTH, &["--restore-edit", second]].concat());
+    assert_eq!(restored["failed"], 0);
+    assert_eq!(restored["restored_edit"], hidden);
+    assert_eq!(
+        fs::read(grey).unwrap(),
+        fs::read(t.join("backup/.greycard/A.NEF.gcd.other")).unwrap()
+    );
+    assert_eq!(fs::read(t.join("moved/Roll%/new-A.JPG")).unwrap(), original);
+    assert_eq!(fs::read(t.join("summary.json")).unwrap(), before);
+    assert_eq!(run(t, BOTH)["verified"], 14);
+}
+
+#[test]
+fn a_missing_edit_requires_the_same_recorded_files_and_folders() {
+    let tmp = trial();
+    let t = tmp.path();
+    let name = "Roll%/new-A.JPG.XMP";
+    let target = t.join("moved").join(name);
+    fs::remove_file(&target).unwrap();
+    let check = review(t);
+    let token = issue(&check, name)["restore_token"].as_str().unwrap();
+    let just_library = run(
+        t,
+        &[
+            "verify-import",
+            "summary.json",
+            "--library",
+            "moved",
+            "--review",
+        ],
+    );
+    assert!(issue(&just_library, name)["restore_token"].is_null());
+    for path in ["moved/Roll%/new-A.JPG", "backup/A.JPG.XMP"] {
+        let file = t.join(path);
+        let original = fs::read(&file).unwrap();
+        fs::write(&file, vec![0; original.len()]).unwrap();
+        assert!(!restore(t, token).status.success());
+        assert!(issue(&review(t), name)["restore_token"].is_null());
+        assert!(!target.exists());
+        fs::write(file, original).unwrap();
+    }
+    fs::rename(t.join("backup"), t.join("other")).unwrap();
+    assert!(!invoke(
+        t,
+        &[
+            "verify-import",
+            "summary.json",
+            "--library",
+            "moved",
+            "--backup",
+            "other",
+            "--restore-edit",
+            token
+        ]
+    )
+    .status
+    .success());
+    fs::rename(t.join("other"), t.join("backup")).unwrap();
+    let summary = t.join("summary.json");
+    let data = fs::read(&summary).unwrap();
+    fs::write(&summary, [data.as_slice(), b" "].concat()).unwrap();
+    assert!(!restore(t, token).status.success());
+    assert!(!target.exists());
+    fs::write(summary, data).unwrap();
+    fs::write(&target, "newer edit").unwrap();
+    assert!(!restore(t, token).status.success());
+    assert_eq!(fs::read(&target).unwrap(), b"newer edit");
+    assert!(issue(&review(t), name)["restore_token"].is_null());
+}
+
+#[test]
+fn restore_never_attaches_an_edit_to_a_new_neighbour_or_replaces_a_case_variant() {
+    let tmp = trial();
+    let t = tmp.path();
+    let target = t.join("moved/Roll%/new-A.xmp");
+    fs::remove_file(&target).unwrap();
+    let check = review(t);
+    let token = issue(&check, "Roll%/new-A.xmp")["restore_token"]
+        .as_str()
+        .unwrap();
+    let extra = target.with_extension("CR2");
+    fs::write(&extra, "another photo").unwrap();
+    assert!(!restore(t, token).status.success());
+    assert!(!target.exists());
+    fs::remove_file(extra).unwrap();
+    let variant = target.with_extension("XMP");
+    fs::write(&variant, "protect").unwrap();
+    assert!(!restore(t, token).status.success());
+    assert_eq!(fs::read(variant).unwrap(), b"protect");
+}
+
+#[cfg(unix)]
+#[test]
+fn restore_refuses_replaced_hidden_directories_on_either_drive() {
+    use std::os::unix::fs::symlink;
+    let tmp = trial();
+    let t = tmp.path();
+    let name = "Roll%/.greycard/new-A.NEF.gcd.other";
+    let edit = t.join("moved").join(name);
+    fs::remove_file(&edit).unwrap();
+    let check = review(t);
+    let token = issue(&check, name)["restore_token"].as_str().unwrap();
+    for folder in ["moved/Roll%/.greycard", "backup/.greycard"] {
+        let path = t.join(folder);
+        let outside = t.join("outside");
+        fs::rename(&path, &outside).unwrap();
+        symlink(&outside, &path).unwrap();
+        assert!(!restore(t, token).status.success());
+        assert!(!edit.exists());
+        fs::remove_file(&path).unwrap();
+        fs::rename(outside, path).unwrap();
+    }
+}

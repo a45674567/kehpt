@@ -1,6 +1,7 @@
 //! Recheck the destinations of a completed import without mounting its card.
 //! Paths in the summary only identify relative names. The operator supplies
 //! the current roots, even if the recorded roots still exist.
+mod restore;
 mod review;
 use super::*;
 use serde::Deserialize;
@@ -19,6 +20,9 @@ pub struct VerifyImport {
     /// Read-only issue list with related photos and matching copies. Inspect "failed" for mismatches.
     #[arg(long, requires = "library")]
     review: bool,
+    /// Restore one missing library sidecar using its token from a two-drive review.
+    #[arg(long, requires_all = ["library", "backup"], conflicts_with = "review", value_name = "TOKEN")]
+    restore_edit: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,10 +77,16 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
         path.is_file() && !path.is_symlink() && path.metadata()?.len() <= LIMIT,
         "Select an import summary up to 64 MiB"
     );
-    let summary: Summary = serde_json::from_reader(std::io::BufReader::new(
-        fs::File::open(path)?.take(LIMIT + 1),
-    ))
-    .context("Expected a Kehpt import summary")?;
+    let reviewing = args.review || args.restore_edit.is_some();
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= LIMIT, "Import summary exceeds 64 MiB");
+    let summary: Summary =
+        serde_json::from_slice(&bytes).context("Expected a Kehpt import summary")?;
+    let revision = reviewing.then(|| Sha256::digest(&bytes));
+    drop(bytes);
     ensure!(
         summary.completed
             && !summary.aborted
@@ -213,7 +223,7 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             Ok(()) => verified[i] += 1,
             Err(e) => {
                 failed += 1;
-                if args.review {
+                if reviewing {
                     problems.insert((i, name), review::status(&e));
                 }
                 if failed <= 10 {
@@ -238,7 +248,7 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
     );
     let n = verified.iter().sum::<usize>();
     ensure!(
-        args.review || failed == 0,
+        reviewing || failed == 0,
         "{failed} file(s) failed verification. {n} matched. Showing up to 10 failures.{examples}"
     );
     ensure!(total > 0, "Select a library or backup to verify");
@@ -248,10 +258,36 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             result[key] = json!(verified[i]);
         }
     }
-    if args.review {
-        result["failed"] = json!(failed);
+    if let Some(revision) = revision {
+        let mut issues = review::issues(&summary, &problems, &dirs, &stop)?;
+        if let [Some(library), Some(backup)] = &dirs {
+            let recovery = restore::Recovery {
+                library,
+                backup,
+                plan: &plan,
+                anchors: &anchors,
+                revision: &revision,
+            };
+            for issue in &mut issues {
+                recovery.offer(issue)?;
+            }
+            if let Some(token) = &args.restore_edit {
+                let index = issues
+                    .iter()
+                    .position(|i| i["restore_token"].as_str() == Some(token))
+                    .context(
+                        "This edit is no longer eligible for restore. Check the import again.",
+                    )?;
+                let issue = issues.remove(index);
+                recovery.publish(&issue, &stop)?;
+                result["restored_edit"] = issue["path"].clone();
+                result["library_verified"] = json!(verified[0] + 1);
+                result["verified"] = json!(n + 1);
+            }
+        }
+        result["failed"] = json!(issues.len());
         result["has_backup"] = json!(recorded[1].is_some());
-        result["issues"] = review::issues(&summary, &problems, &dirs, &stop)?;
+        result["issues"] = Value::Array(issues);
     }
     Ok(result)
 }
