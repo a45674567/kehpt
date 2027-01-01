@@ -1,6 +1,7 @@
 //! Map global Camera Raw XMP controls to editable Kehpt settings. Do not
 //! interpret local masks, profiles or nested descriptions. Only individual
-//! project photos may import crop coordinates.
+//! project photos may import crop coordinates. Folder projects can also
+//! use manual lens correction in shared presets.
 use crate::project::crop::adobe::Frame;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -142,6 +143,13 @@ pub(crate) fn translate<'a>(
     if let Some(note) = framing.unresolved {
         skipped.insert(note);
     }
+    // Manual distortion belongs to the folder project's framing pass.
+    // The classic batch editor has no such pass. Keep reporting it there.
+    let distortion = if mode != Mode::Strict {
+        manual_distortion(&mut fields, frame.is_some())
+    } else {
+        None
+    };
     let mut changes = json!({});
     let mut malformed_switches = BTreeSet::new();
     // An unchecked Lightroom panel can still carry all its slider values.
@@ -358,6 +366,9 @@ pub(crate) fn translate<'a>(
             changes[key] = Value::Bool(false);
         }
     }
+    if let Some(amount) = distortion {
+        changes["distortion"] = json!(amount);
+    }
     ensure!(
         mode == Mode::Report || frame.is_some() || changes != json!({}),
         "No supported global Camera Raw adjustments"
@@ -371,6 +382,27 @@ pub(crate) fn translate<'a>(
     Ok(
         json!({"changes":changes,"skipped":skipped,"sha256":format!("{:x}",Sha256::digest(xml.as_bytes()))}),
     )
+}
+
+// Consume only a usable manual slider. Leave profile scales and inactive
+// or unreadable fields in the map for the normal skipped-settings report.
+fn manual_distortion(fields: &mut BTreeMap<&str, &str>, photo: bool) -> Option<i16> {
+    const KEY: &str = "LensManualDistortionAmount";
+    let value = fields.get(KEY)?.parse::<f64>().ok()?;
+    if value.fract() != 0. {
+        return None;
+    }
+    let amount = kehpt_render::framing::Distortion::checked(value as i16)?.amount();
+    if let Some(&enabled) = fields.get("EnableLensCorrections") {
+        if !matches!(enabled, "True" | "true" | "1") {
+            return None;
+        }
+        fields.remove("EnableLensCorrections");
+    }
+    fields.remove(KEY);
+    // A preset can intentionally clear an earlier correction. A photo
+    // already starts at zero and should not acquire an edit for that.
+    (amount != 0 || !photo).then_some(amount)
 }
 
 fn scalar(setting: &str, key: &str, value: &str) -> Result<Value> {
@@ -460,6 +492,44 @@ fn recover<'a>(
         }
     }
     validate_changes(changes)
+}
+
+#[test]
+fn manual_lens_correction_is_portable_and_independent_of_profile_scaling() {
+    let xml = |fields: &str| {
+        format!(
+            r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description c:Exposure2012="0.75" {fields}/></r:RDF>"#
+        )
+    };
+    let valid = xml(
+        r#"c:LensManualDistortionAmount="+42.0" c:LensProfileDistortionScale="88" c:EnableLensCorrections="True""#,
+    );
+    let preset = read_xmp(&valid, None, Mode::Import).unwrap();
+    assert_eq!(preset["changes"], json!({"exposure":0.75,"distortion":42}));
+    assert_eq!(preset["skipped"], json!(["LensProfileDistortionScale"]));
+    let classic = parse(&valid).unwrap();
+    assert_eq!(classic["changes"], json!({"exposure":0.75}));
+    assert!(classic["skipped"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("LensManualDistortionAmount")));
+    for invalid in ["-101", "101", "-0.4", "NaN", "1e400", ""] {
+        let input = xml(&format!(r#"c:LensManualDistortionAmount="{invalid}""#));
+        let preset = read_xmp(&input, None, Mode::Report).unwrap();
+        assert_eq!(preset["changes"], json!({"exposure":0.75}));
+        assert_eq!(preset["skipped"], json!(["LensManualDistortionAmount"]));
+    }
+    for disabled in ["False", "false", "0", "bogus"] {
+        let input = xml(&format!(
+            r#"c:LensManualDistortionAmount="-50" c:EnableLensCorrections="{disabled}""#
+        ));
+        let preset = read_xmp(&input, None, Mode::Import).unwrap();
+        assert_eq!(preset["changes"], json!({"exposure":0.75}));
+        assert_eq!(
+            preset["skipped"],
+            json!(["EnableLensCorrections", "LensManualDistortionAmount"])
+        );
+    }
 }
 
 #[test]

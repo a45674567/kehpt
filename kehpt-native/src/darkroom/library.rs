@@ -72,6 +72,13 @@ fn preset_list<'a>(ui: &mut Ui, items: &'a [Value], query: &mut String) -> Optio
             } else {
                 name.to_owned()
             };
+            if let Some(amount) = row["settings"]["distortion"].as_i64() {
+                if amount == 0 {
+                    title.push_str("\nReset lens distortion");
+                } else {
+                    title.push_str(&format!("\nLens distortion {amount:+}"));
+                }
+            }
             let skipped = skipped_settings(row);
             if !skipped.is_empty() {
                 title.push_str("  ·  Partial");
@@ -704,7 +711,7 @@ mod tests {
     fn preset_search_spans_group_filename_and_title_and_keeps_duplicates_selectable() {
         let items = [
             json!({"name":"First Dance","group":"Côte","filename":"A.lrtemplate","settings":{"exposure":1}}),
-            json!({"name":"First Dance","group":"Côte","filename":"B.lrtemplate","settings":{"exposure":-1}}),
+            json!({"name":"First Dance","group":"Côte","filename":"B.lrtemplate","settings":{"exposure":-1,"distortion":-28}}),
         ];
         assert!(matches_preset(
             &items[1],

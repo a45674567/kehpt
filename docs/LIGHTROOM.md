@@ -356,13 +356,17 @@ Press **R**, turn on **Fine grid** and look for a straight edge near the side of
 
 Check all four sides because correction can trim edge detail. Choose **Apply crop**, then check the corners at **1:1**. Undo reverses the framing and correction together. To remove only the correction, reopen Crop and choose **Zero distortion** followed by **Apply crop**. The grid stays out of the finished image.
 
-For photos taken with the same lens and focal length, select just **Lens distortion** in [Sync](#sync-develop-settings). Check the preview for each destination, especially if it already has a tight crop. This is a manual adjustment. Kehpt does not apply a Lightroom lens profile.
+For photos taken with the same lens and focal length, select just **Lens distortion** in [Sync](#sync-develop-settings). Check the preview for each destination, especially if it already has a tight crop. Kehpt does not apply a Lightroom lens profile.
+
+**On main after RC 11** the native workspace reads Lightroom’s manual distortion slider (`LensManualDistortionAmount`) from Classic catalogs, photo XMP, XMP presets and legacy `.lrtemplate` presets. Develop lists the amount under the preset name. **Reset lens distortion** means the preset includes an explicit zero. Presets without this slider keep your correction. Your crop, rotation and flips stay in place, but the image inside the crop can change.
+
+The amount is an approximation. Compare straight lines near the edges with a Lightroom export before syncing a shoot. A disabled or unreadable lens corrections switch, a fractional amount or a value outside ±100 leaves the control unapplied and listed for review. Automatic profile settings stay separate. To update an existing migration, [review a refresh](#changes-after-the-move) or reapply the preset.
 
 Kehpt stores the whole number from −100 to +100 in `settings.distortion` on the version. Zero and an absent setting give identical pixels and proof comparisons. The same correction applies to previews, JPEGs and working TIFFs.
 
 ### Check imported framing
 
-Kehpt reads crop rectangles from Lightroom Classic and Camera Raw XMP beside a photo. On JPEG, TIFF and supported RAW files, it reconciles all eight camera orientations with Lightroom or XMP, including mirrored orientations, before applying straightening. A virtual copy can have a different orientation from its master. When the XMP has no orientation, Kehpt follows the original file. A shared preset leaves framing alone.
+Kehpt reads crop rectangles from Lightroom Classic and Camera Raw XMP beside a photo. On JPEG, TIFF and supported RAW files, it reconciles all eight camera orientations with Lightroom or XMP, including mirrored orientations, before applying straightening. A virtual copy can have a different orientation from its master. When the XMP has no orientation, Kehpt follows the original file. A shared preset leaves crop edges, rotation and flips alone. Check the [manual distortion amount](#correct-lens-distortion) before applying it.
 
 Compare a portrait, a landscape and a straightened photo with Lightroom exports. In **Library → Check imported edits**, look for skipped orientation or crop fields. Use **R** to set the frame yourself when the conversion would trim more of the photo than you chose.
 
@@ -974,7 +978,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, [folder stacks and their order](#browse-lightroom-stacks) and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [Dehaze](#reduce-haze-or-add-mist), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, [calibration](#adjust-colour-calibration), colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [Dehaze](#reduce-haze-or-add-mist), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, [calibration](#adjust-colour-calibration), colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain, [manual lens distortion](#correct-lens-distortion) and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |

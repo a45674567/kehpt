@@ -186,6 +186,8 @@ A Linux engine staged with the current LibRaw 0.22.0 extension opened the ten pu
 
 Nine files matched across all 3,781,190 output pixels. The FinePix S5000 RAF produced a skipped framing warning. The package tests also exercise eight synthetic DNG orientations with an inset crop, an XMP override and a catalog refresh after losing access to the decoder. Compare against independent Lightroom exports before claiming camera-specific framing accuracy.
 
+The Linux source build after RC 11 opened copies of all ten RAW samples with generated XMP containing only `LensManualDistortionAmount`, alternating +43 and −30. Each photo kept its correction through a save and reopen, rendered at a 300-pixel long edge and retained the original RAW and XMP bytes. The test used the RC 10 Linux LibRaw library. Repeat the synthetic geometry and catalog checks with `cargo test --locked -p kehpt --test portable -- manual_lens_correction`. Real Lightroom reference renders are still needed to compare correction strength.
+
 #### Film negative conversion
 
 Run `cargo test --locked -p kehpt --test portable -- negative::` and `cargo test --locked -p kehpt-desktop -- film_`. The simulated strip covers an orange mask, dust on a clear border, clipped and uneven samples, neutral balance on the positive, preview averaging, disabled adjustments and proof comparison. Check that syncing a base alone preserves each destination’s white balance.

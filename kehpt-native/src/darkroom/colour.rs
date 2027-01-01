@@ -30,7 +30,12 @@ pub(super) struct Panel {
 
 pub(super) fn apply_preset(settings: &mut Value, changes: &Value) {
     for (key, value) in changes.as_object().into_iter().flatten() {
-        if key == "point_curves" {
+        if key == "distortion" && value == 0 {
+            // Match Crop's reset. A neutral lens must stay out of Edited only in Sync.
+            if let Some(map) = settings.as_object_mut() {
+                map.remove(key);
+            }
+        } else if key == "point_curves" {
             for (name, points) in value.as_object().into_iter().flatten() {
                 settings[key][name] = points.clone();
             }
@@ -346,6 +351,20 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lens_presets_leave_photo_specific_framing_intact() {
+        let framing = json!({"crop":[0.25,0.,1.,1.], "rotation":[1,0]});
+        let mut settings = framing.clone();
+        apply_preset(&mut settings, &json!({"distortion":-28}));
+        apply_preset(&mut settings, &json!({"exposure":1}));
+        assert_eq!(settings["distortion"], -28);
+        apply_preset(&mut settings, &json!({"distortion":0}));
+        assert!(settings.get("distortion").is_none());
+        assert_eq!(settings["crop"], framing["crop"]);
+        assert_eq!(settings["rotation"], framing["rotation"]);
+        assert_eq!(settings["exposure"], 1);
+    }
     #[test]
     fn black_and_white_mix_fits_the_sidebar_and_only_resets_its_own_bands() {
         let colour = json!({"look":"mono","exposure":0.3,"luminance_blue":-25,"hue_red":8,

@@ -479,6 +479,57 @@ fn adobe_diagonal_on_a_tilted_chart_matches_the_requested_region_after_a_turn() 
     assert_eq!(xml, fs::read_to_string(side).unwrap());
 }
 
+#[test]
+fn manual_lens_correction_survives_catalog_migration_and_explicit_preset_reset() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    seed(d);
+    Connection::open(d.join("work.lrcat")).unwrap().execute_batch("
+        UPDATE Adobe_imageDevelopSettings SET text='s = { LensManualDistortionAmount=37, CropLeft=0.125, CropTop=0, CropRight=0.875, CropBottom=1, Sharpness=999 }';
+        INSERT INTO Adobe_imageDevelopSettings VALUES (21,6,'s = { LensManualDistortionAmount=-29, EnableLensCorrections=true, LensProfileEnable=0 }');
+    ").unwrap();
+    let preset = d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate");
+    let legacy = "s = { value = { settings = { LensManualDistortionAmount = -100 } } }";
+    fs::write(&preset, legacy).unwrap();
+    let original = fs::read(d.join("work.lrcat")).unwrap();
+    let args = ["migrate", "work.lrcat", "New", "--root", "10=photos"];
+    let plan = invoke(d, &args, None, true);
+    assert_eq!(
+        plan["presetReview"]["items"][0]["mapped"],
+        json!(["distortion"])
+    );
+    let mut write = args.to_vec();
+    write.extend(["--write", "--expect", plan["plan"].as_str().unwrap()]);
+    invoke(d, &write, None, true);
+    let project = invoke(d, &["open", "New"], None, true);
+    assert_eq!(
+        project["presets"][0]["settings"],
+        json!({"distortion":-100})
+    );
+    let rows = project["photos"].as_array().unwrap();
+    let master = rows.iter().find(|x| x["name"] == "Original").unwrap();
+    let film = rows.iter().find(|x| x["name"] == "Film").unwrap();
+    assert_eq!(
+        master["settings"],
+        json!({"distortion":37,"crop":[0.125,0.0,0.875,1.0]})
+    );
+    assert_eq!(master["skipped"], json!(["Sharpness"]));
+    assert_eq!(film["settings"], json!({"distortion":-29}));
+    assert_eq!(film["skipped"], json!(["LensProfileEnable"]));
+    assert_eq!(original, fs::read(d.join("work.lrcat")).unwrap());
+    assert_eq!(legacy, fs::read_to_string(preset).unwrap());
+
+    let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:LensManualDistortionAmount="0" crs:Exposure2012="0.5"/></rdf:RDF>"#;
+    fs::write(d.join("photos/Day 1/a.xmp"), xml).unwrap();
+    let opened = invoke(d, &["open", "photos"], None, true);
+    assert_eq!(opened["photos"][0]["settings"], json!({"exposure":0.5}));
+    let installed = invoke(d, &["presets", "photos", "photos/Day 1/a.xmp"], None, true);
+    assert_eq!(
+        installed["presets"][0]["settings"],
+        json!({"distortion":0,"exposure":0.5})
+    );
+}
+
 // Construct the sensor-space loci of straight lines directly. No calls
 // to the renderer or its inverse when making the target or measuring error.
 #[test]
@@ -505,8 +556,13 @@ fn manual_lens_correction_straightens_reference_lines_in_fit_detail_and_export()
         target.save(&path).unwrap();
         let original = fs::read(&path).unwrap();
         let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
-        let mut row = open();
-        row["settings"]["distortion"] = json!(amount);
+        let xml = format!(
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description><crs:LensManualDistortionAmount>{amount}</crs:LensManualDistortionAmount></rdf:Description></rdf:RDF>"#
+        );
+        let side = path.with_extension("xmp");
+        fs::write(&side, &xml).unwrap();
+        let row = open();
+        assert_eq!(row["settings"], json!({"distortion":amount}));
         invoke(d, &["save", "photos"], Some(&row), true);
         let saved = open();
         assert_eq!(saved["settings"]["distortion"], amount);
@@ -539,6 +595,7 @@ fn manual_lens_correction_straightens_reference_lines_in_fit_detail_and_export()
             true,
         );
         check(&image::open(d.join("corrected.jpg")).unwrap().to_rgb8());
+        assert_eq!(fs::read_to_string(side).unwrap(), xml);
         assert_eq!(fs::read(path).unwrap(), original);
     }
 }
