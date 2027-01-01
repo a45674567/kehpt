@@ -29,7 +29,7 @@ import=(docker run "${options[@]}" --network none -v "$PWD/card:/card:ro,Z"
 "${import[@]}" --dry-run
 ```
 
-Check the counts and destination. To leave paired JPEGs on the card, append `--skip-paired-jpegs` to the import array and repeat the dry run. This excludes those JPEGs from both the library and any optional backup. The default keeps both files.
+Check the counts and destination. With an image built from main, append `--pair-raw-jpeg` to [keep both files together](../NATIVE.md#keep-raw-and-jpeg-together-during-import) through renaming. To leave paired JPEGs on the card, append `--skip-paired-jpegs` to the import array and repeat the dry run. This excludes those JPEGs from both the library and any optional backup. The default keeps both files.
 
 ```bash
 "${import[@]}" --yes

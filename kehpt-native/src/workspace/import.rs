@@ -1,6 +1,45 @@
 //! Card selection, import planning, copy and verification.
 use super::*;
 use selection::Scope;
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pairs {
+    #[default]
+    Separate,
+    Together,
+    RawOnly,
+}
+
+impl Pairs {
+    fn flag(self) -> Option<&'static str> {
+        match self {
+            Self::Separate => None,
+            Self::Together => Some("--pair-raw-jpeg"),
+            Self::RawOnly => Some("--skip-paired-jpegs"),
+        }
+    }
+
+    fn controls(&mut self, ui: &mut Ui) {
+        label(ui, "RAW + JPEG");
+        ui.horizontal_wrapped(|ui| {
+            for (mode, title) in [
+                (Self::Separate, "Separate files"),
+                (Self::Together, "Keep together"),
+                (Self::RawOnly, "Skip paired JPEGs"),
+            ] {
+                if choice(ui, title, *self == mode) {
+                    *self = mode;
+                }
+            }
+        });
+        note(ui, match self {
+            Self::Separate => "Name each file separately. A RAW and JPEG can receive different sequence numbers.",
+            Self::Together => "Include both files to keep a pair. The RAW sets their date folder, name and sequence number.",
+            Self::RawOnly => "Leave the JPEG on the card when its matching RAW is included. This also skips the JPEG in the backup.",
+        });
+    }
+}
+
 impl Workspace {
     const IMPORT_NAMES: [(&str, &str, &str); 4] = [
         ("Original", "", "DSC_0421.NEF"),
@@ -126,8 +165,8 @@ impl Workspace {
             if self.import_names != 0 {
                 args.extend(["--rename", Self::IMPORT_NAMES[self.import_names].1]);
             }
-            if self.skip_paired_jpegs {
-                args.push("--skip-paired-jpegs");
+            if let Some(flag) = self.import_pairs.flag() {
+                args.push(flag);
             }
             if !self.import_xmp {
                 args.push("--no-xmp");
@@ -228,14 +267,15 @@ impl Workspace {
                 });
             });
             if self.import_names != 0 {
-                note(ui, format!("Example   {}", Self::IMPORT_NAMES[self.import_names].2));
+                note(
+                    ui,
+                    format!("Example   {}", Self::IMPORT_NAMES[self.import_names].2),
+                );
             }
             ui.separator();
             theme::check(ui, &mut self.import_xmp, "Include XMP edits and ratings");
-            theme::check(ui, &mut self.skip_paired_jpegs, "Skip JPEGs paired with RAW files");
-            if self.skip_paired_jpegs {
-                note(ui, "A JPEG stays on the card when its matching RAW is also included. Selecting the JPEG alone keeps it.");
-            }
+            ui.separator();
+            self.import_pairs.controls(ui);
             ui.separator();
             theme::check(ui, &mut self.use_backup, "Make a second copy");
         });
@@ -287,5 +327,41 @@ impl Workspace {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_is_optional_and_fits_the_compact_import_panel() {
+        assert_eq!(Pairs::default().flag(), None);
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        for (mut mode, expected) in [
+            (Pairs::Separate, None),
+            (Pairs::Together, Some("--pair-raw-jpeg")),
+            (Pairs::RawOnly, Some("--skip-paired-jpegs")),
+        ] {
+            for width in [260., 480.] {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 510.),
+                    )),
+                    ..Default::default()
+                };
+                let output = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let available = ui.available_width();
+                        mode.controls(ui);
+                        assert!(ui.min_rect().width() <= available + 1.);
+                    });
+                });
+                assert!(!output.shapes.is_empty());
+                assert_eq!(mode.flag(), expected);
+            }
+        }
     }
 }

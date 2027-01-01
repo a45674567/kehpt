@@ -76,7 +76,7 @@ impl Cancel {
             "studio" => ("KEHPT_STUDIO_CANCEL", "Stop at the next safe point"),
             "import" if !check => (
                 "KEHPT_IMPORT_CANCEL",
-                "Finish the current photo and any backup, then stop. Verified copies are kept.",
+                "Finish the current capture and any backup, then stop. Verified copies are kept.",
             ),
             "import" | "verify-import" => ("KEHPT_IMPORT_CANCEL", "Stop after the current file"),
             _ => return None,

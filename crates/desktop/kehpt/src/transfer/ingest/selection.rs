@@ -91,6 +91,8 @@ struct Record {
     when: String,
     exif: bool,
     matching: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    paired_next: bool,
 }
 const LIMIT: u64 = 64 << 20;
 fn filename(bytes: &[u8]) -> String {
@@ -119,6 +121,9 @@ pub(super) fn review_id(
         ),
     )?;
     for item in items {
+        if item.paired_next {
+            hash.update(b"raw-jpeg-pair");
+        }
         serde_json::to_writer(
             &mut hash,
             &(
@@ -154,10 +159,15 @@ pub(super) fn save(
             when: i.when.to_rfc3339(),
             exif: i.exif,
             matching: i.status == "matching-sidecar",
+            paired_next: i.paired_next,
         });
     }
     let bytes = serde_json::to_vec(&Plan {
-        schema: 1,
+        schema: if items.iter().any(|i| i.paired_next) {
+            2
+        } else {
+            1
+        },
         destination: dest.to_owned(),
         backup: backup.map(Path::to_owned),
         excluded,
@@ -204,7 +214,10 @@ pub(super) fn load(
     );
     let plan: Plan = serde_json::from_slice(&bytes)?;
     ensure!(
-        plan.schema == 1 && plan.destination == dest && plan.backup.as_deref() == backup,
+        matches!(plan.schema, 1 | 2)
+            && plan.destination == dest
+            && plan.backup.as_deref() == backup
+            && (plan.schema == 2) == plan.files.iter().any(|r| r.paired_next),
         "Supply the original library and backup for this selection"
     );
     let mut items = vec![];
@@ -270,6 +283,7 @@ pub(super) fn load(
             size: r.size,
             when: DateTime::parse_from_rfc3339(&r.when)?.with_timezone(&Local),
             exif: r.exif,
+            paired_next: r.paired_next,
             kind: if image { "image" } else { "sidecar" },
         });
         progress("Checking saved selection", index + 1, n, 0);
@@ -278,6 +292,7 @@ pub(super) fn load(
         items.last().is_some_and(|i| i.kind == "image"),
         "Incomplete selection"
     );
+    pairs::validate(&items)?;
     Ok(Batch {
         items,
         folders,

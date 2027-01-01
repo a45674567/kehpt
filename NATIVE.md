@@ -118,7 +118,26 @@ kehpt copy-picks LIBRARY/2026-12-14 DELIVERY --tiers --by-scene
 
 In **Import**, choose **File Names** to keep the original name or add the date, time or a sequence. For example, **Date + original** saves `DSC_0421.NEF` as `20260418_DSC_0421.NEF` for a capture on 18 April 2026. **Include XMP edits and ratings** is on by default.
 
-**Skip JPEGs paired with RAW files** is off by default. Enable it or pass `--skip-paired-jpegs` to leave a JPEG and its JPEG-specific XMP on the card when exactly one supported RAW and one JPEG have the same stem and case in the same folder. Kehpt keeps standalone JPEGs, ambiguous matches and JPEGs in other folders. **Neither destination receives skipped JPEGs.** Check the skipped count in **Check Import** and the list in `summary.json` under `skipped_jpeg_paths` before clearing the card. To review the pair together and keep both files, leave this option off and use `--pair-raw-jpeg` when culling.
+### Keep RAW and JPEG together during import
+
+The source build offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
+
+| Choice | What happens |
+| --- | --- |
+| **Separate files** | Each file gets its own date and name. A rename template can give the JPEG and RAW different sequence numbers. |
+| **Keep together** | When you include both files, the RAW supplies the date folder, sequence and name for the pair. A shared XMP is copied once. Each full-name XMP stays with its photo. |
+| **Skip paired JPEGs** | Leave the matching JPEG and its JPEG-specific XMP on the card. This excludes them from **both destinations**. Choosing only the JPEG still imports it. |
+
+For example, take `IMG_0042.NEF` and `IMG_0042.JPG` in one card folder. With **Keep together** and **Date + sequence**, both may become `20260418_0001` with their original extensions. If a name or sidecar conflicts, both move to the same available suffix, such as `20260418_0001_1`. The backup keeps the card layout and resolves its own collisions. Choose **Check Import** to see the file, capture and pair counts and sample paths for up to three pairs.
+
+```sh
+kehpt import CARD LIBRARY --backup BACKUP --pair-raw-jpeg --rename "{date}_{seq}" --dry-run
+kehpt import CARD LIBRARY --backup BACKUP --pair-raw-jpeg --rename "{date}_{seq}"
+```
+
+Include both paths in a [selection list](docs/studio.md#desktop-selection-in-rc-10) to keep them together. Selecting one never adds the other. Pairing requires exactly one supported RAW and one JPEG with the same name before the extension, including case, in the same card folder. It cannot determine whether they depict the same moment. **Keep together** stops if the selected pair is ambiguous or existing copies cannot share a name safely. Review the files or choose **Separate files**. The option to skip paired JPEGs (`--skip-paired-jpegs`) leaves ambiguous groups in the import. Check `skipped_jpeg_paths` in the saved summary before clearing a card.
+
+Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use the source build to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
 
 Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude sidecars during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 

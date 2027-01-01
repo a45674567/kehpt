@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Keep RAW and JPEG together during import](NATIVE.md#keep-raw-and-jpeg-together-during-import) with one sequence number, a shared collision suffix and separate verification of each file. **Check Import** previews paired names. **Resume** keeps the original pairing.
+
 - [Convert film negatives](docs/LIGHTROOM.md#convert-a-film-negative) in **Develop → Colour**. Sample the clear film border, tune highlights and midtones, then sync the conversion across a roll while keeping each frame’s white balance.
 
 - [Edit a copy in another application](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Bring back a JPEG or TIFF, compare it with the selected source and keep its edits separate. Adding the same result again keeps your existing decisions, even [after renaming the original](docs/LIGHTROOM.md#compare-a-retouch-after-a-rename).

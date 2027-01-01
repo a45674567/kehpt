@@ -1,4 +1,5 @@
 //! Plan a whole card before copying. Persist each verified result as it happens.
+mod pairs;
 mod selection;
 use super::*;
 
@@ -152,53 +153,60 @@ fn plan_new(
 ) -> Result<selection::Batch> {
     progress("Finding photos", 0, 0, 0);
     let mut files = photos(src, stop)?;
+    let pairing = cmd.options.pair_raw_jpeg;
+    let mut eligible = HashSet::new();
+    if pairing {
+        for (raw, _) in raw_jpeg_pairs(&files, false)? {
+            eligible.insert(files[raw].clone());
+        }
+    }
     let excluded = selection::filter(cmd, src, &mut files)?;
     let mut indexed = HashMap::new();
+    let mut ambiguous = HashSet::new();
+    let mut names = pairs::Names::default();
     let mut counts = HashMap::new();
     if dest.is_dir() {
         progress("Finding library photos", 0, 0, 0);
         let library = photos(dest, stop)?;
         let n = library.len();
+        let mut seconds = HashSet::new();
+        if pairing {
+            for (_, jpeg) in raw_jpeg_pairs(&library, false)? {
+                seconds.insert(jpeg);
+            }
+        }
         progress("Checking library for duplicates", 0, n, 0);
         for (index, path) in library.into_iter().enumerate() {
             preflight(stop)?;
-            *counts
-                .entry(path.parent().unwrap().to_path_buf())
-                .or_insert(0usize) += 1;
-            indexed.insert(digest(&path)?, path);
+            if !seconds.contains(&index) {
+                *counts
+                    .entry(path.parent().unwrap().to_path_buf())
+                    .or_insert(0usize) += 1;
+            }
+            let hash = digest(&path)?;
+            if indexed.insert(hash.clone(), path).is_some() && pairing {
+                ambiguous.insert(hash);
+            }
             progress("Checking library for duplicates", index + 1, n, 0);
         }
     }
-    let mut scanned = Vec::new();
-    progress("Reading photos and checksums", 0, files.len(), 0);
-    for path in &files {
-        preflight(stop)?;
-        let data = exif(path);
-        let when = date(path, &data)?;
-        scanned.push((when, data, PhotoCopy::read(path, !cmd.no_xmp)?));
-        progress(
-            "Reading photos and checksums",
-            scanned.len(),
-            files.len(),
-            0,
-        );
-    }
-    // The reference importer assigns sequence numbers in capture order.
-    scanned.sort_by_key(|(when, _, _)| *when);
+    let scanned = pairs::scan(&files, &eligible, cmd, stop)?;
     let mut reserved = HashMap::new();
     let mut folders = std::collections::BTreeSet::new();
     let mut plan = Vec::new();
+    let mut done = 0;
     progress("Planning folders", 0, files.len(), 0);
-    for (index, (when, data, photo)) in scanned.into_iter().enumerate() {
+    for frames in scanned {
         preflight(stop)?;
-        let path = photo.source;
-        let (target, companions, status) = if let Some(old) = indexed.get(&photo.hash) {
-            let status = if reserved.contains_key(&utf(old)?.to_lowercase()) {
-                "duplicate-in-source"
-            } else {
-                "duplicate"
-            };
-            (old.clone(), Vec::new(), status)
+        let first = &frames[0];
+        let when = first.when;
+        let path = first.photo.source;
+        let jpeg = frames.get(1).map(|frame| &frame.photo);
+        let paired = jpeg.is_some();
+        let primary = if let Some(existing) =
+            pairs::existing(&frames, &indexed, &ambiguous, &mut names, &reserved)?
+        {
+            existing
         } else {
             let folder = when.format(&cmd.folder_format).to_string();
             ensure!(
@@ -210,80 +218,134 @@ fn plan_new(
             let folder = within(dest, &dest.join(folder))?;
             let count = counts.entry(folder.clone()).or_default();
             *count += 1;
-            let filename = renamed(path, cmd.rename.as_deref(), when, &data, *count, "", 0)?;
-            let (target, companions) = photo.targets(&folder.join(filename), &reserved)?;
-            folders.insert(folder);
-            indexed.insert(photo.hash.clone(), target.clone());
-            (target, companions, "new")
-        };
-        let (second, secondary) = if let Some(b) = backup {
-            let desired = within(b, &b.join(path.strip_prefix(src)?))?;
-            let (image, sidecars) = photo.targets(&desired, &reserved)?;
-            (Some(image), sidecars)
-        } else {
-            (None, Vec::new())
-        };
-        let mut add = |source: &Path,
-                       hash: &str,
-                       kind,
-                       primary: Option<PathBuf>,
-                       backup: Option<PathBuf>,
-                       status|
-         -> Result<()> {
-            for output in primary.iter().filter(|_| status == "new").chain(&backup) {
-                reserved.insert(utf(output)?.to_lowercase(), hash.into());
-                if kind == "image" {
-                    for full in [false, true] {
-                        let key = utf(&xmp_name(output, full, "xmp")?)?.to_lowercase();
-                        reserved.entry(key).or_default();
-                    }
-                }
-            }
-            plan.push(Item {
-                source: source.to_owned(),
-                hash: hash.into(),
-                kind,
-                primary,
-                backup,
-                status,
-                size: source.metadata()?.len(),
+            let filename = renamed(
+                path,
+                cmd.rename.as_deref(),
                 when,
-                exif: data["capture_ts"].is_number(),
-            });
-            Ok(())
-        };
-        // Publish companions before the image. If interrupted, retrying can
-        // reuse them without mistaking a partial group for a library duplicate.
-        for (i, c) in photo.companions.iter().enumerate() {
-            // Retrying an interrupted import must include previously verified
-            // XMPs in the final report. An existing photo can have newer edits,
-            // so only include byte-identical sidecars and never publish to them.
-            let mut primary = companions.get(i).cloned();
-            let mut disposition = if status == "new" {
-                "new"
-            } else {
-                "image-skipped"
-            };
-            if status == "duplicate" {
-                if let Some(path) = existing_xmp(&target, c.full)? {
-                    let path = within(dest, &path)?;
-                    if digest(&path)? == c.hash {
-                        primary = Some(path);
-                        disposition = "matching-sidecar";
+                &first.data,
+                *count,
+                "",
+                0,
+            )?;
+            first
+                .photo
+                .targets(&folder.join(filename), jpeg, &reserved, |a, b| {
+                    if pairing {
+                        names.available(a, b)
+                    } else {
+                        Ok(true)
                     }
+                })?
+        };
+        let mut backups = if let Some(b) = backup {
+            let desired = within(b, &b.join(path.strip_prefix(src)?))?;
+            first.photo.targets(&desired, jpeg, &reserved, |a, b| {
+                if pairing {
+                    names.available(a, b)
+                } else {
+                    Ok(true)
+                }
+            })?
+        } else {
+            Vec::new()
+        }
+        .into_iter();
+
+        for (position, (frame, output)) in frames.into_iter().zip(primary).enumerate() {
+            let pairs::Frame { photo, when, data } = frame;
+            let path = photo.source;
+            let Target {
+                image: target,
+                edits: companions,
+            } = output;
+            let (second, secondary) = backups
+                .next()
+                .map_or((None, vec![]), |t| (Some(t.image), t.edits));
+            let status = if indexed.contains_key(&photo.hash) {
+                if reserved.contains_key(&utf(&target)?.to_lowercase()) {
+                    "duplicate-in-source"
+                } else {
+                    "duplicate"
+                }
+            } else {
+                folders.insert(target.parent().unwrap().to_owned());
+                indexed.insert(photo.hash.clone(), target.clone());
+                "new"
+            };
+            if pairing {
+                names.reserve(&target)?;
+                if let Some(p) = &second {
+                    names.reserve(p)?;
                 }
             }
-            add(
-                &c.path,
-                &c.hash,
-                "sidecar",
-                primary,
-                secondary.get(i).cloned(),
-                disposition,
-            )?;
+            let mut add = |source: &Path,
+                           hash: &str,
+                           kind,
+                           primary: Option<PathBuf>,
+                           backup: Option<PathBuf>,
+                           status|
+             -> Result<()> {
+                for output in primary.iter().filter(|_| status == "new").chain(&backup) {
+                    reserved.insert(utf(output)?.to_lowercase(), hash.into());
+                    if kind == "image" {
+                        for full in [false, true] {
+                            let key = utf(&xmp_name(output, full, "xmp")?)?.to_lowercase();
+                            reserved.entry(key).or_default();
+                        }
+                    }
+                }
+                plan.push(Item {
+                    source: source.to_owned(),
+                    hash: hash.into(),
+                    kind,
+                    primary,
+                    backup,
+                    status,
+                    size: source.metadata()?.len(),
+                    when,
+                    exif: data["capture_ts"].is_number(),
+                    paired_next: paired && position == 0 && kind == "image",
+                });
+                Ok(())
+            };
+            // Publish companions before the image. If interrupted, retrying can
+            // reuse them without mistaking a partial group for a library duplicate.
+            for (i, c) in photo.companions.iter().enumerate() {
+                // A stem XMP belongs to the capture. Record and verify it once.
+                if position == 1 && !c.full {
+                    continue;
+                }
+                // Retrying an interrupted import must include previously verified
+                // XMPs in the final report. An existing photo can have newer edits,
+                // so only include byte-identical sidecars and never publish to them.
+                let mut primary = companions.get(i).cloned();
+                let mut disposition = if status == "new" {
+                    "new"
+                } else {
+                    "image-skipped"
+                };
+                if status == "duplicate" {
+                    if let Some(path) = existing_xmp(&target, c.full)? {
+                        let path = within(dest, &path)?;
+                        if digest(&path)? == c.hash {
+                            primary = Some(path);
+                            disposition = "matching-sidecar";
+                        }
+                    }
+                }
+                add(
+                    &c.path,
+                    &c.hash,
+                    "sidecar",
+                    primary,
+                    secondary.get(i).cloned(),
+                    disposition,
+                )?;
+            }
+            add(path, &photo.hash, "image", Some(target), second, status)?;
+            done += 1;
+            progress("Planning folders", done, files.len(), 0);
         }
-        add(path, &photo.hash, "image", Some(target), second, status)?;
-        progress("Planning folders", index + 1, files.len(), 0);
     }
     Ok(selection::Batch {
         items: plan,
@@ -328,6 +390,7 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         plan_new(cmd, &src, &dest, backup.as_deref(), stop)?
     };
     let file_count = plan.iter().filter(|i| i.kind == "image").count();
+    let pairs = plan.iter().filter(|i| i.paired_next).count();
     let skipped_jpegs = &excluded.paired;
     let count = |status: &str| {
         plan.iter()
@@ -343,6 +406,28 @@ fn ingest_with_stop(cmd: &Import, stop: &impl Fn() -> bool) -> Result<Value> {
         "duplicates_in_source":count("duplicate-in-source"),"bytes":bytes,
         "sidecars":plan.iter().filter(|i|i.kind=="sidecar" && i.status=="new").count(),
         "folders":folders,"dry_run":cmd.options.dry_run});
+    if cmd.options.pair_raw_jpeg || pairs > 0 {
+        outcome["raw_jpeg_pairs"] = json!(pairs);
+        outcome["captures"] = json!(file_count - pairs);
+        if cmd.options.dry_run && pairs > 0 {
+            let mut preview = Vec::new();
+            let mut images = plan.iter().filter(|i| i.kind == "image");
+            while let Some(raw) = images.find(|i| i.paired_next) {
+                let jpeg = images.next().context("Missing paired JPEG")?;
+                for member in [raw, jpeg] {
+                    let target = member
+                        .primary
+                        .as_ref()
+                        .context("Missing paired destination")?;
+                    preview.push(json!({"from":member.source.strip_prefix(&src)?,"to":target.strip_prefix(&dest)?}));
+                }
+                if preview.len() == 6 {
+                    break;
+                }
+            }
+            outcome["renamed"] = json!(preview);
+        }
+    }
     let matching = plan
         .iter()
         .filter(|i| i.status == "matching-sidecar")
@@ -547,6 +632,7 @@ struct Item {
     size: u64,
     when: DateTime<Local>,
     exif: bool,
+    paired_next: bool,
 }
 
 enum Completion {
@@ -627,7 +713,7 @@ fn execute(
             writer.get_ref().sync_all()?;
             return Ok(Completion::Stopped);
         }
-        start_of_group = i.kind == "image";
+        start_of_group = i.kind == "image" && !i.paired_next;
         let (mut primary, mut second) = ("", "");
         let result = (|| -> Result<&str> {
             ensure!(
@@ -717,6 +803,74 @@ fn execute(
 mod tests {
     use super::*;
 
+    fn selected_import(base: &Path) -> Import {
+        Import {
+            card: Some(base.join("card")),
+            library: Some(base.join("pictures")),
+            backup: Some(base.join("backup")),
+            folder_format: "%Y-%m-%d".into(),
+            no_xmp: false,
+            select: Some(base.join("selection.txt")),
+            expect_plan: None,
+            resume: None,
+            skip_paired_jpegs: false,
+            list_cards: false,
+            yes: true,
+            cull: false,
+            rename: None,
+            options: Default::default(),
+        }
+    }
+
+    #[test]
+    fn stopping_after_the_raw_finishes_the_pair_on_both_drives() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let base = root(temp.path())?;
+        let mut args = selected_import(&base);
+        args.rename = Some("Photo-{seq}".into());
+        args.options.pair_raw_jpeg = true;
+        let card = base.join("card");
+        fs::create_dir(&card)?;
+        let files = ["A.CR2", "A.JPG", "A.xmp", "A.CR2.XMP", "A.JPG.xmp"];
+        for name in files.into_iter().chain(["B.JPG"]) {
+            fs::write(card.join(name), name)?;
+            fs::File::options()
+                .write(true)
+                .open(card.join(name))?
+                .set_modified(
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+                )?;
+        }
+        fs::write(base.join("selection.txt"), "A.CR2\nA.JPG\nB.JPG")?;
+        let backup = base.join("backup");
+        let stop = || backup.join("A.CR2").is_file();
+        let err = ingest_with_stop(&args, &stop).unwrap_err();
+        assert!(err.to_string().contains("Verified copies were kept"));
+        let log = fs::read_dir(base.join("pictures/kehpt_import_logs"))?
+            .next()
+            .unwrap()?
+            .path();
+        let report: Value = serde_json::from_slice(&fs::read(log.join("summary.json"))?)?;
+        assert_eq!(report["cancelled"], true);
+        assert_eq!(report["images_copied"], 2);
+        assert_eq!(report["sidecars_copied"], 3);
+        assert_eq!(report["backed_up"], 5);
+        assert!(!backup.join("B.JPG").exists());
+        for name in files {
+            assert_eq!(fs::read(backup.join(name))?, name.as_bytes());
+        }
+        args.select = None;
+        args.options.pair_raw_jpeg = false;
+        args.resume = Some(PathBuf::from(text(&report["selection_manifest"])));
+        args.rename = None;
+        let done = ingest_with_stop(&args, &|| false)?;
+        assert_eq!(done["raw_jpeg_pairs"], 1);
+        assert_eq!(done["copied"], 2);
+        assert_eq!(done["already_present"], 10);
+        assert_eq!(done["completed"], true);
+        Ok(())
+    }
+
     #[test]
     fn stop_finishes_one_photo_group_and_retry_reuses_its_verified_copies() -> Result<()> {
         let temp = tempfile::tempdir()?;
@@ -740,22 +894,7 @@ mod tests {
         }
         let list = base.join("selection.txt");
         fs::write(&list, "one.jpg\ntwo.jpg")?;
-        let mut args = Import {
-            card: Some(src.clone()),
-            library: Some(dest.clone()),
-            backup: Some(backup.clone()),
-            folder_format: "%Y-%m-%d".into(),
-            no_xmp: false,
-            select: Some(list),
-            expect_plan: None,
-            resume: None,
-            skip_paired_jpegs: false,
-            list_cards: false,
-            yes: true,
-            cull: false,
-            rename: None,
-            options: Default::default(),
-        };
+        let mut args = selected_import(&base);
 
         // The request is observable as soon as a sidecar has been published.
         // Never leave it behind without its photo or the verified second copy.
@@ -848,6 +987,7 @@ mod tests {
                 size: name.len() as u64,
                 when: Local::now(),
                 exif: false,
+                paired_next: false,
             });
         }
         let mut entries = Vec::new();
@@ -900,6 +1040,7 @@ mod tests {
                 size: name.len() as u64,
                 when: Local::now(),
                 exif: false,
+                paired_next: false,
             });
         }
         // Another process writes to a reserved backup path after planning.

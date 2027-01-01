@@ -250,7 +250,7 @@ pub struct Import {
     #[arg(long, conflicts_with = "list_cards")]
     pub expect_plan: Option<String>,
     /// Retry a saved selection using its original library, backup and filenames.
-    #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","skip_paired_jpegs","folder_format","rename","cull"])]
+    #[arg(long,conflicts_with_all=["list_cards","select","no_xmp","skip_paired_jpegs","pair_raw_jpeg","folder_format","rename","cull"])]
     pub resume: Option<PathBuf>,
     #[arg(long)]
     pub no_xmp: bool,
@@ -437,6 +437,11 @@ fn existing_xmp(photo: &Path, full: bool) -> Result<Option<PathBuf>> {
     Ok(found)
 }
 
+struct Target {
+    image: PathBuf,
+    edits: Vec<PathBuf>,
+}
+
 struct PhotoCopy<'a> {
     source: &'a Path,
     hash: String,
@@ -464,16 +469,43 @@ impl<'a> PhotoCopy<'a> {
         })
     }
 
+    // Import and pick delivery must settle on one collision suffix for
+    // both members and their edits before publishing either photograph.
     fn targets(
         &self,
         desired: &Path,
+        jpeg: Option<&PhotoCopy<'_>>,
         reserved: &HashMap<String, String>,
-    ) -> Result<(PathBuf, Vec<PathBuf>)> {
-        let mut targets = vec![];
-        let target = unique_if(desired, &self.hash, |photo| {
-            self.accepts(photo, reserved, &mut targets)
+        mut available: impl FnMut(&Path, Option<&Path>) -> Result<bool>,
+    ) -> Result<Vec<Target>> {
+        let mut first = vec![];
+        let mut second = vec![];
+        let mut mate = None;
+        let target = unique_if(desired, &self.hash, |path| {
+            mate = jpeg.map(|j| path.with_extension(j.source.extension().unwrap()));
+            if !available(path, mate.as_deref())? || !self.accepts(path, reserved, &mut first)? {
+                return Ok(false);
+            }
+            let Some((jpeg, other)) = jpeg.zip(mate.as_ref()) else {
+                return Ok(true);
+            };
+            ensure!(!other.is_symlink(), "Unsafe paired destination");
+            if other.try_exists()? && (!other.is_file() || digest(other)? != jpeg.hash) {
+                return Ok(false);
+            }
+            jpeg.accepts(other, reserved, &mut second)
         })?;
-        Ok((target, targets))
+        let mut result = vec![Target {
+            image: target,
+            edits: first,
+        }];
+        if let Some(image) = mate {
+            result.push(Target {
+                image,
+                edits: second,
+            });
+        }
+        Ok(result)
     }
 
     fn accepts(
@@ -537,27 +569,9 @@ impl<'a> PhotoCopy<'a> {
         desired: &Path,
         jpeg: Option<&PhotoCopy<'_>>,
     ) -> Result<()> {
-        let reserved = HashMap::new();
-        let mut targets = vec![];
-        let mut jpeg_targets = vec![];
-        let target = unique_if(desired, &self.hash, |path| {
-            if !self.accepts(path, &reserved, &mut targets)? {
-                return Ok(false);
-            }
-            let Some(jpeg) = jpeg else { return Ok(true) };
-            let other =
-                path.with_extension(jpeg.source.extension().context("Missing JPEG extension")?);
-            ensure!(!other.is_symlink(), "Unsafe paired destination");
-            if other.try_exists()? && (!other.is_file() || digest(&other)? != jpeg.hash) {
-                return Ok(false);
-            }
-            jpeg.accepts(&other, &reserved, &mut jpeg_targets)
-        })?;
-        self.publish(entries, &target, targets, false)?;
-        if let Some(jpeg) = jpeg {
-            let other =
-                target.with_extension(jpeg.source.extension().context("Missing JPEG extension")?);
-            jpeg.publish(entries, &other, jpeg_targets, true)?;
+        let targets = self.targets(desired, jpeg, &HashMap::new(), |_, _| Ok(true))?;
+        for (index, (photo, target)) in std::iter::once(self).chain(jpeg).zip(targets).enumerate() {
+            photo.publish(entries, &target.image, target.edits, index > 0)?;
         }
         Ok(())
     }

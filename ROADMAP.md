@@ -62,7 +62,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 | Phase | Available in RC 6 | Added in RC 7 | Next acceptance check |
 | --- | --- | --- | --- |
-| 1 | Progressive contact sheet and live job progress | Stop import, checks or verification and retry safely | Interrupt transfers on slow removable drives |
+| 1 | Progressive contact sheet and live job progress | Stop import, checks or verification and retry safely | Interrupt [paired imports](NATIVE.md#keep-raw-and-jpeg-together-during-import) on slow removable drives |
 | 2 | Mixed search, model status and compact FP16 index | Save and reopen image and text queries, including offline references | Measure latency and relevance on large catalogues |
 | 3 | Visual comparison, explicit face decisions and keyword suggestions | Dismiss and restore visual pairs while preserving checksum matches | Measure false positives on consented portrait sets |
 | 4 | Linear RAW development, detail previews and 16-bit or floating TIFF | Sample a neutral point and inspect a larger crop | Compare [synthetic ramps](docs/LIGHTROOM.md#linear-colour-checks-on-linux) with calibrated camera charts |

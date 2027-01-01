@@ -96,6 +96,7 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
     let mut summary = Vec::new();
     for (key, label) in [
         ("total_images", "Photos"),
+        ("captures", "Captures"),
         ("raw_jpeg_pairs", "RAW+JPEG pairs"),
         ("kept", "Kept"),
         ("variation_groups", "Variations separated"),
@@ -409,6 +410,22 @@ impl Workspace {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn import_distinguishes_files_and_captures() {
+        let text = super::summary(&serde_json::json!({
+            "dry_run":true,"files":5,"captures":3,"raw_jpeg_pairs":2,"sidecars":4
+        }))
+        .unwrap();
+        for part in [
+            "Captures   3",
+            "RAW+JPEG pairs   2",
+            "Files   5",
+            "New sidecars   4",
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+    }
+
     use super::*;
     #[test]
     fn matched_clock_shows_signed_drift_only_when_measured() {
