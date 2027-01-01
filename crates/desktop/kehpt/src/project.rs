@@ -7,6 +7,7 @@ mod masks;
 mod migrate;
 mod presets;
 mod reconnect;
+mod record;
 mod restore;
 mod save;
 mod suggest;
@@ -313,6 +314,32 @@ fn validate_document(doc: &Value) -> Result<()> {
     }
     Ok(())
 }
+// Long scans should report progress without writing a line to stderr for
+// each photo in a large catalog. Always include the first and last count.
+struct Scan {
+    stage: &'static str,
+    total: usize,
+    last: std::time::Instant,
+}
+
+impl Scan {
+    fn new(stage: &'static str, total: usize) -> Self {
+        transfer::progress(stage, 0, total, 0);
+        Self {
+            stage,
+            total,
+            last: std::time::Instant::now(),
+        }
+    }
+
+    fn update(&mut self, done: usize, bytes: u64) {
+        if done == self.total || self.last.elapsed() >= std::time::Duration::from_millis(100) {
+            transfer::progress(self.stage, done, self.total, bytes);
+            self.last = std::time::Instant::now();
+        }
+    }
+}
+
 fn open(dir: &Path) -> Result<Value> {
     let mut rows = vec![];
     let mut warnings = vec![];
@@ -321,7 +348,10 @@ fn open(dir: &Path) -> Result<Value> {
     let files = walk(dir)?;
     let mut used = std::collections::HashSet::new();
     let old = legacy(dir)?;
-    for p in files.iter().filter(|p| photo::photo(p)) {
+    let photos: Vec<_> = files.iter().filter(|p| photo::photo(p)).collect();
+    let mut opening = Scan::new("Opening photographs", photos.len());
+    for (index, p) in photos.into_iter().enumerate() {
+        opening.update(index, 0);
         let name = relative(p.strip_prefix(dir)?)?;
         let side = sidecar(p)?;
         let mut doc = if side.try_exists()? {
@@ -348,6 +378,7 @@ fn open(dir: &Path) -> Result<Value> {
         }
         let source = doc["source"].clone();
         let database_only = !used.contains(&side) && old.contains_key(&name);
+        let revision = stamp(p)?;
         for v in doc["versions"].as_array_mut().unwrap() {
             if let Some(names) = v["collections"].as_array() {
                 groups.extend(names.iter().filter_map(Value::as_str).map(str::to_owned))
@@ -360,10 +391,11 @@ fn open(dir: &Path) -> Result<Value> {
             }
             row["source"] = source.clone();
             row["path"] = json!(name);
-            row["stamp"] = json!(stamp(p)?);
+            row["stamp"] = json!(revision);
             rows.push(row);
         }
     }
+    opening.update(opening.total, 0);
     let damaged = warnings.len();
     let mut orphaned = 0;
     for p in &files {
@@ -379,7 +411,7 @@ fn open(dir: &Path) -> Result<Value> {
     }
     let metadata = within(dir, &dir.join(".kehpt/project.json"))?;
     let project = if metadata.is_file() {
-        read_json(&metadata, 16 << 20)?
+        record::read(&metadata)?
     } else {
         Value::Null
     };

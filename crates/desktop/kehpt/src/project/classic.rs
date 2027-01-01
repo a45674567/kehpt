@@ -134,11 +134,16 @@ fn clean(path: &str) -> Result<PathBuf> {
     }
     Ok(out)
 }
-pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
+pub fn load(
+    path: &Path,
+    remap: &[String],
+    check_stop: &impl Fn() -> Result<()>,
+) -> Result<Catalog> {
     ensure!(
         photo::ext(path) == "lrcat",
         "Choose a Lightroom Classic .lrcat file"
     );
+    check_stop()?;
     let snapshot = tempfile::tempdir()?;
     let originals = files(path)?;
     let signature = hash(
@@ -160,6 +165,7 @@ pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
+    check_stop()?;
     let mut roots = BTreeMap::new();
     for r in read(&db, "AgLibraryRootFolder", "id_local absolutePath", true)? {
         let p = PathBuf::from(text(&r["absolutePath"]).replace('\\', "/"));
@@ -221,6 +227,7 @@ pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
     for v in read(&db, "AgLibraryIPTC", "image caption title", false)? {
         captions.insert(int(&v["image"]), v);
     }
+    check_stop()?;
     let mut edits = HashMap::new();
     let mut ids = HashMap::new();
     for r in read(
@@ -235,36 +242,72 @@ pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
         ids.insert(int(&r["id_local"]), r["text"].clone());
     }
     let mut byfile = HashMap::<i64, Vec<Value>>::new();
-    for r in read(&db,"Adobe_images","id_local id_global rootFile rating pick colorLabels copyName masterImage captureTime developSettingsID orientation",true)?{
-        let id=r["id_local"].as_i64().context("Missing image ID")?;
-        let mut v=initial();
-        let stable=r["id_global"].as_str().filter(|s|!s.is_empty()).map(str::to_owned).unwrap_or_else(||id.to_string());
-        v["id"]=json!(format!("lr-{stable}"));
-        v["name"]=json!(r["copyName"].as_str().filter(|s|!s.is_empty()).unwrap_or(if r["masterImage"].is_null(){"Original"}else{"Virtual copy"}));
-        v["star"]=json!(number(&r["rating"]).round().clamp(0.,5.) as i64);
-        v["flag"]=json!(int(&r["pick"]).clamp(-1,1));
-        v["label"]=json!(text(&r["colorLabels"]));
-        v["time"]=r["captureTime"].clone();
-        v["orientation"]=r["orientation"].clone();
-        v["keywords"]=json!(keywords.get(&id).cloned().unwrap_or_default());
-        v["collections"]=json!(collections.get(&id).cloned().unwrap_or_default());
-        if let Some(s)=stacks.get(&id){v["stack"]=s["stack"].clone();v["position"]=s["position"].clone();}
-        if let Some(c)=captions.get(&id){v["title"]=c["title"].clone();v["caption"]=c["caption"].clone()}
-        let key=r["developSettingsID"].as_i64().or_else(||edits.get(&id).copied());
-        if let Some(data)=key.and_then(|k|ids.get(&k)){
-            if let Some(source)=data.as_str(){presets::apply(&mut v,source)}
-            else{v["status"]=json!("Untranslated")}
-        }else if key.is_some(){v["status"]=json!("Untranslated")}
-        let file=r["rootFile"].as_i64().context("Missing original file ID")?;
+    check_stop()?;
+    let versions = read(&db,"Adobe_images","id_local id_global rootFile rating pick colorLabels copyName masterImage captureTime developSettingsID orientation",true)?;
+    let mut progress = Scan::new("Reading photo versions", versions.len());
+    for (index, r) in versions.into_iter().enumerate() {
+        if index.is_multiple_of(256) {
+            check_stop()?;
+        }
+        progress.update(index, 0);
+        let id = r["id_local"].as_i64().context("Missing image ID")?;
+        let mut v = initial();
+        let stable = r["id_global"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| id.to_string());
+        v["id"] = json!(format!("lr-{stable}"));
+        v["name"] = json!(r["copyName"].as_str().filter(|s| !s.is_empty()).unwrap_or(
+            if r["masterImage"].is_null() {
+                "Original"
+            } else {
+                "Virtual copy"
+            }
+        ));
+        v["star"] = json!(number(&r["rating"]).round().clamp(0., 5.) as i64);
+        v["flag"] = json!(int(&r["pick"]).clamp(-1, 1));
+        v["label"] = json!(text(&r["colorLabels"]));
+        v["time"] = r["captureTime"].clone();
+        v["orientation"] = r["orientation"].clone();
+        v["keywords"] = json!(keywords.get(&id).cloned().unwrap_or_default());
+        v["collections"] = json!(collections.get(&id).cloned().unwrap_or_default());
+        if let Some(s) = stacks.get(&id) {
+            v["stack"] = s["stack"].clone();
+            v["position"] = s["position"].clone();
+        }
+        if let Some(c) = captions.get(&id) {
+            v["title"] = c["title"].clone();
+            v["caption"] = c["caption"].clone()
+        }
+        let key = r["developSettingsID"]
+            .as_i64()
+            .or_else(|| edits.get(&id).copied());
+        if let Some(data) = key.and_then(|k| ids.get(&k)) {
+            if let Some(source) = data.as_str() {
+                presets::apply(&mut v, source)
+            } else {
+                v["status"] = json!("Untranslated")
+            }
+        } else if key.is_some() {
+            v["status"] = json!("Untranslated")
+        }
+        let file = r["rootFile"].as_i64().context("Missing original file ID")?;
         byfile.entry(file).or_default().push(v);
     }
+    progress.update(progress.total, 0);
+    check_stop()?;
     let mut photos = vec![];
-    for r in read(
+    let files = read(
         &db,
         "AgLibraryFile",
         "id_local folder baseName extension idx_filename",
         true,
-    )? {
+    )?;
+    let mut locating = Scan::new("Locating originals", files.len());
+    for (index, r) in files.into_iter().enumerate() {
+        check_stop()?;
+        locating.update(index, 0);
         let Some(mut versions) = byfile.remove(&int(&r["id_local"])) else {
             continue;
         };
@@ -304,6 +347,7 @@ pub fn load(path: &Path, remap: &[String]) -> Result<Catalog> {
             versions,
         });
     }
+    locating.update(locating.total, 0);
     ensure!(byfile.is_empty(), "Catalog contains missing file records");
     photos.sort_by(|a, b| a.target.cmp(&b.target));
     Ok(Catalog {

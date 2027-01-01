@@ -26,7 +26,11 @@ If the catalog, originals, XMP or Greycard files, presets or profiles changed, K
 
 ### Changes after the move
 
-With the new project open, choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
+If originals were offline at migration, Library shows how many were unavailable at the last check. Reconnect the drive, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Expand **Missing originals** to review the paths. Use **Locate** if the drive name has changed. Choose **Refresh project** only after reviewing the updated list.
+
+For a completed copy, the private report in `.kehpt/migration/<catalog signature>/report.json` includes all paths missing at that migration. Large lists stay out of the project file so the folder can reopen quickly. Kehpt can open older version 1 project files up to 256 MiB with large offline lists. Opening leaves them untouched. A successful refresh writes the smaller format.
+
+You can also choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
 
 ### Reconnect edits after a rename
 
@@ -240,7 +244,7 @@ kehpt project migrate "/path/Library.lrcat" "/path/New project" --write --expect
 kehpt project open "/path/New project"
 ```
 
-For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. Check `alreadyVerified` for the number of matching originals in the destination and `resumeIssues` for changes that prevent resuming. The review token applies only to the chosen operation. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
+For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. Check `alreadyVerified` for the number of matching originals in the destination and `resumeIssues` for changes that prevent resuming. The review token applies only to the chosen operation. The migration result includes the full `missing` array. For newly written projects, use `project.missingCount` in the `open` response. The inline `project.missing` list is omitted above 256 unavailable paths. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
 
 ## Linear colour checks on Linux
 

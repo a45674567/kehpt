@@ -201,7 +201,7 @@ pub(super) fn run(opts: Options) -> Result<Value> {
     let project = within(&dir, &dir.join(".kehpt/project.json"))?;
     if project.try_exists()? {
         ensure!(
-            read_json(&project, 16 << 20)?["complete"] != false,
+            record::read(&project)?["complete"] != false,
             "Resume the migration first"
         );
     }

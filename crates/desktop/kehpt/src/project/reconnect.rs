@@ -81,7 +81,7 @@ pub(super) fn run(opts: Options) -> Result<Value> {
     let meta = within(&dir, &dir.join(".kehpt/project.json"))?;
     if meta.try_exists()? {
         ensure!(
-            read_json(&meta, 16 << 20)?["complete"] != false,
+            record::read(&meta)?["complete"] != false,
             "Resume the migration first"
         );
     }

@@ -46,6 +46,12 @@ To measure keyboard response as previews arrive, run the grid test. It simulates
 cargo test --locked -p kehpt-desktop --bin kehpt-desktop large_grid_profile -- --ignored --nocapture
 ```
 
+To reproduce the large Lightroom migration check, run the following test. It builds a synthetic 100,000-file catalog with one available photo, migrates it, reopens the folder and compares every missing path with the saved report. This measures catalog handling with offline drives. It does not measure RAW transfer speed.
+
+```sh
+cargo test --locked --release -p kehpt --test portable large_offline_lightroom_catalog -- --ignored --exact --nocapture
+```
+
 Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).
 
 ```sh

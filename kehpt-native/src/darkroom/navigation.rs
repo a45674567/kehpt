@@ -195,13 +195,7 @@ impl Room {
                     if self.info["project"]["catalog"].is_string()
                         && ui.button("Refresh from Lightroom…").clicked()
                     {
-                        self.migration = Migration {
-                            open: true,
-                            refresh: true,
-                            path: string(&self.info["project"], "catalog").to_owned(),
-                            destination: self.root.clone(),
-                            ..Default::default()
-                        };
+                        self.migration = Migration::existing(&self.info["project"], &self.root, false);
                         ui.close_menu()
                     }
                     if !self.root.is_empty()

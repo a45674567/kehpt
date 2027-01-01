@@ -116,12 +116,20 @@ pub(super) fn companions(path: &Path) -> Result<Vec<(PathBuf, String)>> {
 #[derive(Default)]
 struct Imported(HashMap<String, (PathBuf, String)>);
 impl Imported {
-    fn read(dir: &Path) -> Result<Self> {
+    fn read(dir: &Path, check_stop: &impl Fn() -> Result<()>) -> Result<Self> {
         let mut map = HashMap::new();
-        for sc in walk(dir)? {
-            let Some(photo) = reconnect::owner(&sc) else {
-                continue;
-            };
+        let mut sidecars = Vec::new();
+        for file in walk_files(walkdir::WalkDir::new(dir)) {
+            check_stop()?;
+            let sc = file?;
+            if let Some(photo) = reconnect::owner(&sc) {
+                sidecars.push((sc, photo));
+            }
+        }
+        let mut progress = Scan::new("Checking project edits", sidecars.len());
+        for (index, (sc, photo)) in sidecars.into_iter().enumerate() {
+            check_stop()?;
+            progress.update(index, 0);
             let Ok(doc) = document(&sc) else { continue };
             for v in doc["versions"].as_array().unwrap() {
                 let id = text(&v["id"]);
@@ -134,6 +142,7 @@ impl Imported {
                 }
             }
         }
+        progress.update(progress.total, 0);
         Ok(Self(map))
     }
 
@@ -182,7 +191,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let meta = within(&out, &out.join(".kehpt"))?;
     let info = within(&out, &meta.join("project.json"))?;
     let existing = if opt.refresh || opt.resume {
-        let previous = read_json(&info, 16 << 20)?;
+        let previous = record::read(&info)?;
         ensure!(
             previous["format"] == "kehpt.project/1" && previous["catalog"] == json!(path),
             "Choose the same catalog and project"
@@ -206,7 +215,16 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         redirects.retain(|p| !p.starts_with(&format!("{id}=")));
         redirects.push(format!("{id}={}", root(Path::new(folder))?.display()))
     }
-    let catalog = classic::load(&path, &redirects)?;
+    let stop = transfer::stop_token();
+    // An unreviewed CLI copy creates a resumable checkpoint before pausing.
+    // The desktop always reviews first and can cancel the check without writes.
+    let check_stop = || -> Result<()> {
+        if (!opt.write || opt.expect.is_some()) && stop() {
+            return Err(transfer::stopped("Check stopped. No project files were changed. Check the migration again when ready."));
+        }
+        Ok(())
+    };
+    let catalog = classic::load(&path, &redirects, &check_stop)?;
     for folder in catalog.roots.values() {
         if folder.is_absolute() && folder.is_dir() {
             ensure!(
@@ -223,15 +241,6 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     presets.extend(opt.presets);
     presets.sort();
     presets.dedup();
-    let stop = transfer::stop_token();
-    // An unreviewed CLI copy creates a resumable checkpoint before pausing.
-    // The desktop always reviews first and can cancel the check without writes.
-    let check_stop = || -> Result<()> {
-        if (!opt.write || opt.expect.is_some()) && stop() {
-            return Err(transfer::stopped("Check stopped. No project files were changed. Check the migration again when ready."));
-        }
-        Ok(())
-    };
     let mut extra = vec![];
     let mut bytes = 0u64;
     for dir in &presets {
@@ -263,15 +272,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut version_count = 0;
     let mut stars = 0;
     let imported = if opt.refresh || opt.resume {
-        Imported::read(&out)?
+        Imported::read(&out, &check_stop)?
     } else {
         Imported::default()
     };
     let mut stacks = BTreeSet::new();
-    let total = catalog.photos.len();
+    let mut checking = Scan::new("Checking originals", catalog.photos.len());
     for (index, photo) in catalog.photos.iter().enumerate() {
         check_stop()?;
-        transfer::progress("Checking originals", index, total, checked_bytes);
+        checking.update(index, checked_bytes);
         let ext = photo::ext(&photo.path);
         if !photo::photo(&photo.path)
             && !crate::video::supported(&ext)
@@ -336,7 +345,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         });
     }
     check_stop()?;
-    transfer::progress("Checking originals", total, total, checked_bytes);
+    checking.update(checking.total, checked_bytes);
     let inventory = checkpoint::inventory(&planned, &extra, &meta)?;
     let issues = if opt.resume {
         checkpoint::issues(&existing, &catalog.signature, &inventory)
@@ -370,6 +379,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             bytes += item.metadata()?.len();
         }
     }
+    let mut record = record::prepare(
+        json!({
+            "format": "kehpt.project/1", "catalog": path, "redirects": redirects,
+            "complete": false, "signature": catalog.signature,
+            "inventory": inventory, "noInstalled": opt.no_installed
+        }),
+        &missing,
+    )?;
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
@@ -386,10 +403,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let _guard = lock(&out)?;
     if opt.refresh || opt.resume {
         ensure!(
-            read_json(&info, 16 << 20)? == existing,
+            record::read(&info)? == existing,
             "Project changed. Check again."
         );
-        let live = Imported::read(&out)?;
+        let live = Imported::read(&out, &check_stop)?;
         for item in &planned {
             ensure!(
                 live.target(&out, item.photo, &item.digest)? == item.location,
@@ -397,9 +414,6 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             );
         }
     }
-    let mut record = json!({"format":"kehpt.project/1","catalog":path,"redirects":redirects,"complete":false,"signature":catalog.signature,"missing":missing});
-    record["inventory"] = inventory;
-    record["noInstalled"] = json!(opt.no_installed);
     write_json(&info, &record, info.try_exists()?)?;
     let archive = within(&out, &meta.join("migration").join(&catalog.signature))?;
     fs::create_dir_all(&archive)?;

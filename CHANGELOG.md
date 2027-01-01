@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Reopen Lightroom projects with large offline lists](docs/LIGHTROOM.md#changes-after-the-move) and check for reconnected originals directly from Library. Catalog, original and edit checks show progress. Opening and resuming projects now use buffered edit file reads.
 - [Resume an interrupted Lightroom copy](docs/LIGHTROOM.md#resume-a-lightroom-copy) from Library. Kehpt checks file contents, shows progress and flags changes to originals, companions and presets before continuing. Older incomplete copies require a reviewed refresh.
 - Browse large folder lists more smoothly. The grid keeps your place as previews load, and quick sequences of arrow keys and ratings apply in order. Holding a rating or flag key marks one photo.
 - [Search the Library](docs/LIGHTROOM.md#work-through-a-shoot) with words and quoted phrases across photo details. Move between grid rows with the keyboard and keep your place when a rating changes the results. Returning from the loupe retains more thumbnails.

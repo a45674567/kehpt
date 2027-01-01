@@ -7,10 +7,11 @@ impl Migration {
             ..Default::default()
         };
     }
-    pub(super) fn resume_project(project: &Value, destination: &str) -> Self {
+    pub(super) fn existing(project: &Value, destination: &str, resume: bool) -> Self {
         Self {
             open: true,
-            resume: true,
+            resume,
+            refresh: !resume,
             path: string(project, "catalog").to_owned(),
             destination: destination.to_owned(),
             no_installed: project["noInstalled"] == true,
@@ -55,7 +56,7 @@ impl Room {
     }
     pub(super) fn resume_button(&mut self, ui: &mut Ui) {
         if theme::action(ui, "Resume copy…", self.ready(), true) {
-            self.migration = Migration::resume_project(&self.info["project"], &self.root);
+            self.migration = Migration::existing(&self.info["project"], &self.root, true);
         }
     }
     pub(super) fn choose_folder(&mut self, ctx: &Context) {
@@ -469,9 +470,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn refresh_from_the_offline_notice_keeps_preset_preferences_and_requires_review() {
+        let migration = Migration::existing(
+            &json!({"catalog":"old.lrcat","noInstalled":true}),
+            "Trip",
+            false,
+        );
+        assert!(migration.open && !migration.can_copy());
+        assert_eq!(
+            migration.args(false),
+            [
+                "migrate",
+                "old.lrcat",
+                "Trip",
+                "--no-installed",
+                "--refresh"
+            ]
+        );
+    }
+
+    #[test]
     fn resume_requires_a_new_unblocked_preview_for_the_same_project() {
-        let mut migration =
-            Migration::resume_project(&json!({"catalog":"old.lrcat","noInstalled":true}), "Trip");
+        let mut migration = Migration::existing(
+            &json!({"catalog":"old.lrcat","noInstalled":true}),
+            "Trip",
+            true,
+        );
         assert!(!migration.can_copy());
         migration.plan = json!({"plan":"proof","files":2,"resumeIssues":["missing photo"]});
         assert!(!migration.can_copy());

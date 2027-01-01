@@ -5,6 +5,13 @@ use icons::Icon;
 use panels::surfaces;
 const SOURCE_HEIGHT: f32 = 28.;
 
+fn unavailable(project: &Value) -> usize {
+    project["missingCount"]
+        .as_u64()
+        .and_then(|n| n.try_into().ok())
+        .unwrap_or_else(|| project["missing"].as_array().map_or(0, Vec::len))
+}
+
 // Both lists share the sidebar scroll area with the project actions. Reserve
 // the full height and widget IDs, but shape text only around the viewport.
 fn source_rows(ui: &mut Ui, items: &[Value], mut draw: impl FnMut(&mut Ui, &str)) {
@@ -109,9 +116,18 @@ impl Room {
         }
         ui.spacing_mut().item_spacing.y = 2.;
         ui.spacing_mut().interact_size.y = 28.;
+        let project = &self.info["project"];
+        let missing = unavailable(project);
         if self.copy_incomplete() && !self.photos.is_empty() {
             ui.strong("Lightroom copy incomplete");
             self.resume_button(ui);
+            ui.add_space(8.);
+        } else if missing > 0 && !self.copy_incomplete() && project["catalog"].is_string() {
+            ui.strong(crate::canvas::quantity(missing, "unavailable original"));
+            ui.label("Reconnect the source drive to check again.");
+            if theme::action(ui, "Refresh from Lightroom…", self.ready(), false) {
+                self.migration = Migration::existing(project, &self.root, false);
+            }
             ui.add_space(8.);
         }
         let mut next = self.assisted.queues(ui, &self.source);
@@ -176,13 +192,6 @@ impl Room {
         ui.add_space(18.);
         ui.separator();
         section(ui, "Project");
-        let missing = self.info["project"]["missing"]
-            .as_array()
-            .map_or(0, Vec::len);
-        if missing > 0 && !self.copy_incomplete() {
-            ui.label(format!("{missing} unavailable originals"));
-            ui.weak("Reconnect the drive and refresh from Lightroom.");
-        }
         if self.info["classic_database"] == true
             && theme::action(ui, "Review Classic Picks…", self.ready(), false)
         {
@@ -509,6 +518,13 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_count_handles_legacy_lists_and_compact_projects() {
+        assert_eq!(unavailable(&Value::Null), 0);
+        assert_eq!(unavailable(&json!({"missing":["a.jpg","b.dng"]})), 2);
+        assert_eq!(unavailable(&json!({"missingCount":99_999})), 99_999);
+    }
 
     #[test]
     fn scrolling_sources_keeps_project_actions_and_row_ids_stable() {

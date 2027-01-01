@@ -135,7 +135,10 @@ pub fn read_json(path: &Path, limit: u64) -> Result<Value> {
         "Missing or invalid file {}",
         path.display()
     );
-    Ok(serde_json::from_reader(File::open(path)?.take(limit + 1))?)
+    // Many small edit files are read on open and resume. Passing an
+    // unbuffered File to serde_json makes one system call per byte.
+    let input = std::io::BufReader::new(File::open(path)?.take(limit + 1));
+    Ok(serde_json::from_reader(input)?)
 }
 pub fn copy_verified(src: &Path, target: &Path, hash: &str) -> Result<bool> {
     ensure!(

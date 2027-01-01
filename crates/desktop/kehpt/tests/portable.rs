@@ -229,6 +229,127 @@ fn replace_same_stamp(path: &Path) -> Vec<u8> {
     saved
 }
 
+fn catalog_with_offline_files(count: usize) {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let db = Connection::open(d.join("work.lrcat")).unwrap();
+    db.execute(
+        "INSERT INTO AgLibraryFolder VALUES (4,10,?)",
+        ["Travel and portrait archive/".repeat(6)],
+    )
+    .unwrap();
+    // seed() already has one offline file and one original with two versions.
+    db.execute(
+        "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i+1 < ?)
+        INSERT INTO AgLibraryFile SELECT i+2,4,printf('Frame-%07d', i),'NEF' FROM ids",
+        [count],
+    )
+    .unwrap();
+    db.execute("INSERT INTO Adobe_images SELECT id_local+10,id_local,0,0,NULL,NULL FROM AgLibraryFile WHERE folder=4",[]).unwrap();
+    drop(db);
+    let start = std::time::Instant::now();
+    let report = invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--no-installed",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let elapsed = start.elapsed();
+    let offline = report["missing"].as_array().unwrap();
+    assert_eq!(offline.len(), count);
+    let info = d.join("New/.kehpt/project.json");
+    let len = fs::metadata(&info).unwrap().len();
+    assert!(len < 16_384);
+    let start = std::time::Instant::now();
+    let project = invoke(d, &["open", "New"], None, true);
+    eprintln!(
+        "{count} offline originals | migration {elapsed:?} | metadata {len} bytes | open {:?}",
+        start.elapsed()
+    );
+    assert_eq!(project["photos"].as_array().unwrap().len(), 2);
+    assert_eq!(project["project"]["complete"], true);
+    assert_eq!(project["project"]["missingCount"], count);
+    assert!(project["project"].get("missing").is_none());
+    let signature = project["project"]["signature"].as_str().unwrap();
+    let full = d
+        .join("New/.kehpt/migration")
+        .join(signature)
+        .join("report.json");
+    let saved: Value = serde_json::from_slice(&fs::read(full).unwrap()).unwrap();
+    assert_eq!(&saved["missing"], &report["missing"]);
+}
+
+#[test]
+fn migration_keeps_the_full_offline_list_in_the_report() {
+    catalog_with_offline_files(300);
+}
+
+#[test]
+#[ignore = "large synthetic catalog with one online photo"]
+fn large_offline_lightroom_catalog() {
+    catalog_with_offline_files(99_999);
+}
+
+#[test]
+fn oversized_legacy_project_opens_without_modifying_it_and_refresh_compacts_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let info = d.join("New/.kehpt/project.json");
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&info).unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("missingCount");
+    legacy.as_object_mut().unwrap().remove("inventory");
+    legacy.as_object_mut().unwrap().remove("noInstalled");
+    let prefix = "Photos/Family and friends/".repeat(7);
+    let list: Vec<String> = (0..90_000)
+        .map(|i| format!("{prefix}IMG-{i:05}.dng"))
+        .collect();
+    legacy["missing"] = Value::from(list);
+    let data = serde_json::to_vec(&legacy).unwrap();
+    drop(legacy);
+    assert!(data.len() > 16 << 20);
+    fs::write(&info, &data).unwrap();
+    let project = invoke(d, &["open", "New"], None, true);
+    assert_eq!(project["project"]["missingCount"], 90_000);
+    assert_eq!(project["photos"].as_array().unwrap().len(), 2);
+    assert!(project["project"].get("missing").is_none());
+    assert_eq!(fs::read(&info).unwrap(), data);
+    drop(data);
+    invoke(
+        d,
+        &["migrate", "work.lrcat", "New", "--refresh", "--write"],
+        None,
+        true,
+    );
+    assert!(info.metadata().unwrap().len() < 16_384);
+    let updated = invoke(d, &["open", "New"], None, true);
+    assert_eq!(updated["project"]["missingCount"], 1);
+    assert_eq!(updated["project"]["missing"].as_array().unwrap().len(), 1);
+    assert_eq!(updated["photos"], project["photos"]);
+}
+
 #[test]
 fn migration_plan_rejects_same_size_and_time_replacement_before_creating_a_project() {
     let tmp = tempfile::tempdir().unwrap();
@@ -403,6 +524,7 @@ fn migration_check_emits_progress_without_paths_and_stops_before_writing() {
     assert!(output.status.success());
     let summary = String::from_utf8(output.stderr).unwrap();
     assert!(summary.contains("Checking originals") && summary.contains("\"done\":2"));
+    assert!(summary.contains("Reading photo versions") && summary.contains("Locating originals"));
     assert!(!summary.contains("Day 1") && !summary.contains("a.JPG"));
     fs::write(stop, b"stop").unwrap();
     let preview = cmd.output().unwrap();
