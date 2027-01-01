@@ -230,7 +230,13 @@ fn breathing_compensated_stack_recovers_detail_without_warping_borders() {
     let a = focus_chart((0., 0.), 1., Some(true));
     let b = focus_chart((5., -3.), 1.021, Some(false));
     let truth = focus_chart((0., 0.), 1., None);
-    let merged = merge(&[a.clone(), b], "focus", &[]).unwrap();
+    let mut checks = vec![];
+    let merged = super::merge(&[a.clone(), b], "focus", &[], false, &mut checks).unwrap();
+    let warp = &checks[0]["breathing"];
+    assert_eq!(checks[0]["reference_frame"], 1);
+    assert!((warp["delta"].as_f64().unwrap() - 0.021).abs() < 0.003);
+    assert!((warp["dx"].as_f64().unwrap() - 5.).abs() < 0.5);
+    assert!((warp["dy"].as_f64().unwrap() + 3.).abs() < 0.5);
     let error = |image: &Rgb32FImage| {
         image
             .enumerate_pixels()

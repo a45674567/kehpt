@@ -72,6 +72,8 @@ enum Command {
     Oml(oml::Options),
     /// Develop linear RGB, enhance detail or combine frames into a new TIFF.
     Studio(studio::Options),
+    /// Inspect a Studio merge TIFF, match selected originals or render a new copy.
+    MergeRecipe(studio::recipe::Options),
 
     #[command(hide = true)]
     MaskWorker {
@@ -359,6 +361,7 @@ fn run(command: Command) -> Result<Value> {
             rollback,
         } => install::run(&directory, sha256.as_deref(), rollback),
         Command::Studio(args) => studio::run(args),
+        Command::MergeRecipe(args) => studio::recipe::run(args),
         Command::Oml(args) => oml::run(args),
         Command::Library(args) => library::run(args),
 

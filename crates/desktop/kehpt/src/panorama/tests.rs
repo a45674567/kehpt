@@ -148,7 +148,15 @@ fn upward_sweep_keeps_orientation_and_normalises_triple_overlap() -> Result<()> 
         crop(45, 92, 0, 26, 1.5),
         crop(45, 92, 3, 0, 0.75),
     ];
-    let result = stitch(&inputs)?;
+    let mut checks = vec![];
+    let result = super::stitch(&inputs, &mut checks)?;
+    assert_eq!(checks[0]["axis"], "vertical");
+    assert_eq!(checks[0]["reference_origin"], serde_json::json!([-2, 51]));
+    assert_eq!(checks[0]["output_origin"], serde_json::json!([-3, 26]));
+    assert_eq!(checks[1]["reference_frame"], 2);
+    assert_eq!(checks[1]["reference_origin"], checks[0]["output_origin"]);
+    assert_eq!(checks[1]["output_origin"], serde_json::json!([0, 0]));
+    assert!((checks[1]["gain"].as_f64().unwrap() - 1. / 0.75).abs() < 0.0001);
     assert_eq!(result.dimensions(), (42, 143));
     check_render(&result, 3, 0);
     Ok(())

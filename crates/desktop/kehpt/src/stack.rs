@@ -337,7 +337,7 @@ pub fn merge(
             to_radiance: (-ev.get(i).copied().unwrap_or_default()).exp2(),
         };
         if i != anchor {
-            checks.push(crate::registration_check::inspect(
+            let mut check = crate::registration_check::inspect(
                 reference,
                 frame.image,
                 offset,
@@ -350,7 +350,7 @@ pub fn merge(
                         frame.position(x, y).map(|(u, v)| (u as i32, v as i32))
                     }
                 },
-            )?);
+            )?;
             let ratio = if !ev.is_empty() {
                 (ev[i] - ev[anchor]).exp2()
             } else if mode == "fusion" {
@@ -358,6 +358,12 @@ pub fn merge(
             } else {
                 1.
             };
+            check["reference_frame"] = serde_json::json!(anchor + 1);
+            check["exposure_ratio"] = serde_json::json!(ratio);
+            if let Some(warp) = frame.breathing {
+                check["breathing"] = serde_json::json!(warp);
+            }
+            checks.push(check);
             frame.lift_ref = ratio.max(1.);
             frame.lift = ratio.recip().max(1.);
             check_scene(reference, &frame, mode == "focus")

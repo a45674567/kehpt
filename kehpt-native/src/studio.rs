@@ -1,4 +1,5 @@
 //! Private, replaceable preview jobs. Final renders use the normal job monitor.
+mod reopen;
 use super::{
     action, choice, egui, label, note,
     search::Tools,
@@ -39,6 +40,8 @@ impl Drop for Render {
 pub struct Studio {
     pub open: bool,
     inputs: Vec<String>,
+    review: Option<reopen::Review>,
+    expected: Vec<String>,
     mode: usize,
     ev: String,
     exposure: f32,
@@ -67,6 +70,8 @@ impl Studio {
         if files.len() > 1 && !self.many() {
             self.mode = 4;
         }
+        self.review = None;
+        self.expected.clear();
         self.inputs = files;
         self.tripod = false;
         self.neutral = None;
@@ -76,6 +81,7 @@ impl Studio {
         self.refresh(true);
     }
     pub fn pause(&mut self) {
+        self.review = None;
         self.pending = None;
         self.due = None;
     }
@@ -128,6 +134,9 @@ impl Studio {
             }
             if self.tripod && matches!(mode, "hdr" | "fusion" | "focus") {
                 args.push("--assume-aligned".into());
+            }
+            if !preview && !self.expected.is_empty() {
+                args.push(format!("--expect-sources={}", self.expected.join(",")));
             }
             if self.gpu {
                 args.push("--gpu".into());
@@ -232,6 +241,10 @@ impl Studio {
         self.refresh(true);
     }
     pub fn stage(&mut self, ui: &mut Ui) {
+        if let Some(review) = &self.review {
+            review.stage(ui);
+            return;
+        }
         let width = ui.available_width();
         let height = if ui.available_height().is_finite() {
             (ui.available_height() - 54.).clamp(180., 910.)
@@ -376,6 +389,9 @@ impl Studio {
             return None;
         }
         ui.add_space(8.);
+        if self.reopen_controls(ui) {
+            return None;
+        }
         label(ui, "One photo");
         let old = self.mode;
         for (start, end) in [(0, 4), (4, 8)] {
@@ -391,6 +407,7 @@ impl Studio {
             });
         }
         if self.mode != old {
+            self.expected.clear();
             self.tripod = false;
             self.picking = false;
             self.point = None;
@@ -430,6 +447,9 @@ impl Studio {
                 self.choose(paths.iter().map(|p| p.display().to_string()).collect());
             }
         }
+        if !self.expected.is_empty() {
+            note(ui, "Kehpt checks the matched originals again on export. Changing the sequence starts a new merge.");
+        }
         if !self.inputs.is_empty() {
             egui::ScrollArea::vertical()
                 .id_salt("originals")
@@ -458,6 +478,7 @@ impl Studio {
                         self.neutral = None;
                         self.point = None;
                         self.picking = false;
+                        self.expected.clear();
                         self.ev.clear();
                         self.refresh(true);
                     }
@@ -556,7 +577,9 @@ impl Studio {
         label(ui, "Finish");
         let mut changed = ui
             .add(
-                egui::Slider::new(&mut self.exposure, -4.0..=4.0)
+                egui::Slider::new(&mut self.exposure, -8.0..=8.0)
+                    // Reopened CLI settings may fall between slider steps.
+                    .clamping(egui::SliderClamping::Edits)
                     .text("Exposure")
                     .suffix(" EV")
                     .step_by(0.05),
@@ -565,6 +588,7 @@ impl Studio {
         changed |= ui
             .add(
                 egui::Slider::new(&mut self.detail, 0.0..=1.0)
+                    .clamping(egui::SliderClamping::Edits)
                     .text("Detail")
                     .step_by(0.01),
             )

@@ -73,6 +73,7 @@ pub fn stitch(images: &[Rgb32FImage], checks: &mut Vec<serde_json::Value>) -> Re
         );
     }
     crate::studio::check_cancel()?;
+    let first_check = checks.len();
     let (axis, frames) = register(images, checks)?;
     let (length, span) = axis.order(w, h);
     // Union along the sweep, intersection across it. Frame zero is at (0,0).
@@ -88,6 +89,23 @@ pub fn stitch(images: &[Rgb32FImage], checks: &mut Vec<serde_json::Value>) -> Re
         (far - near) * 2 >= span as i32,
         "Too much drift across the sweep. Use a straighter sequence"
     );
+    // Persist placement after the common crop, including reverse sweeps.
+    // Pair offsets above describe sampling, not cumulative output positions.
+    let origin = |f: &Frame| axis.order(f.along - start, f.across - near);
+    for (index, (check, frame)) in checks[first_check..]
+        .iter_mut()
+        .zip(&frames[1..])
+        .enumerate()
+    {
+        check["reference_frame"] = serde_json::json!(index + 1);
+        check["output_origin"] = serde_json::json!(origin(frame));
+        check["reference_origin"] = serde_json::json!(origin(&frames[index]));
+        check["gain"] = serde_json::json!(frame.gain);
+        check["axis"] = serde_json::json!(match axis {
+            Axis::Horizontal => "horizontal",
+            Axis::Vertical => "vertical",
+        });
+    }
     let extent = (end - start) as u32;
     let (width, height) = axis.order(extent, (far - near) as u32);
     ensure!(

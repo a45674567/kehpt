@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Reopen a saved Studio merge](docs/studio.md#reopen-a-saved-merge). Restore HDR, fusion, focus stack and panorama settings, match renamed originals by content and save a new TIFF.
+
 - [Check focus at 1:1](docs/LIGHTROOM.md#inspect-focus-at-11) with **K** in Loupe or Compare. Strong edges light up in green across both frames. Press **K** again to see the same pixels without the overlay.
 
 - [Pin up to four RGB readings](docs/LIGHTROOM.md#compare-rgb-readings) in Develop. Compare the same points before and after adjustments and set a new reference as you work. Readings use the full-resolution image before JPEG compression.

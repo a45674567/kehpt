@@ -368,3 +368,213 @@ fn strength_zero_never_loads_or_attributes_a_model() {
     }
     assert!(!dir.join("bad.tif").exists());
 }
+
+// Studio recipes never supply paths. The command must only touch files
+// explicitly selected by the caller and resolve them in capture order.
+fn reopen(dir: &Path, args: &[&str], ok: bool) -> serde_json::Value {
+    let result = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .arg("merge-recipe")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.success(),
+        ok,
+        "{args:?} {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    if ok {
+        serde_json::from_slice(&result.stdout).unwrap()
+    } else {
+        serde_json::Value::Null
+    }
+}
+
+#[test]
+fn reopened_merge_matches_renamed_originals_and_reproduces_pixels() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for (name, value) in [("dark.tif", 48192u16), ("bright.tif", 65535)] {
+        ImageBuffer::from_pixel(64, 64, Rgb([value; 3]))
+            .save(dir.join(name))
+            .unwrap();
+    }
+    invoke(
+        dir,
+        &[
+            "hdr",
+            "--ev=-2,0",
+            "--float",
+            "--assume-aligned",
+            "--detail=0.45",
+            "--exposure=-0.7",
+            "-o",
+            "master.tif",
+            "dark.tif",
+            "bright.tif",
+        ],
+        true,
+    );
+    let original = fs::read(dir.join("master.tif")).unwrap();
+    let report = reopen(dir, &["master.tif"], true);
+    assert!(report.get("input_order").is_none());
+    assert!(!report.to_string().contains(".tif"));
+    assert_eq!(report["registration"][0]["reference_frame"], 2);
+    assert_eq!(report["registration"][0]["exposure_ratio"], 0.25);
+    let expected = format!(
+        "--expect-sources={},{}",
+        report["source_sha256"][0].as_str().unwrap(),
+        report["source_sha256"][1].as_str().unwrap()
+    );
+    fs::rename(dir.join("dark.tif"), dir.join("new name.tif")).unwrap();
+    let recovered = reopen(
+        dir,
+        &["--", "master.tif", "bright.tif", "new name.tif"],
+        true,
+    );
+    assert_eq!(recovered["input_order"], serde_json::json!([2, 1]));
+    reopen(dir, &["master.tif", "bright.tif", "bright.tif"], false);
+    reopen(dir, &["master.tif", "new name.tif"], false);
+    reopen(dir, &["master.tif", "-o", "no-files.tif"], false);
+    reopen(
+        dir,
+        &[
+            "master.tif",
+            "-o",
+            "master.tif",
+            "new name.tif",
+            "bright.tif",
+        ],
+        false,
+    );
+    reopen(
+        dir,
+        &[
+            "master.tif",
+            "-o",
+            "another.tif",
+            "bright.tif",
+            "new name.tif",
+        ],
+        true,
+    );
+    assert_eq!(reopen(dir, &["another.tif"], true), report);
+    assert_eq!(
+        image::open(dir.join("master.tif")).unwrap().into_rgb32f(),
+        image::open(dir.join("another.tif")).unwrap().into_rgb32f()
+    );
+    ImageBuffer::from_pixel(64, 64, Rgb([48193u16; 3]))
+        .save(dir.join("new name.tif"))
+        .unwrap();
+    reopen(
+        dir,
+        &[
+            "master.tif",
+            "-o",
+            "wrong.tif",
+            "bright.tif",
+            "new name.tif",
+        ],
+        false,
+    );
+    let error = invoke(
+        dir,
+        &[
+            "hdr",
+            "--ev=-2,0",
+            "--assume-aligned",
+            &expected,
+            "-o",
+            "stale.tif",
+            "new name.tif",
+            "bright.tif",
+        ],
+        false,
+    );
+    assert!(String::from_utf8_lossy(&error.stderr).contains("changed since matching"));
+    for name in ["no-files.tif", "wrong.tif", "stale.tif"] {
+        assert!(!dir.join(name).exists());
+    }
+    assert_eq!(fs::read(dir.join("master.tif")).unwrap(), original);
+}
+
+#[test]
+fn all_merge_modes_reopen_and_keep_frame_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for (index, offset) in [0u32, 79].into_iter().enumerate() {
+        ImageBuffer::from_fn(160, 96, |x, y| {
+            let n = (x + offset).wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77);
+            let n = (n ^ (n >> 16)).wrapping_mul(0x7feb_352d);
+            Rgb([(n >> 17) as u16 + 14000; 3])
+        })
+        .save(root.join(format!("{index}.tif")))
+        .unwrap();
+    }
+    for mode in ["fusion", "focus", "panorama"] {
+        let out = format!("{mode}.tif");
+        let second = if mode == "panorama" { "1.tif" } else { "0.tif" };
+        invoke(root, &[mode, "-o", &out, "0.tif", second], true);
+        let report = reopen(root, &[&out, second, "0.tif"], true);
+        assert_eq!(report["mode"], mode);
+        if mode == "panorama" {
+            assert_eq!(report["input_order"], serde_json::json!([2, 1]));
+            assert_eq!(
+                report["registration"][0]["output_origin"],
+                serde_json::json!([79, 0])
+            );
+        } else {
+            assert_eq!(report["input_order"], serde_json::json!([1, 2]));
+            assert_eq!(
+                report["registration"][0]["offset"],
+                serde_json::json!([0, 0])
+            );
+        }
+        let copy = format!("copy-{mode}.tif");
+        reopen(root, &[&out, "-o", &copy, second, "0.tif"], true);
+        assert_eq!(
+            image::open(root.join(copy)).unwrap().into_rgb16(),
+            image::open(root.join(out)).unwrap().into_rgb16()
+        );
+    }
+}
+
+#[test]
+fn invalid_or_unrelated_descriptions_never_trigger_work() {
+    use tiff::{
+        encoder::{colortype::RGB16, TiffEncoder},
+        tags::Tag,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let saved = serde_json::json!({"engine":"Kehpt Studio","version":"0.5.0","mode":"focus",
+        "source_sha256":["a".repeat(64),"b".repeat(64)],"width":1,"height":1,"float":false,
+        "filmic":false,"ev":[],"detail":0.1,"exposure":0.0,"model":"unknown.onnx",
+        "inputs":["never-open-me.dng"],"output":"never.tif"});
+    for (key, value) in [
+        ("mode", serde_json::json!("enhance")),
+        ("width", serde_json::json!(3)),
+        ("detail", serde_json::json!(2.0)),
+        ("source_sha256", serde_json::json!(["bad", "hash"])),
+        ("version", serde_json::json!("0.5.0")),
+    ] {
+        let mut recipe = saved.clone();
+        recipe[key] = value;
+        {
+            let file = fs::File::create(root.join("recipe.tif")).unwrap();
+            let mut enc = TiffEncoder::new(file).unwrap();
+            let mut frame = enc.new_image::<RGB16>(1, 1).unwrap();
+            frame
+                .encoder()
+                .write_tag(Tag::ImageDescription, recipe.to_string().as_str())
+                .unwrap();
+            frame.write_data(&[0u16; 3]).unwrap();
+        }
+        let report = reopen(root, &["recipe.tif"], key == "version");
+        for field in ["model", "inputs", "output"] {
+            assert!(report.get(field).is_none());
+        }
+        assert!(!root.join("never.tif").exists());
+    }
+}

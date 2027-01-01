@@ -128,6 +128,26 @@ Open **Review → Open Studio**. A prior cull is optional. Drop originals onto S
 - **Focus stack** combines sharp regions from a stationary scene at different focus distances. The first photo sets the framing. Bracket and focus alignment handle small horizontal and vertical shifts up to the smaller of 64 pixels or one eighth of the short edge. Kehpt also checks for a uniform change of up to 3% in magnification as you refocus. It uses this correction only if separate samples across the frame confirm the improvement. Hold exposure steady. Camera rotation, larger changes in framing, parallax and major subject movement can cause artifacts. Start with tripod sequences.
 - **Panorama** joins a horizontal or vertical sequence in either direction. Keep moving in one direction. Use an ordered set of equally sized, rectified frames with at least 20% textured overlap and little drift perpendicular to the sweep. Exposure is matched to the first photo, overlaps are feathered and the result is trimmed to the area shared across the sweep. This translation-based stitcher cannot correct rotation or lens distortion or project a spherical panorama.
 
+### Reopen a saved merge
+
+With a [build from main](../README.md#build-from-source), open **Review → Open Studio → Reopen merge…**. Choose an HDR, exposure fusion, focus stack or panorama TIFF saved by Kehpt Studio. You can inspect the settings and recorded alignment checks without connecting the drive that holds the originals.
+
+1. Select **Choose originals…** and choose every original file together, in any order. Kehpt compares the file contents with the checksums saved in the TIFF. You can move or rename photos. Changing even their embedded metadata will prevent a match.
+2. Check the names in **Source frames**. **Load matched frames** replaces your current Studio selection and restores the order, merge type, stops, alignment option, exposure, detail and output precision. **Cancel** leaves the selection alone. The GPU setting stays local to this computer.
+3. Adjust the result and choose **Save new TIFF…**. Kehpt checks the matched files again at full resolution. Choosing new inputs, changing merge type, reordering or removing a frame starts a new sequence and ends this check.
+
+The TIFF stores hashes in capture order. It omits source paths and cannot recover missing originals. Keep the original TIFF with its embedded image description. Other editors may strip it. A checksum match confirms the selected files agree with that description. It does not authenticate the TIFF or its author.
+
+New merges record which frame was the reference, offsets and exposure ratios for stacks, fitted focus breathing changes, and panorama placement and gain after trimming. For panoramas the offset is measured against the previous frame. For stacks it is measured against the reference. Earlier TIFFs can lack some of these diagnostics. Kehpt recalculates alignment when rendering, so preview size, renderer changes, RAW decoders and GPU differences can affect the result. Inspect the new TIFF before delivery.
+
+The first command below reads the saved settings. The second matches the selected originals and reports their one-based input positions in saved order. The third writes a new image. Add `--gpu` to request GPU finishing.
+
+```sh
+kehpt merge-recipe master.tif
+kehpt merge-recipe master.tif bright.dng mid.dng dark.dng
+kehpt merge-recipe master.tif -o repeat.tif bright.dng mid.dng dark.dng
+```
+
 ### Colour and detail
 
 Choose **Pick grey** and click a midtone grey surface or select **Use centre**. **As shot** clears the correction. Avoid deep shadows and blown highlights. Kehpt takes the median of usable samples in a 9 × 9 region of the oriented original before cropping or resizing. It balances the channels while preserving the sampled luminance. The correction is applied in linear RGB after any AI pass. Choosing another photo clears the sample. A coloured target can introduce a cast.

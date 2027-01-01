@@ -5,7 +5,7 @@ use crate::studio::check_cancel;
 use anyhow::Result;
 use image::Rgb32FImage;
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Default, Debug, serde::Serialize)]
 pub(crate) struct Warp {
     // Reference to source, in original pixels. delta = magnification - 1.
     dx: f32,

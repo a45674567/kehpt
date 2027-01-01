@@ -2,6 +2,7 @@
 mod balance;
 pub(crate) use balance::sample as neutral;
 mod grade;
+pub(crate) mod recipe;
 use crate::{enhance, panorama, photo, stack, storage, transfer::progress};
 use anyhow::{ensure, Context, Result};
 use image::{imageops, DynamicImage, Rgb32FImage};
@@ -51,6 +52,9 @@ pub struct Options {
     /// Override the verified enhancement model with a trusted local ONNX file.
     #[arg(long)]
     model: Option<PathBuf>,
+    /// Require the ordered SHA-256 values from a reopened merge before export.
+    #[arg(long, value_delimiter = ',', hide = true, conflicts_with = "preview")]
+    expect_sources: Vec<String>,
     /// Originals in capture order.
     #[arg(required=true,num_args=1..=32)]
     inputs: Vec<PathBuf>,
@@ -249,6 +253,10 @@ pub fn run(args: Options) -> Result<Value> {
     let mut window = None;
     let mut balance = [1.; 3];
     let mut images = vec![];
+    ensure!(
+        args.expect_sources.is_empty() || (many && args.expect_sources.len() == args.inputs.len()),
+        "Choose all original frames from the merge"
+    );
     let mut remaining = 240_000_000;
     let mut sources = Vec::<String>::new();
     for (i, path) in args.inputs.iter().enumerate() {
@@ -268,7 +276,15 @@ pub fn run(args: Options) -> Result<Value> {
             balance = balance::sample(&im, x, y)?;
         }
         if !args.preview {
-            sources.push(storage::digest(path)?);
+            let hash = storage::digest(path)?;
+            if let Some(expected) = args.expect_sources.get(i) {
+                ensure!(
+                    *expected == hash,
+                    "Frame {} has changed since matching. Select the originals again.",
+                    i + 1
+                );
+            }
+            sources.push(hash);
             ensure!(
                 before == storage::stamp(path)?,
                 "Original changed during processing"
@@ -329,6 +345,7 @@ pub fn run(args: Options) -> Result<Value> {
         "source_sha256":sources,"exposure":args.exposure,"detail":args.detail,"ev":ev,"float":args.float && !args.preview,"filmic":grade.filmic});
     if many {
         recipe["registration"] = json!(checks);
+        recipe["gpu"] = json!(args.gpu);
         recipe["assume_aligned"] = json!(args.assume_aligned);
     }
     if !args.neutral.is_empty() {
