@@ -1,6 +1,6 @@
-//! Local checkpoints for opt-in JPEG batches and proof galleries. Never publish a cache directory
-//! or follow input paths from a checkpoint. A resume goes through the full
-//! project check and a new, empty staging directory like any other delivery.
+//! Local checkpoints for JPEG batches, proof galleries and client returns.
+//! Never publish a cache directory or follow input paths from a checkpoint.
+//! Resume checks the full project and uses a new staging directory.
 use super::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
@@ -82,10 +82,15 @@ fn connect(path: &Path, write: bool) -> Result<Connection> {
     Ok(db)
 }
 
+pub(super) enum Selection {
+    Versions(Vec<Value>),
+    Returns(ReturnBatch),
+}
+
 pub(super) struct Saved {
     pub edge: Option<u32>,
     pub proof_title: Option<String>,
-    pub selection: Vec<Value>,
+    pub selection: Selection,
 }
 
 pub(super) struct Batch {
@@ -106,7 +111,7 @@ impl Batch {
                 |r| r.get(0),
             )
             .context("Unrecognised saved batch")?;
-        ensure!(matches!(format, 1 | 2), "Unsupported saved batch format");
+        ensure!(matches!(format, 1..=3), "Unsupported saved batch format");
         Ok(Self {
             format,
             db,
@@ -122,6 +127,7 @@ impl Batch {
         edge: Option<u32>,
         proof_title: Option<&str>,
         records: &[Value],
+        returned: Option<ReturnBatch>,
     ) -> Result<Self> {
         let file = location(dir, plan)?;
         if !file.try_exists()? {
@@ -138,18 +144,25 @@ impl Batch {
                     id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, jpeg BLOB NOT NULL
                 );",
             )?;
-            let selection: Vec<_> = records
-                .iter()
-                .map(|r| json!({"path":r["path"],"id":r["id"]}))
-                .collect();
-            let data = serde_json::to_vec(&selection)?;
+            let (format, data) = if let Some(batch) = returned {
+                // Save numbered client choices only. Re-read private proof
+                // records and resolve any moves on every check and write.
+                (3, serde_json::to_vec(&batch)?)
+            } else {
+                let selection: Vec<_> = records
+                    .iter()
+                    .map(|r| json!({"path":r["path"],"id":r["id"]}))
+                    .collect();
+                (2, serde_json::to_vec(&selection)?)
+            };
             ensure!(
                 data.len() <= 64 << 20,
                 "Too many versions to save for resume"
             );
             db.execute(
-                "INSERT INTO batch VALUES (2, ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO batch VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
+                    format,
                     plan,
                     utf(dir)?,
                     utf(out)?,
@@ -194,10 +207,20 @@ impl Batch {
             edge.is_none_or(|v| (320..=16384).contains(&v)),
             "Invalid saved JPEG size"
         );
+        let proof_title = job.proof_title()?;
+        let selection = if job.format == 3 {
+            ensure!(
+                proof_title.is_none(),
+                "A client return cannot create a gallery"
+            );
+            Selection::Returns(serde_json::from_slice(&data)?)
+        } else {
+            Selection::Versions(serde_json::from_slice(&data)?)
+        };
         Ok(Saved {
             edge,
-            proof_title: job.proof_title()?,
-            selection: serde_json::from_slice(&data)?,
+            proof_title,
+            selection,
         })
     }
 
@@ -210,6 +233,7 @@ impl Batch {
         Ok(json!({
             "plan": self.plan, "output": output, "edge": edge, "count": count,
             "proof_title": self.proof_title()?, "cached": self.count()?,
+            "client_return": self.format == 3,
             "bytes": self.file.metadata()?.len()
         }))
     }

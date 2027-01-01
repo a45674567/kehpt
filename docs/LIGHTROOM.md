@@ -409,15 +409,27 @@ To free space without finishing, choose **Discard… → Discard batch**. This r
 
 ### Resume a proof gallery
 
-Choose **Deliver → Proof**, enter the title your client should see and turn on **Allow resume**. The [same local storage requirements](#resume-a-jpeg-batch) apply. Single photos and returned favourites still use their usual export workflow.
+Choose **Deliver → Proof**, enter the title your client should see and turn on **Allow resume**. The [same local storage requirements](#resume-a-jpeg-batch) apply. Single photos still use their usual export workflow.
 
-After a stop, open **Saved batches…** from either **Batch** or **Proof**. Choose **Check batch** next to the gallery. Check its title, destination, photo order and size before choosing **Resume gallery**. To change the title or selection, start a new gallery.
+After a stop, open **Saved batches…** from **Batch**, **Proof** or **Returns**. Choose **Check batch** next to the gallery. Check its title, destination, photo order and size before choosing **Resume gallery**. To change the title or selection, start a new gallery.
 
 Share only the completed gallery folder. Keep the project's private `.kehpt/proofs` folder so Kehpt can match returned favourites to the correct versions. Your client sees the title and numbered photos. The original filenames, version names and editing instructions stay in the project.
+
+### Resume a client delivery
+
+In **Deliver → Returns**, load the client's list and turn on **Allow resume**. Choose a destination, check the delivery and [review any edits that changed](#compare-changed-favourites). When you start the export, Kehpt saves the ordered proof numbers and your edit choices locally with the completed JPEGs.
+
+1. Reopen **Saved batches…** and choose **Check batch** for the client delivery. Kehpt checks the saved selection against the private gallery record, originals, edits and available history. It can do this even if the downloaded list has moved.
+2. Check the order and the edit beside each photo. **Proofed** uses the earlier adjustments your client saw. **Current** uses your newer adjustments. **Unchanged** means the two match. Hover over a row to check the numbered proof, original path and version. If files moved before the batch started, confirm their locations again.
+3. Choose **Resume export**. A later change to an original, selected version or verified path can block resume. Restore the original state or start a fresh delivery.
+
+A revised client list requires a new delivery. Replacing the downloaded file leaves the saved selection intact. Use **Discard…** to remove a superseded batch when you no longer need it.
 
 #### From the command line
 
 To check a JPEG batch, run `kehpt project deliver PROJECT OUTPUT --all --resumable --edge 1600`. To check a gallery, run `kehpt project deliver PROJECT OUTPUT --all --resumable --proof "Client proofs"`. Review the result, then repeat the command with `--write --expect PLAN`, replacing `PLAN` with the returned plan identifier.
+
+For returned favourites, check with `kehpt project deliver PROJECT OUTPUT --favourites LIST --resumable`. Add `--as-proofed` to use the verified earlier adjustments on every changed photo. Repeat the checked command with `--write --expect PLAN` to start.
 
 After an interruption, run `kehpt project export-queue PROJECT`. Check the saved selection with `kehpt project deliver PROJECT OUTPUT --resume PLAN` and repeat that command with `--write --expect PLAN` to finish. To discard a batch, use `kehpt project export-queue PROJECT --discard PLAN`.
 

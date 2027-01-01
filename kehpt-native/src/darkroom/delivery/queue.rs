@@ -36,7 +36,11 @@ fn job_label(ui: &mut Ui, job: &Value) {
         ui.weak("Proof gallery");
         ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
     } else {
-        ui.weak("JPEG batch");
+        ui.weak(if job["client_return"] == true {
+            "Client favourites"
+        } else {
+            "JPEG batch"
+        });
         ui.strong(theme::short(theme::basename(path), 22))
             .on_hover_text(path);
     }
@@ -46,6 +50,32 @@ fn job_label(ui: &mut Ui, job: &Value) {
     ));
     ui.add(egui::Label::new(path).truncate())
         .on_hover_text(path);
+}
+
+fn version_label(ui: &mut Ui, position: usize, row: &Value) {
+    let path = string(row, "path");
+    let version = string(row, "name");
+    let file = theme::basename(path);
+    let edit = match string(row, "edit") {
+        "proofed" => "Proofed",
+        "current" => "Current",
+        "unchanged" => "Unchanged",
+        _ => "",
+    };
+    let (label, detail) = if edit.is_empty() {
+        (
+            format!("{position}  {file}  ·  {version}"),
+            format!("{path}\n{version}"),
+        )
+    } else {
+        let proof = string(row, "proof");
+        (
+            format!("{position}  {edit}  ·  {file}"),
+            format!("{proof}  ·  {edit}\n{path}\n{version}"),
+        )
+    };
+    ui.add(egui::Label::new(label).truncate())
+        .on_hover_text(detail);
 }
 
 impl Room {
@@ -71,7 +101,7 @@ impl Room {
             return false;
         };
         section(ui, "Saved batches");
-        ui.weak("JPEG batches and proof galleries on this computer");
+        ui.weak("Deliveries saved on this computer");
         if theme::action(ui, "Back to new batch", ready, false) {
             d.queue.jobs = None;
             d.queue.selected = None;
@@ -81,7 +111,11 @@ impl Room {
         }
         if let Some(job) = &d.queue.selected {
             job_label(ui, job);
-            ui.weak("Uses the saved order and size. Current Library filters are ignored.");
+            if job["client_return"] == true {
+                ui.weak("Uses the saved client list and edit choices. Start a new delivery for a revised list.");
+            } else {
+                ui.weak("Uses the saved order and size. Current Library filters are ignored.");
+            }
             let checked = d.plan["plan"].is_string();
             if checked {
                 if let Some(rows) = d.plan["saved_versions"].as_array() {
@@ -90,15 +124,11 @@ impl Room {
                         .max_height(148.)
                         .show_rows(ui, 22., rows.len(), |ui, range| {
                             for i in range {
-                                let path = string(&rows[i], "path");
-                                let version = string(&rows[i], "name");
-                                let file = theme::basename(path);
-                                let label = format!("{}  {file}  ·  {version}", i + 1);
-                                ui.add(egui::Label::new(label).truncate())
-                                    .on_hover_text(format!("{path}\n{version}"));
+                                version_label(ui, i + 1, &rows[i]);
                             }
                         });
                 }
+                d.locations(ui);
                 ui.label("Kehpt rechecks each saved JPEG and renders it again if needed.");
             }
             let label = if !checked {
@@ -108,8 +138,9 @@ impl Room {
             } else {
                 "Resume export"
             };
+            let can_resume = ready && d.locations_checked();
             ui.horizontal_wrapped(|ui| {
-                if theme::action(ui, label, ready, true) {
+                if theme::action(ui, label, can_resume, true) {
                     self.start_batch(ui.ctx(), checked, None);
                 }
                 if theme::action(ui, "All batches", ready, false) {
@@ -193,11 +224,11 @@ mod tests {
         };
         assert!(!d.args("root", false).contains(&"--resumable".into()));
         d.queue.enabled = true;
-        for mode in [Mode::Returns, Mode::Proof, Mode::Jpegs] {
+        for mode in [Mode::Single, Mode::Returns, Mode::Proof, Mode::Jpegs] {
             d.mode = mode;
             assert_eq!(
                 d.args("root", false).contains(&"--resumable".into()),
-                mode != Mode::Returns
+                mode != Mode::Single
             );
         }
         d.queue.selected = Some(json!({"plan":"p","output":"saved"}));
@@ -287,8 +318,11 @@ mod tests {
             (364., false, Mode::Jpegs),
             (208., false, Mode::Proof),
             (364., true, Mode::Proof),
+            (208., true, Mode::Returns),
+            (364., false, Mode::Returns),
         ] {
             room.delivery.mode = mode;
+            job["client_return"] = json!(mode == Mode::Returns);
             job["proof_title"] = if mode == Mode::Proof {
                 json!("A".repeat(120))
             } else {
@@ -307,12 +341,23 @@ mod tests {
                 }
                 if step == 2 {
                     room.delivery.queue.selected = Some(job.clone());
-                    let rows: Vec<_> = (0..1000)
+                    let mut rows: Vec<_> = (0..1000)
                         .map(|i| json!({"path":format!("{path}{i}.jpg"),"name":"Bright"}))
                         .collect();
                     let mut checked = job.clone();
+                    if mode == Mode::Returns {
+                        checked["gallery"] = json!("gallery");
+                        checked["review"] = json!("review");
+                        checked["moved"] = json!([{"from":"old.jpg","to":"new.jpg"}]);
+                        for (row, edit) in rows.iter_mut().zip(["proofed", "current", "unchanged"])
+                        {
+                            row["proof"] = json!("photo-000002.jpg");
+                            row["edit"] = json!(edit);
+                        }
+                    }
                     checked["saved_versions"] = Value::Array(rows);
                     room.delivery.checked(room.delivery.generation, checked);
+                    assert_eq!(room.delivery.locations_checked(), mode != Mode::Returns);
                 }
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(

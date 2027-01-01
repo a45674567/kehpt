@@ -23,7 +23,15 @@ fn pause(d: &Path, selected: &Value, proof: Option<&str>) -> Value {
     } else {
         args.extend(["--edge", "320"]);
     }
-    let check = invoke(d, &args, Some(selected), true);
+    let saved = interrupt(d, &args, selected);
+    assert_eq!(saved["edge"], if proof.is_some() { 2048 } else { 320 });
+    assert_eq!(saved["proof_title"], json!(proof));
+    assert_eq!(saved["client_return"], false);
+    saved
+}
+
+fn interrupt(d: &Path, args: &[&str], selected: &Value) -> Value {
+    let check = invoke(d, args, Some(selected), true);
     assert_eq!(check["cached"], 0);
     assert_eq!(queue(d), json!([]));
     assert!(!d.join(".kehpt/export-queue").exists());
@@ -61,8 +69,6 @@ fn pause(d: &Path, selected: &Value, proof: Option<&str>) -> Value {
     let saved = queue(d);
     assert_eq!(saved.as_array().unwrap().len(), 1);
     assert_eq!(saved[0]["plan"], check["plan"]);
-    assert_eq!(saved[0]["edge"], if proof.is_some() { 2048 } else { 320 });
-    assert_eq!(saved[0]["proof_title"], json!(proof));
     assert_eq!(saved[0]["count"], 4);
     assert!(saved[0]["cached"].as_u64().unwrap() >= 1);
     saved[0].clone()
@@ -153,7 +159,8 @@ fn paused_batch_rejects_stale_edits_changed_output_or_settings_and_can_be_discar
             "deliver",
             "photos",
             "Selects",
-            "--resumable",
+            "--resume",
+            id,
             "--favourites",
             "client.json",
         ],
@@ -276,4 +283,136 @@ fn paused_proof_issues_one_private_receipt_and_maps_favourites_in_saved_order() 
         fs::read(d.join("Client/photo-000001.jpg")).unwrap(),
         fs::read(d.join("Selects/photo-000004.jpg")).unwrap()
     );
+}
+
+#[test]
+fn paused_returns_recheck_private_receipt_moves_and_mixed_edits_in_client_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let rows = selection(d);
+    let proof = [
+        "deliver",
+        "photos",
+        "Gallery",
+        "--proof",
+        "Clients",
+        "--selection",
+    ];
+    let check = invoke(d, &proof, Some(&rows), true);
+    let issued = write_batch(d, &proof, Some(&rows), &check, true);
+    let gallery = issued["gallery"].as_str().unwrap();
+    let receipt = d.join(format!("photos/.kehpt/proofs/{gallery}.json"));
+    let original = fs::read(&receipt).unwrap();
+    let list = d.join("client.json");
+    let args = [
+        "deliver",
+        "photos",
+        "Selects",
+        "--favourites",
+        "client.json",
+    ];
+    let files = [
+        "photo-000004.jpg",
+        "photo-000002.jpg",
+        "photo-000001.jpg",
+        "photo-000003.jpg",
+    ];
+    // Require named fields even if a positional array contains valid proofs.
+    fs::write(&list, json!([gallery, files]).to_string()).unwrap();
+    invoke(d, &args, None, false);
+    fs::write(
+        &list,
+        json!({"gallery_id":gallery,"favourites":files,
+            "proofed":[0],"settings":{"exposure":4},"notes":"private note"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    for i in [1, 3] {
+        let mut row = rows[i].clone();
+        row["settings"] = json!({"exposure":-1.5});
+        invoke(d, &["save", "photos"], Some(&row), true);
+    }
+    let path = d.join("photos").join(rows[0]["path"].as_str().unwrap());
+    let moved = d.join("photos/renamed.jpg");
+    fs::rename(&path, &moved).unwrap();
+    let review = invoke(d, &args, None, true);
+    assert_eq!(review["moved"][0]["to"], "renamed.jpg");
+    let choices = json!({"proofed":[1],"review":review["review"]});
+    let mut initial = args.to_vec();
+    initial.extend(["--proof-choices", "--resumable"]);
+    let saved = interrupt(d, &initial, &choices);
+    assert_eq!(saved["client_return"], true);
+    let id = saved["plan"].as_str().unwrap();
+    let resume = ["deliver", "photos", "Selects", "--resume", id];
+    // A replacement list or arbitrary extra client fields must not redirect this batch.
+    fs::write(
+        &list,
+        json!({"gallery_id":gallery,"favourites":[files[0]]}).to_string(),
+    )
+    .unwrap();
+    let db = Connection::open(checkpoint_file(d, id)).unwrap();
+    let bytes: Vec<u8> = db
+        .query_row("SELECT selection FROM batch", [], |row| row.get(0))
+        .unwrap();
+    let mut snapshot: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        snapshot,
+        json!({"client":{"gallery_id":gallery,"favourites":files},"proofed":[1]})
+    );
+    snapshot["proofed"] = json!([0]);
+    db.execute(
+        "UPDATE batch SET selection=?",
+        [serde_json::to_vec(&snapshot).unwrap()],
+    )
+    .unwrap();
+    write_batch(d, &resume, None, &saved, false);
+    db.execute("UPDATE batch SET selection=?", [bytes]).unwrap();
+    drop(db);
+
+    let plan = invoke(d, &resume, None, true);
+    assert_eq!(plan["gallery"], gallery);
+    assert_eq!(plan["moved"], review["moved"]);
+    assert_eq!(plan["proofed"], 1);
+    for (i, edit) in ["current", "proofed", "unchanged", "unchanged"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(plan["saved_versions"][i]["proof"], files[i]);
+        assert_eq!(plan["saved_versions"][i]["edit"], edit);
+    }
+    let mut altered: Value = serde_json::from_slice(&original).unwrap();
+    altered["issued"].as_object_mut().unwrap().remove(files[0]);
+    fs::write(&receipt, altered.to_string()).unwrap();
+    write_batch(d, &resume, None, &plan, false);
+    fs::write(&receipt, &original).unwrap();
+    fs::rename(&moved, &path).unwrap();
+    write_batch(d, &resume, None, &plan, false);
+    assert!(!d.join("Selects").exists());
+    fs::rename(&path, &moved).unwrap();
+    let result = write_batch(d, &resume, None, &plan, true);
+    assert_eq!(result["reused"], saved["cached"]);
+    assert_eq!(queue(d), json!([]));
+    assert_eq!(fs::read(&receipt).unwrap(), original);
+    let bytes = |folder: &str, file: &str| fs::read(d.join(folder).join(file)).unwrap();
+    assert_ne!(
+        bytes("Selects", "photo-000001.jpg"),
+        bytes("Gallery", files[0])
+    );
+    for (i, file) in files.iter().enumerate().skip(1) {
+        assert_eq!(
+            bytes("Selects", &format!("photo-{:06}.jpg", i + 1)),
+            bytes("Gallery", file)
+        );
+    }
+    let manifest = fs::read_to_string(d.join("Selects/manifest.json")).unwrap();
+    for private in [
+        gallery,
+        "renamed.jpg",
+        "private-original",
+        "proofed",
+        "private note",
+    ] {
+        assert!(!manifest.contains(private));
+    }
 }

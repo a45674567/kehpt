@@ -33,7 +33,7 @@ pub(super) struct Options {
     #[arg(long,value_parser=clap::value_parser!(u32).range(320..=16384))]
     edge: Option<u32>,
     /// Keep local JPEG checkpoints until the batch is published or discarded.
-    #[arg(long, conflicts_with = "favourites")]
+    #[arg(long)]
     resumable: bool,
     /// Recheck a saved batch and reuse its verified JPEGs. See project export-queue.
     #[arg(long, conflicts_with_all=["selection","proof","favourites","edge","all","min_stars","resumable"])]
@@ -52,9 +52,23 @@ fn receipt(dir: &Path, id: &str) -> Result<PathBuf> {
     );
     within(dir, &dir.join(".kehpt/proofs").join(format!("{id}.json")))
 }
-fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
-    let client = read_json(file, 4 << 20)?;
-    let id = text(&client["gallery_id"]);
+
+// Take only gallery references from a client. Edit choices always come from
+// the photographer's review, including when we reopen a local checkpoint.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Favourites {
+    gallery_id: String,
+    favourites: Vec<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ReturnBatch {
+    client: Favourites,
+    proofed: Vec<usize>,
+}
+
+fn returns(dir: &Path, client: &Favourites) -> Result<Vec<Value>> {
+    let id = client.gallery_id.as_str();
     let private = read_json(&receipt(dir, id)?, 64 << 20)
         .context("This gallery was not issued from this project")?;
     ensure!(
@@ -79,11 +93,7 @@ fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
     }
     let mut seen = BTreeSet::new();
     let mut chosen = Vec::new();
-    for file in client["favourites"]
-        .as_array()
-        .context("Expected a saved favourites list")?
-    {
-        let name = file.as_str().context("Invalid favourite")?;
+    for name in &client.favourites {
         ensure!(seen.insert(name), "Duplicate favourite");
         let entry = issued
             .get(name)
@@ -99,7 +109,7 @@ fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
         record["duplicate_source"] = json!(ambiguous.contains(text(&entry["source"])));
         chosen.push(record);
     }
-    Ok((id.to_string(), chosen))
+    Ok(chosen)
 }
 fn key(row: &Value) -> (&str, &str) {
     (text(&row["path"]), text(&row["id"]))
@@ -193,11 +203,20 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let stop = transfer::stop_token();
     checkpoint(&stop)?;
     let _guard = if opt.write { Some(lock(&dir)?) } else { None };
+    let mut client = None;
+    let mut saved_choices = Vec::new();
     let mut selected = if let Some(plan) = opt.resume.as_deref() {
         let saved = queue::Batch::resume(&dir, plan, &out)?;
         edge = saved.edge;
         proof = saved.proof_title;
-        Some(saved.selection)
+        match saved.selection {
+            queue::Selection::Versions(rows) => Some(rows),
+            queue::Selection::Returns(batch) => {
+                client = Some(batch.client);
+                saved_choices = batch.proofed;
+                None
+            }
+        }
     } else if opt.selection {
         Some(serde_json::from_reader::<_, Vec<Value>>(
             std::io::stdin().take(64 << 20),
@@ -212,22 +231,25 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         );
         ensure!(edge.is_some(), "Missing proof size");
     }
-    let gallery = if let Some(file) = &opt.favourites {
-        let (id, rows) = returns(&dir, file)?;
-        selected = Some(rows);
-        Some(id)
-    } else {
-        None
-    };
+    if let Some(file) = &opt.favourites {
+        let list = read_json(file, 4 << 20)?;
+        ensure!(list.is_object(), "Expected a saved favourites list");
+        client = Some(serde_json::from_value(list).context("Expected a saved favourites list")?);
+    }
+    if let Some(list) = &client {
+        selected = Some(returns(&dir, list)?);
+    }
+    let gallery = client.as_ref().map(|list| list.gallery_id.as_str());
     let choices = opt
         .proof_choices
         .then(|| serde_json::from_reader::<_, Choices>(std::io::stdin().take(4 << 20)))
         .transpose()?;
     let mut chosen = BTreeSet::new();
-    if let Some(selection) = &choices {
-        for &i in &selection.proofed {
-            ensure!(chosen.insert(i), "Duplicate proof choice");
-        }
+    let indices = choices
+        .as_ref()
+        .map_or(&saved_choices, |selection| &selection.proofed);
+    for &i in indices {
+        ensure!(chosen.insert(i), "Duplicate proof choice");
     }
     let folder = open(&dir)?;
     let photos = folder["photos"].as_array().context("Missing photo list")?;
@@ -329,7 +351,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     ensure!(chosen.is_empty(), "Select only changed client favourites");
     let review_id = hash(&serde_json::to_vec(&(
-        &dir, &out, &gallery, &proof, edge, &records, &moved,
+        &dir, &out, &client, &proof, edge, &records, &moved,
     ))?);
     if let Some(choices) = choices {
         ensure!(
@@ -364,7 +386,21 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             report["saved_versions"] = Value::Array(
                 versions
                     .iter()
-                    .map(|(row, _)| json!({"path":row["path"], "name":row["name"]}))
+                    .enumerate()
+                    .map(|(i, (row, _))| {
+                        let mut version = json!({"path":row["path"], "name":row["name"]});
+                        if let Some(list) = &client {
+                            version["proof"] = json!(list.favourites[i]);
+                            version["edit"] = json!(if proofed.binary_search(&i).is_ok() {
+                                "proofed"
+                            } else if records[i]["proof_recipe"] == records[i]["recipe"] {
+                                "unchanged"
+                            } else {
+                                "current"
+                            });
+                        }
+                        version
+                    })
                     .collect(),
             );
         }
@@ -379,9 +415,20 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         opt.expect.as_deref() == Some(&plan),
         "The reviewed delivery changed. Check it again."
     );
-    let cache = resumable
-        .then(|| queue::Batch::begin(&dir, &plan, &out, edge, proof.as_deref(), &records))
-        .transpose()?;
+    let cache = if resumable {
+        let returned = client.map(|client| ReturnBatch { client, proofed });
+        Some(queue::Batch::begin(
+            &dir,
+            &plan,
+            &out,
+            edge,
+            proof.as_deref(),
+            &records,
+            returned,
+        )?)
+    } else {
+        None
+    };
     let mut reused = 0usize;
     let stage = tempfile::Builder::new()
         .prefix(".kehpt-delivery-")

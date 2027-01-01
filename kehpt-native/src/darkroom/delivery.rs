@@ -12,7 +12,7 @@ enum Mode {
 
 impl Mode {
     fn supports_resume(self) -> bool {
-        matches!(self, Self::Jpegs | Self::Proof)
+        self != Self::Single
     }
 }
 
@@ -51,6 +51,7 @@ impl Delivery {
                     self.plan = Value::Null;
                     return;
                 }
+                job["client_return"] = json!(plan["gallery"].is_string());
                 for field in ["cached", "count", "edge", "proof_title", "output"] {
                     job[field] = plan[field].clone();
                 }
@@ -225,6 +226,9 @@ impl Delivery {
         }
         if self.mode.supports_resume() {
             changed |= self.queue.option(ui);
+            if self.mode == Mode::Returns && self.queue.enabled {
+                ui.weak("Resume uses this list and your reviewed edits. Start a new delivery for a revised list.");
+            }
         }
         if changed {
             self.invalidate();
