@@ -3,7 +3,7 @@
 mod straighten;
 use super::*;
 use egui::{pos2, vec2, CursorIcon, Pos2, Rect, Stroke, StrokeKind, Vec2};
-use kehpt_render::framing::Rotation;
+use kehpt_render::framing::{Distortion, Mapping, Rotation};
 pub(super) use straighten::paint;
 use straighten::Straighten;
 
@@ -27,6 +27,20 @@ pub(super) fn rotation(settings: &Value) -> Rotation {
     Rotation::checked(turns, angle)
         .map(|r| Rotation { mirrored, ..r })
         .unwrap_or_default()
+}
+
+fn distortion(settings: &Value) -> Distortion {
+    settings["distortion"]
+        .as_i64()
+        .and_then(|v| i16::try_from(v).ok())
+        .and_then(Distortion::checked)
+        .unwrap_or_default()
+}
+
+pub(super) fn mapping(settings: &Value, aspect: f64) -> Mapping {
+    rotation(settings)
+        .mapping(aspect)
+        .with_distortion(distortion(settings))
 }
 
 fn read(settings: &Value) -> Rect {
@@ -296,10 +310,19 @@ impl Editor {
         ] {
             p.rect_filled(Rect::from_min_max(a, b), 0., Color32::from_black_alpha(165));
         }
-        for k in [1., 2.] {
+        let divisions = if self.level.grid { 10 } else { 3 };
+        for i in 1..divisions {
+            let fraction = i as f32 / divisions as f32;
+            let x = r.left() + r.width() * fraction;
+            let y = r.top() + r.height() * fraction;
+            if self.level.grid {
+                let edge = Stroke::new(2.5_f32, Color32::from_black_alpha(105));
+                p.vline(x, r.y_range(), edge);
+                p.hline(r.x_range(), y, edge);
+            }
             let s = Stroke::new(1_f32, Color32::from_white_alpha(175));
-            p.vline(r.left() + r.width() * k / 3., r.y_range(), s);
-            p.hline(r.x_range(), r.top() + r.height() * k / 3., s);
+            p.vline(x, r.y_range(), s);
+            p.hline(r.x_range(), y, s);
         }
         p.rect_stroke(
             r,
@@ -430,9 +453,10 @@ impl Editor {
                     &self.row,
                     area,
                     self.level.rotation,
+                    self.level.distortion,
                 ) {
                     fit = Some(photo);
-                    let aspect = f64::from(photo.width() / photo.height());
+                    let aspect = f64::from(photo.width()) / f64::from(photo.height());
                     if self.aspect.replace(aspect).is_none() {
                         ctx.request_repaint();
                     }
@@ -484,6 +508,7 @@ impl Room {
         };
         map.remove("crop");
         map.remove("rotation");
+        map.remove("distortion");
         self.crop = Some(Editor {
             index: i,
             row: json!({"path":v["path"],"source":v["source"],"root":self.root,"settings":settings}),
@@ -493,7 +518,7 @@ impl Room {
             drag: None,
             aspect: None,
             preview: Default::default(),
-            level: Straighten::new(rotation(&v["settings"])),
+            level: Straighten::new(rotation(&v["settings"]), distortion(&v["settings"])),
         });
     }
     pub(super) fn crop_panel(&mut self, ctx: &Context) {
@@ -502,18 +527,23 @@ impl Room {
         };
         let editor = self.crop.take().unwrap();
         if result && editor.index == self.active && self.ready() {
-            self.apply_crop(editor.frame, editor.level.rotation);
+            self.apply_crop(editor.frame, editor.level.rotation, editor.level.distortion);
         }
     }
-    fn apply_crop(&mut self, frame: Rect, transform: Rotation) {
+    fn apply_crop(&mut self, frame: Rect, transform: Rotation, lens: Distortion) {
         let mut settings = self.photos[self.active]["settings"].clone();
         // Reversing a flip can leave a sub-pixel f32 difference.
         // Preserve the exact imported edges for an unchanged frame.
         let original = read(&settings);
         let moved = original.min.distance(frame.min) > 2. * f32::EPSILON
             || original.max.distance(frame.max) > 2. * f32::EPSILON;
-        if !moved && rotation(&settings) == transform {
+        if !moved && rotation(&settings) == transform && distortion(&settings) == lens {
             return;
+        }
+        if lens.amount() == 0 {
+            settings.as_object_mut().unwrap().remove("distortion");
+        } else {
+            settings["distortion"] = json!(lens.amount());
         }
         if moved {
             let rounded = |v: f32| (f64::from(v.clamp(0., 1.)) * 1e6).round() / 1e6;
@@ -561,6 +591,32 @@ mod tests {
             visible: vec![0, 1],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn distortion_reopens_as_a_draft_and_undo_keeps_edits_and_precise_framing() {
+        let mut r = room();
+        let original = json!({"exposure":0.42,"crop":[0.1023456789,0.,0.87123456789,1.],"rotation":[1,240,true],"spots":[{"radius":0.1}]});
+        r.photos[0]["settings"] = original.clone();
+        r.begin_crop();
+        let edit = r.crop.take().unwrap();
+        let correction = Distortion::checked(-40).unwrap();
+        r.apply_crop(edit.frame, edit.level.rotation, correction);
+        assert_eq!(r.changes.len(), 1);
+        let mut corrected = original.clone();
+        corrected["distortion"] = json!(-40);
+        assert_eq!(r.photos[0]["settings"], corrected);
+        r.pending.clear();
+        r.begin_crop();
+        let next = r.crop.take().unwrap();
+        assert_eq!(next.level.distortion, correction);
+        assert!(next.row["settings"].get("distortion").is_none());
+        r.apply_crop(next.frame, next.level.rotation, Distortion::default());
+        assert_eq!(r.photos[0]["settings"], original);
+        r.undo(false);
+        assert_eq!(r.photos[0]["settings"], corrected);
+        r.undo(false);
+        assert_eq!(r.photos[0]["settings"], original);
     }
 
     #[test]
@@ -617,13 +673,13 @@ mod tests {
             assert!((extent.x / extent.y - ratio).abs() < 1e-5);
         }
         let old = room.photos.clone();
-        room.apply_crop(editor.frame, editor.level.rotation);
+        room.apply_crop(editor.frame, editor.level.rotation, editor.level.distortion);
         assert_eq!(room.changes.len(), 1);
         assert!(room.photos[0]["settings"] != old[0]["settings"]);
         assert!(room.module == Module::Develop && room.view == View::Loupe);
         room.undo(false);
         assert_eq!(old, room.photos);
-        room.apply_crop(FULL, Rotation::default());
+        room.apply_crop(FULL, Rotation::default(), Distortion::default());
         assert_eq!(room.photos[0]["settings"], json!({"exposure":0.5}));
         assert_eq!(room.photos[1], old[1]);
     }
@@ -641,7 +697,7 @@ mod tests {
         };
         editor.level.rotation.angle = transform.angle;
         editor.transform_frame(FrameAction::Turn(1));
-        r.apply_crop(editor.frame, editor.level.rotation);
+        r.apply_crop(editor.frame, editor.level.rotation, editor.level.distortion);
         assert_eq!(
             r.photos[0]["settings"]["crop"],
             json!([0.0, 0.25, 1.0, 0.75])
@@ -654,12 +710,12 @@ mod tests {
         assert_eq!(reopened.level.rotation, transform);
         assert_eq!(reopened.frame, editor.frame);
         assert_eq!(reopened.row["settings"], json!({"exposure":0.5}));
-        r.apply_crop(reopened.frame, transform);
+        r.apply_crop(reopened.frame, transform, reopened.level.distortion);
         assert_eq!(r.changes.len(), 1);
         r.undo(false);
         assert_eq!(r.photos, old);
-        r.apply_crop(FULL, transform);
-        r.apply_crop(FULL, Rotation::default());
+        r.apply_crop(FULL, transform, Distortion::default());
+        r.apply_crop(FULL, Rotation::default(), Distortion::default());
         assert_eq!(r.photos[0]["settings"], json!({"exposure":0.5}));
     }
 
@@ -673,11 +729,11 @@ mod tests {
         let mut editor = r.crop.take().unwrap();
         editor.transform_frame(FrameAction::FlipHorizontal);
         editor.transform_frame(FrameAction::FlipHorizontal);
-        r.apply_crop(editor.frame, editor.level.rotation);
+        r.apply_crop(editor.frame, editor.level.rotation, editor.level.distortion);
         assert!(r.changes.is_empty());
         assert_eq!(r.photos, old);
         editor.transform_frame(FrameAction::FlipHorizontal);
-        r.apply_crop(editor.frame, editor.level.rotation);
+        r.apply_crop(editor.frame, editor.level.rotation, editor.level.distortion);
         assert_eq!(
             r.photos[0]["settings"],
             json!({"exposure":0.4,"crop":[0.4,0.2,0.9,0.9],"rotation":[3,350,true]})
@@ -688,7 +744,11 @@ mod tests {
         assert_eq!(reopened.level.rotation, editor.level.rotation);
         assert_eq!(reopened.row["settings"], json!({"exposure":0.4}));
         reopened.transform_frame(FrameAction::FlipVertical);
-        r.apply_crop(reopened.frame, reopened.level.rotation);
+        r.apply_crop(
+            reopened.frame,
+            reopened.level.rotation,
+            reopened.level.distortion,
+        );
         assert_eq!(
             r.photos[0]["settings"],
             json!({"exposure":0.4,"crop":[0.4,0.1,0.9,0.8],"rotation":[3,-350]})
@@ -711,6 +771,7 @@ mod tests {
                 angle: 234,
                 mirrored: false,
             },
+            Distortion::default(),
         );
         assert_eq!(r.photos[0]["settings"]["crop"], edges);
     }

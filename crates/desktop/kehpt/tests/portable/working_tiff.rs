@@ -86,9 +86,13 @@ fn working_tiff_uses_linear_controls_and_same_framing_as_native_detail() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     let mut row = prepare(d);
-    for (name, angle) in [("turned.tif", 0), ("tilted.tif", 88)] {
+    for (name, angle, lens) in [
+        ("turned.tif", 0, 0),
+        ("tilted.tif", 88, 0),
+        ("corrected.tif", 88, 63),
+    ] {
         row["settings"] = json!({"linear":{"warmth":-20,"tint":5,"rolloff":75,"gains":[1.2,1.0,0.9]},
-            "exposure":0.5,"rotation":[1,angle,true],"crop":[0.25,0.25,0.75,0.75]});
+            "exposure":0.5,"distortion":lens,"rotation":[1,angle,true],"crop":[0.25,0.25,0.75,0.75]});
         let report = invoke(d, &["working-tiff", "photos", name], Some(&row), true);
         let detail = pixels(d, &row, "detail", &[]);
         let image = image::open(d.join(name)).unwrap().into_rgb16();

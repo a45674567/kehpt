@@ -210,6 +210,7 @@ struct Recipe {
     linear: Option<linear::Linear>,
     crop: Option<crop::Crop>,
     rotation: kehpt_render::framing::Rotation,
+    distortion: kehpt_render::framing::Distortion,
     spots: Vec<retouch::Spot>,
     masks: Vec<gradient::Gradient>,
 }
@@ -239,6 +240,9 @@ impl Recipe {
         if self.rotation != Default::default() {
             self.global["rotation"] = crop::encoded(self.rotation);
         }
+        if self.distortion.amount() != 0 {
+            self.global["distortion"] = json!(self.distortion.amount());
+        }
         if let Some(crop) = self.crop {
             self.global["crop"] = crop.edges();
         }
@@ -259,7 +263,7 @@ fn settings(v: &Value) -> Result<Recipe> {
     for (k, value) in v.as_object().context("Expected adjustments")? {
         if !matches!(
             k.as_str(),
-            "gradients" | "spots" | "linear" | "crop" | "rotation"
+            "gradients" | "spots" | "linear" | "crop" | "rotation" | "distortion"
         ) {
             base[k] = value.clone()
         }
@@ -269,6 +273,7 @@ fn settings(v: &Value) -> Result<Recipe> {
         linear: linear::Linear::read(v)?,
         crop: crop::Crop::read(v)?,
         rotation: crop::rotation(v)?,
+        distortion: crop::distortion(v)?,
         spots: retouch::read(v)?,
         masks: gradient::portable(v)?,
     })
@@ -343,7 +348,12 @@ fn render_pixels(
     if edge.is_none() {
         check()?;
     }
-    Ok(crop::finish(image, recipe.crop, recipe.rotation))
+    Ok(crop::finish(
+        image,
+        recipe.crop,
+        recipe.rotation,
+        recipe.distortion,
+    ))
 }
 fn initial() -> Value {
     json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})

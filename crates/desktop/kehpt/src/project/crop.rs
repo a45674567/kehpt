@@ -1,7 +1,7 @@
 //! Normalised crop edges after turning and straightening. Keep local tools
 //! in original coordinates and crop only the finished pixels.
 use super::*;
-use kehpt_render::framing::Rotation;
+use kehpt_render::framing::{Distortion, Rotation};
 use rayon::prelude::*;
 pub(crate) mod adobe;
 
@@ -42,6 +42,16 @@ impl Crop {
         let (y, h) = interval(top, bottom, height);
         (x, y, w, h)
     }
+}
+
+pub(super) fn distortion(settings: &Value) -> Result<Distortion> {
+    let Some(raw) = settings.get("distortion") else {
+        return Ok(Distortion::default());
+    };
+    raw.as_i64()
+        .and_then(|v| i16::try_from(v).ok())
+        .and_then(Distortion::checked)
+        .context("Lens distortion must be a whole number between -100 and 100")
 }
 
 pub(super) fn rotation(settings: &Value) -> Result<Rotation> {
@@ -99,11 +109,16 @@ impl Sample for f32 {
 
 type Frame<T> = image::ImageBuffer<image::Rgb<T>, Vec<T>>;
 
-pub(super) fn finish<T: Sample>(image: Frame<T>, crop: Option<Crop>, rotation: Rotation) -> Frame<T>
+pub(super) fn finish<T: Sample>(
+    image: Frame<T>,
+    crop: Option<Crop>,
+    rotation: Rotation,
+    distortion: Distortion,
+) -> Frame<T>
 where
     image::Rgb<T>: image::Pixel<Subpixel = T>,
 {
-    if rotation == Rotation::default() {
+    if rotation == Rotation::default() && distortion.amount() == 0 {
         let Some(crop) = crop else {
             return image;
         };
@@ -116,7 +131,9 @@ where
     } else {
         (sw, sh)
     };
-    let map = rotation.mapping(f64::from(width) / f64::from(height));
+    let map = rotation
+        .mapping(f64::from(width) / f64::from(height))
+        .with_distortion(distortion);
     let dim = |size| (f64::from(size) * map.fit()).round().max(1.) as u32;
     let (width, height) = (dim(width), dim(height));
     let (x, y, w, h) = crop.unwrap_or(Crop([0., 0., 1., 1.])).bounds(width, height);
@@ -134,7 +151,7 @@ where
                 let [a, b] = map.source([u, v]);
                 let px = a * f64::from(sw);
                 let py = b * f64::from(sh);
-                let rgb = if rotation.angle == 0 {
+                let rgb = if rotation.angle == 0 && distortion.amount() == 0 {
                     image[((px as u32).min(sw - 1), (py as u32).min(sh - 1))].0
                 } else {
                     interpolate(&image, px - 0.5, py - 0.5)

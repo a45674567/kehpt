@@ -5,7 +5,7 @@ use egui::{vec2, Button};
 
 const LINEAR: usize = 3;
 const FILM: usize = 16;
-const GROUPS: [&str; 17] = [
+const GROUPS: [&str; 18] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -23,6 +23,7 @@ const GROUPS: [&str; 17] = [
     "Noise reduction",
     "Calibration",
     "Film negative",
+    "Lens distortion",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -31,6 +32,7 @@ type Groups = [bool; GROUPS.len()];
 fn group(key: &str) -> Option<usize> {
     Some(match key {
         "look" => 0,
+        "distortion" => 17,
         "exposure" => 1,
         "contrast" | "shadows" | "highlights" | "whites" | "blacks" => 2,
         "curve_shadows" | "darks" | "lights" | "curve_highlights" | "shadow_split"
@@ -632,6 +634,24 @@ mod tests {
     }
 
     #[test]
+    fn distortion_sync_never_reframes_or_replaces_local_tools() {
+        let source = SourceEdit::capture(
+            0,
+            &json!({"settings":{"distortion":32,"rotation":[1,0],"crop":[0.,0.,0.5,1.]}}),
+            &json!({}),
+        );
+        let target =
+            json!({"rotation":[3,200,true],"crop":[0.1,0.1,0.9,0.9],"spots":[{"radius":0.05}]});
+        let mut expected = target.clone();
+        expected["distortion"] = json!(32);
+        let groups = source.edited();
+        assert_eq!(groups.iter().filter(|&&on| on).count(), 1);
+        assert_eq!(source.apply(&target, groups), expected);
+        let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
+        assert_eq!(reset.apply(&expected, groups), target);
+    }
+
+    #[test]
     fn switches_follow_their_group_and_legacy_sources_reenable_controls() {
         let mut defaults = json!({});
         for panel in kehpt_render::panels::ALL {
@@ -682,7 +702,7 @@ mod tests {
         let source = SourceEdit::capture(
             0,
             &json!({"settings":{
-                "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,
+                "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,"distortion":38,
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30,"negative":{"base":[0.8,0.5,0.2]}},
                 "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"calibration_tint":12,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
@@ -746,7 +766,7 @@ mod tests {
         assert_eq!(
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
-            "noise_color":80,"noise_luma":52,"noise_luma_detail":36,
+            "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"distortion":38,
             "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
             "linear":{"warmth":30,"negative":{"base":[0.8,0.5,0.2]}},"calibration_tint":12,"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );

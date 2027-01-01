@@ -5,6 +5,8 @@ use kehpt_render::framing::Rotation;
 #[derive(Default)]
 pub(super) struct Straighten {
     pub rotation: Rotation,
+    pub distortion: Distortion,
+    pub grid: bool,
     guide: bool,
     start: Option<Pos2>,
     note: &'static str,
@@ -15,24 +17,42 @@ pub(in crate::darkroom) fn paint(
     texture: egui::TextureId,
     target: Rect,
     rotation: Rotation,
+    distortion: Distortion,
 ) {
-    let map = rotation.mapping(f64::from(target.width() / target.height()));
-    let mut mesh = egui::Mesh::with_texture(texture);
-    for (pos, corner) in [
-        (target.left_top(), [0., 0.]),
-        (target.right_top(), [1., 0.]),
-        (target.right_bottom(), [1., 1.]),
-        (target.left_bottom(), [0., 1.]),
-    ] {
-        let [u, v] = map.source(corner);
-        mesh.vertices.push(egui::epaint::Vertex {
-            pos,
-            uv: pos2(u as f32, v as f32),
-            color: Color32::WHITE,
-        });
-    }
-    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    let map = rotation
+        .mapping(f64::from(target.width()) / f64::from(target.height()))
+        .with_distortion(distortion);
+    let mesh = preview_mesh(texture, target, map, distortion.amount() != 0);
     painter.add(egui::Shape::mesh(mesh));
+}
+
+// Interpolate texture coordinates over small triangles during slider drags.
+// Affine transforms still need just two triangles. The engine uses the
+// continuous mapping at every pixel for the saved version.
+fn preview_mesh(texture: egui::TextureId, target: Rect, map: Mapping, curved: bool) -> egui::Mesh {
+    let n: u32 = if curved { 80 } else { 1 };
+    let mut mesh = egui::Mesh::with_texture(texture);
+    mesh.vertices.reserve(((n + 1) * (n + 1)) as usize);
+    mesh.indices.reserve((6 * n * n) as usize);
+    for y in 0..=n {
+        for x in 0..=n {
+            let a = f64::from(x) / f64::from(n);
+            let b = f64::from(y) / f64::from(n);
+            let [u, v] = map.source([a, b]);
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: target.min + target.size() * vec2(a as f32, b as f32),
+                uv: pos2(u as f32, v as f32),
+                color: Color32::WHITE,
+            });
+            if x < n && y < n {
+                let i = y * (n + 1) + x;
+                let j = i + n + 1;
+                mesh.indices
+                    .extend_from_slice(&[i, i + 1, j + 1, i, j + 1, j]);
+            }
+        }
+    }
+    mesh
 }
 
 fn correction(delta: Vec2) -> Option<i16> {
@@ -45,9 +65,10 @@ fn correction(delta: Vec2) -> Option<i16> {
 }
 
 impl Straighten {
-    pub fn new(rotation: Rotation) -> Self {
+    pub fn new(rotation: Rotation, distortion: Distortion) -> Self {
         Self {
             rotation,
+            distortion,
             ..Default::default()
         }
     }
@@ -126,6 +147,29 @@ impl Straighten {
                 self.rotation.angle = 0;
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Lens distortion");
+            let mut value = self.distortion.amount();
+            ui.weak("Pincushion");
+            let slider = ui
+                .add(egui::Slider::new(&mut value, -100..=100))
+                .on_hover_text(
+                    "Move left for lines that bow inward, right for lines that bow outward.",
+                );
+            if slider.changed() {
+                self.stop();
+                self.distortion = Distortion::checked(value).unwrap_or_default();
+            }
+            ui.weak("Barrel");
+            if ui
+                .add_enabled(value != 0, egui::Button::new("Zero distortion"))
+                .clicked()
+            {
+                self.distortion = Distortion::default();
+            }
+            ui.toggle_value(&mut self.grid, "Fine grid")
+                .on_hover_text("Show ten divisions to check straight edges");
+        });
         action
     }
     pub fn draw(&mut self, ui: &mut Ui, photo: Rect, rsp: &egui::Response) {
@@ -184,6 +228,35 @@ impl Straighten {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_mesh_tracks_the_continuous_sample_within_half_a_pixel() {
+        let target = Rect::from_min_size(Pos2::ZERO, vec2(1600., 1000.));
+        let texture = egui::TextureId::Managed(0);
+        for amount in [-100, 0, 100] {
+            let map = Rotation {
+                turns: 3,
+                angle: 275,
+                mirrored: true,
+            }
+            .mapping(1.6)
+            .with_distortion(Distortion::checked(amount).unwrap());
+            let mesh = preview_mesh(texture, target, map, amount != 0);
+            assert_eq!(mesh.vertices.len(), if amount == 0 { 4 } else { 81 * 81 });
+            for t in mesh.indices.as_chunks::<3>().0 {
+                let mut uv = Vec2::ZERO;
+                let mut pos = Vec2::ZERO;
+                for &i in t {
+                    let vertex = &mesh.vertices[i as usize];
+                    uv += vertex.uv.to_vec2() / 3.;
+                    pos += vertex.pos.to_vec2() / 3.;
+                }
+                let p = pos / target.size();
+                let [x, y] = map.source([p.x.into(), p.y.into()]);
+                assert!((uv - vec2(x as f32, y as f32)).length() * 1600. < 0.5);
+            }
+        }
+    }
+
     #[test]
     fn either_end_of_a_horizon_or_vertical_edge_can_start_the_line() {
         for delta in [

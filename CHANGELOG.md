@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Correct barrel and pincushion distortion](docs/LIGHTROOM.md#correct-lens-distortion) in Develop with a live grid. Sync just the correction across photos while keeping individual crops and repairs.
+
 - [Archive a project and restore an earlier snapshot](docs/LIGHTROOM.md#archive-and-restore-a-project). Review changed edits, earlier-only files and transfer size before copying. Interrupted transfers reuse verified files. Earlier snapshots keep their original contents.
 
 - [Review rejected photos](docs/LIGHTROOM.md#review-rejected-photos) in Library or Cull. Preview versions, clear selected flags and undo the set together. The toolbar shows how many edits still need saving.

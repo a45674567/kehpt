@@ -478,3 +478,153 @@ fn adobe_diagonal_on_a_tilted_chart_matches_the_requested_region_after_a_turn() 
     assert_eq!(source, fs::read(path).unwrap());
     assert_eq!(xml, fs::read_to_string(side).unwrap());
 }
+
+// Construct the sensor-space loci of straight lines directly. No calls
+// to the renderer or its inverse when making the target or measuring error.
+#[test]
+fn manual_lens_correction_straightens_reference_lines_in_fit_detail_and_export() {
+    for amount in [-60, 60] {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        fs::create_dir(d.join("photos")).unwrap();
+        let path = d.join("photos/geometry.tif");
+        let k = if amount == 60 { 0.24_f64 } else { -0.24 };
+        let radius2 = 300.0_f64.powi(2) + 200.0_f64.powi(2);
+        let edge = |distance: f64, across: f64| {
+            distance
+                * ((1. + k.min(0.) - k * across.powi(2) / radius2)
+                    / (1. + k * distance.powi(2) / radius2))
+                    .sqrt()
+        };
+        let target = image::RgbImage::from_fn(600, 400, |x, y| {
+            let x = (f64::from(x) - 299.5).abs();
+            let y = (f64::from(y) - 199.5).abs();
+            let line = |p: f64, boundary: f64| if p < boundary { 42 } else { 210 };
+            image::Rgb([line(x, edge(200., y)), line(y, edge(120., x)), 92])
+        });
+        target.save(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+        let mut row = open();
+        row["settings"]["distortion"] = json!(amount);
+        invoke(d, &["save", "photos"], Some(&row), true);
+        let saved = open();
+        assert_eq!(saved["settings"]["distortion"], amount);
+        let check = |image: &image::RgbImage| {
+            let (w, h) = image.dimensions();
+            // Measure each crossing independently of all the other scan lines.
+            for y in 0..h {
+                let x = (w / 2..w).find(|&x| image[(x, y)][0] > 135).unwrap();
+                assert!(
+                    x.abs_diff(5 * w / 6) <= 1,
+                    "{amount} x={x} at y={y} ({w}x{h})"
+                );
+            }
+            for x in 0..w {
+                let y = (h / 2..h).find(|&y| image[(x, y)][1] > 135).unwrap();
+                assert!(
+                    y.abs_diff(4 * h / 5) <= 1,
+                    "{amount} y={y} at x={x} ({w}x{h})"
+                );
+            }
+        };
+        let detail = frame(d, &saved, &[]);
+        assert_eq!(detail.dimensions(), (600, 400));
+        check(&detail);
+        check(&frame(d, &saved, &["--edge", "300"]));
+        invoke(
+            d,
+            &["export", "photos", "corrected.jpg"],
+            Some(&saved),
+            true,
+        );
+        check(&image::open(d.join("corrected.jpg")).unwrap().to_rgb8());
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
+fn distortion_is_checked_and_only_nonzero_corrections_change_a_proof() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    seed(d);
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    for bad in [json!(-101), json!(101), json!(0.5), json!(null), json!("5")] {
+        row["settings"]["distortion"] = bad;
+        invoke(d, &["save", "photos"], Some(&row), false);
+    }
+    let args = ["deliver", "photos", "Gallery", "--all", "--proof", "Lens"];
+    let plan = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &plan, true);
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
+    let before = frame(d, &open(), &[]);
+    for amount in [0, 80, 0] {
+        let mut row = open();
+        row["settings"]["distortion"] = json!(amount);
+        invoke(d, &["save", "photos"], Some(&row), true);
+        let changed = invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len();
+        assert_eq!(changed, usize::from(amount != 0));
+        if amount == 0 {
+            assert_eq!(frame(d, &open(), &[]), before);
+        }
+    }
+}
+
+#[test]
+fn corrected_clone_and_mask_share_a_centre_after_tilt_mirroring_and_crop() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    image::RgbImage::from_fn(512, 320, |x, y| {
+        let light = if (140..220).contains(&x) && y < 95 {
+            225
+        } else {
+            35
+        };
+        image::Rgb([light; 3])
+    })
+    .save(d.join("photos/repair.tif"))
+    .unwrap();
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    row["settings"] = json!({
+        "spots":[{"mode":"clone","x":0.81,"y":0.45,"source_x":0.35,"source_y":0.15,"radius":0.045,"opacity":1.0}],
+        "gradients":[{"shape":"radial","start":[0.81,0.45],"end":[0.84,0.45],"feather":85,"exposure":0.0,"saturation":0,"invert":false}],
+        "rotation":[1,300,true],"crop":[0.25,0.,0.85,0.45]
+    });
+    let centre = |im: &image::RgbImage| {
+        let mut moments = [0.; 3];
+        for (x, y, p) in im.enumerate_pixels() {
+            if p[0] > 150 {
+                moments[0] += f64::from(x);
+                moments[1] += f64::from(y);
+                moments[2] += 1.;
+            }
+        }
+        assert!(moments[2] > 4.);
+        (moments[0] / moments[2], moments[1] / moments[2])
+    };
+    for edge in [vec![], vec!["--edge", "256"]] {
+        let mut overlay = edge.clone();
+        overlay.extend(["--overlay", "0", "--mask-view", "mask"]);
+        for amount in [-70, 90] {
+            row["settings"]["distortion"] = json!(amount);
+            let photo = frame(d, &row, &edge);
+            let mask = frame(d, &row, &overlay);
+            let (x, y) = centre(&photo);
+            let (a, b) = centre(&mask);
+            assert!(
+                (a - x).hypot(b - y) < 1.5,
+                "{amount}: clone {x},{y} and mask {a},{b}"
+            );
+        }
+    }
+}

@@ -35,7 +35,7 @@ struct Geometry {
 impl Geometry {
     fn new(visible: Rect, settings: &Value) -> Self {
         let full = crop::original_rect(visible, settings);
-        let map = crop::rotation(settings).mapping(f64::from(full.width() / full.height()));
+        let map = crop::mapping(settings, f64::from(full.width()) / f64::from(full.height()));
         Self { full, visible, map }
     }
     fn source(&self, pos: Pos2) -> [f64; 2] {
@@ -297,6 +297,22 @@ mod tests {
         pins.measure(&crop, [70, 64], &[((30, 12), [73, 96, 255])]);
         assert_eq!(pins.points[0].current, Reading::Ready([73, 96, 255]));
         assert_eq!(pins.points[0].first, Some([12, 33, 251]));
+    }
+
+    #[test]
+    fn corrected_pins_stay_on_the_same_source_or_leave_the_frame() {
+        let mut pins = Pins::default();
+        pins.add([0.75, 0.5]);
+        pins.add([0.999, 0.001]);
+        let corrected = json!({"distortion":100});
+        assert_eq!(pins.measure(&corrected, [1000, 1000], &[]), [(756, 500)]);
+        assert_eq!(pins.points[1].current, Reading::Outside);
+        let geometry = Geometry::new(
+            Rect::from_min_size(Pos2::ZERO, vec2(440., 270.)),
+            &json!({"distortion":-75,"rotation":[3,800,true],"crop":[0.14,0.2,0.9,0.7]}),
+        );
+        let p = pos2(156., 77.);
+        assert!(geometry.position(geometry.source(p)).unwrap().distance(p) < 0.001);
     }
 
     #[test]

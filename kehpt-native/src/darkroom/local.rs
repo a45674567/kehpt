@@ -798,7 +798,7 @@ impl Local {
     }
     fn gesture(&mut self, ui: &Ui, rect: Rect, rsp: &Response, s: &Value) -> bool {
         let visible = ui.clip_rect().intersect(rect);
-        let map = crop::rotation(s).mapping(f64::from(rect.width() / rect.height()));
+        let map = crop::mapping(s, f64::from(rect.width()) / f64::from(rect.height()));
         let source = |p| map.source(point(rect, p)).map(|n| n.clamp(0., 1.));
         let marker = |p| position(rect, map.display(p));
         let pointer = rsp.interact_pointer_pos();
@@ -819,17 +819,45 @@ impl Local {
         let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let short = rect.width().min(rect.height()) / map.fit() as f32;
         let cursor = rsp.hover_pos().filter(|p| visible.contains(*p));
-        let ring = |p: Pos2, r: f32, col: Color32| {
-            painter.circle_stroke(p, r, Stroke::new(3_f32, Color32::BLACK));
-            painter.circle_stroke(p, r, Stroke::new(1.5_f32, col));
+        // Radii are measured in the uncropped source. A circular repair near
+        // a corrected edge can appear elliptical in the finished frame.
+        let size = if crop::rotation(s).swaps_axes() {
+            egui::vec2(rect.height(), rect.width())
+        } else {
+            rect.size()
+        } / map.fit() as f32;
+        let circle = |centre: Point, radius: f32, stroke: Stroke| {
+            if val(s, "distortion") == 0 {
+                painter.circle_stroke(marker(centre), radius, stroke);
+                return;
+            }
+            let outline = (0..64)
+                .map(|i| {
+                    let offset =
+                        egui::Vec2::angled(std::f32::consts::TAU * i as f32 / 64.) * radius / size;
+                    marker([
+                        centre[0] + f64::from(offset.x),
+                        centre[1] + f64::from(offset.y),
+                    ])
+                })
+                .collect();
+            painter.add(egui::Shape::closed_line(outline, stroke));
+        };
+        let ring = |p: Point, r: f32, col: Color32| {
+            circle(p, r, Stroke::new(3_f32, Color32::BLACK));
+            circle(p, r, Stroke::new(1.5_f32, col));
         };
         if active {
             if let Some(p) = cursor {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 if self.brush() {
-                    ring(p, short * f32::from(self.radius) / 1000., Color32::WHITE);
+                    ring(
+                        source(p),
+                        short * f32::from(self.radius) / 1000.,
+                        Color32::WHITE,
+                    );
                 } else if self.tab == Tab::Repair {
-                    ring(p, short * self.size as f32, Color32::WHITE);
+                    ring(source(p), short * self.size as f32, Color32::WHITE);
                 }
             }
         }
@@ -866,16 +894,17 @@ impl Local {
                 let radius = (r * short).max(5.);
                 painter.line_segment(line, Stroke::new(2.5_f32, Color32::BLACK));
                 painter.line_segment(line, Stroke::new(1_f32, Color32::WHITE));
-                ring(line[0], radius, Color32::WHITE);
-                ring(line[1], radius, Color32::from_rgb(92, 193, 255));
+                ring(a, radius, Color32::WHITE);
+                ring(b, radius, Color32::from_rgb(92, 193, 255));
                 if self.tab == Tab::Masks
                     && (self.tool == Tool::New("radial")
                         || (!matches!(self.tool, Tool::New(_))
                             && s["gradients"][self.mask]["shape"] == "radial"))
                 {
-                    painter.circle_stroke(
-                        line[0],
-                        line[0].distance(line[1]),
+                    let delta = egui::vec2((b[0] - a[0]) as f32, (b[1] - a[1]) as f32);
+                    circle(
+                        a,
+                        (size * delta).length(),
                         Stroke::new(1_f32, Color32::WHITE),
                     );
                 }
@@ -913,10 +942,10 @@ impl Room {
                         self.local.sample(false);
                         (Task::Neutral(self.active, s.clone()), "neutral")
                     };
-                    let [x, y] = crop::rotation(s)
-                        .mapping(f64::from(rect.width() / rect.height()))
-                        .source(point(rect, pos))
-                        .map(|n| n.clamp(0., 1.));
+                    let [x, y] =
+                        crop::mapping(s, f64::from(rect.width()) / f64::from(rect.height()))
+                            .source(point(rect, pos))
+                            .map(|n| n.clamp(0., 1.));
                     self.start(
                         ui.ctx(),
                         task,
@@ -988,13 +1017,19 @@ mod tests {
             (json!([1, 0]), 0.25, 0.75),
             (json!([1, 0, true]), 0.75, 0.25),
         ] {
-            check_repair(rotation, from, to);
+            check_repair(rotation, 0, from, to);
         }
+        // 400 x 300 full frame, 50 x 75 offset from the centre.
+        let scale =
+            1. / (1.0_f64 + 0.4 * (50. * 50. + 75. * 75.) / (200. * 200. + 150. * 150.)).sqrt();
+        check_repair(json!([1, 0]), 100, 0.5 - 0.25 * scale, 0.5 + 0.25 * scale);
     }
-    fn check_repair(rotation: Value, from: f64, to: f64) {
+    fn check_repair(rotation: Value, lens: i16, from: f64, to: f64) {
         let ctx = Context::default();
         let mut room = Room {
-            photos: vec![json!({"settings":{"crop":[0.25,0.0,0.75,1.0],"rotation":rotation}})],
+            photos: vec![
+                json!({"settings":{"crop":[0.25,0.0,0.75,1.0],"rotation":rotation,"distortion":lens}}),
+            ],
             visible: vec![0],
             ..Default::default()
         };
@@ -1033,10 +1068,19 @@ mod tests {
             );
         }
         let spot = &room.photos[0]["settings"]["spots"][0];
-        assert_eq!(spot["x"], from);
-        assert_eq!(spot["y"], 0.625);
-        assert_eq!(spot["source_x"], to);
-        assert_eq!(spot["source_y"], 0.375);
+        let dy = (to - from).abs() / 4.;
+        for (key, expected) in [
+            ("x", from),
+            ("y", 0.5 + dy),
+            ("source_x", to),
+            ("source_y", 0.5 - dy),
+        ] {
+            let actual = spot[key].as_f64().unwrap();
+            assert!(
+                (actual - expected).abs() < 1e-10,
+                "{key} was {actual}, expected {expected}"
+            );
+        }
         assert_eq!(room.changes.len(), 1);
     }
 

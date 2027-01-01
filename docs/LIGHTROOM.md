@@ -215,7 +215,21 @@ Press **R** on an editable version or open **Develop → Crop** beside Profile. 
 4. Drag a handle to resize. Drag inside the frame or use the arrow keys to move it. Hold Shift for larger steps. The **−** and **+** buttons resize around the centre. The percentages estimate the width and height retained after straightening and cropping.
 5. Choose **Apply crop** to save the framing as one edit. **Cancel** discards the draft. Escape exits **Draw line** first if active, then cancels the crop. To clear all framing, open **Edit crop**, choose **Reset**, then **Apply crop**.
 
-Cropping leaves the original file intact. Kehpt applies masks, repairs and global effects to the full photo first, so a clone can use an area outside the crop. Framing follows the version through history, snapshots, previews, exports and proof review. Shared presets, Copy and Sync leave each destination’s framing alone. Check tight crops at **1:1** because Fit uses a reduced preview.
+Cropping leaves the original file intact. Kehpt applies masks, repairs and global effects to the full photo first, so a clone can use an area outside the crop. Framing follows the version through history, snapshots, previews, exports and proof review. Shared presets, Copy and Sync preserve each destination’s crop, rotation and flips. Check tight crops at **1:1** because Fit uses a reduced preview.
+
+### Correct lens distortion
+
+Press **R**, turn on **Fine grid** and look for a straight edge near the side of the photo. A door frame or a tiled wall works well. Adjust **Lens distortion** before choosing a tight crop.
+
+- If the edge bows outwards, move right towards **Barrel**.
+- If it bows inwards, move left towards **Pincushion**.
+- If the lines are straight but converge, the issue is perspective. This control only corrects a symmetrical curve around the centre of the image.
+
+Check all four sides because correction can trim edge detail. Choose **Apply crop**, then check the corners at **1:1**. Undo reverses the framing and correction together. To remove only the correction, reopen Crop and choose **Zero distortion** followed by **Apply crop**. The grid stays out of the finished image.
+
+For photos taken with the same lens and focal length, select just **Lens distortion** in [Sync](#sync-develop-settings). Check the preview for each destination, especially if it already has a tight crop. This is a manual adjustment. Kehpt does not apply a Lightroom lens profile.
+
+Kehpt stores the whole number from −100 to +100 in `settings.distortion` on the version. Zero and an absent setting give identical pixels and proof comparisons. The same correction applies to previews, JPEGs and working TIFFs.
 
 ### Check imported framing
 
@@ -272,7 +286,7 @@ To carry one edit through a burst, open the finished version in **Develop** and 
 
 To start with one destination, choose **Copy** (Shift+C), move to another version and choose **Paste…** (Shift+V). Paste opens the same review with that version checked if eligible. The copy captures the settings at that moment and clears when you open a project.
 
-Click a destination name to compare its current edit with the proposed result. Its checkbox controls whether it will be saved. **Edited only** selects the groups changed on the source. Each checked group replaces **all** its controls. For example, copying Tone with only Shadows adjusted also resets Contrast to the source default. Groups marked **reset** restore defaults. Linear colour includes white balance and highlight roll-off. [Film negative](#convert-a-film-negative) transfers the base, range, gamma and on/off setting separately. Masks, spot repairs, skin softening, ratings, flags and keywords stay with each destination.
+Click a destination name to compare its current edit with the proposed result. Its checkbox controls whether it will be saved. **Edited only** selects the groups changed on the source. Each checked group replaces **all** its controls. For example, copying Tone with only Shadows adjusted also resets Contrast to the source default. Groups marked **reset** restore defaults. Linear colour includes white balance and highlight roll-off. [Film negative](#convert-a-film-negative) transfers the base, range, gamma and on/off setting separately. [Lens distortion](#correct-lens-distortion) transfers separately and preserves each photo’s crop. Masks, spot repairs, skin softening, ratings, flags and keywords stay with each destination.
 
 Check the count on **Apply** before saving. **Back** or Escape cancels the review. During saving, **Stop after this version** or Escape leaves completed saves in place. A conflict or write error stops the queue for review. Use **Edit history** on an individual version to recover its previous adjustments.
 

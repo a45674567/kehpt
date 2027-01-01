@@ -193,13 +193,15 @@ impl Room {
                     }
                 });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let cropped = settings["crop"].is_array() || settings["rotation"].is_array();
+                let cropped = settings["crop"].is_array()
+                    || settings["rotation"].is_array()
+                    || val(&settings, "distortion") != 0;
                 if ui
                     .add_enabled(
                         self.ready(),
                         Button::new(if cropped { "Edit crop" } else { "Crop" }),
                     )
-                    .on_hover_text("Crop this version (R)")
+                    .on_hover_text("Crop, straighten or correct lens distortion (R)")
                     .clicked()
                 {
                     self.begin_crop();

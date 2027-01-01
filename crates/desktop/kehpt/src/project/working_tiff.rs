@@ -74,7 +74,7 @@ fn write(dir: &Path, opts: &Options, row: Value) -> Result<Value> {
     transfer::progress("Developing full resolution", 1, 3, 0);
     let ev = number(&recipe.global["exposure"]) as f32;
     let pixels = linear.full_precision(&path, ev)?;
-    let image = crop::finish(pixels, recipe.crop, recipe.rotation);
+    let image = crop::finish(pixels, recipe.crop, recipe.rotation, recipe.distortion);
     let (width, height) = image.dimensions();
     if opts.float {
         ensure!(

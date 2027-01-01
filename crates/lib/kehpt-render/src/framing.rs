@@ -1,6 +1,21 @@
 //! Geometry shared by the live crop preview, local tools and finished pixels.
 //! Coordinates are normalised pixel edges, with Y increasing downwards.
 
+/// Manual radial correction. Positive values correct barrel distortion,
+/// negative values correct pincushion distortion. Zero is an exact bypass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Distortion(i16);
+
+impl Distortion {
+    pub fn checked(amount: i16) -> Option<Self> {
+        (-100..=100).contains(&amount).then_some(Self(amount))
+    }
+
+    pub fn amount(self) -> i16 {
+        self.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rotation {
     /// Reflect the decoded image left to right before applying either rotation.
@@ -50,6 +65,7 @@ impl Rotation {
             cos,
             aspect,
             fit,
+            radial: 0.,
         }
     }
 }
@@ -62,9 +78,37 @@ pub struct Mapping {
     cos: f64,
     aspect: f64,
     fit: f64,
+    radial: f64,
 }
 
 impl Mapping {
+    pub fn with_distortion(mut self, correction: Distortion) -> Self {
+        self.radial = f64::from(correction.amount()) * 0.004;
+        self
+    }
+
+    // Work in the sensor's aspect ratio, after undoing the straighten angle
+    // and before undoing quarter turns. The corner radius is one. The scale
+    // s² = c / (1 + k r²) has an analytic inverse, so tools and finished
+    // pixels share the same mapping. c keeps the sample inside the frame.
+    fn radial_map(self, a: f64, b: f64, inverse: bool) -> (f64, f64) {
+        let k = self.radial;
+        if k == 0. {
+            return (a, b);
+        }
+        let x = a - 0.5;
+        let y = b - 0.5;
+        let aspect2 = self.aspect * self.aspect;
+        let radius2 = 4. * (x * x * aspect2 + y * y) / (aspect2 + 1.);
+        let c = 1. + k.min(0.);
+        let scale = if inverse {
+            1. / (c - k * radius2).max(1e-12).sqrt()
+        } else {
+            (c / (1. + k * radius2)).sqrt()
+        };
+        (0.5 + x * scale, 0.5 + y * scale)
+    }
+
     /// Fraction of each original dimension kept after straightening.
     pub fn fit(self) -> f64 {
         self.fit
@@ -75,6 +119,7 @@ impl Mapping {
         let y = (v - 0.5) * self.fit;
         let a = 0.5 + self.cos * x + self.sin * y / self.aspect;
         let b = 0.5 - self.sin * x * self.aspect + self.cos * y;
+        let (a, b) = self.radial_map(a, b, false);
         let [x, y] = match self.turns {
             1 => [b, 1. - a],
             2 => [1. - a, 1. - b],
@@ -93,6 +138,7 @@ impl Mapping {
             3 => (y, 1. - x),
             _ => (x, y),
         };
+        let (a, b) = self.radial_map(a, b, true);
         let u = (a - 0.5) / self.fit;
         let v = (b - 0.5) / self.fit;
         [
@@ -105,6 +151,44 @@ impl Mapping {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn radial_mapping_is_invertible_and_fits_all_orientations() {
+        assert!(Distortion::checked(-101).is_none() && Distortion::checked(101).is_none());
+        for amount in [-100, -63, 0, 27, 100] {
+            for aspect in [0.125, 0.75, 1., 1.5, 8.] {
+                for turns in 0..4 {
+                    for angle in [-4500, 0, 1345] {
+                        for mirrored in [true, false] {
+                            let plain = Rotation {
+                                turns,
+                                angle,
+                                mirrored,
+                            }
+                            .mapping(aspect);
+                            let map = plain.with_distortion(Distortion::checked(amount).unwrap());
+                            for y in 0..=12 {
+                                for x in 0..=12 {
+                                    let p = [f64::from(x) / 12., f64::from(y) / 12.];
+                                    let src = map.source(p);
+                                    if amount == 0 {
+                                        assert_eq!(src, plain.source(p));
+                                    }
+                                    assert!(src
+                                        .into_iter()
+                                        .all(|a| (-1e-12..=1. + 1e-12).contains(&a)));
+                                    let q = map.display(src);
+                                    assert!(
+                                        (p[0] - q[0]).abs() < 1e-10 && (p[1] - q[1]).abs() < 1e-10
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn inverse_mapping_keeps_original_points_and_trims_every_corner() {
         for aspect in [0.125, 0.75, 1., 1.5, 8.] {
