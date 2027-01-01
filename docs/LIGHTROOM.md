@@ -603,7 +603,8 @@ In **Cull**, choose a genre and a target keep rate. The count covers the entire 
 
 - **Suggested picks** shows new recommendations on the first version of each original. Press **P** to keep a frame, **X** to reject it or leave it undecided. The queue is a snapshot so you can revisit your choices.
 - **Second Look** flags close calls and possible focus, exposure or eye problems. Use **Survey burst** or [compare against a pinned photo](#compare-across-bursts) to check neighbouring frames. Scores describe the original preview. Face checks depend on the local detector.
-- Choose **All photographs** to return to every version. Run the analysis again to update the queues after making decisions. Reopening the project clears them.
+- [Variations](#compare-variations) shows similar shots kept in separate groups because the original previews differ. [Exact copies](#review-exact-copies) finds identical files.
+- Choose **All photos** to return to every version. Run the analysis again to update the queues after making decisions. Reopening the project clears them.
 
 Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
 
@@ -639,6 +640,17 @@ After [checking the import](#check-imported-files-in-library) with its backup co
 3. Choose **Restore and Verify** to recheck both folders and return this one file to its original library location. A large import can take time to recheck. The result shows the restored path and any remaining issues.
 
 Kehpt never replaces an existing file. A changed original, a different backup, a conflicting filename or an extra photo that could share the XMP stops the restore. Check again after resolving the conflict. Reopen the folder to refresh imported metadata. Greycard files remain in their original format and existing Kehpt versions stay unchanged. For missing Kehpt versions, use [Restore Edits](#restore-missing-or-damaged-edits).
+
+### Compare variations
+
+After **Cull → Suggest picks**, choose **Variations** when it appears. For example, two shots of the same scene may look alike until you compare the lighting. The queue shows the first frame that started a separate group and the earlier frame Kehpt compared it with.
+
+1. The reference is on the left. Use the left and right arrow keys to step through candidates on the right. The reference follows each candidate, even if it falls outside the current search. A manually pinned reference resumes when you leave Variations.
+2. Use **All changes** to filter by brightness, colour, composition or aspect ratio. The inspector explains the change and identifies the reference by its folder path. If several groups were considered, the comparison uses the last one ruled out by the variation check.
+3. Start with the unedited originals. Choose **Show both with edits** to see the first version of each photo with its saved or pending edits. Press **Z** for linked detail or **K** for focus peaking. Press **C** to return to Compare after inspecting a photo alone.
+4. Choose **P**, **X** or a star rating for the candidate. Use **Ctrl/Cmd Z** to undo a decision. Opening a pair leaves both files and all decisions unchanged.
+
+The comparison uses the original previews. Kehpt checks the aspect ratio, then colour, brightness and the distribution of light across 25 regions. A change in composition can also come from movement or a lighting change. The queue only covers frames the burst check considered similar and then separated. It cannot tell whether a variation was deliberate. It omits later frames in the same group and extra virtual versions. Run **Suggest picks** again to refresh the pairs.
 
 ### Review exact copies
 

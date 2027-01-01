@@ -19,6 +19,7 @@ pub(super) struct Assisted {
     originals: usize,
     rows: HashMap<usize, Value>,
     pub(super) bursts: bursts::Index,
+    pub(super) variations: variations::Index,
     copies: HashMap<u64, usize>,
     copy_count: usize,
     suggested: usize,
@@ -87,6 +88,9 @@ impl Assisted {
                 return Some(s);
             }
         }
+        if let Some(queue) = self.variations.queue(ui, source) {
+            return Some(queue);
+        }
         if self.copy_count > 0
             && ui
                 .selectable_label(
@@ -151,6 +155,9 @@ impl Room {
     pub(super) fn review_set(&mut self, source: Source) {
         if matches!(source, Source::Burst(_)) {
             self.enter_bursts();
+        } else if matches!(source, Source::Variations(_)) {
+            self.view = View::Compare;
+            self.before = false;
         } else if source == Source::Copies(None) {
             self.view = View::Grid;
         } else {
@@ -240,6 +247,7 @@ impl Room {
         a.second = rows.values().filter(|v| v["hint"].is_object()).count();
         a.rows = rows;
         a.bursts = bursts::Index::new(&a.rows);
+        a.variations = variations::Index::new(&a.rows);
         copies.retain(|_, n| *n > 1);
         a.copy_count = copies.values().sum();
         a.copies = copies;
@@ -248,7 +256,10 @@ impl Room {
             a.suggested, a.second
         );
         if self.module == Module::Cull
-            || matches!(self.source, Source::Burst(_) | Source::Copies(_))
+            || matches!(
+                self.source,
+                Source::Burst(_) | Source::Copies(_) | Source::Variations(_)
+            )
         {
             self.source = if a.suggested > 0 {
                 Source::Suggested

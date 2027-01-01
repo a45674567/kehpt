@@ -117,6 +117,7 @@ impl Room {
             Source::SecondLook => self.assisted.second(i),
             Source::Burst(g) => self.assisted.group(i) == Some(*g),
             Source::Copies(set) => self.assisted.in_copies(i, *set),
+            Source::Variations(kind) => self.assisted.variations.includes(i, *kind),
             Source::Client => self.client.contains(&i),
             Source::Review { skipped_only } => {
                 let row = &self.photos[i];

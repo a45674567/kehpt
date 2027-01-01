@@ -546,6 +546,9 @@ fn analyze(
     drop(copies);
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut frames = vec![];
+    // Ranking reorders the rows. Keep borrowed paths by original ID so
+    // selection records can still be released one at a time during review.
+    let mut original_paths = HashMap::new();
     for ((p, ((size, mtime), preview, ex, sha)), (hash, s, signature)) in
         photos.iter().zip(prepared).zip(results)
     {
@@ -598,6 +601,7 @@ fn analyze(
             .map_or(0., |o| o.1);
         let mut manual = if prior == Some(1) { prior_keep } else { None };
         if let Some(input) = portable {
+            original_paths.insert(id, p.as_path());
             manual = input[p].keep;
             if let Some(keep) = manual {
                 tx.prepare_cached("INSERT INTO selections(image_id,selected,reason,human_override) VALUES(?,?,'protected',1)")?.execute(params![id,keep])?;
@@ -648,6 +652,7 @@ fn analyze(
     let mut start = 0;
     let mut sets = brackets::Sets::new();
     let mut protected = HashSet::new();
+    let mut variation_pairs = HashMap::new();
     if cluster {
         let mut variations = json!({});
         for (index, f) in frames.iter().enumerate() {
@@ -702,7 +707,7 @@ fn analyze(
                         .zip(f.signature.as_ref())
                         .and_then(|(a, b)| a.difference(b))
                     {
-                        separate = Some(reason);
+                        separate = Some((g[0].id, reason));
                         return false;
                     }
                 }
@@ -711,8 +716,13 @@ fn analyze(
             if let Some(g) = group {
                 g.push(f)
             } else {
-                if let Some(reason) = separate {
-                    variations[(groups.len() + 1).to_string()] = json!(reason);
+                if let Some((reference, difference)) = separate {
+                    variations[(groups.len() + 1).to_string()] = json!(difference.reason());
+                    // Only the frame which actually failed the comparison
+                    // has evidence. Later members may differ from it again.
+                    if portable.is_some() {
+                        variation_pairs.insert(f.id, (reference, difference));
+                    }
                 }
                 groups.push(vec![f])
             }
@@ -882,6 +892,15 @@ fn analyze(
                 "score":row["composite"],"sharpness":row["sharpness"],"exposure":row["exposure"],
                 "blink":row["blink_flag"],"faces":row["face_count"],"hint":row["review_hint"]
             });
+            if let Some((reference, difference)) = variation_pairs.get(&int(&row["id"])) {
+                let anchor = original_paths
+                    .get(reference)
+                    .context("Missing variation reference")?;
+                let mut evidence = serde_json::to_value(difference)?;
+                evidence["reference"] =
+                    json!(crate::project::relative(anchor.strip_prefix(&dir)?)?);
+                analyzed["variation"] = evidence;
+            }
             if let Some(set) = copy_sets.get(p) {
                 analyzed["copy_set"] = json!(set);
             }

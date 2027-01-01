@@ -9,6 +9,7 @@ use std::collections::HashMap;
 enum Placement {
     Grid(u32),
     Comparison,
+    Variation,
     Crop(Rotation, Distortion),
     ActiveStrip,
     Loupe(bool),
@@ -18,7 +19,7 @@ impl Placement {
         match self {
             Self::Grid(edge) => edge,
             Self::Comparison => 800,
-            Self::ActiveStrip | Self::Loupe(_) | Self::Crop(..) => 1600,
+            Self::ActiveStrip | Self::Loupe(_) | Self::Variation | Self::Crop(..) => 1600,
         }
     }
 }
@@ -237,7 +238,10 @@ impl Cache {
         let edge = placement.edge();
         let detail = matches!(
             placement,
-            Placement::Loupe(_) | Placement::Comparison | Placement::Crop(..)
+            Placement::Loupe(_)
+                | Placement::Comparison
+                | Placement::Variation
+                | Placement::Crop(..)
         );
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
@@ -269,7 +273,10 @@ impl Cache {
         };
         let image = image.or_else(|| {
             // Never show a previous recipe under a new comparison label.
-            if matches!(placement, Placement::Comparison | Placement::Crop(..)) {
+            if matches!(
+                placement,
+                Placement::Comparison | Placement::Variation | Placement::Crop(..)
+            ) {
                 return None;
             }
             self.order
@@ -607,7 +614,9 @@ impl Room {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 108.), Sense::hover());
         ui.painter().rect_filled(rect, 3., Color32::from_gray(23));
         let i = self.active;
-        let placement = if self.view == View::Loupe {
+        let placement = if self.variation_reference().is_some() {
+            Placement::Variation
+        } else if self.view == View::Loupe {
             Placement::ActiveStrip
         } else {
             Placement::Grid(300)
@@ -619,7 +628,7 @@ impl Room {
             &self.photos[i],
             rect.shrink(3.),
             placement,
-            false,
+            self.original_view(i),
             None,
         ) {
             self.detail.navigator(ui, target);
@@ -709,6 +718,7 @@ impl Room {
         };
         let area = ui.available_rect_before_wrap();
         let paired = self.view == View::Compare && ids.len() == 2;
+        let variation = paired && self.variation_reference().is_some();
         if !paired && actual {
             self.detail.single();
         }
@@ -734,7 +744,7 @@ impl Room {
                 Sense::click()
             };
             let rsp = ui.interact(rect, ui.id().with(("photo", n)), sense);
-            let before = self.before && i == self.active;
+            let before = self.original_view(i);
             let zoom = self.zoom.max(1.);
             let mut picture = rect;
             let show_caption = self.view != View::Loupe || before;
@@ -770,7 +780,11 @@ impl Room {
                     i,
                     &self.photos[i],
                     big,
-                    Placement::Loupe(self.clipping && self.clipping_available()),
+                    if variation {
+                        Placement::Variation
+                    } else {
+                        Placement::Loupe(self.clipping && self.clipping_available())
+                    },
                     before,
                     overlay,
                 ) {
@@ -785,23 +799,33 @@ impl Room {
             });
             let v = &self.photos[i];
             if show_caption {
-                let caption = format!(
-                    "{}     ·     {}",
-                    if matches!(self.source, Source::Copies(_)) {
-                        string(v, "path")
-                    } else {
-                        base(string(v, "path"))
-                    },
-                    if before {
-                        "Before"
-                    } else if self.is_reference(i) {
+                let caption = if variation {
+                    let role = if n == 0 {
                         "Reference"
-                    } else if paired && self.reference.is_some() {
-                        "Candidate"
                     } else {
-                        string(v, "name")
-                    }
-                );
+                        self.assisted.variations.label(i)
+                    };
+                    let mode = if before { "Original" } else { "Edited view" };
+                    format!("{role}  ·  {mode}  ·  {}", base(string(v, "path")))
+                } else {
+                    format!(
+                        "{}     ·     {}",
+                        if matches!(self.source, Source::Copies(_)) {
+                            string(v, "path")
+                        } else {
+                            base(string(v, "path"))
+                        },
+                        if before {
+                            "Before"
+                        } else if self.is_reference(i) {
+                            "Reference"
+                        } else if paired && self.reference.is_some() {
+                            "Candidate"
+                        } else {
+                            string(v, "name")
+                        }
+                    )
+                };
                 ui.painter().with_clip_rect(rect).text(
                     rect.center_bottom(),
                     egui::Align2::CENTER_BOTTOM,
@@ -824,7 +848,7 @@ impl Room {
                 } else if !actual {
                     self.zoom = if self.zoom > 1. { 1. } else { 2. };
                 }
-            } else if rsp.clicked() && !self.is_reference(i) {
+            } else if rsp.clicked() && !(self.is_reference(i) || variation && n == 0) {
                 self.select(i)
             }
         }
@@ -836,8 +860,7 @@ mod tests {
     use super::*;
     #[test]
     fn clicking_a_reference_outside_the_queue_cannot_redirect_a_rating() {
-        let ctx = Context::default();
-        let mut room = Room {
+        let room = Room {
             module: Module::Cull,
             view: View::Compare,
             photos: vec![
@@ -849,6 +872,32 @@ mod tests {
             reference: Some(0),
             ..Default::default()
         };
+        check_reference_click(room);
+    }
+
+    #[test]
+    fn clicking_the_left_variation_does_not_change_the_candidate() {
+        let mut room = Room {
+            module: Module::Cull,
+            photos: vec![
+                json!({"path":"a","stamp":1,"settings":{"exposure":0.25}}),
+                json!({"path":"b","stamp":2,"settings":{"exposure":-0.5}}),
+            ],
+            ..Default::default()
+        };
+        room.receive_suggestions(json!({"analysis":[
+            {"path":"b","stamp":2,"group":2,"variation":{"reference":"a","kind":"brightness","delta":45}},
+            {"path":"a","stamp":1,"group":1}
+        ]}));
+        room.review_set(Source::Variations(None));
+        assert_eq!(room.comparison(0), [0, 1]);
+        assert_eq!(room.visible, [1]);
+        assert!(room.reference.is_none());
+        check_reference_click(room);
+    }
+
+    fn check_reference_click(mut room: Room) {
+        let ctx = Context::default();
         for i in 0..2 {
             room.pictures.ready.insert(
                 (i, Placement::Loupe(false).edge(), "{}".into(), None),

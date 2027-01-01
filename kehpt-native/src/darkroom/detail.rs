@@ -565,7 +565,8 @@ impl Room {
         editing: bool,
     ) {
         let row = &self.photos[i];
-        let before = self.before && i == self.active;
+        let before = self.original_view(i);
+        let variation = self.variation_reference().is_some();
         let settings = if before {
             json!({})
         } else {
@@ -628,6 +629,7 @@ impl Room {
             let old = slot.take();
             if pane == 0 {
                 if before
+                    || variation
                     || overlay.is_some()
                     || self
                         .detail

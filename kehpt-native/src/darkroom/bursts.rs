@@ -48,7 +48,7 @@ pub(super) struct Queue {
 
 impl Room {
     pub(super) fn is_reference(&self, i: usize) -> bool {
-        self.view == View::Compare && self.reference == Some(i)
+        self.view == View::Compare && !self.variation_queue() && self.reference == Some(i)
     }
 
     pub(super) fn ensure_candidate(&mut self) {
@@ -64,12 +64,21 @@ impl Room {
     }
 
     pub(super) fn clear_reference(&mut self) {
+        if self.variation_queue() {
+            return;
+        }
         if self.reference.take().is_some() && self.view == View::Compare {
             self.view = View::Loupe;
         }
     }
 
     pub(super) fn reference_controls(&mut self, ui: &mut Ui) {
+        if self.variation_queue() {
+            if self.reference.is_some() {
+                ui.weak("Your pinned reference resumes outside Variations.");
+            }
+            return;
+        }
         if let Some(i) = self.reference {
             let v = &self.photos[i];
             let path = string(v, "path");

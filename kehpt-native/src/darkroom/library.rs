@@ -316,7 +316,7 @@ impl Room {
             }
         }
         if let Some(source) = next {
-            if matches!(source, Source::Copies(_)) {
+            if matches!(source, Source::Copies(_) | Source::Variations(_)) {
                 self.review_set(source);
             } else {
                 self.source = source;
@@ -541,7 +541,7 @@ impl Room {
                 self.detail_navigator(ui);
             } else {
                 self.pictures
-                    .histogram(ui, i, &self.photos[i]["settings"], self.before);
+                    .histogram(ui, i, &self.photos[i]["settings"], self.original_view(i));
             }
             if mode == Module::Develop {
                 self.clipping_control(ui);
@@ -570,6 +570,14 @@ impl Room {
             ui.separator();
         }
         if matches!(mode, Module::Cull | Module::Library) {
+            if self
+                .assisted
+                .variations
+                .panel(ui, i, &self.photos, &self.source, self.view)
+            {
+                self.review_set(Source::Variations(None));
+                return;
+            }
             if let Some(source) = self.assisted.copy_panel(ui, i, &self.source) {
                 self.review_set(source);
                 return;

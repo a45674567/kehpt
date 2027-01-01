@@ -31,6 +31,7 @@ mod restore;
 mod review_history;
 mod scopes;
 mod sync;
+mod variations;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
@@ -83,6 +84,7 @@ enum Source {
     SecondLook,
     Burst(i64),
     Copies(Option<u64>),
+    Variations(Option<variations::Kind>),
 }
 enum Task {
     Archive,
@@ -624,6 +626,10 @@ impl Room {
         self.grid_scroll = true;
     }
     fn pin_reference(&mut self) {
+        if self.variation_queue() {
+            self.message = "Variations pairs each frame automatically. Choose a different queue to pin a photo.".into();
+            return;
+        }
         if self.visible.binary_search(&self.active).is_ok() {
             self.reference = Some(self.active);
             self.view = View::Compare;
@@ -631,6 +637,9 @@ impl Room {
         }
     }
     fn comparison(&self, pos: usize) -> Vec<usize> {
+        if let Some(anchor) = self.variation_reference() {
+            return vec![anchor, self.active];
+        }
         let reference = self
             .reference
             .unwrap_or_else(|| self.visible[(pos + 1) % self.visible.len()]);
@@ -643,7 +652,7 @@ impl Room {
     fn step(&mut self, delta: isize) {
         if let Ok(pos) = self.visible.binary_search(&self.active) {
             let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
-            if self.view == View::Compare && Some(self.visible[next]) == self.reference {
+            if self.is_reference(self.visible[next]) {
                 let Some(candidate) = next
                     .checked_add_signed(delta)
                     .filter(|&n| n < self.visible.len())

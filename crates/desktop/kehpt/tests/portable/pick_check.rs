@@ -217,3 +217,84 @@ fn identical_files_share_only_measurements_and_reopen_with_independent_picks() {
     assert_eq!(open()["photos"], before["photos"]);
     assert!(!folder.join(".kehpt.db").exists());
 }
+
+#[test]
+fn variations_link_only_split_frames_to_the_compared_original_without_writing_decisions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let dir = d.join("shoot");
+    fs::create_dir_all(dir.join("other")).unwrap();
+    let flat = |name: &str, w, color| {
+        image::RgbImage::from_pixel(w, 80, image::Rgb::<u8>(color))
+            .save(dir.join(name))
+            .unwrap()
+    };
+    flat("IMG_0001.jpg", 120, [100; 3]);
+    flat("other/IMG_0002.jpg", 120, [174; 3]);
+    // This matches the second group, despite differing from the first.
+    flat("IMG_0003.jpg", 120, [175; 3]);
+    flat("IMG_0010.jpg", 120, [110; 3]);
+    flat("IMG_0011.jpg", 120, [90, 100, 165]);
+    flat("IMG_0020.jpg", 120, [120; 3]);
+    flat("IMG_0021.jpg", 80, [120; 3]);
+    for (file, lo, hi) in [("IMG_0030.jpg", 100u8, 120u8), ("IMG_0031.jpg", 20, 200)] {
+        image::RgbImage::from_fn(120, 80, |x, _| {
+            image::Rgb([if x < 60 { lo } else { hi }; 3])
+        })
+        .save(dir.join(file))
+        .unwrap();
+    }
+    fs::copy(dir.join("IMG_0001.jpg"), dir.join("IMG_0040.jpg")).unwrap();
+    let open = || invoke(d, &["open", "shoot"], None, true);
+    let mut row = open()["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["path"] == "other/IMG_0002.jpg")
+        .unwrap()
+        .clone();
+    row["flag"] = json!(-1);
+    invoke(d, &["save", "shoot"], Some(&row), true);
+    let before = open();
+    for target in ["10", "100"] {
+        let result = invoke(
+            d,
+            &[
+                "suggest",
+                "shoot",
+                "--target",
+                target,
+                "--genre",
+                "landscape",
+            ],
+            None,
+            true,
+        );
+        let rows = result["analysis"].as_array().unwrap();
+        let find = |s: &str| rows.iter().find(|r| r["path"] == s).unwrap();
+        for (candidate, anchor, kind) in [
+            ("other/IMG_0002.jpg", "IMG_0001.jpg", "brightness"),
+            ("IMG_0011.jpg", "IMG_0010.jpg", "colour"),
+            ("IMG_0021.jpg", "IMG_0020.jpg", "aspect ratio"),
+            ("IMG_0031.jpg", "IMG_0030.jpg", "composition"),
+        ] {
+            let variation = &find(candidate)["variation"];
+            assert_eq!(variation["kind"], kind, "{candidate} {rows:?}");
+            assert_eq!(variation["reference"], anchor);
+            assert_ne!(find(candidate)["group"], find(anchor)["group"]);
+        }
+        let changed = find("other/IMG_0002.jpg");
+        assert_eq!(changed["protected"], true);
+        assert_eq!(changed["suggested"], false);
+        assert!(changed["variation"]["delta"].as_f64().unwrap() > 70.);
+        assert_eq!(changed["group"], find("IMG_0003.jpg")["group"]);
+        assert_eq!(
+            rows.iter().filter(|r| r["variation"].is_object()).count(),
+            4
+        );
+        assert!(find("IMG_0040.jpg")["copy_set"].is_number());
+        assert!(find("IMG_0040.jpg").get("variation").is_none());
+    }
+    assert_eq!(open(), before);
+    assert!(!dir.join(".kehpt.db").exists());
+}

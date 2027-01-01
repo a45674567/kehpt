@@ -210,6 +210,7 @@ impl Room {
                 } => "Check imported edits",
                 Source::Suggested => "Suggested picks",
                 Source::SecondLook => "Second Look",
+                Source::Variations(_) => "Variations",
                 Source::Client => "Client favourites",
                 Source::Burst(_) => "Burst",
                 Source::Copies(None) => "Exact copies",

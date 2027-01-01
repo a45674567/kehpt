@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Compare variations](docs/LIGHTROOM.md#compare-variations) after suggesting picks. See why similar shots landed in different groups, switch between originals and edits and rate the candidate on the right.
+
 - [Review Lightroom preset compatibility](docs/LIGHTROOM.md#review-preset-compatibility) before copying a catalog or from Develop. Find skipped settings by name, distinguish profiles and identical copies, and copy a report without photo metadata or slider values.
 
 - [Set preview memory](docs/LIGHTROOM.md#choose-preview-settings) and clear cached previews without changing any files in a project. Dense contact sheets adapt thumbnail size to the budget. Press **H** in Fit to inspect individual colour channels or luma.
