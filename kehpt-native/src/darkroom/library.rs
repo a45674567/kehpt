@@ -37,6 +37,78 @@ fn review_options(ui: &mut Ui, skipped_only: &mut bool, row: Option<&Value>) -> 
     toggle
 }
 
+fn matches_preset(row: &Value, terms: &[&str]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let fields = ["name", "group", "filename"].map(|key| string(row, key).to_lowercase());
+    terms
+        .iter()
+        .all(|term| fields.iter().any(|s| s.contains(term)))
+}
+
+// The engine sorts by group, title and file. Number duplicate titles
+// before filtering so narrowing a search never renumbers the choices.
+fn preset_list<'a>(ui: &mut Ui, items: &'a [Value], query: &mut String) -> Option<&'a Value> {
+    let search = query.to_lowercase();
+    let terms = library_index::terms(&search);
+    let mut selection = None;
+    let mut last = None;
+    for same in items.chunk_by(|a, b| a["name"] == b["name"] && a["group"] == b["group"]) {
+        for (index, row) in same.iter().enumerate() {
+            if !matches_preset(row, &terms) {
+                continue;
+            }
+            let group = string(row, "group");
+            if last != Some(group) {
+                last = Some(group);
+                ui.add_space(4.);
+                ui.strong(group);
+            }
+            let name = string(row, "name");
+            let file = string(row, "filename");
+            let mut title = if same.len() > 1 {
+                format!("{} · {name}", index + 1)
+            } else {
+                name.to_owned()
+            };
+            let skipped = skipped_settings(row);
+            if !skipped.is_empty() {
+                title.push_str("  ·  Partial");
+            }
+            if same.len() > 1 && !file.is_empty() {
+                title.push('\n');
+                title.push_str(file);
+            }
+            if ui
+                .selectable_label(false, title)
+                .on_hover_ui(|ui| {
+                    if !file.is_empty() {
+                        ui.strong(file);
+                    }
+                    if skipped.is_empty() {
+                        ui.label("Uses Kehpt rendering");
+                    } else {
+                        ui.label(format!("Skipped {skipped}"));
+                    }
+                })
+                .clicked()
+            {
+                selection = Some(row);
+            }
+        }
+    }
+    if items.is_empty() {
+        ui.weak("Installed Lightroom presets will appear here.");
+    } else if last.is_none() {
+        ui.weak("No matching presets");
+        if ui.button("Clear search").clicked() {
+            query.clear();
+        }
+    }
+    selection
+}
+
 fn unavailable(project: &Value) -> usize {
     project["missingCount"]
         .as_u64()
@@ -357,45 +429,16 @@ impl Room {
             }
             ui.add(
                 egui::TextEdit::singleline(&mut self.preset_filter)
-                    .hint_text("Find a preset")
+                    .hint_text("Name, group or file")
                     .desired_width(f32::INFINITY),
             );
-            let mut updates = None;
-            let mut last = "";
-            for v in self.info["presets"].as_array().into_iter().flatten() {
-                let name = string(v, "name");
-                if !name
-                    .to_lowercase()
-                    .contains(&self.preset_filter.to_lowercase())
-                {
-                    continue;
-                }
-                if last != string(v, "group") {
-                    last = string(v, "group");
-                    ui.add_space(4.);
-                    ui.strong(last);
-                }
-                let skipped = skipped_settings(v);
-                let (title, hint) = if skipped.is_empty() {
-                    (name.to_owned(), "Uses Kehpt rendering".into())
-                } else {
-                    (format!("{name}  ·  Partial"), format!("Skipped {skipped}"))
-                };
-                if ui
-                    .selectable_label(false, title)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    updates = Some(v["settings"].clone())
-                }
-            }
-            if let Some(p) = updates {
+            let items = self.info["presets"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice);
+            if let Some(preset) = preset_list(ui, items, &mut self.preset_filter) {
                 let mut settings = self.photos[self.active]["settings"].clone();
-                colour::apply_preset(&mut settings, &p);
+                colour::apply_preset(&mut settings, &preset["settings"]);
                 self.adjust(settings);
-            }
-            if self.info["presets"].as_array().is_none_or(Vec::is_empty) {
-                ui.weak("Installed Lightroom presets will appear here.");
             }
             return;
         }
@@ -573,6 +616,61 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preset_search_spans_group_filename_and_title_and_keeps_duplicates_selectable() {
+        let items = [
+            json!({"name":"First Dance","group":"Côte","filename":"A.lrtemplate","settings":{"exposure":1}}),
+            json!({"name":"First Dance","group":"Côte","filename":"B.lrtemplate","settings":{"exposure":-1}}),
+        ];
+        assert!(matches_preset(
+            &items[1],
+            &library_index::terms("côte b.lrtemplate \"first dance\"")
+        ));
+        assert!(!matches_preset(
+            &items[1],
+            &library_index::terms("\"côte first\"")
+        ));
+        assert!(!matches_preset(&items[0], &["b.lrtemplate"]));
+        for (width, light) in [(196., true), (320., false)] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            theme::appearance(&ctx, !light);
+            let mut query = "CÔTE B.LRTEMPLATE".to_owned();
+            let mut chosen = None;
+            for key in [Some(Key::Tab), None, Some(Key::Enter)] {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(width, 360.),
+                    )),
+                    ..Default::default()
+                };
+                if let Some(key) = key {
+                    input.events.push(egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    });
+                }
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let available = ui.available_width();
+                        if let Some(row) = preset_list(ui, &items, &mut query) {
+                            chosen = Some(row);
+                        }
+                        assert!(ui.min_rect().width() <= available + 1.);
+                    });
+                });
+            }
+            assert_eq!(chosen, Some(&items[1]));
+        }
+    }
 
     #[test]
     fn offline_count_handles_legacy_lists_and_compact_projects() {

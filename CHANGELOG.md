@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Find Lightroom presets](docs/LIGHTROOM.md#find-a-lightroom-preset) by title, group or filename. The legacy importer now keeps text in names, comments and local corrections out of global adjustments and recovers valid curves when a channel is damaged.
+
 - [Open folders with Lightroom XMP files](docs/LIGHTROOM.md#open-a-folder-with-lightroom-xmp-files) to bring titles, captions, capture times and keyword paths into Library. Embedded previews can no longer replace a photo’s rating. Conflicting decisions appear under **Check imported edits**.
 
 - Lightroom imports now respect [disabled adjustment panels](docs/LIGHTROOM.md#turn-adjustments-on-or-off). In Develop, turn individual groups back on to restore their saved values. Disabled adjustments no longer affect exports or proof comparisons.

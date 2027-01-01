@@ -165,7 +165,15 @@ The right-hand tools open **Presets** (overlapping circles), **Develop** (slider
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
 
-Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. XMP presets use Adobe’s default-language name and group when available. The importer reads data fields without executing templates.
+## Find a Lightroom preset
+
+Open **Develop → Presets**. A migrated project uses the presets copied with it. A plain folder also shows installed Adobe user presets on this computer. Choose **Import presets…** to add XMP or legacy `.lrtemplate` files to the current project.
+
+Search by title, group or filename. For example, `weddings "first dance"` finds **First Dance** in the **Weddings** group. For two presets with the same title in a group, look for the number and filename. Narrowing the search keeps those numbers in place. Hover over a preset to check its filename and any skipped settings.
+
+Kehpt reads Adobe’s default-language XMP name and group when available. For legacy presets it uses the saved title, then the internal name, then the filename without its extension. It reads the data without executing scripts. Comments, names and nested mask settings cannot change the global sliders.
+
+For a **Partial** preset, try it on one version before [syncing](#sync-develop-settings). If one colour curve has an incomplete pair of points, Kehpt skips that channel and keeps the other usable adjustments. Existing photos keep their saved edits. Reapply the preset to a new version to compare the result.
 
 ## Crop a photo
 

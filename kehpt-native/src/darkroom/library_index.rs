@@ -71,7 +71,7 @@ impl Entry {
     }
 }
 
-fn terms(query: &str) -> Vec<&str> {
+pub(super) fn terms(query: &str) -> Vec<&str> {
     let mut words = Vec::new();
     for (i, part) in query.split('"').enumerate() {
         if i % 2 == 0 {

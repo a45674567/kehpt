@@ -416,6 +416,12 @@ Kehpt reported 47 skipped fields for this pairing, including lens corrections, p
 
 Run `cargo test --locked -p kehpt --test portable -- xmp::` for synthetic checks covering multiple RDF subjects, translated preset labels, conflicting decisions and an XMP change during the first edit.
 
+### Legacy Lightroom preset checks on main
+
+On Linux, ten public Develop presets were imported under unrelated filenames. Six came from [Fredrik Averpil’s legacy Lightroom presets](https://github.com/fredrikaverpil/photography/tree/9350e95d0fc80af4687ec6c112fb9350d4d36759/Lightroom/Presets/Legacy) and four from [xguox’s Lightroom collection](https://github.com/xguox/Lightroom-Presets/tree/8ce03ba2332e2c8e5936a82b7e5d04faff3177bb). Each displayed title and Clarity value matched the source, as did all 40 point curves across the RGB, red, green and blue channels. Moving the project and removing access to the source presets preserved the imported settings. All ten presets produced distinct 320-pixel previews on a copy of NASA’s Nikon RAW frame ISS030-E-122639 with the system LibRaw library. For each preset, the preview before saving matched the reopened preview byte for byte. Both RAW checksums stayed unchanged. Each template had 10–34 skipped fields. Compare actual photographs with Lightroom exports before judging visual fidelity.
+
+Run `cargo test --locked -p kehpt --test portable -- partial::` for the synthetic catalog and preset tests, including quoted text, nested corrections, damaged colour curves and project moves. Run `cargo test --locked -p kehpt-desktop -- preset_search` to check keyboard selection between presets that share a title.
+
 ### Automatic mask checks on main
 
 Run `kehpt setup --subject --matting` with curl installed. Use a trusted ONNX Runtime shared library supporting API 20. For the [five credited cutouts](#subject-edge-checks), composite each onto RGB (220, 209, 194) and onto the motorcycle photo in row 18 of the COCO validation subset from the library trial. Fit the portrait to a maximum long edge of 1,300 pixels, stretch the background to those dimensions and write JPEGs at quality 96. Keep reference alpha channels outside the project.

@@ -259,3 +259,95 @@ fn disabled_curves_stay_editable_without_marking_proofs_changed() {
     );
     assert!(fs::read(photo).unwrap() == before);
 }
+
+#[test]
+fn template_titles_and_quoted_mask_data_never_turn_into_slider_values() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let catalog = d.join("work.lrcat");
+    Connection::open(&catalog)
+        .unwrap()
+        .execute(
+            "UPDATE Adobe_imageDevelopSettings SET text=?1",
+            [r#"s = {
+            CameraProfile = "Neutral, Exposure2012=3, Example",
+            PaintBasedCorrections = {{Name="}}", Sharpness=130, Exposure2012=2}},
+            Texture = 31, -- ignore }, Saturation=90,
+            ToneCurvePV2012Blue = {0,1,255,240},
+            ToneCurvePV2012Red = {0,1,255},
+        }"#],
+        )
+        .unwrap();
+    let source = d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate");
+    let preset = r#"s = { type = "Develop", title = "Winter, Exposure2012=2, \"Neige\"",
+        value = { settings = { Contrast2012=22, Vibrance=10, LocalCorrections={{Name="}", Sharpness=100}} } }
+    }"#;
+    fs::write(&source, preset).unwrap();
+    let original = fs::read(&catalog).unwrap();
+    let args = ["migrate", "work.lrcat", "New", "--root", "10=photos"];
+    let plan = invoke(d, &args, None, true);
+    let skipped = json!([
+        "CameraProfile",
+        "PaintBasedCorrections",
+        "ToneCurvePV2012Red"
+    ]);
+    assert_eq!(plan["review"][0]["skipped"], skipped);
+    invoke(
+        d,
+        &[
+            &args[..],
+            &["--write", "--expect", plan["plan"].as_str().unwrap()],
+        ]
+        .concat(),
+        None,
+        true,
+    );
+    assert_eq!(fs::read(&catalog).unwrap(), original);
+    assert_eq!(fs::read_to_string(&source).unwrap(), preset);
+    fs::rename(&source, d.join("unavailable")).unwrap();
+    fs::rename(d.join("New"), d.join("Moved")).unwrap();
+    let project = invoke(d, &["open", "Moved"], None, true);
+    let row = &project["photos"][0];
+    assert_eq!(row["skipped"], skipped);
+    assert_eq!(
+        row["settings"],
+        json!({"texture":31,"point_curves":{"blue":[[0,1],[255,240]]}})
+    );
+    let imported = &project["presets"][0];
+    assert_eq!(imported["name"], r#"Winter, Exposure2012=2, "Neige""#);
+    assert_eq!(imported["group"], "Weddings");
+    assert_eq!(imported["filename"], "Sun.lrtemplate");
+    assert_eq!(imported["settings"], json!({"contrast":1.22,"vibrance":10}));
+    assert_eq!(imported["skipped"], json!(["LocalCorrections"]));
+}
+
+#[test]
+fn invalid_template_in_a_selection_leaves_the_project_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    fs::write(
+        d.join("01.lrtemplate"),
+        "s = { internalName = 'Studio', settings = { Texture=30 } }",
+    )
+    .unwrap();
+    let bad = d.join("02.lrtemplate");
+    for invalid in [
+        "s = { title='Slate, Sharpness=30, slate', value={settings={}} }",
+        "s = { settings={ Exposure2012=1, Mask={ Exposure2012=2 } }",
+        "s = { settings={ Exposure2012=1 } } ; os.execute('ignored')",
+    ] {
+        fs::write(&bad, invalid).unwrap();
+        invoke(
+            d,
+            &["presets", "photos", "01.lrtemplate", "02.lrtemplate"],
+            None,
+            false,
+        );
+        assert!(!d.join("photos/.kehpt/presets").exists());
+    }
+    let imported = invoke(d, &["presets", "photos", "01.lrtemplate"], None, true);
+    assert_eq!(imported["presets"][0]["name"], "Studio");
+    assert_eq!(imported["presets"][0]["settings"], json!({"texture":30}));
+}
