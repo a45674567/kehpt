@@ -1,4 +1,5 @@
 mod endpoints;
+mod grading;
 mod recipe;
 pub mod scopes;
 pub mod snapshots;
@@ -69,6 +70,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
     endpoints::omit_neutral(settings);
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
+        grading::proof(values);
         for key in ["texture", "clarity"] {
             if values.get(key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(key);
@@ -85,6 +87,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
 // Keep neutral edits readable by versions that predate the colour mixer and endpoints.
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
+        grading::omit_defaults(object);
         for (key, default) in SPLITS
             .into_iter()
             .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
@@ -107,6 +110,9 @@ pub fn defaults() -> Value {
         json!({"look":"neutral","exposure":0.0,"contrast":1.0,"saturation":1.0,"soften":0.0});
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
+    }
+    for control in kehpt_render::grading::controls() {
+        v[control.key] = json!(control.default);
     }
     for key in optional_keys() {
         v[key] = json!(0)
@@ -141,6 +147,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .context("Invalid adjustments")?
         .remove("point_curves");
     let mut optional = serde_json::Map::new();
+    grading::validate(&mut v, &mut optional)?;
     for key in optional_keys() {
         let value = v.as_object_mut().unwrap().remove(&key).unwrap_or(json!(0));
         ensure!(
@@ -390,9 +397,14 @@ pub fn render(
     let splits = SPLITS.map(|key| number(&v[key]) as u8);
     let mut finish = Finish::with_regions(width, im.height() as usize, controls, outer, splits);
     let endpoints = endpoints::apply(&mut finish.lut, number(&v["blacks"]), number(&v["whites"]));
-    if endpoints || outer != [0.; 2] || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
+    let grade = grading::grade(&v);
+    if grade.is_some()
+        || endpoints
+        || outer != [0.; 2]
+        || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.)
+    {
         for (i, line) in im.as_mut().chunks_exact_mut(width * 3).enumerate() {
-            finish.row(i, line);
+            finish.graded_row(i, line, grade.as_ref());
         }
     }
     Ok((count, finish.lut))
@@ -522,6 +534,12 @@ pub struct Controls {
     pub grain_size: i32,
     #[arg(long, default_value_t = 50, allow_negative_numbers = true)]
     pub roughness: i32,
+    #[command(
+        flatten,
+        next_help_heading = "Colour grading (hue 0–360, sat and blending 0–100, lum and balance −100 to 100)"
+    )]
+    #[serde(flatten)]
+    pub grading: grading::Grading,
 }
 pub fn original(dir: &Path, db: &Connection, id: i64) -> Result<PathBuf> {
     let path: String = db.query_row(

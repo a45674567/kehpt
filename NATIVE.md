@@ -405,7 +405,7 @@ LibRaw supplies linear, white-balanced 16-bit camera RGB with automatic brighten
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
 
-Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh
 kehpt inspect-preset autumn.xmp
@@ -441,6 +441,16 @@ Kehpt adapts LightCraft’s eight-band mixer and vibrance to an sRGB workflow. I
 
 ```sh
 kehpt develop SHOOT Muted --vibrance -20
+```
+
+### Grade a photo
+
+In the [native inspector](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights) use the four colour wheels. The Rust review editor has the same values under **Colour grading**. On the command line choose `shadow`, `midtone`, `highlight` or `global` with a `hue` (0–360), `sat` (0–100) or `lum` (−100 to +100) suffix. Balance ranges from −100 to +100. Blending ranges from 0 to 100 and defaults to 50.
+
+```sh
+kehpt develop SHOOT Split --grade-shadow-hue 225 --grade-shadow-sat 18 \
+  --grade-highlight-hue 30 --grade-highlight-sat 16 --grade-blending 75
+kehpt develop SHOOT Sepia --look mono --grade-global-hue 35 --grade-global-sat 22
 ```
 
 ### Convert to black and white

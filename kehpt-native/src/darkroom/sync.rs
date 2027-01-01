@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 12] = [
+const GROUPS: [&str; 13] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -16,6 +16,7 @@ const GROUPS: [&str; 12] = [
     "Regions",
     "B&W mix",
     "Presence",
+    "Colour grading",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -31,6 +32,7 @@ fn group(key: &str) -> Option<usize> {
         "linear" => 3,
         "saturation" | "vibrance" => 4,
         "texture" | "clarity" => 11,
+        _ if kehpt_render::grading::controls().any(|field| field.key == key) => 12,
         "point_curves" => 6,
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => 7,
         "grain" | "grain_size" | "roughness" => 8,
@@ -559,7 +561,7 @@ mod tests {
             &json!({"settings":{
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
-                "texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
+                "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
         );
@@ -580,6 +582,15 @@ mod tests {
             ),
             json!({"texture":32,"contrast":1.5,"grain":9})
         );
+        let mut grade_only = [false; GROUPS.len()];
+        grade_only[12] = true;
+        assert_eq!(
+            source.apply(
+                &json!({"grade_shadow_sat":50,"grade_blending":35,"contrast":0.9,"bw_red":41}),
+                grade_only
+            ),
+            json!({"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"contrast":0.9,"bw_red":41})
+        );
         groups[6] = false;
         groups[9] = false;
         let basic = source.apply(&json!({"curve_highlights":10}), groups);
@@ -594,7 +605,7 @@ mod tests {
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(

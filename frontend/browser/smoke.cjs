@@ -243,7 +243,8 @@ async function editor(page) {
   await ready();
   await page.click('#gradients summary');
   const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24">
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24"
+    crs:ColorGradeMidtoneHue="225" crs:ColorGradeMidtoneSat="19" crs:ColorGradeBlending="65">
     <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>90, 110</rdf:li>
     <rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF>`;
   await page.locator('#preset-file').setInputFiles({
@@ -297,6 +298,9 @@ async function editor(page) {
   assert.equal(await page.getAttribute('#refine-edges', 'aria-pressed'), 'true');
   assert.equal(await page.inputValue('#luminance_blue'), '1');
   assert.equal(await page.inputValue('#vibrance'), '47');
+  assert.equal(await page.inputValue('#grade_midtone_hue'), '225');
+  assert.equal(await page.inputValue('#grade_midtone_sat'), '19');
+  assert.equal(await page.inputValue('#grade_blending'), '65');
   await page.click('#curves summary');
   await page.click('#next-point');
   assert.equal(await page.inputValue('#point-y'), '130');

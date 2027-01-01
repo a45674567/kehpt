@@ -137,3 +137,41 @@ fn presence_only_enters_proof_hash_when_active() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn grading_ignores_dormant_hues_and_keeps_them_for_reopening() -> Result<()> {
+    use kehpt_render::grading::{controls, WHEELS};
+    let mut old = defaults();
+    for control in controls() {
+        old.as_object_mut().unwrap().remove(control.key);
+    }
+    assert_eq!(validate(&old)?, defaults());
+    assert_eq!(stored(old.clone()), stored(defaults()));
+    let mut neutral = defaults();
+    super::omit_inactive(&mut neutral);
+    assert!(controls().all(|c| neutral.get(c.key).is_none()));
+    let digest = |v: &Value| fingerprint(v, Value::Null, Value::Null, &None, None);
+    let mut v = old.clone();
+    v["grade_blending"] = json!(80);
+    v["grade_balance"] = json!(-20);
+    for [hue, sat, lum] in WHEELS {
+        v[hue] = json!(263);
+        assert_eq!(stored(v.clone())[hue], 263);
+        assert_eq!(digest(&v)?, digest(&old)?);
+        v[sat] = json!(20);
+        assert_ne!(digest(&v)?, digest(&old)?);
+        v[hue] = json!(360);
+        let red = digest(&v)?;
+        v[hue] = json!(0);
+        assert_eq!(red, digest(&v)?);
+        v[sat] = json!(0);
+        v[lum] = json!(-5);
+        assert_ne!(digest(&v)?, digest(&old)?);
+        v[lum] = json!(0);
+    }
+    v["grade_global_sat"] = json!(14);
+    let mut global = old;
+    global["grade_global_sat"] = json!(14);
+    assert_eq!(digest(&v)?, digest(&global)?);
+    Ok(())
+}

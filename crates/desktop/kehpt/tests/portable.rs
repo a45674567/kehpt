@@ -3,6 +3,8 @@
 mod crop;
 #[path = "portable/endpoints.rs"]
 mod endpoints;
+#[path = "portable/grading.rs"]
+mod grading;
 #[path = "portable/monochrome.rs"]
 mod monochrome;
 #[path = "portable/pick_check.rs"]

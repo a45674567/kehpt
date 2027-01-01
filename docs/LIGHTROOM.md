@@ -214,6 +214,17 @@ Kehpt reads global `Texture`, `Clarity2012` and legacy `Clarity` values from Lig
 
 Kehpt uses its own local contrast filter on rendered RGB pixels. The effect depends on image resolution, so Fit can differ from a full-size export. Check the result against a Lightroom reference before applying a preset across a shoot.
 
+## Grade shadows, midtones and highlights
+
+In **Develop → Colour grading**, choose **Shadows**, **Midtones**, **Highlights** or **Global**. A dot marks a wheel with stored adjustments. Try a blue shadow at 225° and a warm highlight at 30°, starting with saturation around 15 on each.
+
+- Drag around the wheel to choose a hue. Drag outwards to increase saturation. The centre removes the tint and remembers the hue. You can also use the **Hue**, **Saturation** and **Luminance** sliders or enter exact numbers.
+- **Blending** sets how much the three tonal ranges overlap. **Balance** favours the shadows at negative values and the highlights at positive values. These controls appear when you select a tonal range. The **Global** wheel applies across the image independently.
+- Check the strip under the controls to see the combined grade on a neutral ramp. Double-click the wheel to remove its tint. **Reset wheel** clears that wheel including luminance. **Reset grade** clears all four wheels, balance and blending.
+- To tint a monochrome version, switch to **B&W** and adjust the grade. For a neutral black and white, clear the grade. [Sync](#sync-develop-settings) has a **Colour grading** group separate from the profile and colour mixers.
+
+Kehpt imports the 14 global grading fields from Lightroom Classic and Camera Raw, including the split-toning fields used for the shadows, highlights and balance. For an older split tone with both hue and saturation pairs, at least one active tint and no modern grading fields, Kehpt sets blending to 100 for full overlap. Partial presets leave unspecified controls alone. Review the grade on your photos before syncing it. Kehpt approximates Lightroom in display RGB, after tone curves and before vignette and grain.
+
 ## Mix black and white
 
 In **Develop**, choose **B&W** or set **Profile** to **B&W**. Open **B&W mix** to adjust how bright each original colour appears in the monochrome image.
@@ -361,7 +372,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |

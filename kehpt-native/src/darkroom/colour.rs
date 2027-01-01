@@ -1,5 +1,6 @@
 //! The graph and export share one curve interpolator. Only explicit changes
 //! enter a photo version, including when a preset has missing channels.
+mod grading;
 mod regions;
 use super::*;
 use egui::{pos2, vec2, Button, CollapsingHeader, Sense, Stroke};
@@ -21,6 +22,7 @@ const LINE: [[u8; 2]; 2] = [[0, 0], [255, 255]];
 #[derive(Default)]
 pub(super) struct Panel {
     band: usize,
+    wheel: usize,
     channel: usize,
     regions: bool,
     selected: usize,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Grade shadows, midtones and highlights](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights) or tint the whole image in Develop. Lightroom grading and older split tones transfer to editable wheels, including on monochrome versions.
 - [Adjust Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity) in Develop. Carry both settings over from Lightroom and sync them together under **Presence**.
 - Piping a large CLI report into a tool that stops reading early now exits cleanly. Kehpt streams JSON reports and still reports errors when the destination cannot accept the data.
 - [Mix black and white by original colour](docs/LIGHTROOM.md#mix-black-and-white). Adjust eight bands in Develop, import Lightroom’s saved mix and sync it independently. Switching to colour preserves the mix for later.

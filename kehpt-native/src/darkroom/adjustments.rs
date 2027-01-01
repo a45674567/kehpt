@@ -171,6 +171,7 @@ impl Room {
                     ("clarity", "Clarity", -100., 100.),
                 ][..],
             ),
+            ("Colour grading", &[][..]),
             (
                 "Effects",
                 &[
@@ -207,6 +208,8 @@ impl Room {
                 }
                 if title == "Colour" {
                     self.colour_controls(ui, &mut settings);
+                } else if title == "Colour grading" {
+                    self.colour.grading(ui, &mut settings);
                 }
                 ui.add_space(6.);
             });

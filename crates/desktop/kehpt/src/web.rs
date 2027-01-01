@@ -597,6 +597,26 @@ pub fn review(
                     {
                         controls[key] = json!([label, 1, default, 99]);
                     }
+                    let mut grading = vec![];
+                    for (field, label) in kehpt_render::grading::controls().zip([
+                        "Shadow hue",
+                        "Shadow saturation",
+                        "Shadow luminance",
+                        "Midtone hue",
+                        "Midtone saturation",
+                        "Midtone luminance",
+                        "Highlight hue",
+                        "Highlight saturation",
+                        "Highlight luminance",
+                        "Global hue",
+                        "Global saturation",
+                        "Global luminance",
+                        "Balance",
+                        "Blending",
+                    ]) {
+                        controls[field.key] = json!([label, field.min, field.default, field.max]);
+                        grading.push(field.key);
+                    }
                     let groups = json!([
                         ["Tone curve", ["highlights", "shadows", "whites", "blacks"]],
                         [
@@ -612,6 +632,7 @@ pub fn review(
                             ]
                         ],
                         ["Presence", ["texture", "clarity"]],
+                        ["Colour grading", grading],
                         [
                             "Vignette",
                             ["vignette", "midpoint", "feather", "roundness", "protect"]

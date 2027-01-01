@@ -137,6 +137,26 @@ pub(crate) fn translate<'a>(
         skipped.insert(note);
     }
     let mut changes = json!({});
+    // A full, active legacy split tone blends the two colours across
+    // the frame. A partial preset must leave unlisted controls alone.
+    let legacy_split = !fields.keys().any(|key| key.starts_with("ColorGrade"))
+        && [
+            "SplitToningShadowHue",
+            "SplitToningShadowSaturation",
+            "SplitToningHighlightHue",
+            "SplitToningHighlightSaturation",
+        ]
+        .iter()
+        .all(|key| fields.contains_key(key))
+        && [
+            "SplitToningShadowSaturation",
+            "SplitToningHighlightSaturation",
+        ]
+        .iter()
+        .any(|key| fields[key].parse::<f64>().is_ok_and(|n| n > 0.));
+    if legacy_split {
+        changes["grade_blending"] = json!(100);
+    }
     if curves.contains_key("ToneCurvePV2012") && curves.remove("ToneCurve").is_some() {
         skipped.insert("ToneCurve");
     }
@@ -207,6 +227,20 @@ pub(crate) fn translate<'a>(
                 "Whites2012" => "whites",
                 "Blacks2012" => "blacks",
                 "Vibrance" => "vibrance",
+                "SplitToningShadowHue" => "grade_shadow_hue",
+                "SplitToningShadowSaturation" => "grade_shadow_sat",
+                "ColorGradeShadowLum" => "grade_shadow_lum",
+                "ColorGradeMidtoneHue" => "grade_midtone_hue",
+                "ColorGradeMidtoneSat" => "grade_midtone_sat",
+                "ColorGradeMidtoneLum" => "grade_midtone_lum",
+                "SplitToningHighlightHue" => "grade_highlight_hue",
+                "SplitToningHighlightSaturation" => "grade_highlight_sat",
+                "ColorGradeHighlightLum" => "grade_highlight_lum",
+                "ColorGradeGlobalHue" => "grade_global_hue",
+                "ColorGradeGlobalSat" => "grade_global_sat",
+                "ColorGradeGlobalLum" => "grade_global_lum",
+                "SplitToningBalance" => "grade_balance",
+                "ColorGradeBlending" => "grade_blending",
                 "Texture" => "texture",
                 "Clarity" | "Clarity2012" => "clarity",
                 "ToneCurve"
@@ -256,6 +290,9 @@ pub(crate) fn translate<'a>(
             .parse::<f64>()
             .with_context(|| format!("Invalid {key}"))?;
         ensure!(number.is_finite(), "Invalid {key}");
+        if setting.starts_with("grade_") {
+            ensure!(number.fract() == 0., "Invalid {key}");
+        }
         if bw.is_some() || matches!(setting, "texture" | "clarity") {
             ensure!(
                 (-100.0..=100.0).contains(&number) && number.fract() == 0.,
@@ -383,5 +420,42 @@ fn presence_uses_global_settings_and_resolves_legacy_clarity() {
     for bad in ["NaN", "-101", "100.2", "0.5", ""] {
         assert!(parse(&xml.replace("-18", bad)).is_err());
         assert!(parse(&xml.replace("+30", bad)).is_err());
+    }
+}
+
+#[test]
+fn legacy_split_tones_and_partial_grades_remain_distinct() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description c:SplitToningShadowHue="225"
+            c:SplitToningShadowSaturation="40" c:SplitToningHighlightHue="28"
+            c:SplitToningHighlightSaturation="33" c:SplitToningBalance="-7">
+            <c:Mask><r:Description c:ColorGradeGlobalHue="270"/></c:Mask>
+        </r:Description></r:RDF>"#
+    );
+    let split = parse(&xml).unwrap();
+    assert_eq!(split["skipped"], json!(["Mask"]));
+    assert_eq!(
+        split["changes"],
+        json!({"grade_shadow_hue":225,"grade_shadow_sat":40,"grade_highlight_hue":28,
+        "grade_highlight_sat":33,"grade_balance":-7,"grade_blending":100})
+    );
+    let partial = parse(&xml.replace(r#"c:SplitToningHighlightHue="28""#, "")).unwrap();
+    assert!(partial["changes"].get("grade_blending").is_none());
+    let modern = parse(&xml.replace(
+        "<c:Mask>",
+        "<c:ColorGradeMidtoneSat>0</c:ColorGradeMidtoneSat><c:Mask>",
+    ))
+    .unwrap();
+    assert!(modern["changes"].get("grade_blending").is_none());
+    assert_eq!(modern["changes"]["grade_midtone_sat"], 0);
+    for (key, invalid) in [
+        ("225", "-1"),
+        ("225", "361"),
+        ("33", "101"),
+        ("33", "0.25"),
+        ("-7", "-101"),
+        ("40", "NaN"),
+    ] {
+        assert!(parse(&xml.replace(key, invalid)).is_err());
     }
 }

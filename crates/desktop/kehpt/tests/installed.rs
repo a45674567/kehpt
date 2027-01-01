@@ -2160,3 +2160,61 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         );
     }
 }
+
+#[test]
+fn grading_transfers_all_four_wheels_to_editor_cli_proof_and_preset() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/">
+      <r:Description c:SplitToningShadowHue="225" c:SplitToningShadowSaturation="26" c:ColorGradeShadowLum="-11"
+       c:ColorGradeMidtoneHue="136" c:ColorGradeMidtoneSat="12" c:ColorGradeMidtoneLum="3"
+       c:SplitToningHighlightHue="28" c:SplitToningHighlightSaturation="42" c:ColorGradeHighlightLum="8"
+       c:ColorGradeGlobalHue="318" c:ColorGradeGlobalSat="7" c:ColorGradeGlobalLum="-4"
+       c:SplitToningBalance="-21" c:ColorGradeBlending="55"/>
+    </r:RDF>"#;
+    fs::write(t.join("grade.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "grade.xmp"]);
+    assert_eq!(preset["skipped"], json!([]));
+    assert_eq!(preset["changes"].as_object().unwrap().len(), 14);
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    let mut frame = server.state();
+    let plain = server.post("/edit/1/download", &frame);
+    let mut cmd = pkg.command();
+    cmd.args(["develop", "shoot", "manual"]);
+    for (field, expected) in kehpt_render::grading::controls()
+        .zip([225, 26, -11, 136, 12, 3, 28, 42, 8, 318, 7, -4, -21, 55])
+    {
+        let k = field.key;
+        let needle = format!(
+            r#"id="{k}" type="range" min="{}" max="{}""#,
+            field.min, field.max
+        );
+        assert!(html.contains(&needle), "{k}");
+        assert_eq!(frame["defaults"][k], field.default);
+        assert_eq!(preset["changes"][k], expected);
+        frame["settings"][k] = json!(expected);
+        cmd.arg(format!("--{}", k.replace('_', "-")))
+            .arg(expected.to_string());
+    }
+    let graded = server.post("/edit/1/download", &frame);
+    assert!(graded != plain);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    pkg.run(&["develop", "shoot", "preset", "--preset", "grade.xmp"]);
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    for name in ["proof", "preset", "manual"] {
+        assert!(
+            fs::read(t.join(name).join("photo-000001.jpg")).unwrap() == graded,
+            "{name}"
+        );
+    }
+}

@@ -235,12 +235,17 @@ impl Finish {
     }
 
     pub fn row(&self, y: usize, data: &mut [u8]) {
+        self.graded_row(y, data, None);
+    }
+
+    pub fn graded_row(&self, y: usize, data: &mut [u8], grade: Option<&crate::grading::Grade>) {
         let v = &self.vig;
         let row = self
             .fall
             .axis((y as f32 + 0.5) / self.height as f32 * 2. - 1., false);
         for (x, pixel) in data.chunks_exact_mut(3).enumerate() {
             let rgb = [pixel[0], pixel[1], pixel[2]].map(|b| self.lut[b as usize]);
+            let rgb = grade.map_or(rgb, |g| g.apply(rgb));
             let mut e = rgb.map(|b| b as f32 / 255.);
             if v.amount != 0. {
                 let t = self.fall.falloff(self.cols[x] + row);
