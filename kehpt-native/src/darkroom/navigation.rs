@@ -161,7 +161,9 @@ impl Room {
             self.before = !self.before;
             self.view = View::Loupe;
         }
-        if consume(Key::Tab) {
+        // Tab must reach the delivery form even before it has keyboard focus.
+        let delivery_form = self.module == Module::Deliver && self.right && !self.hidden;
+        if !delivery_form && consume(Key::Tab) {
             if self.left || self.right {
                 self.left = false;
                 self.right = false;
@@ -170,7 +172,10 @@ impl Room {
                 self.right = self.module != Module::Library;
             }
         }
-        if consume(Key::L) || ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, Key::Tab)) {
+        if consume(Key::L)
+            || (!delivery_form
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, Key::Tab)))
+        {
             self.hidden = !self.hidden
         }
         if consume(Key::F) {

@@ -589,6 +589,44 @@ async function playback(page) {
   console.log('Passed playback across sections, seeking, narrow layout and closing the player');
 }
 
+async function proofFavourites(page) {
+  const run = args => JSON.parse(execFileSync(app, ['project', ...args], options));
+  const folder = path.join(cwd, 'client-shoot');
+  fs.mkdirSync(folder);
+  for (const color of ['blue', 'orange']) {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=' + color + ':s=480x320',
+      '-frames:v', '1', 'client-shoot/' + color + '.jpg'], options);
+  }
+  const args = ['deliver', 'client-shoot', 'Proofs', '--all', '--proof', 'Sam & Robin'];
+  const check = run(args);
+  const result = run([...args, '--write', '--expect', check.plan]);
+  // Supply only the generated public files, without starting a web server.
+  const url = 'http://127.0.0.1/kehpt-proof/';
+  await page.route(url + '*', route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (!/^(index\.html|photo-\d{6}\.jpg)$/.test(name)) return route.abort();
+    return route.fulfill({ path: path.join(cwd, 'Proofs', name) });
+  });
+  await page.setViewportSize({ width: 412, height: 814 });
+  await page.goto(url + 'index.html');
+  assert.equal(await page.locator('h1').innerText(), 'Sam & Robin');
+  await page.getByRole('button', { name: 'Favourite photograph 2', exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.getByRole('button', { name: 'Favourite photograph 1', exact: true }).click();
+  await page.reload();
+  assert.equal(await page.locator('.pick[aria-pressed=true]').count(), 2);
+  const download = page.waitForEvent('download');
+  await page.click('#save');
+  const file = path.join(cwd, 'returned.json');
+  await (await download).saveAs(file);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {
+    gallery_id: result.gallery, favourites: ['photo-000002.jpg', 'photo-000001.jpg']
+  });
+  const review = run(['deliver', 'client-shoot', 'Picks', '--favourites', 'returned.json']);
+  assert.deepEqual(review.returned.map(item => item.path), ['orange.jpg', 'blue.jpg']);
+  console.log('PASS client selection order across reload, download and return');
+}
+
 async function main() {
   let browser;
   try {
@@ -610,6 +648,7 @@ async function main() {
     await largeReview(page);
     await compareCopies(page);
     await playback(page);
+    await proofFavourites(page);
     assert.deepEqual(failures, []);
   } finally {
     for (const server of servers) server.kill();

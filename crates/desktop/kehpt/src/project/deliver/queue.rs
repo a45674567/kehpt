@@ -1,4 +1,4 @@
-//! Local checkpoints for opt-in JPEG batches. Never publish a cache directory
+//! Local checkpoints for opt-in JPEG batches and proof galleries. Never publish a cache directory
 //! or follow input paths from a checkpoint. A resume goes through the full
 //! project check and a new, empty staging directory like any other delivery.
 use super::*;
@@ -82,7 +82,14 @@ fn connect(path: &Path, write: bool) -> Result<Connection> {
     Ok(db)
 }
 
+pub(super) struct Saved {
+    pub edge: Option<u32>,
+    pub proof_title: Option<String>,
+    pub selection: Vec<Value>,
+}
+
 pub(super) struct Batch {
+    format: i64,
     db: Connection,
     file: PathBuf,
     plan: String,
@@ -92,13 +99,16 @@ impl Batch {
     fn open(dir: &Path, plan: &str, write: bool) -> Result<Self> {
         let file = location(dir, plan)?;
         let db = connect(&file, write)?;
-        let matches: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM batch WHERE format=1 AND plan=?1 AND project=?2)",
-            params![plan, utf(dir)?],
-            |r| r.get(0),
-        )?;
-        ensure!(matches, "Unrecognised saved batch");
+        let format = db
+            .query_row(
+                "SELECT format FROM batch WHERE plan=?1 AND project=?2",
+                params![plan, utf(dir)?],
+                |r| r.get(0),
+            )
+            .context("Unrecognised saved batch")?;
+        ensure!(matches!(format, 1 | 2), "Unsupported saved batch format");
         Ok(Self {
+            format,
             db,
             file,
             plan: plan.into(),
@@ -110,6 +120,7 @@ impl Batch {
         plan: &str,
         out: &Path,
         edge: Option<u32>,
+        proof_title: Option<&str>,
         records: &[Value],
     ) -> Result<Self> {
         let file = location(dir, plan)?;
@@ -121,7 +132,7 @@ impl Batch {
             db.execute_batch(
                 "CREATE TABLE batch(
                     format INTEGER, plan TEXT PRIMARY KEY, project TEXT,
-                    output TEXT, edge INTEGER, total INTEGER, selection BLOB
+                    output TEXT, edge INTEGER, total INTEGER, selection BLOB, proof_title TEXT
                 );
                 CREATE TABLE frames(
                     id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, jpeg BLOB NOT NULL
@@ -137,8 +148,16 @@ impl Batch {
                 "Too many versions to save for resume"
             );
             db.execute(
-                "INSERT INTO batch VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)",
-                params![plan, utf(dir)?, utf(out)?, edge, records.len(), data],
+                "INSERT INTO batch VALUES (2, ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    plan,
+                    utf(dir)?,
+                    utf(out)?,
+                    edge,
+                    records.len(),
+                    data,
+                    proof_title
+                ],
             )?;
             drop(db);
             publish_new(tmp, &file)?;
@@ -146,7 +165,20 @@ impl Batch {
         Self::open(dir, plan, true)
     }
 
-    pub(super) fn resume(dir: &Path, plan: &str, out: &Path) -> Result<(Option<u32>, Vec<Value>)> {
+    fn proof_title(&self) -> Result<Option<String>> {
+        // Older JPEG checkpoints can still be listed and discarded after an upgrade.
+        if self.format == 1 {
+            return Ok(None);
+        }
+        Ok(self.db.query_row(
+            "SELECT proof_title FROM batch WHERE plan=? AND
+             (proof_title IS NULL OR length(CAST(proof_title AS BLOB)) <= 480)",
+            [&self.plan],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub(super) fn resume(dir: &Path, plan: &str, out: &Path) -> Result<Saved> {
         let job =
             Self::open(dir, plan, false).context("This saved batch is no longer available")?;
         let (output, edge, data): (String, Option<u32>, Vec<u8>) = job.db.query_row(
@@ -162,7 +194,11 @@ impl Batch {
             edge.is_none_or(|v| (320..=16384).contains(&v)),
             "Invalid saved JPEG size"
         );
-        Ok((edge, serde_json::from_slice(&data)?))
+        Ok(Saved {
+            edge,
+            proof_title: job.proof_title()?,
+            selection: serde_json::from_slice(&data)?,
+        })
     }
 
     fn summary(&self) -> Result<Value> {
@@ -171,10 +207,11 @@ impl Batch {
             [&self.plan],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
-        let cached = self.count()?;
-        Ok(
-            json!({"plan":self.plan,"output":output,"edge":edge,"count":count,"cached":cached,"bytes":self.file.metadata()?.len()}),
-        )
+        Ok(json!({
+            "plan": self.plan, "output": output, "edge": edge, "count": count,
+            "proof_title": self.proof_title()?, "cached": self.count()?,
+            "bytes": self.file.metadata()?.len()
+        }))
     }
 
     fn count(&self) -> Result<usize> {

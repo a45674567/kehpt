@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Resume a proof gallery](docs/LIGHTROOM.md#resume-a-proof-gallery) from **Deliver → Proof → Saved batches**. Check the client title and photo order before finishing. The client’s saved list now keeps their selection order after a page reload.
+
 - [Resume interrupted JPEG batches](docs/LIGHTROOM.md#resume-a-jpeg-batch) after restarting Kehpt. Turn on **Allow resume** in **Deliver → Batch** to keep completed JPEGs locally, then check the saved versions and finish the export in their original order.
 
 - [Reopen a saved Studio merge](docs/studio.md#reopen-a-saved-merge). Restore HDR, fusion, focus stack and panorama settings, match renamed originals by content and save a new TIFF.

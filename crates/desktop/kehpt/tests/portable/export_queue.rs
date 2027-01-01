@@ -7,7 +7,7 @@ fn selection(d: &Path) -> Value {
     fs::create_dir(&photos).unwrap();
     for i in 0..5u8 {
         image::RgbImage::from_pixel(472, 352, image::Rgb([40 * i, 60, 120]))
-            .save(photos.join(format!("{i}.jpg")))
+            .save(photos.join(format!("private-original-{i}.jpg")))
             .unwrap();
     }
     let rows = invoke(d, &["open", "photos"], None, true)["photos"].clone();
@@ -16,16 +16,13 @@ fn selection(d: &Path) -> Value {
 fn queue(d: &Path) -> Value {
     invoke(d, &["export-queue", "photos"], None, true)["jobs"].clone()
 }
-fn pause(d: &Path, selected: &Value) -> Value {
-    let args = [
-        "deliver",
-        "photos",
-        "Selects",
-        "--resumable",
-        "--selection",
-        "--edge",
-        "320",
-    ];
+fn pause(d: &Path, selected: &Value, proof: Option<&str>) -> Value {
+    let mut args = vec!["deliver", "photos", "Selects", "--resumable", "--selection"];
+    if let Some(title) = proof {
+        args.extend(["--proof", title]);
+    } else {
+        args.extend(["--edge", "320"]);
+    }
     let check = invoke(d, &args, Some(selected), true);
     assert_eq!(check["cached"], 0);
     assert_eq!(queue(d), json!([]));
@@ -64,10 +61,22 @@ fn pause(d: &Path, selected: &Value) -> Value {
     let saved = queue(d);
     assert_eq!(saved.as_array().unwrap().len(), 1);
     assert_eq!(saved[0]["plan"], check["plan"]);
-    assert_eq!(saved[0]["edge"], 320);
+    assert_eq!(saved[0]["edge"], if proof.is_some() { 2048 } else { 320 });
+    assert_eq!(saved[0]["proof_title"], json!(proof));
     assert_eq!(saved[0]["count"], 4);
     assert!(saved[0]["cached"].as_u64().unwrap() >= 1);
     saved[0].clone()
+}
+
+fn checkpoint_file(d: &Path, id: &str) -> std::path::PathBuf {
+    d.join(".kehpt/export-queue")
+        .read_dir()
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join(format!("{id}.sqlite"))
 }
 
 #[test]
@@ -75,17 +84,9 @@ fn paused_batch_resumes_in_order_checks_each_jpeg_and_leaves_no_private_files() 
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     let chosen = selection(d);
-    let saved = pause(d, &chosen);
+    let saved = pause(d, &chosen, None);
     let id = saved["plan"].as_str().unwrap();
-    let cache = d
-        .join(".kehpt/export-queue")
-        .read_dir()
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path()
-        .join(format!("{id}.sqlite"));
+    let cache = checkpoint_file(d, id);
     // A damaged JPEG must be regenerated. Add a second corrupt row even if
     // the stop was acknowledged immediately after the first JPEG.
     let db = Connection::open(&cache).unwrap();
@@ -130,7 +131,7 @@ fn paused_batch_rejects_stale_edits_changed_output_or_settings_and_can_be_discar
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     let chosen = selection(d);
-    let saved = pause(d, &chosen);
+    let saved = pause(d, &chosen, None);
     let id = saved["plan"].as_str().unwrap();
     invoke(
         d,
@@ -153,12 +154,18 @@ fn paused_batch_rejects_stale_edits_changed_output_or_settings_and_can_be_discar
             "photos",
             "Selects",
             "--resumable",
-            "--proof",
-            "Clients",
+            "--favourites",
+            "client.json",
         ],
         None,
         false,
     );
+    // A pre-gallery queue has no title column. It remains readable for discard.
+    let old = Connection::open(checkpoint_file(d, id)).unwrap();
+    old.execute_batch("ALTER TABLE batch DROP COLUMN proof_title; UPDATE batch SET format=1;")
+        .unwrap();
+    drop(old);
+    assert_eq!(queue(d)[0]["proof_title"], Value::Null);
     let mut row = chosen[0].clone();
     row["settings"] = json!({"exposure":1.25});
     invoke(d, &["save", "photos"], Some(&row), true);
@@ -187,5 +194,86 @@ fn paused_batch_rejects_stale_edits_changed_output_or_settings_and_can_be_discar
             .unwrap()
             .len(),
         5
+    );
+}
+
+#[test]
+fn paused_proof_issues_one_private_receipt_and_maps_favourites_in_saved_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let chosen = selection(d);
+    let title = "Lou & Sam <script>no()</script>";
+    let saved = pause(d, &chosen, Some(title));
+    let receipts = d.join("photos/.kehpt/proofs");
+    assert!(!receipts.exists());
+    let id = saved["plan"].as_str().unwrap();
+    let args = ["deliver", "photos", "Selects", "--resume", id];
+    let cache = checkpoint_file(d, id);
+    let change_title = |value: &str| {
+        Connection::open(&cache)
+            .unwrap()
+            .execute("UPDATE batch SET proof_title=?", [value])
+            .unwrap();
+    };
+    change_title("Wrong client");
+    write_batch(d, &args, None, &saved, false);
+    assert!(!d.join("Selects").exists());
+    assert!(!receipts.exists());
+    change_title(title);
+    let plan = invoke(d, &args, None, true);
+    assert_eq!(plan["proof_title"], title);
+    assert!(plan["gallery"].is_null());
+    assert!(!receipts.exists());
+    let result = write_batch(d, &args, None, &plan, true);
+    assert_eq!(result["reused"], saved["cached"]);
+    assert_eq!(result["edge"], 2048);
+    assert_eq!(result["cleanup_pending"], false);
+    assert_eq!(queue(d), json!([]));
+    assert_eq!(receipts.read_dir().unwrap().count(), 1);
+    let gallery = result["gallery"].as_str().unwrap();
+    assert!(receipts.join(format!("{gallery}.json")).is_file());
+    assert_eq!(d.join("Selects").read_dir().unwrap().count(), 6);
+    let page = fs::read_to_string(d.join("Selects/index.html")).unwrap();
+    let manifest = fs::read_to_string(d.join("Selects/manifest.json")).unwrap();
+    let metadata: Value = serde_json::from_str(&manifest).unwrap();
+    assert_eq!(metadata["title"], title);
+    assert_eq!(metadata["gallery_id"], gallery);
+    assert!(page.contains(gallery));
+    assert!(!page.contains("<script>no()</script>"));
+    for content in [&page, &manifest] {
+        for private in [
+            id,
+            "saved_versions",
+            "proof_title",
+            "revision",
+            "recipe",
+            ".kehpt/",
+            "private-original-",
+        ] {
+            assert!(
+                !content.contains(private),
+                "Found {private} in client files"
+            );
+        }
+    }
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery,
+        "favourites":["photo-000004.jpg","photo-000001.jpg"]})
+        .to_string(),
+    )
+    .unwrap();
+    let back = ["deliver", "photos", "Client", "--favourites", "client.json"];
+    let check = invoke(d, &back, None, true);
+    assert_eq!(check["changed"], json!([]));
+    for (i, original) in [3, 0].into_iter().enumerate() {
+        for field in ["path", "id", "revision"] {
+            assert_eq!(check["returned"][i][field], chosen[original][field]);
+        }
+    }
+    write_batch(d, &back, None, &check, true);
+    assert_eq!(
+        fs::read(d.join("Client/photo-000001.jpg")).unwrap(),
+        fs::read(d.join("Selects/photo-000004.jpg")).unwrap()
     );
 }

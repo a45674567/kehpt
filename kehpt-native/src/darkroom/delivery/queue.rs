@@ -32,8 +32,14 @@ fn job_label(ui: &mut Ui, job: &Value) {
         None => "Full size".into(),
     };
     let path = string(job, "output");
-    ui.strong(theme::short(theme::basename(path), 22))
-        .on_hover_text(path);
+    if let Some(title) = job["proof_title"].as_str() {
+        ui.weak("Proof gallery");
+        ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
+    } else {
+        ui.weak("JPEG batch");
+        ui.strong(theme::short(theme::basename(path), 22))
+            .on_hover_text(path);
+    }
     ui.label(format!(
         "{} of {} saved  ·  {size}",
         job["cached"], job["count"]
@@ -65,6 +71,7 @@ impl Room {
             return false;
         };
         section(ui, "Saved batches");
+        ui.weak("JPEG batches and proof galleries on this computer");
         if theme::action(ui, "Back to new batch", ready, false) {
             d.queue.jobs = None;
             d.queue.selected = None;
@@ -94,17 +101,15 @@ impl Room {
                 }
                 ui.label("Kehpt rechecks each saved JPEG and renders it again if needed.");
             }
+            let label = if !checked {
+                "Check batch"
+            } else if d.plan["proof_title"].is_string() {
+                "Resume gallery"
+            } else {
+                "Resume export"
+            };
             ui.horizontal_wrapped(|ui| {
-                if theme::action(
-                    ui,
-                    if checked {
-                        "Resume export"
-                    } else {
-                        "Check batch"
-                    },
-                    ready,
-                    true,
-                ) {
+                if theme::action(ui, label, ready, true) {
                     self.start_batch(ui.ctx(), checked, None);
                 }
                 if theme::action(ui, "All batches", ready, false) {
@@ -192,7 +197,7 @@ mod tests {
             d.mode = mode;
             assert_eq!(
                 d.args("root", false).contains(&"--resumable".into()),
-                mode == Mode::Jpegs
+                mode != Mode::Returns
             );
         }
         d.queue.selected = Some(json!({"plan":"p","output":"saved"}));
@@ -203,7 +208,16 @@ mod tests {
             d.args("root", false),
             ["deliver", "root", "saved", "--resume", "p"]
         );
-        d.checked(d.generation, json!({"plan":"p","cached":2}));
+        d.checked(d.generation, json!({"plan":"different"}));
+        assert!(d.plan.is_null());
+        d.checked(
+            d.generation,
+            json!({"plan":"p","cached":2,"output":"saved","proof_title":"Portraits"}),
+        );
+        assert_eq!(
+            d.queue.selected.as_ref().unwrap()["proof_title"],
+            "Portraits"
+        );
         assert_eq!(
             d.args("root", true),
             ["deliver", "root", "saved", "--resume", "p", "--write", "--expect", "p"]
@@ -224,12 +238,62 @@ mod tests {
     }
 
     #[test]
+    fn tab_reaches_saved_batches_without_hiding_the_delivery_panel() {
+        for modifiers in [egui::Modifiers::NONE, egui::Modifiers::SHIFT] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            let mut room = Room {
+                module: Module::Deliver,
+                right: true,
+                visible: vec![0],
+                photos: vec![json!({"path":"a.jpg"})],
+                ..Default::default()
+            };
+            room.delivery.mode = Mode::Proof;
+            room.receive_queue(json!({"jobs":[]}));
+            for press in [false, true, false] {
+                let mut input = egui::RawInput::default();
+                if press {
+                    input.modifiers = modifiers;
+                    input.events.push(egui::Event::Key {
+                        key: Key::Tab,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    });
+                }
+                let _ = ctx.run(input, |ctx| {
+                    room.shortcuts(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        room.saved_batches(ui, true);
+                    });
+                });
+                assert!(room.right && !room.hidden);
+            }
+            assert!(ctx.memory(|m| m.focused().is_some()));
+            assert!(room.delivery.queue.browsing());
+            assert!(room.job.is_none());
+        }
+    }
+
+    #[test]
     fn saved_batches_fit_narrow_inspectors_and_only_draw_visible_versions() {
         let path = "Long name/".repeat(24);
-        let job = json!({"plan":"p","output":format!("{path}Selects"),"count":1000,"cached":230,"edge":1600,"bytes":512000});
+        let mut job = json!({"plan":"p","output":format!("{path}Selects"),"count":1000,"cached":230,"edge":1600,"bytes":512000});
         let mut room = Room::default();
-        room.delivery.mode = Mode::Jpegs;
-        for (width, light) in [(208., true), (364., false)] {
+        for (width, light, mode) in [
+            (208., true, Mode::Jpegs),
+            (364., false, Mode::Jpegs),
+            (208., false, Mode::Proof),
+            (364., true, Mode::Proof),
+        ] {
+            room.delivery.mode = mode;
+            job["proof_title"] = if mode == Mode::Proof {
+                json!("A".repeat(120))
+            } else {
+                Value::Null
+            };
             let ctx = Context::default();
             theme::install(&ctx);
             if light {
@@ -246,10 +310,9 @@ mod tests {
                     let rows: Vec<_> = (0..1000)
                         .map(|i| json!({"path":format!("{path}{i}.jpg"),"name":"Bright"}))
                         .collect();
-                    room.delivery.checked(
-                        room.delivery.generation,
-                        json!({"saved_versions":rows,"plan":"p","cached":230}),
-                    );
+                    let mut checked = job.clone();
+                    checked["saved_versions"] = Value::Array(rows);
+                    room.delivery.checked(room.delivery.generation, checked);
                 }
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(

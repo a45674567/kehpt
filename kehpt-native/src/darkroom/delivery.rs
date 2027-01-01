@@ -10,6 +10,12 @@ enum Mode {
     Returns,
 }
 
+impl Mode {
+    fn supports_resume(self) -> bool {
+        matches!(self, Self::Jpegs | Self::Proof)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Delivery {
     mode: Mode,
@@ -39,7 +45,15 @@ impl Delivery {
     pub(super) fn checked(&mut self, generation: u64, plan: Value) {
         if generation == self.generation {
             if let Some(job) = &mut self.queue.selected {
-                job["cached"] = plan["cached"].clone();
+                // The shared queue can hold a gallery and a plain JPEG batch
+                // with the same destination. Show only the verified settings.
+                if plan["plan"] != job["plan"] {
+                    self.plan = Value::Null;
+                    return;
+                }
+                for field in ["cached", "count", "edge", "proof_title", "output"] {
+                    job[field] = plan[field].clone();
+                }
             }
             self.plan = plan;
         }
@@ -113,7 +127,7 @@ impl Delivery {
                     a.extend(["--proof".into(), self.title.trim().into()]);
                 }
             }
-            if self.mode == Mode::Jpegs && self.queue.enabled {
+            if self.mode.supports_resume() && self.queue.enabled {
                 a.push("--resumable".into());
             }
             if self.edge != 0 {
@@ -209,7 +223,7 @@ impl Delivery {
                 }
             });
         }
-        if self.mode == Mode::Jpegs {
+        if self.mode.supports_resume() {
             changed |= self.queue.option(ui);
         }
         if changed {
@@ -361,7 +375,8 @@ impl Room {
             if d.finished["cleanup_pending"] == true {
                 ui.label("Delivery complete. Discard the extra local copy under Saved batches.");
             }
-            if proof {
+            if let Some(title) = d.finished["proof_title"].as_str() {
+                ui.strong(title);
                 ui.label("Share the gallery folder. Your client can open index.html, select favourites and choose Save List.");
             }
             if ui.button("New delivery").clicked() {
@@ -371,7 +386,7 @@ impl Room {
             }
             return;
         }
-        if d.mode == Mode::Jpegs && self.saved_batches(ui, ready) {
+        if d.mode.supports_resume() && self.saved_batches(ui, ready) {
             return;
         }
         let valid = if returns {
@@ -437,7 +452,11 @@ impl Room {
                 }
             } else if val(&d.plan, "cached") > 0 {
                 ui.label(format!("{} saved JPEGs to verify", d.plan["cached"]));
-                label = format!("Resume {count} JPEGs");
+                label = if proof {
+                    format!("Resume {count} proofs")
+                } else {
+                    format!("Resume {count} JPEGs")
+                };
             } else if proof {
                 label = format!("Create {count} proofs");
             } else {

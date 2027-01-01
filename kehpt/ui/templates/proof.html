@@ -208,7 +208,11 @@ const filter = document.querySelector('#filter');
 let selected = new Set(), only = false, current;
 try {
   const stored = JSON.parse(localStorage.getItem(key) || '[]');
-  selected = new Set(items.map(i=>i.dataset.file).filter(f=>stored.includes(f)));
+  if (Array.isArray(stored)) {
+    // Keep the client's selection order when restoring this gallery.
+    const available = new Set(items.map(item => item.dataset.file));
+    selected = new Set(stored.filter(file => available.has(file)));
+  }
 } catch {}
 function draw(){
   if(!selected.size) only = false;

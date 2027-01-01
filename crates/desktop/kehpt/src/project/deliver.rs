@@ -33,7 +33,7 @@ pub(super) struct Options {
     #[arg(long,value_parser=clap::value_parser!(u32).range(320..=16384))]
     edge: Option<u32>,
     /// Keep local JPEG checkpoints until the batch is published or discarded.
-    #[arg(long, conflicts_with_all=["proof","favourites"])]
+    #[arg(long, conflicts_with = "favourites")]
     resumable: bool,
     /// Recheck a saved batch and reuse its verified JPEGs. See project export-queue.
     #[arg(long, conflicts_with_all=["selection","proof","favourites","edge","all","min_stars","resumable"])]
@@ -184,24 +184,20 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         .parent()
         .filter(|p| p.is_dir())
         .context("Choose an existing parent folder")?;
-    if let Some(title) = &opt.proof {
-        ensure!(
-            !title.trim().is_empty() && title.chars().count() <= 120,
-            "Enter a gallery title of 1–120 characters"
-        );
-    }
     let resumable = opt.resumable || opt.resume.is_some();
     if resumable {
         queue::check_destination(&out)?;
     }
-    let mut edge = opt.edge.or(opt.proof.as_ref().map(|_| 2048));
+    let mut proof = opt.proof;
+    let mut edge = opt.edge.or(proof.as_ref().map(|_| 2048));
     let stop = transfer::stop_token();
     checkpoint(&stop)?;
     let _guard = if opt.write { Some(lock(&dir)?) } else { None };
     let mut selected = if let Some(plan) = opt.resume.as_deref() {
-        let (size, selection) = queue::Batch::resume(&dir, plan, &out)?;
-        edge = size;
-        Some(selection)
+        let saved = queue::Batch::resume(&dir, plan, &out)?;
+        edge = saved.edge;
+        proof = saved.proof_title;
+        Some(saved.selection)
     } else if opt.selection {
         Some(serde_json::from_reader::<_, Vec<Value>>(
             std::io::stdin().take(64 << 20),
@@ -209,6 +205,13 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     } else {
         None
     };
+    if let Some(title) = &proof {
+        ensure!(
+            !title.trim().is_empty() && title.chars().count() <= 120,
+            "Enter a gallery title of 1–120 characters"
+        );
+        ensure!(edge.is_some(), "Missing proof size");
+    }
     let gallery = if let Some(file) = &opt.favourites {
         let (id, rows) = returns(&dir, file)?;
         selected = Some(rows);
@@ -326,7 +329,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     ensure!(chosen.is_empty(), "Select only changed client favourites");
     let review_id = hash(&serde_json::to_vec(&(
-        &dir, &out, &gallery, &opt.proof, edge, &records, &moved,
+        &dir, &out, &gallery, &proof, edge, &records, &moved,
     ))?);
     if let Some(choices) = choices {
         ensure!(
@@ -338,11 +341,16 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     if resumable {
         transfer::progress("Checking saved batch", 0, count, 0);
         plan = queue::identity(&plan, &records)?;
-        ensure!(opt.resume.as_ref().is_none_or(|saved| *saved==plan),
-            "The originals, edits or renderer changed. Start a new batch to use the current versions.");
+        ensure!(
+            opt.resume.as_ref().is_none_or(|saved| *saved == plan),
+            "The originals, edits, delivery settings or renderer changed. Start a new batch."
+        );
         checkpoint(&stop)?;
     }
     let mut report = json!({"plan":plan,"output":out,"count":count,"changed":review,"gallery":gallery,"edge":edge,"written":false});
+    if let Some(title) = &proof {
+        report["proof_title"] = json!(title);
+    }
     if gallery.is_some() {
         report["moved"] = Value::Array(moved);
         report["review"] = json!(review_id);
@@ -372,7 +380,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         "The reviewed delivery changed. Check it again."
     );
     let cache = resumable
-        .then(|| queue::Batch::begin(&dir, &plan, &out, edge, &records))
+        .then(|| queue::Batch::begin(&dir, &plan, &out, edge, proof.as_deref(), &records))
         .transpose()?;
     let mut reused = 0usize;
     let stage = tempfile::Builder::new()
@@ -424,7 +432,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     checkpoint(&stop)?;
     let mut manifest = json!({"completed":true,"entries":entries});
     let mut private = None;
-    if let Some(title) = opt.proof {
+    // Each attempt issues a fresh gallery only after every JPEG is verified.
+    // The queue never stores a client identifier or a proof receipt.
+    if let Some(title) = proof {
         let id = uuid::Uuid::new_v4().simple().to_string();
         let page = edit::proof_page(&title, &manifest["entries"], &id, None)?;
         atomic(&stage.path().join("index.html"), page.as_bytes(), false)?;

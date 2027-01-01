@@ -105,7 +105,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Crop this version, apply, cancel | R, Enter, Esc |
 | Copy settings, review pasted settings in Develop | Shift+C, Shift+V |
 | Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
-| Hide side panels, lights out, fullscreen | Tab, L, F |
+| Hide side panels, lights out, fullscreen | Tab outside Deliver, L, F |
+| Move between controls with Deliver open | Tab, Shift+Tab |
 
 Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and star filter.
 
@@ -406,11 +407,17 @@ Choose **Deliver** in the same window. **Single** saves the active version. For 
 
 To free space without finishing, choose **Discard… → Discard batch**. This removes only the local batch. Originals, edits and delivered folders stay in place. A forced quit can also leave a temporary `.kehpt-delivery-*` folder beside the destination. Resume always starts in a fresh temporary folder.
 
-This option applies to JPEG batches. Single photos, proofs and client returns use their usual export workflow.
+### Resume a proof gallery
+
+Choose **Deliver → Proof**, enter the title your client should see and turn on **Allow resume**. The [same local storage requirements](#resume-a-jpeg-batch) apply. Single photos and returned favourites still use their usual export workflow.
+
+After a stop, open **Saved batches…** from either **Batch** or **Proof**. Choose **Check batch** next to the gallery. Check its title, destination, photo order and size before choosing **Resume gallery**. To change the title or selection, start a new gallery.
+
+Share only the completed gallery folder. Keep the project's private `.kehpt/proofs` folder so Kehpt can match returned favourites to the correct versions. Your client sees the title and numbered photos. The original filenames, version names and editing instructions stay in the project.
 
 #### From the command line
 
-Check with `kehpt project deliver PROJECT OUTPUT --all --resumable --edge 1600`. Review the result, then repeat the command with `--write --expect PLAN`, replacing `PLAN` with the returned plan identifier.
+To check a JPEG batch, run `kehpt project deliver PROJECT OUTPUT --all --resumable --edge 1600`. To check a gallery, run `kehpt project deliver PROJECT OUTPUT --all --resumable --proof "Client proofs"`. Review the result, then repeat the command with `--write --expect PLAN`, replacing `PLAN` with the returned plan identifier.
 
 After an interruption, run `kehpt project export-queue PROJECT`. Check the saved selection with `kehpt project deliver PROJECT OUTPUT --resume PLAN` and repeat that command with `--write --expect PLAN` to finish. To discard a batch, use `kehpt project export-queue PROJECT --discard PLAN`.
 
