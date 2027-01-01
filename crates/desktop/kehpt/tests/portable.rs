@@ -1,4 +1,6 @@
 //! Portable projects must work without an Adobe installation, a cull, or a database.
+#[path = "portable/proof_moves.rs"]
+mod proof_moves;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{

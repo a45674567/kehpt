@@ -20,6 +20,7 @@ pub(super) struct Delivery {
     pub(super) plan: Value,
     pub(super) review: Option<proof_review::Review>,
     generation: u64,
+    checked_locations: Option<String>,
     pub(super) finished: Value,
 }
 
@@ -28,12 +29,64 @@ impl Delivery {
         self.generation = self.generation.wrapping_add(1);
         self.plan = Value::Null;
         self.review = None;
+        self.checked_locations = None;
     }
     pub(super) fn checked(&mut self, generation: u64, plan: Value) {
         if generation == self.generation {
             self.plan = plan;
         }
     }
+    fn locations_checked(&self) -> bool {
+        self.plan["moved"].as_array().is_none_or(Vec::is_empty)
+            || self
+                .checked_locations
+                .as_deref()
+                .is_some_and(|id| self.plan["review"] == id)
+    }
+
+    fn locations(&mut self, ui: &mut Ui) {
+        let Some(moved) = self.plan["moved"].as_array().filter(|m| !m.is_empty()) else {
+            return;
+        };
+        ui.separator();
+        let title = if moved.len() == 1 {
+            "1 photo moved".to_owned()
+        } else {
+            format!("{} photos moved", moved.len())
+        };
+        ui.strong(title);
+        ui.label("Original contents verified. Check the new paths before exporting.");
+        egui::ScrollArea::vertical()
+            .id_salt("moved_favourites")
+            .max_height(156.)
+            .show_rows(ui, 46., moved.len(), |ui, range| {
+                for i in range {
+                    let entry = &moved[i];
+                    ui.allocate_ui(egui::vec2(ui.available_width(), 46.), |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.;
+                        for (label, key) in [("From", "from"), ("To", "to")] {
+                            let path = string(entry, key);
+                            let line = format!("{label}  ·  {path}");
+                            let text = if key == "to" {
+                                RichText::new(line).strong()
+                            } else {
+                                RichText::new(line)
+                            };
+                            ui.add(egui::Label::new(text).truncate())
+                                .on_hover_text(path);
+                        }
+                    });
+                }
+            });
+        let mut checked = self.locations_checked();
+        if ui
+            .checkbox(&mut checked, "I checked the new paths")
+            .changed()
+        {
+            self.checked_locations = checked.then(|| string(&self.plan, "review").to_owned());
+        }
+    }
+
     fn args(&self, root: &str, write: bool) -> Vec<String> {
         let mut a = vec!["deliver".into(), root.into(), self.output.clone()];
         if self.mode == Mode::Returns {
@@ -182,12 +235,17 @@ impl Room {
         self.query.clear();
         self.min_star = 0;
         let approved = self.delivery.plan.take();
+        let locations = self.delivery.checked_locations.take();
         self.filter();
         self.delivery.plan = approved;
+        self.delivery.checked_locations = locations;
         self.view = View::Grid;
         self.before = false;
     }
     pub(super) fn start_batch(&mut self, ctx: &Context, write: bool, choices: Option<Vec<usize>>) {
+        if write && !self.delivery.locations_checked() {
+            return;
+        }
         let mut args = self.delivery.args(&self.root, write);
         let data = if self.delivery.mode == Mode::Returns {
             let selected = choices.unwrap_or_else(|| proof_review::approved(&self.delivery.plan));
@@ -314,6 +372,7 @@ impl Room {
         }
         let mut label = "Check delivery".to_string();
         if checked {
+            d.locations(ui);
             let count = val(&d.plan, "count");
             let changed = d.plan["changed"].as_array().map_or(0, Vec::len);
             ui.separator();
@@ -342,7 +401,7 @@ impl Room {
         if theme::action(
             ui,
             &label,
-            ready && valid && !d.output.trim().is_empty(),
+            ready && valid && !d.output.trim().is_empty() && d.locations_checked(),
             true,
         ) {
             self.start_batch(ui.ctx(), checked, None);
@@ -371,6 +430,64 @@ mod tests {
         room.show_returned();
         assert!(room.delivery.plan.is_null());
         assert!(!room.fault.is_empty());
+    }
+    #[test]
+    fn path_confirmation_is_bound_to_the_verified_return_list() {
+        let mut room = Room::default();
+        let checked =
+            json!({"plan":"one","review":"paths-1","moved":[{"from":"a.jpg","to":"b.jpg"}]});
+        room.delivery.checked(0, checked.clone());
+        assert!(!room.delivery.locations_checked());
+        room.start_batch(&Context::default(), true, None);
+        assert!(room.job.is_none());
+        room.delivery.checked_locations = Some("paths-1".to_string());
+        assert!(room.delivery.locations_checked());
+        // A different choice of settings for these same files is safe.
+        room.delivery.plan["plan"] = json!("two");
+        assert!(room.delivery.locations_checked());
+        room.delivery.plan["review"] = json!("paths-2");
+        assert!(!room.delivery.locations_checked());
+        room.delivery.invalidate();
+        room.delivery.checked(1, checked);
+        assert!(!room.delivery.locations_checked());
+        room.delivery.checked(1, json!({"moved":[]}));
+        assert!(room.delivery.locations_checked());
+    }
+    #[test]
+    fn long_moved_paths_fit_compact_and_wide_inspectors() {
+        let long = "A very long folder name/".repeat(14);
+        let mut delivery = Delivery {
+            plan: json!({
+                "review":"paths", "moved":(0..1000).map(|i| json!({
+                    "from":format!("{long}Photo-{i}.jpg"), "to":format!("Portraits/{long}{i}.jpg")
+                })).collect::<Vec<_>>()
+            }),
+            ..Default::default()
+        };
+        for (width, light) in [(208., true), (364., false)] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            theme::appearance(&ctx, light);
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 480.),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let available = ui.available_width();
+                    delivery.locations(ui);
+                    assert!(ui.min_rect().width() <= available + 1.);
+                });
+            });
+            assert!(!output.shapes.is_empty() && output.shapes.len() < 200);
+            assert!(!delivery.locations_checked());
+        }
     }
     #[test]
     fn only_visible_non_rejected_versions_enter_a_batch() {

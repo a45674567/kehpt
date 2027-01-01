@@ -1,5 +1,6 @@
 //! Portable delivery reads saved versions. Only a gallery-local identifier and
 //! numbered filenames cross the boundary between a client and the project.
+mod relocate;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,20 +54,43 @@ fn returns(dir: &Path, file: &Path) -> Result<(String, Vec<Value>)> {
         private["format"] == "kehpt.proof/1" && private["gallery_id"] == id,
         "Invalid project proof record"
     );
+    let issued = private["issued"]
+        .as_object()
+        .context("Missing proof records")?;
+    // Multiple versions of one photo share a path. Identical originals
+    // issued under different paths cannot be distinguished after a move.
+    let mut paths = BTreeMap::new();
+    let mut ambiguous = BTreeSet::new();
+    for entry in issued.values() {
+        let (source, path) = (text(&entry["source"]), text(&entry["path"]));
+        if paths
+            .insert(source, path)
+            .is_some_and(|previous| previous != path)
+        {
+            ambiguous.insert(source);
+        }
+    }
+    let mut seen = BTreeSet::new();
     let mut chosen = Vec::new();
     for file in client["favourites"]
         .as_array()
         .context("Expected a saved favourites list")?
     {
         let name = file.as_str().context("Invalid favourite")?;
-        let entry = private["issued"]
+        ensure!(seen.insert(name), "Duplicate favourite");
+        let entry = issued
             .get(name)
             .context("Unknown photo in favourites list")?;
         ensure!(
-            entry["source"].is_string() && entry["recipe"].is_string(),
+            entry["source"].is_string()
+                && entry["recipe"].is_string()
+                && entry["path"].is_string()
+                && entry["id"].is_string(),
             "Damaged project proof record"
         );
-        chosen.push(entry.clone());
+        let mut record = entry.clone();
+        record["duplicate_source"] = json!(ambiguous.contains(text(&entry["source"])));
+        chosen.push(record);
     }
     Ok((id.to_string(), chosen))
 }
@@ -191,6 +215,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let folder = open(&dir)?;
     let photos = folder["photos"].as_array().context("Missing photo list")?;
     let by_key: BTreeMap<_, _> = photos.iter().map(|r| (key(r), r)).collect();
+    let moved = if let (Some(_), Some(rows)) = (&gallery, &mut selected) {
+        relocate::resolve(&dir, rows, &by_key, &stop)?
+    } else {
+        Vec::new()
+    };
     let pairs = if let Some(ref rows) = selected {
         let mut seen = BTreeSet::new();
         rows.iter()
@@ -283,7 +312,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     ensure!(chosen.is_empty(), "Select only changed client favourites");
     let review_id = hash(&serde_json::to_vec(&(
-        &dir, &out, &gallery, &opt.proof, edge, &records,
+        &dir, &out, &gallery, &opt.proof, edge, &records, &moved,
     ))?);
     if let Some(choices) = choices {
         ensure!(
@@ -294,6 +323,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let plan = hash(&serde_json::to_vec(&(&review_id, &proofed))?);
     let mut report = json!({"plan":plan,"output":out,"count":count,"changed":review,"gallery":gallery,"edge":edge,"written":false});
     if gallery.is_some() {
+        report["moved"] = Value::Array(moved);
         report["review"] = json!(review_id);
         report["proofed"] = json!(proofed.len());
     }

@@ -250,6 +250,14 @@ Choose **Deliver** in the same window. **Single** saves the active version. For 
 4. In **Returns**, load the client's list and choose a new destination. Check the delivery. **Show client favourites** lets you inspect the exact versions in the grid without changing any ratings. This selection is available for the current session.
 5. If any favourites changed, choose **Compare changed edits…** to [compare the two edits](#compare-changed-favourites). You can also export all current edits directly. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after further edits. The final JPEGs follow the order of the returned list.
 
+### Return favourites after a rename
+
+If you move photos within a project, move their edit files with them or [reconnect the edits](#reconnect-edits-after-a-rename) first. Keep the project’s private `.kehpt/proofs` folder with the originals. The client can still use the gallery you sent.
+
+In **Deliver → Returns**, check the list as usual. For missing paths, Kehpt reads the contents of possible matches by file size and checks each original and version against the private gallery record. Review **From** and **To** for each move. Hover over a shortened path to read it in full. Select **I checked the new paths** before exporting. A second move requires a fresh check.
+
+If the previous location is occupied, the old edit file is stranded, the extension changed or identical originals make the move ambiguous, restore the original layout or resolve the conflict first. A moved photo without a saved edit file must still have the same version as when proofed. Original files, client lists and private gallery records stay unchanged. For scripts, inspect each `from` and `to` in the check's `moved` array before using its plan.
+
 ### Compare changed favourites
 
 Use the left and right arrows to move through changed favourites. Choose **Proofed edit** or **Current edit** for each one. Both previews render from the original. **All verified proofs** switches every available match to its earlier settings. An unavailable proof keeps the current edit and shows a warning. **All current** clears those choices.
