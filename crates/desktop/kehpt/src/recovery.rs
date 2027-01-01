@@ -106,7 +106,44 @@ impl Original {
     }
 }
 
-pub fn project(dir: &Path, relink: bool, dry: bool) -> Result<Value> {
+// Include only the links being reviewed. Changing an unrelated rating or
+// copying a file again with a different timestamp needn't invalidate a move.
+fn verify_plan(
+    rows: Vec<Value>,
+    scope: impl serde::Serialize,
+    expected: Option<&str>,
+    mut read: impl FnMut(&Value) -> Result<Original>,
+) -> Result<(Vec<Original>, String)> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(serde_json::to_vec(&scope)?);
+    let mut plan = Vec::with_capacity(rows.len());
+    let stop = transfer::stop_token();
+    let mut bytes = 0u64;
+    let total = rows.len();
+    transfer::progress("Verifying originals", 0, total, 0);
+    for row in rows {
+        if stop() {
+            return Err(transfer::stopped("Verification stopped. No links changed."));
+        }
+        let file = read(&row)?;
+        hash.update(serde_json::to_vec(&(file.id, &file.path, &file.hash))?);
+        bytes = bytes.saturating_add(file.stamp.0);
+        plan.push(file);
+        transfer::progress("Verifying originals", plan.len(), total, bytes);
+    }
+    if stop() {
+        return Err(transfer::stopped("Verification stopped. No links changed."));
+    }
+    let token = format!("{:x}", hash.finalize());
+    ensure!(
+        expected.is_none_or(|v| v == token),
+        "The locations or files changed since review. Check the new location again."
+    );
+    Ok((plan, token))
+}
+
+pub fn project(dir: &Path, relink: bool, dry: bool, expected: Option<&str>) -> Result<Value> {
     let dir = root(dir)?;
     let mut conn = existing(&dir, false, dry)?;
     let tx = begin(&mut conn, dry)?;
@@ -123,39 +160,46 @@ pub fn project(dir: &Path, relink: bool, dry: bool) -> Result<Value> {
     } else {
         &dir
     };
-    let mut plan = vec![];
     let mut new = 0;
-    for row in rows(&tx, "SELECT id,path,size_bytes FROM images ORDER BY id", [])? {
-        let path = Path::new(text(&row["path"]));
-        let rel = path.strip_prefix(previous).context(
-            "Photo outside the recorded shoot folder. Use relink after moving a verified project.",
-        )?;
-        let path = within(&dir, &dir.join(rel))?;
-        ensure!(
-            photo::photo(&path),
-            "Unsupported original at {}",
-            path.display()
-        );
-        let file = Original::read(int(&row["id"]), path, &row["size_bytes"])?;
-        let known = check(&tx, file.id, &file.path, &file.hash)?;
-        ensure!(
-            !relink || known,
-            "No previous checksum for {}. Verify at the original location before moving the shoot.",
-            file.path.display()
-        );
-        if !known {
-            new += 1;
-        }
-        plan.push(file);
-    }
+    let originals = rows(&tx, "SELECT id,path,size_bytes FROM images ORDER BY id", [])?;
+    let (plan, token) = verify_plan(
+        originals,
+        ("shoot", relink, previous, &dir),
+        expected,
+        |row| {
+            let path = Path::new(text(&row["path"]));
+            let rel = path.strip_prefix(previous).context(
+                "Photo outside the recorded shoot folder. Use relink after moving a verified project.",
+            )?;
+            let path = within(&dir, &dir.join(rel))?;
+            ensure!(
+                photo::photo(&path),
+                "Unsupported original at {}",
+                path.display()
+            );
+            let file = Original::read(int(&row["id"]), path, &row["size_bytes"])?;
+            let known = check(&tx, file.id, &file.path, &file.hash)?;
+            ensure!(
+                !relink || known,
+                "No previous checksum for {}. Verify at the original location before moving the shoot.",
+                file.path.display()
+            );
+            if !known {
+                new += 1;
+            }
+            Ok(file)
+        },
+    )?;
     ensure!(!plan.is_empty(), "Empty project");
     let mut snapshot = None;
     if !dry {
         if relink {
+            transfer::progress("Backing up project", 0, 0, 0);
             snapshot = Some(backup(&dir, false, &tx)?);
         }
-        for file in &plan {
+        for (i, file) in plan.iter().enumerate() {
             if relink {
+                transfer::progress("Rebuilding previews", i, plan.len(), 0);
                 let preview = photo::thumbnail(
                     &file.path,
                     &dir.join(".kehpt_previews"),
@@ -173,6 +217,7 @@ pub fn project(dir: &Path, relink: bool, dry: bool) -> Result<Value> {
             }
             set_meta(&tx, &key(file.id), &json!(file.hash))?;
         }
+        transfer::progress("Saving project", 0, 0, 0);
         set_meta(&tx, "directory", &json!(dir))?;
     }
     for file in &plan {
@@ -180,7 +225,7 @@ pub fn project(dir: &Path, relink: bool, dry: bool) -> Result<Value> {
     }
     tx.commit()?;
     Ok(
-        json!({"files":plan.len(),"new_checksums":new,"previous":previous,"directory":dir,"backup":snapshot,"relinked":relink&&!dry,"dry_run":dry}),
+        json!({"planToken":token,"files":plan.len(),"new_checksums":new,"previous":previous,"directory":dir,"backup":snapshot,"relinked":relink&&!dry,"dry_run":dry}),
     )
 }
 
@@ -190,6 +235,7 @@ pub fn drive(
     name: &str,
     folder: &Path,
     dry: bool,
+    expected: Option<&str>,
 ) -> Result<Value> {
     let dir = root(dir)?;
     let folder = root(folder)?;
@@ -209,33 +255,45 @@ pub fn drive(
             .exists([utf(&folder)?])?,
         "Folder already belongs to another drive"
     );
-    let mut plan = vec![];
-    for row in rows(
-        &tx,
-        "SELECT id,path,size,digest FROM assets WHERE drive=? AND present=1",
+    let offline: usize = tx.query_row(
+        "SELECT count(*) FROM assets WHERE drive=? AND present IS NOT 1",
         [drive],
-    )? {
-        let rel = Path::new(text(&row["path"]));
-        ensure!(rel.is_relative(), "Invalid asset path");
-        let hash = row["digest"]
-            .as_str()
-            .context("Deep scan the drive before changing its location")?;
-        let file = Original::read(
-            int(&row["id"]),
-            within(&folder, &folder.join(rel))?,
-            &row["size"],
-        )?;
-        ensure!(
-            file.hash == hash,
-            "Content mismatch at {}",
-            file.path.display()
-        );
-        plan.push(file);
-    }
+        |r| r.get(0),
+    )?;
+    let originals = rows(
+        &tx,
+        "SELECT id,path,size,digest FROM assets WHERE drive=? AND present=1 ORDER BY id",
+        [drive],
+    )?;
+    let (plan, token) = verify_plan(
+        originals,
+        ("drive", &dir, drive, name, &previous, &folder, offline),
+        expected,
+        |row| {
+            let rel = Path::new(text(&row["path"]));
+            ensure!(rel.is_relative(), "Invalid asset path");
+            let hash = row["digest"]
+                .as_str()
+                .context("Deep scan the drive before changing its location")?;
+            let file = Original::read(
+                int(&row["id"]),
+                within(&folder, &folder.join(rel))?,
+                &row["size"],
+            )?;
+            ensure!(
+                file.hash == hash,
+                "Content mismatch at {}",
+                file.path.display()
+            );
+            Ok(file)
+        },
+    )?;
     ensure!(!plan.is_empty(), "No indexed files to verify");
     let mut snapshot = None;
     if !dry {
+        transfer::progress("Backing up catalogue", 0, 0, 0);
         snapshot = Some(backup(&dir, true, &tx)?);
+        transfer::progress("Updating links", 0, 0, 0);
         for file in &plan {
             tx.execute(
                 "UPDATE assets SET mtime=? WHERE id=?",
@@ -252,6 +310,6 @@ pub fn drive(
     }
     tx.commit()?;
     Ok(
-        json!({"drive":name,"files":plan.len(),"previous":previous,"directory":folder,"backup":snapshot,"relinked":!dry,"dry_run":dry}),
+        json!({"planToken":token,"offline":offline,"drive":name,"files":plan.len(),"previous":previous,"directory":folder,"backup":snapshot,"relinked":!dry,"dry_run":dry}),
     )
 }

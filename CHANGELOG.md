@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review a moved shoot or Library drive](NATIVE.md#move-a-shoot-or-reconnect-a-drive) before reconnecting. Check progress, stop between files and see both locations. Kehpt asks for another check if the move changes after review.
+
 - [Search a small album](docs/studio.md#measure-exact-semantic-search) using its membership index. Kehpt can now find similar photos in that album without scanning the full library’s photo vectors.
 
 - [Undo and redo ratings, flags and colour labels](docs/LIGHTROOM.md#work-through-a-shoot) in Library and Cull. The shortcuts work after auto-advance and even when a filter has hidden the last photo.

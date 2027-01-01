@@ -158,6 +158,9 @@ enum Command {
         directory: PathBuf,
         #[arg(long)]
         dry_run: bool,
+        /// Require the same locations and verified files as a previous dry run.
+        #[arg(long, conflicts_with = "dry_run")]
+        expect: Option<String>,
     },
     /// Recover missing originals by unique checksum inside the current shoot.
     RelinkRenamed {
@@ -342,11 +345,11 @@ fn guided() -> Result<Value> {
         "4" => review(),
         action @ ("5"|"6") => {
             let moved=action=="6";
-            let result=recovery::project(&dir,moved,true)?;
+            let result=recovery::project(&dir,moved,true,None)?;
             writeln!(io::stdout(),"Checked {} files in {}.",result["files"],dir.display())?;
             let label=if moved {"Reconnect this shoot and save a database backup? [y/N]"}else{"Record original checksums for future moves? [y/N]"};
             if matches!(prompt(label)?.to_lowercase().as_str(),"y"|"yes"){
-                recovery::project(&dir,moved,false)
+                recovery::project(&dir,moved,false,result["planToken"].as_str())
             }else{Ok(result)}
         }
         _ => Ok(Value::Null),
@@ -403,13 +406,19 @@ fn run(command: Command) -> Result<Value> {
         Command::VerifyImport(args) => transfer::verify_import(&args),
         Command::CopyPicks(args) => transfer::picks(&args),
         Command::Cull { directory, options } => cull::run(&directory, &options),
-        Command::Verify { directory, dry_run } => recovery::project(&directory, false, dry_run),
+        Command::Verify { directory, dry_run } => {
+            recovery::project(&directory, false, dry_run, None)
+        }
         Command::RelinkRenamed {
             directory,
             dry_run,
             expect,
         } => recovery::renamed::reconnect(&directory, dry_run, expect.as_deref()),
-        Command::Relink { directory, dry_run } => recovery::project(&directory, true, dry_run),
+        Command::Relink {
+            directory,
+            dry_run,
+            expect,
+        } => recovery::project(&directory, true, dry_run, expect.as_deref()),
         Command::Previews { directory } => cull::previews(&root(&directory)?),
         Command::Overview { directory, source } => {
             cull::overview(&root(&directory)?, source, &mut std::io::stdout().lock())?;

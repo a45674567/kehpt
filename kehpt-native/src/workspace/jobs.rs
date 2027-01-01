@@ -30,6 +30,7 @@ fn style_summary(v: &serde_json::Value) -> Option<String> {
 }
 
 pub(super) struct ResultView {
+    move_review: Option<reconnect::Review>,
     text: String,
     data: serde_json::Value,
 }
@@ -57,7 +58,12 @@ fn run(
     }
     let v: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
     let text = summary(&v)?;
-    Ok(ResultView { text, data: v })
+    let move_review = reconnect::Review::from_check(args, &v)?;
+    Ok(ResultView {
+        text,
+        data: v,
+        move_review,
+    })
 }
 
 fn summary(v: &serde_json::Value) -> Result<String, String> {
@@ -261,6 +267,7 @@ impl Workspace {
     ) {
         let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         self.message.clear();
+        self.move_review = None;
         self.error = false;
         self.stopped = false;
         self.needs_review = false;
@@ -316,7 +323,7 @@ impl Workspace {
             self.stopped = result.is_err()
                 && matches!(
                     self.task.as_str(),
-                    "import" | "verify-import" | "library" | "film"
+                    "import" | "verify-import" | "library" | "film" | "verify" | "relink"
                 )
                 && self
                     .progress
@@ -338,6 +345,7 @@ impl Workspace {
             match result {
                 Ok(result) => {
                     self.message = result.text;
+                    self.move_review = result.move_review;
                     if self.task == "relink-renamed" && result.data["dry_run"] == true {
                         self.rename_plan = Some(result.data);
                     } else if self.task == "import"

@@ -320,7 +320,7 @@ A live read-only trial used the anonymous Internet Archive rclone backend and [B
 
 ## Recovery verification
 
-Repeat [the move procedure](../NATIVE.md#move-a-shoot-or-reconnect-a-drive) with a backed-up project and a deep-scanned catalogue. Compare IDs, ratings, corrections, saved edits, returned favourites, previews, albums, tags and transcripts. Replace one test file with a different file of equal size and timestamp. Confirm the check fails and stored paths are unchanged. Restore the original, reconnect, then try restoring the SQLite snapshot using a second disposable copy.
+Repeat [the move procedure](../NATIVE.md#move-a-shoot-or-reconnect-a-drive) with a backed-up project and a deep-scanned catalogue. Compare IDs, ratings, corrections, saved edits, returned favourites, previews, albums, tags and transcripts. Replace one test file with a different file of equal size and timestamp. Confirm the check fails and stored paths are unchanged. Restore the original. Stop a location check and verify no backup or updated links appear. Check again, compare the displayed paths and file counts, then change the destination and confirm Reconnect disappears. With a second disposable catalogue, rescan after removing one original and confirm the previous dry run’s `--expect` token fails before creating a backup. Repeat with a current check, reconnect and try restoring the SQLite snapshot on a separate copy.
 
 ## Operational limits and recovery
 

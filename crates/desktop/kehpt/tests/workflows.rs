@@ -667,7 +667,16 @@ fn project_move_preserves_edits_decisions_proofs_and_restorable_database() {
     fs::write(&file, vec![1; bytes.len()]).unwrap();
     assert!(!invoke(t, &["relink", "new shoot"]).status.success());
     fs::write(&file, &bytes).unwrap();
-    let result = run(t, &["relink", "new shoot"]);
+    let token = dry["planToken"].as_str().unwrap();
+    let alternate = t.join("other location");
+    fs::rename(&moved, &alternate).unwrap();
+    let stale = invoke(t, &["relink", "other location", "--expect", token]);
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("changed since review"));
+    assert!(!alternate.join(".kehpt_previews").exists());
+    fs::rename(&alternate, &moved).unwrap();
+    let result = run(t, &["relink", "new shoot", "--expect", token]);
+    assert_eq!(result["planToken"], dry["planToken"]);
     assert_eq!(result["relinked"], true);
     let previous = Connection::open(result["backup"].as_str().unwrap()).unwrap();
     assert_eq!(
@@ -759,6 +768,48 @@ fn replaced_original_with_same_size_and_time_cannot_inherit_decisions() {
 }
 
 #[test]
+fn relink_check_reports_progress_and_can_stop_without_a_backup() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    run(t, &["cull", "shoot", "--no-export"]);
+    let moved = t.join("relocated");
+    fs::rename(t.join("shoot"), &moved).unwrap();
+    let marker = t.join("stop");
+    let check = || {
+        common::engine()
+            .current_dir(t)
+            .args(["relink", "relocated", "--dry-run"])
+            .env("KEHPT_IMPORT_PROGRESS", "1")
+            .env("KEHPT_IMPORT_CANCEL", &marker)
+            .output()
+            .unwrap()
+    };
+    fs::write(&marker, b"").unwrap();
+    let stopped = check();
+    assert!(!stopped.status.success());
+    assert!(String::from_utf8_lossy(&stopped.stderr).contains(r#""stopped":true"#));
+    fs::remove_file(&marker).unwrap();
+    let result = check();
+    assert!(result.status.success());
+    let events = String::from_utf8(result.stderr).unwrap();
+    assert!(!events.contains("frame-"));
+    let updates: Vec<Value> = events
+        .lines()
+        .filter_map(|line| line.strip_prefix("KEHPT_PROGRESS "))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(updates.len(), 3);
+    assert_eq!(updates[2]["done"], 2);
+    assert_eq!(updates[2]["total"], 2);
+    assert!(updates[2]["bytes"].as_u64().unwrap() > 0);
+    assert!(fs::read_dir(&moved).unwrap().all(|item| !item
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .ends_with(".bak")));
+}
+
+#[test]
 fn library_relink_requires_matching_deep_hashes_and_preserves_offline_records() {
     let tmp = fixture(2);
     let t = tmp.path();
@@ -789,9 +840,36 @@ fn library_relink_requires_matching_deep_hashes_and_preserves_offline_records() 
     fs::write(&p, &bytes).unwrap();
     let mut check = args.to_vec();
     check.push("--dry-run");
-    assert_eq!(run(t, &check)["files"], 2);
+    let checked = run(t, &check);
+    assert_eq!(checked["files"], 2);
+    assert_eq!(checked["offline"], 0);
     assert_eq!(run(t, &find), before);
-    let res = run(t, &args);
+    let mut apply = args.to_vec();
+    apply.extend(["--expect", checked["planToken"].as_str().unwrap()]);
+    // A later rescan can drop an asset even though every remaining file
+    // still passes the checksum check.
+    let catalogue = t.join("store");
+    let db = Connection::open(catalogue.join("catalog.sqlite3")).unwrap();
+    db.execute("UPDATE assets SET present=0 WHERE id=2", [])
+        .unwrap();
+    let stale = invoke(t, &apply);
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("changed since review"));
+    let reduced = run(t, &check);
+    assert_eq!(reduced["offline"], 1);
+    assert_eq!(reduced["files"], 1);
+    assert_ne!(reduced["planToken"], checked["planToken"]);
+    assert!(fs::read_dir(&catalogue).unwrap().all(|item| !item
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .ends_with(".bak")));
+    assert_eq!(run(t, &find), before);
+    db.execute("UPDATE assets SET present=1 WHERE id=2", [])
+        .unwrap();
+    drop(db);
+    let res = run(t, &apply);
+    assert_eq!(res["planToken"], checked["planToken"]);
     let backup = Connection::open(res["backup"].as_str().unwrap()).unwrap();
     assert_eq!(
         backup

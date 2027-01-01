@@ -37,6 +37,10 @@ struct Cancel {
 impl Cancel {
     fn for_command(command: &str, check: bool) -> Option<Arc<Mutex<Self>>> {
         let (variable, help) = match command {
+            "check-move" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop after the current file without changing links",
+            ),
             "suggestions" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop analysis without changing picks or ratings",
@@ -194,7 +198,10 @@ impl Progress {
             ("studio", _) => "Rendering Studio image",
             _ => "Processing media",
         };
-        let command = if command == "project" && sub == "migrate" {
+        let command = if check && (command == "relink" || (command == "library" && sub == "relink"))
+        {
+            "check-move"
+        } else if command == "project" && sub == "migrate" {
             "migration"
         } else if command == "project" && matches!(sub, "reconnect" | "restore" | "decisions") {
             sub
@@ -220,6 +227,9 @@ impl Progress {
                 command,
                 "import"
                     | "verify-import"
+                    | "check-move"
+                    | "relink"
+                    | "verify"
                     | "library"
                     | "migration"
                     | "delivery"
@@ -405,6 +415,21 @@ fn elapsed(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_read_only_move_checks_offer_stop() {
+        for args in [
+            vec!["relink", "/shoot"],
+            vec!["library", "relink", "Archive", "/new"],
+        ] {
+            let mut args = args.into_iter().map(String::from).collect::<Vec<_>>();
+            assert!(Progress::new(&args).cancel.is_none());
+            args.push("--dry-run".into());
+            let checking = Progress::new(&args);
+            assert!(checking.mounted && checking.cancel.is_some());
+            assert_eq!(checking.title, "Checking new location");
+        }
+    }
+
     #[test]
     fn long_scans_show_hours_and_minutes() {
         assert_eq!(elapsed(0), "0:00");

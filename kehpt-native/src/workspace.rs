@@ -5,6 +5,7 @@ mod import;
 mod jobs;
 mod layout;
 mod library;
+mod reconnect;
 mod review;
 mod styles;
 use super::*;
@@ -88,6 +89,7 @@ pub(super) struct Workspace {
     places: bool,
     recover_drive: bool,
     rename_plan: Option<serde_json::Value>,
+    move_review: Option<reconnect::Review>,
     progress: Option<progress::Progress>,
     job: Option<Job>,
     session: Option<Session>,
@@ -166,6 +168,7 @@ impl Workspace {
             places: false,
             recover_drive: false,
             rename_plan: None,
+            move_review: None,
             progress: None,
             job: None,
             session: None,

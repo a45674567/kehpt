@@ -42,6 +42,9 @@ enum Action {
         folder: PathBuf,
         #[arg(long)]
         dry_run: bool,
+        /// Require the same locations and verified files as a previous dry run.
+        #[arg(long, conflicts_with = "dry_run")]
+        expect: Option<String>,
     },
     /// Cache a representative frame for visual search on a deep-scanned drive
     IndexVideos {
@@ -842,7 +845,8 @@ pub fn run(args: Library) -> Result<Value> {
             name,
             folder,
             dry_run,
-        } => crate::recovery::drive(&mut conn, &dir, &name, &folder, dry_run),
+            expect,
+        } => crate::recovery::drive(&mut conn, &dir, &name, &folder, dry_run, expect.as_deref()),
         Action::Scan {
             folder,
             name,

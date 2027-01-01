@@ -637,7 +637,13 @@ Check that the logger was rigidly mounted and the axes and offset are correct. A
 
 ## Move a shoot or reconnect a drive
 
-Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. It does not find individually renamed files.
+Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. To find [renamed photos within a shoot](ROADMAP.md#reconnect-renamed-originals-on-main), use **Find Matches** instead.
+
+On main, **Check New Location** shows progress as Kehpt reads the originals. **Stop** ends the check after the current file and leaves the database unchanged. Review the number of files verified, the recorded location and the new location. For a Library drive, review how many files were already missing at the last scan. **Reconnect** appears after a successful check. Changing the drive name or destination clears the review.
+
+When you reconnect, Kehpt verifies the files again before saving a backup and updating the links. If the locations, verified files or count of missing assets have changed, check the new location again. Keep the drive connected until the backup path appears.
+
+For the CLI examples on main, replace `TOKEN` with the `planToken` printed by the preceding dry run. Existing scripts can omit `--expect TOKEN` to run a fresh verification and reconnect in one step without comparing to a previous check.
 
 **Shoot.** In **Reconnect → Shoot**, select the **Original location**. Use **Verify originals** before moving it. For older projects this records checksums for files without prior evidence. First check those files against a trusted backup. The first checksum cannot tell whether an earlier replacement occurred. New culls record SHA-256 automatically. Keep the original folder until the new copy has been tested.
 
@@ -647,7 +653,7 @@ After copying the whole folder, select **New location** and choose **Check new l
 kehpt verify OLD_SHOOT
 # Copy the complete shoot to NEW_SHOOT, including .kehpt.db and hidden files.
 kehpt relink NEW_SHOOT --dry-run
-kehpt relink NEW_SHOOT
+kehpt relink NEW_SHOOT --expect TOKEN
 kehpt status NEW_SHOOT
 ```
 
@@ -659,7 +665,7 @@ Kehpt verifies each original against its recorded checksum or saved edit digest,
 kehpt library scan OLD_FOLDER --name Travel --depth deep
 # Move the drive or copy its contents, preserving relative paths.
 kehpt library relink Travel NEW_FOLDER --dry-run
-kehpt library relink Travel NEW_FOLDER
+kehpt library relink Travel NEW_FOLDER --expect TOKEN
 ```
 
 **Rollback.** A reconnect saves a private SQLite snapshot beside the database and reports its path. It includes committed records in the write-ahead log. It contains no original media. Close Kehpt, preserve a separate copy of the current database together with any matching `-wal`, `-shm` and `-journal` files, and move that set aside. Restore the previous directory layout and copy the snapshot into place as `.kehpt.db` for a shoot or `catalog.sqlite3` for a catalogue. Keep the snapshot until you verify the restored records.

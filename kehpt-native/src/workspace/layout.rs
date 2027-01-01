@@ -54,6 +54,7 @@ impl Workspace {
             self.prices.clear();
             self.dest.clear();
             self.rename_plan = None;
+            self.move_review = None;
             self.shoot = path;
             self.train_confirm = false;
             self.track_repairs = false;
