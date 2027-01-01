@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Open folders with Lightroom XMP files](docs/LIGHTROOM.md#open-a-folder-with-lightroom-xmp-files) to bring titles, captions, capture times and keyword paths into Library. Embedded previews can no longer replace a photo’s rating. Conflicting decisions appear under **Check imported edits**.
+
 - Lightroom imports now respect [disabled adjustment panels](docs/LIGHTROOM.md#turn-adjustments-on-or-off). In Develop, turn individual groups back on to restore their saved values. Disabled adjustments no longer affect exports or proof comparisons.
 
 - RAW errors now identify the failed step and [suggest checks](NATIVE.md#format-and-model-dependencies) for unsupported files, incomplete copies and memory limits.

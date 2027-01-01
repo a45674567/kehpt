@@ -16,6 +16,18 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 
 Use **Open Folder** on the new project from now on. Kehpt can reopen it after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
 
+### Open a folder with Lightroom XMP files
+
+If you already saved metadata to files in Lightroom, keep each XMP beside its original and choose **Open Folder**. For `DSC_1001.NEF`, Kehpt checks `DSC_1001.NEF.xmp` first, then `DSC_1001.xmp`. It also recognises the uppercase `.XMP` extension.
+
+In **Library**, select the photo and open its details. Kehpt reads the title, caption, capture time, colour label, stars, pick or reject flag and keywords. It uses the original capture time when available and falls back to the XMP creation date. For translated titles and captions it prefers the default text. Search for a place, caption or keyword to find the photo.
+
+- A keyword like `Places|Norway|Flåm` appears as **Places / Norway / Flåm**. A separate **Flåm** entry from the flat list is redundant. Distinct paths ending in **Flåm** and other flat keywords stay available.
+- A rating of −1 means rejected. Positive fractional ratings round to the nearest whole star. If two ratings disagree, Kehpt leaves the rating unset and lists **Rating** under [Check imported edits](#check-imported-edits). Review the photo before filtering by stars.
+- Until the first save, Kehpt checks the XMP again when opening the folder. If it changes while you edit, [review both versions](#keep-both-versions-after-a-save-conflict). Once saved, Kehpt uses its own sidecar. Later XMP changes do not overwrite your work. Existing classic Kehpt records also take precedence over the XMP.
+
+For Lightroom collections, virtual copies and a manual refresh, use **From Lightroom** with the catalog instead.
+
 ### Check imported edits
 
 Expand **Edits to review** in the migration preview to see the photo, version and conversion status. After copying, choose **Library → Check imported edits** and turn on **Only incomplete edits**. Select a photo to see its status in the sidebar. Hover over a shortened list or open photo details and expand the status to see every skipped field.
@@ -153,7 +165,7 @@ The right-hand tools open **Presets** (overlapping circles), **Develop** (slider
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
 
-Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
+Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. XMP presets use Adobe’s default-language name and group when available. The importer reads data fields without executing templates.
 
 ## Crop a photo
 

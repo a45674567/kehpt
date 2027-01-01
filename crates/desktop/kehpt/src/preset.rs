@@ -12,6 +12,8 @@ use std::{
     path::Path,
 };
 
+pub(crate) mod xmp;
+
 const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const LIMIT: usize = 512 * 1024;
@@ -65,27 +67,20 @@ pub(crate) enum Mode {
     Import,
 }
 
-pub(crate) fn read_xmp(xml: &str, mut frame: Option<Frame<'_>>, mode: Mode) -> Result<Value> {
-    ensure!(xml.len() <= LIMIT, "XMP exceeds 512 KiB");
-    let doc = roxmltree::Document::parse_with_options(
-        xml,
-        roxmltree::ParsingOptions {
-            nodes_limit: 24000,
-            ..Default::default()
-        },
-    )
-    .context("Invalid XMP document")?;
+pub(crate) fn read_xmp(xml: &str, frame: Option<Frame<'_>>, mode: Mode) -> Result<Value> {
+    from_document(&xmp::document(xml)?, frame, mode)
+}
+
+pub(crate) fn from_document(
+    doc: &roxmltree::Document<'_>,
+    mut frame: Option<Frame<'_>>,
+    mode: Mode,
+) -> Result<Value> {
+    let xml = doc.input_text();
     let mut curves = BTreeMap::new();
     let mut fields = BTreeMap::new();
 
-    for node in doc.descendants().filter(|n| {
-        n.has_tag_name((RDF, "Description"))
-            && n.parent().is_some_and(|p| p.has_tag_name((RDF, "RDF")))
-            && !n
-                .ancestors()
-                .skip(1)
-                .any(|p| p.has_tag_name((RDF, "Description")))
-    }) {
+    for node in xmp::descriptions(doc) {
         const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
         if let Some(frame) = &mut frame {
             for value in node.attribute((TIFF, "Orientation")).into_iter().chain(
@@ -321,8 +316,8 @@ pub(crate) fn translate<'a>(
                 "GrainFrequency" => "roughness",
                 "AutoGrayscaleMix" if matches!(value, "False" | "false" | "0") => continue,
                 "ConvertToGrayscale" => "look",
-                "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "HasSettings"
-                | "HasCrop" => continue,
+                "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "Group"
+                | "HasSettings" | "HasCrop" => continue,
                 _ => {
                     skipped.insert(key);
                     continue;

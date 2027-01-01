@@ -1,5 +1,5 @@
 use super::*;
-use crate::preset::Mode;
+use crate::preset::{self, xmp, Mode};
 use crop::adobe::{Frame, Source};
 use std::collections::{BTreeMap, BTreeSet};
 pub fn discover() -> Result<Value> {
@@ -61,11 +61,17 @@ pub fn companion(path: &Path) -> Option<PathBuf> {
     .find(|f| f.is_file() && !f.is_symlink())
 }
 
+fn is_xml(data: &str) -> bool {
+    data.trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with('<')
+}
+
 // Lightroom serialises settings as Lua tables. Read flat scalar assignments
 // only. Never load an interpreter or evaluate a template.
 fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<Value> {
     ensure!(data.len() <= 512 * 1024, "Adjustment data too large");
-    if data.trim_start().starts_with('<') {
+    if is_xml(data) {
         return crate::preset::read_xmp(data, frame, Mode::Import);
     }
     let mut fields = BTreeMap::new();
@@ -155,7 +161,10 @@ pub fn apply(v: &mut Value, data: &str, frame: Option<Frame<'_>>) {
     if data.trim().is_empty() && frame.is_none() {
         return;
     }
-    match translate(data, frame) {
+    apply_result(v, translate(data, frame));
+}
+fn apply_result(v: &mut Value, result: Result<Value>) {
+    match result {
         Ok(result) => {
             if result["changes"] == json!({}) {
                 if result["skipped"].as_array().is_some_and(Vec::is_empty) {
@@ -188,38 +197,19 @@ pub fn apply_xmp(v: &mut Value, path: &Path, original: &Path) {
         v["status"] = json!("Untranslated");
         return;
     };
-    if data.contains("camera-raw-settings") || data.contains("http://ns.adobe.com/tiff/1.0/") {
-        apply(v, &data, Some(Source::new(original).frame(&Value::Null)));
+    // An unrelated text file with an XMP extension must not turn an
+    // otherwise untouched photo into a different version after a move.
+    if !is_xml(&data) {
+        return;
     }
-    if let Ok(doc) = roxmltree::Document::parse(&data) {
-        for n in doc.descendants().filter(|n| n.is_element()) {
-            for a in n.attributes() {
-                match a.name() {
-                    "Rating" => {
-                        if let Ok(r) = a.value().parse::<i64>() {
-                            v["star"] = json!(r.clamp(0, 5));
-                            if r < 0 {
-                                v["flag"] = json!(-1)
-                            }
-                        }
-                    }
-                    "Label" => v["label"] = json!(a.value()),
-                    "pick" | "Pick" => {
-                        if let Ok(p) = a.value().parse::<i64>() {
-                            v["flag"] = json!(p.clamp(-1, 1))
-                        }
-                    }
-                    _ => (),
-                }
-            }
-            if matches!(n.tag_name().name(), "subject" | "hierarchicalSubject") {
-                v["keywords"] = json!(n
-                    .descendants()
-                    .filter(|a| a.tag_name().name() == "li")
-                    .filter_map(|a| a.text())
-                    .collect::<Vec<_>>());
-            }
+    match xmp::document(&data) {
+        Ok(doc) => {
+            let source = Source::new(original);
+            let frame = source.frame(&Value::Null);
+            apply_result(v, preset::from_document(&doc, Some(frame), Mode::Import));
+            xmp::metadata(&doc, v);
         }
+        Err(error) => apply_result(v, Err(error)),
     }
 }
 pub fn library(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Value>> {
@@ -270,27 +260,17 @@ pub fn library(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Value>> {
             if group.len() == 64 && group.bytes().all(|b| b.is_ascii_hexdigit()) {
                 group = "User Presets".to_owned();
             }
-            if let Ok(xml) = roxmltree::Document::parse(&s) {
-                for el in xml.descendants().filter(|n| n.is_element()) {
-                    let key = el.tag_name().name();
-                    if matches!(key, "Name" | "Group") {
-                        if let Some(t) = el
-                            .descendants()
-                            .filter_map(|n| n.text())
-                            .map(str::trim)
-                            .find(|s| !s.is_empty())
-                        {
-                            if key == "Name" {
-                                name = t.to_owned()
-                            } else {
-                                group = t.to_owned()
-                            }
-                        }
-                    }
+            let mut v = json!({});
+            if is_xml(&s) {
+                if let Ok(doc) = xmp::document(&s) {
+                    xmp::preset_labels(&doc, &mut name, &mut group);
+                    apply_result(&mut v, preset::from_document(&doc, None, Mode::Import));
                 }
+            } else {
+                apply(&mut v, &s, None);
             }
-            let mut v = json!({"name":name,"group":group});
-            apply(&mut v, &s, None);
+            v["name"] = json!(name);
+            v["group"] = json!(group);
             if v["settings"].is_object() {
                 out.push(v)
             } else {

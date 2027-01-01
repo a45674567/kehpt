@@ -408,6 +408,14 @@ On Desktop RC 2, ExifTool 13.25 read these values after three successive manual 
 
 GExiv2 0.14.3 with Exiv2 0.28.5 returned `-1` for the empty reject label through `get_tag_string`. Changing the adjacent pick value to `0` made the reported label change to `0`. The sidecar itself contained an empty label. Confirm the results in Lightroom Classic and Capture One, including clearing an existing colour label, before marking that round trip verified.
 
+### Lightroom XMP folder import on main
+
+On Linux, the public [Lightroom 4.4 XMP example from JPhotoTagger](https://github.com/ebaumann/jphototagger/blob/6e5eb843f31ce9c204a2d6011ecef21776cbe6ba/DeveloperSupport/xmp/Lightroom_4.4.xmp) was paired with a generated JPEG to check metadata independently of RAW decoding. The title, caption, original capture time with offset, three-star rating, accented label and both keywords matched the source. The flat and hierarchical keyword lists produced two entries in total. Exposure came through at −2.90 EV. After a pick and reopen, those fields and the pick were intact. The JPEG and XMP remained byte-for-byte unchanged.
+
+Kehpt reported 47 skipped fields for this pairing, including lens corrections, profile information and framing. This check covers metadata transfer only. Compare renders using the matching original and an independent Lightroom export before judging colour or crop fidelity.
+
+Run `cargo test --locked -p kehpt --test portable -- xmp::` for synthetic checks covering multiple RDF subjects, translated preset labels, conflicting decisions and an XMP change during the first edit.
+
 ### Automatic mask checks on main
 
 Run `kehpt setup --subject --matting` with curl installed. Use a trusted ONNX Runtime shared library supporting API 20. For the [five credited cutouts](#subject-edge-checks), composite each onto RGB (220, 209, 194) and onto the motorcycle photo in row 18 of the COCO validation subset from the library trial. Fit the portrait to a maximum long edge of 1,300 pixels, stretch the background to those dimensions and write JPEGs at quality 96. Keep reference alpha channels outside the project.
