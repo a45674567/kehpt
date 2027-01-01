@@ -59,7 +59,17 @@ fn merge(doc: &mut Value, incoming: &[Value]) -> Result<usize> {
         if previous["imported"] == fingerprint {
             continue;
         }
-        if previous["baseline"] == working(previous)?
+        // A missing decoder on a later machine must not erase an
+        // earlier successful framing conversion during a refresh.
+        let lost_frame = (previous["settings"]["crop"].is_array()
+            || previous["settings"]["rotation"].is_array())
+            && v["skipped"].as_array().is_some_and(|fields| {
+                fields
+                    .iter()
+                    .any(|field| field == crop::adobe::RAW_UNVERIFIED)
+            });
+        if !lost_frame
+            && previous["baseline"] == working(previous)?
             && previous.get("history").is_none()
             && previous.get("snapshots").is_none()
         {
@@ -284,6 +294,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         Imported::default()
     };
     let mut stacks = BTreeSet::new();
+    let mut framing = Sha256::new();
     let mut checking = Scan::new("Checking originals", catalog.photos.len());
     for (index, photo) in catalog.photos.iter_mut().enumerate() {
         check_stop()?;
@@ -330,6 +341,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         checked_bytes += revision.0;
         version_count += photo.versions.len();
         for v in &photo.versions {
+            // Bind the approval to the decoded framing, even if the
+            // installed decoder changes between review and copy.
+            if v["settings"]["crop"].is_array() || v["settings"]["rotation"].is_array() {
+                framing.update(serde_json::to_vec(&(
+                    &v["id"],
+                    &v["settings"]["crop"],
+                    &v["settings"]["rotation"],
+                ))?);
+            }
             if v["status"].is_string() {
                 review.push(json!({"photo":name,"version":v["name"],"status":v["status"],"skipped":v["skipped"]}));
             }
@@ -372,6 +392,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     );
     let token = hash(&serde_json::to_vec(&(
         &catalog.signature,
+        format!("{:x}", framing.finalize()),
         (opt.resume, opt.refresh, opt.no_installed, &custom),
         &catalog.roots,
         &out,

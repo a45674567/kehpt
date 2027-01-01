@@ -118,6 +118,12 @@ The packaged Linux engine read these seven CC0 samples from [raw.pixls.us](https
 
 Rescanning restored the missing camera models for CR3, RAF, ORF and RW2 and kept the cached previews. A separate file listed as DNG (3839) began with a JPEG header and failed RAW decoding. It is excluded from the seven successful checks. Single files cannot establish model-wide compatibility, white-balance accuracy or culling quality.
 
+#### RAW framing
+
+A Linux engine staged with the current LibRaw 0.22.0 extension opened the ten public samples above with generated XMP. To repeat, set TIFF orientation 5 and crop the original from 21% to 44% across and 35% to 58% down. For the Pentax K-r DNG, use its 4,288 × 2,848 default rectangle starting at (10, 10) within the active image. Compare the transposed crop of the unedited decode with the full-resolution project detail output.
+
+Nine files matched across all 3,781,190 output pixels. The FinePix S5000 RAF produced a skipped framing warning. The package tests also exercise eight synthetic DNG orientations with an inset crop, an XMP override and a catalog refresh after losing access to the decoder. Compare against independent Lightroom exports before claiming camera-specific framing accuracy.
+
 #### Mixed-camera and pairing trials
 
 The Linux package processed all ten public RAW files together. Auto-exposure proofs and delivery JPEGs matched byte for byte at an 800-pixel maximum edge. A mixed-camera ICC batch stopped before writing. A 100-file run with ten links per original gave identical scores, ratings and decisions on repeat. This measures repeatability on ten distinct inputs.

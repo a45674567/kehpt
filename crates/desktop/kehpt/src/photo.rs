@@ -118,6 +118,18 @@ fn raw_library() -> Result<libloading::Library> {
     bail!("Install LibRaw or set KEHPT_LIBRAW to its absolute shared library path")
 }
 
+mod raw_frame;
+pub(crate) use raw_frame::raw_frame;
+
+fn decoder_library() -> Result<&'static libloading::Library> {
+    // System builds can start OpenMP workers that outlive a decode. Unloading
+    // LibRaw between frames can unmap code those workers are still executing.
+    // Share the library for this process only. Each image gets a fresh handle.
+    static LIBRARY: std::sync::LazyLock<Result<libloading::Library>> =
+        std::sync::LazyLock::new(raw_library);
+    LIBRARY.as_ref().map_err(|err| anyhow::anyhow!("{err:#}"))
+}
+
 fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Result<DynamicImage> {
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
@@ -131,12 +143,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
         size: u32,
         data: [u8; 0],
     }
-    // System builds can start OpenMP workers that outlive a decode. Unloading
-    // LibRaw between frames can unmap code those workers are still executing.
-    // Share the library for this process only. Each image gets a fresh handle.
-    static LIBRARY: std::sync::LazyLock<Result<libloading::Library>> =
-        std::sync::LazyLock::new(raw_library);
-    let lib = LIBRARY.as_ref().map_err(|err| anyhow::anyhow!("{err:#}"))?;
+    let lib = decoder_library()?;
     ensure!(
         path.metadata()?.len() <= 1024 * 1024 * 1024,
         "RAW file too large"

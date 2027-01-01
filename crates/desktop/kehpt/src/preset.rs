@@ -133,8 +133,8 @@ pub(crate) fn translate<'a>(
 ) -> Result<Value> {
     let framing = frame.map(|f| f.import(&mut fields)).unwrap_or_default();
     let mut skipped = BTreeSet::new();
-    if framing.unresolved {
-        skipped.insert("Orientation");
+    if let Some(note) = framing.unresolved {
+        skipped.insert(note);
     }
     let mut changes = json!({});
     if curves.contains_key("ToneCurvePV2012") && curves.remove("ToneCurve").is_some() {

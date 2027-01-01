@@ -11,7 +11,7 @@ bash packaging/common/notices.sh
 bash packaging/common/raw.sh
 ```
 
-The [engine staging script](../script/rust/package_native.sh) gathers dependency licenses and checks the standalone CLI. [Notices](common/notices.sh) prepares the desktop license bundle. [RAW setup](common/raw.sh) verifies the LibRaw source archive, adds the camera white balance helper and builds the shared library on macOS and Linux. Windows finishes the library build in PowerShell.
+The [engine staging script](../script/rust/package_native.sh) gathers dependency licenses and checks the standalone CLI. [Notices](common/notices.sh) prepares the desktop license bundle. [RAW setup](common/raw.sh) verifies the LibRaw source archive, adds the camera white balance and RAW frame helpers and builds the shared library on macOS and Linux. Windows finishes the library build in PowerShell.
 
 ## Platform entry points
 

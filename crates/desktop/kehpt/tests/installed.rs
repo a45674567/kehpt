@@ -2,6 +2,8 @@
 mod common;
 #[path = "../../../../test_data/image/dng.rs"]
 mod dng;
+#[path = "installed/raw_framing.rs"]
+mod raw_framing;
 #[path = "common/session.rs"]
 mod session;
 use dng::test_negative;

@@ -13,6 +13,7 @@ use std::{
 struct Stored {
     aspect: f64,
     orientation: Rotation,
+    area: [f64; 4],
 }
 
 fn orientation(code: u8) -> Option<Rotation> {
@@ -56,6 +57,14 @@ fn header(path: &Path) -> Option<Stored> {
     if !path.is_absolute() || path.is_symlink() || !path.is_file() {
         return None;
     }
+    if photo::raw_photo(path) {
+        let raw = photo::raw_frame(path)?;
+        return Some(Stored {
+            aspect: raw.aspect,
+            orientation: orientation(raw.exif)?,
+            area: raw.area,
+        });
+    }
     let mut file = fs::File::open(path).ok()?;
     match photo::ext(path).as_str() {
         "jpg" | "jpeg" => {
@@ -88,6 +97,7 @@ fn metadata(mut decoder: impl ImageDecoder) -> Option<Stored> {
     (w > 0 && h > 0).then_some(Stored {
         aspect: f64::from(w) / f64::from(h),
         orientation,
+        area: [0., 0., 1., 1.],
     })
 }
 
@@ -151,29 +161,20 @@ impl Frame<'_> {
         if self.declared.is_none() && !fields.contains_key("CropLeft") {
             return result;
         }
-        let raw = photo::raw_photo(self.source.path);
-        let stored = if raw && self.declared.is_none_or(|v| v == 1) {
-            // Keep support for simple RAW crops. Never infer LibRaw's
-            // active area or rotation from a JPEG preview in a RAW file.
-            Some(Stored {
-                aspect: 1.,
-                orientation: Rotation::default(),
-            })
-        } else if raw {
-            None
-        } else {
-            *self.source.stored.get_or_init(|| header(self.source.path))
-        };
-        let Some(stored) = stored else {
-            result.unresolved = self.declared.is_some();
+        let Some(stored) = *self.source.stored.get_or_init(|| header(self.source.path)) else {
+            result.unresolved = Some(if photo::raw_photo(self.source.path) {
+                RAW_UNVERIFIED
+            } else {
+                "Orientation"
+            });
             return result;
         };
         let Some(target) = self.declared.map_or(Some(stored.orientation), orientation) else {
-            result.unresolved = true;
+            result.unresolved = Some("Orientation");
             return result;
         };
         let mut delta = relative_orientation(stored.orientation, target);
-        if let Some((edges, angle)) = rectangle(fields, stored.aspect, target, raw) {
+        if let Some((edges, angle)) = rectangle(fields, stored, target) {
             for k in [
                 "CropLeft",
                 "CropTop",
@@ -193,18 +194,20 @@ impl Frame<'_> {
     }
 }
 
+pub(crate) const RAW_UNVERIFIED: &str =
+    "RAW framing unavailable. Check the original and packaged LibRaw decoder.";
+
 #[derive(Default)]
 pub(crate) struct Imported {
     pub edges: Option<Value>,
     pub rotation: Option<Value>,
-    pub unresolved: bool,
+    pub unresolved: Option<&'static str>,
 }
 
 fn rectangle(
     fields: &BTreeMap<&str, &str>,
-    aspect: f64,
+    stored: Stored,
     target: Rotation,
-    raw: bool,
 ) -> Option<([f64; 4], i16)> {
     if fields
         .get("HasCrop")
@@ -236,9 +239,23 @@ fn rectangle(
         .unwrap_or(&"0")
         .parse::<f64>()
         .ok()?;
-    if !(-45.0..=45.).contains(&degrees) || (raw && degrees != 0.) || !Crop::valid(bounds) {
+    if !(-45.0..=45.).contains(&degrees) || !Crop::valid(bounds) {
         return None;
     }
+    // Adobe's crop is relative to the default image area. LibRaw can
+    // expose additional pixels at its edges for demosaicing.
+    let [x, y, right, bottom] = stored.area;
+    let [l, t, r, b] = bounds;
+    let bounds = [
+        x + l * (right - x),
+        y + t * (bottom - y),
+        x + r * (right - x),
+        y + b * (bottom - y),
+    ];
+    if !Crop::valid(bounds) {
+        return None;
+    }
+    let aspect = stored.aspect;
     if degrees == 0. && target == Rotation::default() {
         return Some((bounds, 0));
     }
