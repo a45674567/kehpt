@@ -73,6 +73,13 @@ enum Action {
         #[arg(long, default_value_t = 12, value_parser=clap::value_parser!(u32).range(1..=24))]
         count: u32,
     },
+    #[command(hide = true)]
+    Stream {
+        project: PathBuf,
+        from: u32,
+        end: u32,
+        frames: u32,
+    },
     /// Encode a movie. The optional end frame is exclusive.
     Render {
         project: PathBuf,
@@ -398,6 +405,17 @@ pub fn run(args: Options) -> Result<Value> {
             output,
             count,
         } => render::sheet(&project, &target(&output, "png")?, count),
+        Action::Stream {
+            project,
+            from,
+            end,
+            frames,
+        } => {
+            use std::io::{stdout, IsTerminal};
+            ensure!(!stdout().is_terminal(), "Pipe film previews to the desktop");
+            render::stream(&project, from, end, frames, stdout().lock())?;
+            Ok(Value::Null)
+        }
         Action::Render {
             project,
             output,

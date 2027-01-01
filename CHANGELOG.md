@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Play a photo film](docs/FILM.md#play-a-selected-range) in Deliver with **Space** or **Play**. Pause on a dissolve or replay just the selected frames. The preview is silent. Render the range to check sound.
+
 - [Inspect alignment before export](docs/studio.md#inspect-alignment-before-export) in Studio. Find possible shifts and weak matches on a fitted HDR, fusion, focus stack or panorama preview. Click a spot to inspect it at full resolution, then return to the same frame pair.
 
 - [Verify a restored Library drive](NATIVE.md#when-a-different-drive-uses-the-same-path) at its original path. Kehpt remembers the scanned folder and stops if a different folder takes its place. After a deep scan, **Check Drive** lets you verify the restored files before reconnecting.

@@ -64,6 +64,12 @@ The following controls need a source build. Create or check a native film to loa
 
 Choose **Set Start** at the first wanted frame and **Set End** at the last. Rendering includes both frames. **Full Film** clears the range. Opening or rechecking a project resets it too. The command line uses an exclusive end, so frames 8 through 19 correspond to `--from 8 --to 20`.
 
+### Play a selected range
+
+Choose **Play** or press **Space** to watch the photo film from the current frame. **Pause** holds the picture. Press **Play** again to resume. If the playhead is outside your range or on its last frame, playback starts at the range’s first frame. Move the playhead or change either endpoint to pause.
+
+The silent preview shows framing, push-ins and dissolves at up to 640 pixels on the long edge. Loading a new photo can slow playback. Choose **Preview Frame** to check the full canvas, or render a short range to hear a recording and judge final timing. Playback uses the built-in photo renderer and requires no external tools. Advanced Bloodshot timelines still use single-frame previews.
+
 ## Send an editable film on main
 
 In **Library → Open Media List**, choose **Export Photo Film…** and open the generated `film.json`. Choose a new output folder and select **Preview Export**. Check the list and click **Confirm Export**. Send the entire output folder. The recipient can open `Project.ml` and restore `data/film.json` with all its dependencies.

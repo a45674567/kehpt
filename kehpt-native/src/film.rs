@@ -1,5 +1,6 @@
 //! Film controls live alongside single-clip delivery. Never run a project
 //! with the external engine unless the operator explicitly selects it.
+mod playback;
 use super::{action, choice, egui, label, note, search::Tools, theme, Ui};
 use serde_json::Value;
 use std::path::Path;
@@ -39,6 +40,7 @@ pub struct Film {
     frames: u32,
     spans: Vec<[u32; 3]>,
     range: Option<(u32, u32)>,
+    player: Option<playback::Player>,
     preview: Option<Preview>,
     pending: Option<tempfile::TempDir>,
     warning: String,
@@ -61,6 +63,7 @@ impl Default for Film {
             frames: 0,
             spans: Vec::new(),
             range: None,
+            player: None,
             preview: None,
             pending: None,
             warning: String::new(),
@@ -100,6 +103,7 @@ pub fn summary(v: &Value) -> Option<String> {
 
 impl Film {
     fn open(&mut self, path: String) {
+        self.player = None;
         self.project = path;
         self.frame = 0;
         self.frames = 0;
@@ -111,6 +115,7 @@ impl Film {
         self.warning.clear();
     }
     pub fn finish(&mut self, ctx: &egui::Context, data: Option<&Value>) {
+        self.player = None;
         let Some(data) = data else {
             self.preview = None;
             self.pending = None;
@@ -167,10 +172,23 @@ impl Film {
         }
     }
     pub fn has_preview(&self) -> bool {
-        self.preview.is_some()
+        self.preview.is_some() || self.player.is_some()
     }
     pub fn stage(&mut self, ui: &mut Ui, compact: bool) {
-        let Some(preview) = &self.preview else { return };
+        let Some(preview) = &self.preview else {
+            let mut size = ui.available_size();
+            if compact {
+                size.y = 260.;
+            }
+            ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                |ui| {
+                    ui.spinner();
+                },
+            );
+            return;
+        };
         label(ui, &preview.title);
         let mut size = ui.available_size();
         if compact {
@@ -470,6 +488,7 @@ impl Film {
             )
             .changed()
             {
+                self.player = None;
                 self.frames = 0;
                 self.preview = None;
                 self.audio.clear();
@@ -484,9 +503,16 @@ impl Film {
             if self.frames == 0 {
                 note(ui, "Check the project to load its frame range.");
             } else {
+                let previous = self.frame;
                 self.timeline(ui);
                 ui.add(egui::Slider::new(&mut self.frame, 0..=self.frames - 1).text("Frame"));
+                if self.frame != previous {
+                    self.player = None;
+                }
                 ui.horizontal_wrapped(|ui| {
+                    if !self.advanced {
+                        self.transport(ui);
+                    }
                     if ui.button("Preview Frame").clicked() {
                         launch = self.preview_job(false);
                     }
@@ -496,7 +522,11 @@ impl Film {
                 });
                 ui.separator();
                 label(ui, "Movie");
+                let range = self.range;
                 self.range_controls(ui);
+                if self.range != range {
+                    self.player = None;
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (i, (name, _, _)) in CODECS.iter().enumerate() {
                         if choice(ui, name, self.codec == i) {
@@ -547,6 +577,7 @@ impl Film {
         }
         ui.collapsing("Film tools", |ui| tools.film(ui));
         if launch.is_some() {
+            self.player = None;
             self.warning.clear();
         }
         launch

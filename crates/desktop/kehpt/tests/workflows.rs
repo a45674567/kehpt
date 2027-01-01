@@ -2157,6 +2157,34 @@ fn film_samples_layers_and_fails_closed_on_unsupported_edits() {
         "transform":{"opacity":[{"at":0,"value":0.0},{"at":4,"value":1.0}]}}]});
     let save = |v: &Value| fs::write(t.join("film.json"), v.to_string()).unwrap();
     save(&timeline);
+    let play = |from: &str, end: &str| invoke(t, &["film", "stream", "film.json", from, end, "8"]);
+    let stream = play("0", "8");
+    assert!(stream.status.success(), "{:?}", stream.stderr);
+    let mut bytes = &stream.stdout[..];
+    for (start, until, rgb) in [
+        (0, 2, [255, 0, 0]),
+        (2, 3, [255, 0, 0]),
+        (3, 4, [191, 0, 64]),
+        (4, 5, [128, 0, 128]),
+        (5, 6, [64, 0, 191]),
+        (6, 8, [0, 0, 255]),
+    ] {
+        let pic = kehpt_render::playback::Picture::read(&mut bytes, start, 8).unwrap();
+        assert_eq!((pic.size, pic.fps, pic.until), ([16, 16], 24, until));
+        assert!(pic.rgb.as_chunks::<3>().0.iter().all(|p| *p == rgb));
+    }
+    assert!(bytes.is_empty());
+    assert!(!play("4", "4").status.success());
+    assert!(!play("0", "9").status.success());
+    let mut wide = timeline.clone();
+    wide["size"] = json!([1280, 640]);
+    wide["clips"][0]["transform"] = json!({"tx":[{"at":0,"value":320.0}]});
+    save(&wide);
+    let part = play("1", "2");
+    let pic = kehpt_render::playback::Picture::read(&part.stdout[..], 1, 2).unwrap();
+    assert_eq!(pic.size, [640, 320]);
+    assert_eq!(&pic.rgb[319 * 3..321 * 3], &[0, 0, 0, 255, 0, 0]);
+    save(&timeline);
     let sheet = run(
         t,
         &["film", "sheet", "film.json", "sheet.png", "--count", "4"],
@@ -2197,6 +2225,7 @@ fn film_samples_layers_and_fails_closed_on_unsupported_edits() {
     let mut advanced = timeline;
     advanced["clips"][0]["effects"] = json!([{"type":"lut"}]);
     save(&advanced);
+    assert!(!play("0", "8").status.success());
     assert!(!invoke(t, &["film", "check", "film.json"]).status.success());
 }
 

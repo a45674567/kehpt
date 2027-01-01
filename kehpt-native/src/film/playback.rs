@@ -1,0 +1,391 @@
+//! Stream a bounded draft from the bundled engine. The clock begins with the
+//! first picture, so PNG verification and decoding don't eat into the shot.
+use super::{egui, Film, Preview};
+use kehpt_render::playback::Picture;
+use std::{
+    io,
+    process::{Child, Stdio},
+    sync::mpsc::{sync_channel, Receiver, TryRecvError},
+    time::{Duration, Instant},
+};
+
+struct Worker(Child);
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+pub(super) struct Player {
+    _worker: Worker,
+    feed: Feed,
+}
+
+struct Feed {
+    pictures: Receiver<Picture>,
+    until: u32,
+    end: u32,
+    clock: Option<Clock>,
+}
+
+struct Clock {
+    origin: Instant,
+    first: u32,
+    fps: u32,
+}
+
+impl Clock {
+    fn frame(&self, now: Instant) -> u32 {
+        let n = now.duration_since(self.origin).as_nanos() * u128::from(self.fps) / 1_000_000_000;
+        self.first.saturating_add(n.min(u32::MAX.into()) as u32)
+    }
+
+    fn deadline(&self, frame: u32) -> Instant {
+        self.origin
+            + Duration::from_nanos(
+                (u64::from(frame - self.first) * 1_000_000_000).div_ceil(self.fps.into()),
+            )
+    }
+}
+
+impl Player {
+    fn start(path: &str, from: u32, end: u32, frames: u32) -> io::Result<Self> {
+        let mut worker = Worker(
+            crate::engine()?
+                .args([
+                    "film",
+                    "stream",
+                    path,
+                    &from.to_string(),
+                    &end.to_string(),
+                    &frames.to_string(),
+                ])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?,
+        );
+        let mut pipe = worker.0.stdout.take().unwrap();
+        let (sender, pictures) = sync_channel(2);
+        std::thread::Builder::new()
+            .name("film-preview".into())
+            .spawn(move || {
+                let mut at = from;
+                while at < end {
+                    let Ok(pic) = Picture::read(&mut pipe, at, end) else {
+                        break;
+                    };
+                    at = pic.until;
+                    if sender.send(pic).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            _worker: worker,
+            feed: Feed {
+                pictures,
+                until: from,
+                end,
+                clock: None,
+            },
+        })
+    }
+}
+
+impl Feed {
+    fn tick(
+        &mut self,
+        ctx: &egui::Context,
+        now: Instant,
+        frame: &mut u32,
+        preview: &mut Option<Preview>,
+    ) -> Result<bool, &'static str> {
+        let mut due = self.clock.as_ref().map_or(self.until, |c| c.frame(now));
+        if due >= self.until {
+            if self.until == self.end {
+                *frame = self.end - 1;
+                if let Some(p) = preview {
+                    p.title = format!("Silent preview   ·   Frame {frame}");
+                }
+                return Ok(false);
+            }
+            let picture = match self.pictures.try_recv() {
+                Ok(pic) => pic,
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(8));
+                    return Ok(true);
+                }
+                Err(TryRecvError::Disconnected) => {
+                    return Err(
+                        "Preview stopped. Check the project and its pictures, then try again.",
+                    )
+                }
+            };
+            let clock = self.clock.get_or_insert(Clock {
+                origin: now,
+                first: self.until,
+                fps: picture.fps,
+            });
+            // Don't race through a sequence of shots to catch up after a slow
+            // disk read or a hidden window.
+            if now.saturating_duration_since(clock.deadline(self.until))
+                > Duration::from_millis(100)
+            {
+                clock.origin = now;
+                clock.first = self.until;
+                due = self.until;
+            }
+            self.until = picture.until;
+            let image = egui::ColorImage::from_rgb(picture.size.map(|v| v as usize), &picture.rgb);
+            if let Some(old) = preview {
+                old.texture.set(image, Default::default());
+                old.samples.clear();
+            } else {
+                *preview = Some(Preview {
+                    texture: ctx.load_texture("Film draft", image, Default::default()),
+                    title: String::new(),
+                    samples: Vec::new(),
+                    columns: 1,
+                });
+            }
+        }
+        *frame = due.min(self.until - 1);
+        if let Some(p) = preview {
+            p.title = format!("Silent preview   ·   Frame {frame}");
+        }
+        let next = self.clock.as_ref().unwrap().deadline(*frame + 1);
+        ctx.request_repaint_after(next.saturating_duration_since(now));
+        Ok(true)
+    }
+}
+
+fn play_shortcut(ui: &egui::Ui) -> bool {
+    ui.is_enabled()
+        && !ui.ctx().wants_keyboard_input()
+        && ui.input(|input| {
+            input.events.iter().any(|event| {
+                matches!(event,
+            egui::Event::Key {key: egui::Key::Space, pressed: true, repeat: false, modifiers, ..}
+            if modifiers.is_none())
+            })
+        })
+}
+
+impl Film {
+    pub fn update_playback(&mut self, ctx: &egui::Context, visible: bool) {
+        if !visible {
+            self.player = None;
+            return;
+        }
+        if let Some(player) = &mut self.player {
+            match player
+                .feed
+                .tick(ctx, Instant::now(), &mut self.frame, &mut self.preview)
+            {
+                Ok(true) => (),
+                Ok(false) => self.player = None,
+                Err(message) => {
+                    self.player = None;
+                    self.warning = message.into();
+                }
+            }
+        }
+    }
+
+    fn play_range(&self) -> (u32, u32) {
+        let (first, last) = self.range.unwrap_or((0, self.frames - 1));
+        let from = if (first..last).contains(&self.frame) {
+            self.frame
+        } else {
+            first
+        };
+        (from, last + 1)
+    }
+
+    pub(super) fn transport(&mut self, ui: &mut egui::Ui) {
+        let caption = if self.player.is_some() {
+            "Pause"
+        } else {
+            "Play"
+        };
+        if ui
+            .button(caption)
+            .on_hover_text("Preview the selected range without sound (Space)")
+            .clicked()
+            || play_shortcut(ui)
+        {
+            if self.player.is_some() {
+                self.player = None;
+            } else {
+                let (from, end) = self.play_range();
+                match Player::start(&self.project, from, end, self.frames) {
+                    Ok(player) => {
+                        self.warning.clear();
+                        self.preview = None;
+                        self.frame = from;
+                        self.player = Some(player);
+                        ui.ctx().request_repaint();
+                    }
+                    Err(e) => self.warning = format!("Couldn’t start the film preview. {e}"),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn space_toggles_once_and_respects_disabled_controls() {
+        for (width, light) in [(340., true), (950., false)] {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            crate::theme::appearance(&ctx, !light);
+            for repeat in [false, true] {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 280.),
+                    )),
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::Space,
+                        physical_key: None,
+                        pressed: true,
+                        repeat,
+                        modifiers: Default::default(),
+                    }],
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        assert_eq!(play_shortcut(ui), !repeat);
+                        ui.disable();
+                        assert!(!play_shortcut(ui));
+                        let available = ui.available_width();
+                        let mut film = Film {
+                            frames: 1,
+                            ..Default::default()
+                        };
+                        ui.horizontal_wrapped(|ui| film.transport(ui));
+                        assert!(ui.min_rect().width() <= available + 1.);
+                        assert!(film.player.is_none() && film.warning.is_empty());
+                    });
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn start_in_range_resume_or_replay_at_end() {
+        let mut film = Film {
+            frames: 40,
+            range: Some((12, 19)),
+            ..Default::default()
+        };
+        for (at, from) in [(0, 12), (12, 12), (16, 16), (19, 12), (30, 12)] {
+            film.frame = at;
+            assert_eq!(film.play_range(), (from, 20));
+        }
+        film.range = Some((39, 39));
+        assert_eq!(film.play_range(), (39, 40));
+    }
+
+    fn picture(until: u32) -> Picture {
+        Picture {
+            size: [2, 1],
+            fps: 24,
+            until,
+            rgb: vec![255; 6],
+        }
+    }
+
+    #[test]
+    fn first_picture_starts_clock_and_last_frame_gets_full_duration() {
+        let ctx = egui::Context::default();
+        let (tx, pictures) = sync_channel(2);
+        let mut feed = Feed {
+            pictures,
+            until: 8,
+            end: 12,
+            clock: None,
+        };
+        let mut frame = 8;
+        let mut preview = None;
+        let now = Instant::now();
+        assert!(feed.tick(&ctx, now, &mut frame, &mut preview).unwrap());
+        assert!(preview.is_none());
+        tx.send(picture(11)).unwrap();
+        tx.send(picture(12)).unwrap();
+        drop(tx);
+        for (ms, expected, playing) in [
+            (0, 8, true),
+            (41, 8, true),
+            (42, 9, true),
+            (84, 10, true),
+            (125, 11, true),
+            (166, 11, true),
+            (167, 11, false),
+        ] {
+            let at = now + Duration::from_millis(500 + ms);
+            assert_eq!(
+                feed.tick(&ctx, at, &mut frame, &mut preview).unwrap(),
+                playing
+            );
+            assert_eq!(frame, expected);
+            assert!(preview
+                .as_ref()
+                .unwrap()
+                .title
+                .ends_with(&frame.to_string()));
+        }
+    }
+
+    #[test]
+    fn a_stall_holds_the_next_shot_and_truncated_streams_stop() {
+        let ctx = egui::Context::default();
+        let (tx, pictures) = sync_channel(2);
+        let mut feed = Feed {
+            pictures,
+            until: 0,
+            end: 20,
+            clock: None,
+        };
+        let mut frame = 0;
+        let mut preview = None;
+        let now = Instant::now();
+        tx.send(picture(4)).unwrap();
+        tx.send(picture(8)).unwrap();
+        drop(tx);
+        for (secs, expected) in [(0, 0), (2, 4)] {
+            let at = now + Duration::from_secs(secs);
+            assert!(feed.tick(&ctx, at, &mut frame, &mut preview).unwrap());
+            assert_eq!(frame, expected);
+        }
+        assert!(feed
+            .tick(&ctx, now + Duration::from_secs(3), &mut frame, &mut preview)
+            .is_err());
+    }
+
+    #[test]
+    fn clock_keeps_exact_frame_boundaries_for_an_hour() {
+        for fps in [1, 24, 25, 30, 60] {
+            let clock = Clock {
+                origin: Instant::now(),
+                first: 0,
+                fps,
+            };
+            let end = 3600 * fps;
+            assert_eq!(
+                clock.frame(clock.deadline(end) - Duration::from_nanos(1)),
+                end - 1
+            );
+            assert_eq!(clock.frame(clock.deadline(end)), end);
+        }
+    }
+}

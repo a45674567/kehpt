@@ -161,13 +161,36 @@ impl Timeline {
         json!({"film":"checked","frames":self.frames,"rate":self.data.rate,"size":self.data.size,"clips":self.data.clips.len(),"checksums":self.hashes.is_some(),"spans":self.data.spans()})
     }
 
+    // Stop at every entrance, exit and animated frame, including the final key.
+    fn next_change(&self, n: u32, end: u32) -> u32 {
+        let mut next = end;
+        for clip in &self.data.clips {
+            if clip.at > n {
+                next = next.min(clip.at);
+            } else if n < clip.at + clip.duration {
+                if clip
+                    .transform
+                    .values()
+                    .any(|keys| keys.last().is_some_and(|k| k.at > n - clip.at))
+                {
+                    return n + 1;
+                }
+                next = next.min(clip.at + clip.duration);
+            }
+        }
+        next
+    }
+
     fn frame(&mut self, n: u32) -> Result<RgbImage> {
+        self.frame_at_size(n, self.data.size)
+    }
+
+    fn frame_at_size(&mut self, n: u32, [w, h]: [u32; 2]) -> Result<RgbImage> {
         ensure!(
             n < self.frames,
             "Choose a frame from 0 to {}",
             self.frames - 1
         );
-        let [w, h] = self.data.size;
         let mut out = RgbImage::new(w, h);
         let active = |c: &&Clip| c.at <= n && n < c.at + c.duration;
         self.cache
@@ -177,7 +200,13 @@ impl Timeline {
                 let picture = self.load(&self.data.media[&clip.src])?;
                 self.cache.insert(clip.src.clone(), picture);
             }
-            layer(&mut out, &self.cache[&clip.src], clip, n - clip.at);
+            layer(
+                &mut out,
+                &self.cache[&clip.src],
+                clip,
+                n - clip.at,
+                self.data.size,
+            );
         }
         Ok(out)
     }
@@ -213,7 +242,7 @@ fn axis(dst: u32, src: u32, scale: f64, offset: f64) -> Vec<Option<(usize, usize
         })
         .collect()
 }
-fn layer(out: &mut RgbImage, src: &RgbImage, c: &Clip, at: u32) {
+fn layer(out: &mut RgbImage, src: &RgbImage, c: &Clip, at: u32, [cw, ch]: [u32; 2]) {
     let val =
         |name: &str, initial: f64| c.transform.get(name).map_or(initial, |keys| key(keys, at));
     let opacity = (val("opacity", 1.) * 256.).round() as u32;
@@ -222,10 +251,12 @@ fn layer(out: &mut RgbImage, src: &RgbImage, c: &Clip, at: u32) {
     }
     let (w, h) = out.dimensions();
     let (sw, sh) = src.dimensions();
-    let (x, y) = (f64::from(w) / f64::from(sw), f64::from(h) / f64::from(sh));
+    // Fit and translate in project pixels before sampling the draft canvas.
+    let (dx, dy) = (f64::from(w) / f64::from(cw), f64::from(h) / f64::from(ch));
+    let (x, y) = (f64::from(cw) / f64::from(sw), f64::from(ch) / f64::from(sh));
     let fit = if c.fit == "cover" { x.max(y) } else { x.min(y) };
-    let xs = axis(w, sw, fit * val("scale_x", 1.), val("tx", 0.));
-    let ys = axis(h, sh, fit * val("scale_y", 1.), val("ty", 0.));
+    let xs = axis(w, sw, fit * val("scale_x", 1.) * dx, val("tx", 0.) * dx);
+    let ys = axis(h, sh, fit * val("scale_y", 1.) * dy, val("ty", 0.) * dy);
     let stride = sw as usize * 3;
     let data = src.as_raw();
     out.par_chunks_mut(w as usize * 3)
@@ -348,6 +379,37 @@ pub(super) fn sheet(path: &Path, out: &Path, count: u32) -> Result<Value> {
     )
 }
 
+pub(super) fn stream(
+    path: &Path,
+    mut from: u32,
+    end: u32,
+    frames: u32,
+    mut out: impl Write,
+) -> Result<()> {
+    use kehpt_render::playback::{Picture, EDGE};
+    let mut film = Timeline::open(path)?;
+    ensure!(
+        frames == film.frames && from < end && end <= frames,
+        "Check the project again before playback"
+    );
+    let [w, h] = film.data.size;
+    let edge = w.max(h).max(EDGE);
+    let size = [w, h].map(|v| ((v * EDGE + edge / 2) / edge).max(1));
+    while from < end {
+        cancelled()?;
+        let until = film.next_change(from, end);
+        Picture {
+            size,
+            fps: film.fps,
+            until,
+            rgb: film.frame_at_size(from, size)?.into_raw(),
+        }
+        .write(&mut out)?;
+        from = until;
+    }
+    Ok(())
+}
+
 pub(super) fn movie(
     path: &Path,
     out: &Path,
@@ -459,30 +521,24 @@ pub(super) fn movie(
         .context("Install FFmpeg or select it in Film")?;
     let job = (|| -> Result<()> {
         let mut pipe = child.stdin.take().context("Missing video input")?;
-        let mut previous = None;
-        for n in from..end {
+        let mut at = from;
+        while at < end {
             cancelled()?;
-            // Reuse static shots, but redraw every entrance, exit and animated frame.
-            let fixed = film.data.clips.iter().all(|c| {
-                n < c.at
-                    || n > c.at + c.duration
-                    || (c.at < n
-                        && n < c.at + c.duration
-                        && c.transform
-                            .values()
-                            .all(|keys| keys.last().is_some_and(|key| key.at < n - c.at)))
-            });
-            if previous.is_none() || !fixed {
-                previous = Some(film.frame(n)?);
+            let picture = film.frame(at)?;
+            let until = film.next_change(at, end);
+            for n in at..until {
+                cancelled()?;
+                pipe.write_all(picture.as_raw()).context(
+                    "FFmpeg stopped. Check audio format, encoder support and disk space",
+                )?;
+                transfer::progress(
+                    "Encoding film",
+                    (n - from + 1) as usize,
+                    (end - from) as usize,
+                    0,
+                );
             }
-            pipe.write_all(previous.as_ref().unwrap().as_raw())
-                .context("FFmpeg stopped. Check audio format, encoder support and disk space")?;
-            transfer::progress(
-                "Encoding film",
-                (n - from + 1) as usize,
-                (end - from) as usize,
-                0,
-            );
+            at = until;
         }
         Ok(())
     })();

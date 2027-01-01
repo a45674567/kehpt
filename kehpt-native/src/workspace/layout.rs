@@ -229,6 +229,8 @@ impl Workspace {
         self.switcher(ctx);
         let video = self.page == 2 && self.format == 3;
         let film = self.page == 2 && self.format == 4;
+        self.film
+            .update_playback(ctx, film && !busy && !self.switching);
         let preview = film && self.film.has_preview();
         if !busy && !self.switching {
             self.offer(ctx);
