@@ -9,7 +9,7 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 **Moving from Lightroom Classic?**
 
 1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
-2. Keep installed presets selected to take them with you. Add a custom preset directory if needed. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
+2. Keep installed presets selected to take them with you. Choose **Add preset folder…** once for each extra folder. Untick any folder you want to skip. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
 3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
 4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you need to stop, [resume the copy](#resume-a-lightroom-copy) later.
 5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
@@ -19,7 +19,7 @@ Use **Open Folder** on the new project from now on. Kehpt can reopen it after a 
 ### Resume a Lightroom copy
 
 1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
-2. Use the same preset choices, including any custom folder. Choose **Check migration**. If a drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
+2. Use the same preset choices. In projects created with this build, **Resume copy…** lists previously selected custom folders on this computer. Tick each folder to include it again. Use **Add preset folder…** for a new location or a folder missing from the list. Choose **Check migration**. If a photo drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
 3. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
 
 If the catalog, originals, XMP or Greycard files, presets or profiles changed, Kehpt pauses the resume. Restore the original file set and check again. A photo that was offline at the first check can be brought in later with **Refresh from Lightroom**. If you intend to change the file set, or started the copy in an older build without saved checks, open the partial project and [review a fresh import plan](#changes-after-the-move) with **Refresh from Lightroom**. Check missing files carefully before proceeding.
@@ -29,6 +29,8 @@ If the catalog, originals, XMP or Greycard files, presets or profiles changed, K
 If originals were offline at migration, Library shows how many were unavailable at the last check. Reconnect the drive, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Expand **Missing originals** to review the paths. Use **Locate** if the drive name has changed. Choose **Refresh project** only after reviewing the updated list.
 
 For a completed copy, the private report in `.kehpt/migration/<catalog signature>/report.json` includes all paths missing at that migration. Large lists stay out of the project file so the folder can reopen quickly. Kehpt can open older version 1 project files up to 256 MiB with large offline lists. Opening leaves them untouched. A successful refresh writes the smaller format.
+
+When refreshing, tick the custom preset folders you want Kehpt to check again. Only the folders selected for this copy are remembered for next time. Presets already copied to the project stay available even if you skip their source.
 
 You can also choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
 
@@ -236,7 +238,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 
 ## Check a migration from the command line
 
-Run the first command without `--write`. Use the returned plan value for the second command. Repeat the same options for both. Add `--root '10=/Volumes/Photos'` to map a root shown in the report, or `--presets PATH` to include an additional folder.
+Run the first command without `--write`. Use the returned plan value for the second command. Repeat the same options for both. Add `--root '10=/Volumes/Photos'` to map a root shown in the report, or repeat `--presets PATH` for each custom preset folder. Supply these paths explicitly when resuming or refreshing.
 
 ```sh
 kehpt project migrate "/path/Library.lrcat" "/path/New project"

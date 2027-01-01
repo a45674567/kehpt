@@ -99,7 +99,7 @@ struct Migration {
     path: String,
     destination: String,
     map: BTreeMap<String, String>,
-    folder: String,
+    preset_folders: BTreeMap<String, bool>,
     plan: Value,
     resume: bool,
     refresh: bool,

@@ -188,6 +188,10 @@ fn new_folder_saves_without_cull_and_rejects_replaced_original() {
     assert!(!d.join("replaced.jpg").exists());
 }
 fn pause_migration(d: &Path) {
+    pause_with_options(d, &[]);
+}
+
+fn pause_with_options(d: &Path, options: &[&str]) {
     fs::write(d.join("stop"), b"stop").unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_kehpt"))
         .current_dir(d)
@@ -203,6 +207,7 @@ fn pause_migration(d: &Path) {
             "10=photos",
             "--write",
         ])
+        .args(options)
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -432,6 +437,79 @@ fn migration_resume_rejects_missing_and_changed_inputs_without_touching_the_proj
         fs::read(d.join("New/Root-10/Day 1/absent.CR3")).unwrap(),
         b"second photo"
     );
+}
+
+#[test]
+fn interrupted_custom_preset_sets_can_move_and_require_a_matching_review() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    for name in ["Print", "Web", "Empty"] {
+        fs::create_dir(d.join(name)).unwrap();
+    }
+    fs::write(d.join("Print/Paper.icc"), b"example profile").unwrap();
+    fs::copy(
+        d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate"),
+        d.join("Web/Sun.lrtemplate"),
+    )
+    .unwrap();
+    pause_with_options(
+        d,
+        &[
+            "--no-installed",
+            "--presets",
+            "Print",
+            "--presets",
+            "Web",
+            "--presets",
+            "./Web",
+        ],
+    );
+    let info = d.join("New/.kehpt/project.json");
+    let before = fs::read(&info).unwrap();
+    let project: Value = serde_json::from_slice(&before).unwrap();
+    let folders = project["customPresetFolders"].as_array().unwrap();
+    assert_eq!(folders.len(), 2);
+    assert!(folders
+        .iter()
+        .all(|v| Path::new(v.as_str().unwrap()).is_absolute()));
+    fs::rename(d.join("Print"), d.join("Moved")).unwrap();
+    let args = [
+        "migrate",
+        "work.lrcat",
+        "New",
+        "--resume",
+        "--no-installed",
+        "--presets",
+        "Web",
+    ];
+    let missing = invoke(d, &args, None, true);
+    assert!(!missing["resumeIssues"].as_array().unwrap().is_empty());
+    let both = [&args[..], &["--presets", "Moved"]].concat();
+    let reviewed = invoke(d, &both, None, true);
+    assert_eq!(reviewed["presets"], 2);
+    assert_eq!(reviewed["resumeIssues"], json!([]));
+    let write = [
+        &both[..],
+        &["--write", "--expect", reviewed["plan"].as_str().unwrap()],
+    ]
+    .concat();
+    // Even an empty directory changes the list of approved sources.
+    invoke(
+        d,
+        &[&write[..], &["--presets", "Empty"]].concat(),
+        None,
+        false,
+    );
+    assert_eq!(fs::read(&info).unwrap(), before);
+    invoke(d, &write, None, true);
+    let opened = invoke(d, &["open", "New"], None, true);
+    assert_eq!(
+        opened["project"]["customPresetFolders"],
+        reviewed["presetFolders"]
+    );
+    assert!(d.join("New/.kehpt/profiles").is_dir());
+    assert!(d.join("New/.kehpt/presets").is_dir());
 }
 
 #[test]

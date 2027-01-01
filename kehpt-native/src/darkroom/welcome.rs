@@ -15,6 +15,16 @@ impl Migration {
             path: string(project, "catalog").to_owned(),
             destination: destination.to_owned(),
             no_installed: project["noInstalled"] == true,
+            // Paths come from a portable project. Do not scan a saved path
+            // until the photographer explicitly selects it on this computer.
+            preset_folders: project["customPresetFolders"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|path| std::path::Path::new(path).is_absolute() && !path.contains('\0'))
+                .map(|path| (path.to_owned(), false))
+                .collect(),
             ..Default::default()
         }
     }
@@ -28,8 +38,10 @@ impl Migration {
         for (id, folder) in &self.map {
             args.extend(["--root".into(), format!("{id}={folder}")])
         }
-        if !self.folder.is_empty() {
-            args.extend(["--presets".into(), self.folder.clone()])
+        for (folder, selected) in &self.preset_folders {
+            if *selected {
+                args.extend(["--presets".into(), folder.clone()])
+            }
         }
         if self.no_installed {
             args.push("--no-installed".into())
@@ -324,19 +336,19 @@ impl Migration {
             "Include installed Lightroom and Camera Raw presets",
         );
         self.no_installed = !installed;
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Add preset folder…").clicked() {
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                    self.folder = dir.display().to_string();
-                }
+        if !self.preset_folders.is_empty() {
+            ui.label(
+                "Choose which extra folders to check. If a drive moved, add its new location.",
+            );
+            for (folder, selected) in &mut self.preset_folders {
+                ui.checkbox(selected, folder.as_str());
             }
-            if !self.folder.is_empty() {
-                ui.label(&self.folder);
-                if ui.button("Clear").clicked() {
-                    self.folder.clear();
-                }
+        }
+        if ui.button("Add preset folder…").clicked() {
+            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                self.preset_folders.insert(dir.display().to_string(), true);
             }
-        });
+        }
         if let Some(roots) = self.plan["roots"].as_object() {
             section(ui, "Photo locations");
             for (id, path) in roots {
@@ -487,6 +499,27 @@ mod tests {
                 "--refresh"
             ]
         );
+    }
+
+    #[test]
+    fn custom_sources_need_explicit_selection_each_time() {
+        let base = std::env::current_dir().unwrap();
+        let a = base.join("Custom Presets").display().to_string();
+        let b = base.join("Profiles").display().to_string();
+        let project =
+            json!({"catalog":"old.lrcat","customPresetFolders":[a,b,a,"relative","--write",5]});
+        for resume in [true, false] {
+            let mut migration = Migration::existing(&project, "Trip", resume);
+            assert_eq!(migration.preset_folders.len(), 2);
+            assert!(!migration.args(false).contains(&"--presets".to_owned()));
+            migration.preset_folders.insert(a.clone(), true);
+            migration.preset_folders.insert(b.clone(), true);
+            let args = migration.args(false);
+            assert_eq!(&args[3..7], &["--presets", &a, "--presets", &b]);
+            migration.preset_folders.insert(a.clone(), false);
+            assert!(!migration.args(true).contains(&a));
+            assert!(migration.args(true).contains(&b));
+        }
     }
 
     #[test]

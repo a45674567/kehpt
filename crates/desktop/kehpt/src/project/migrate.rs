@@ -19,7 +19,7 @@ pub struct Options {
     /// Map a root ID in the preview onto a local folder. May be repeated.
     #[arg(long, value_name = "ID=FOLDER")]
     root: Vec<String>,
-    /// Include a folder of Lightroom user presets.
+    /// Include a folder of Lightroom user presets. May be repeated.
     #[arg(long)]
     presets: Vec<PathBuf>,
     #[arg(long)]
@@ -238,7 +238,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     } else {
         presets::locations(Some(&path))?
     };
-    presets.extend(opt.presets);
+    let mut custom = opt
+        .presets
+        .iter()
+        .map(|dir| root(dir))
+        .collect::<Result<Vec<_>>>()?;
+    custom.sort();
+    custom.dedup();
+    presets.extend(custom.iter().cloned());
     presets.sort();
     presets.dedup();
     let mut extra = vec![];
@@ -363,7 +370,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     );
     let token = hash(&serde_json::to_vec(&(
         &catalog.signature,
-        (opt.resume, opt.refresh),
+        (opt.resume, opt.refresh, opt.no_installed, &custom),
         &catalog.roots,
         &out,
         &planned,
@@ -379,14 +386,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             bytes += item.metadata()?.len();
         }
     }
-    let mut record = record::prepare(
-        json!({
-            "format": "kehpt.project/1", "catalog": path, "redirects": redirects,
-            "complete": false, "signature": catalog.signature,
-            "inventory": inventory, "noInstalled": opt.no_installed
-        }),
-        &missing,
-    )?;
+    let mut details = json!({
+        "format": "kehpt.project/1", "catalog": path, "redirects": redirects,
+        "complete": false, "signature": catalog.signature,
+        "inventory": inventory, "noInstalled": opt.no_installed
+    });
+    if !custom.is_empty() {
+        details["customPresetFolders"] = json!(custom);
+    }
+    let mut record = record::prepare(details, &missing)?;
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
