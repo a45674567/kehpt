@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Check imported files in Library](docs/LIGHTROOM.md#check-imported-files-in-library). Find a missing or changed XMP or Greycard edit, see which photos it belongs to and check your backup without reconnecting the card.
+
 - [Preserve Greycard edits during import](NATIVE.md#preserve-greycard-edits-during-import) with the optional **Preserve Greycard edits** setting. Alternate and hidden copies follow their photos through rename, backup, resume and verification.
 
 - [Keep RAW and JPEG together during import](NATIVE.md#keep-raw-and-jpeg-together-during-import) with one sequence number, a shared collision suffix and separate verification of each file. **Check Import** previews paired names. **Resume** keeps the original pairing.

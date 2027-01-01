@@ -4,6 +4,8 @@ mod common;
 mod import_greycard;
 #[path = "workflows/import_pairs.rs"]
 mod import_pairs;
+#[path = "workflows/import_review.rs"]
+mod import_review;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{

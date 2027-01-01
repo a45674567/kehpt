@@ -525,6 +525,18 @@ In **Cull**, choose a genre and a target keep rate. The count covers the entire 
 
 Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
 
+### Check imported files in Library
+
+Use this source-build check when you suspect an edit was left behind, an original was moved or a backup needs checking. It compares the files with a completed Kehpt card import. It can only check files that import recorded.
+
+1. Open the **destination folder** in Library. For example, if the import created `Pictures/2026-04-18`, open `Pictures`.
+2. Under **Project**, choose **Check Import Files…** and select a trusted `kehpt_import_logs/<run>/summary.json`. You can use a copy of the summary after moving the library. The card can stay offline.
+3. If that import included a second copy, choose **Choose backup…** and select its current root. The review checks both destinations again. A verified copy must match the recorded size and checksum.
+4. Filter by **Missing**, **Changed** or **Unreadable**. Use the arrow keys to move between results. Select a sidecar to see its associated photos. A shared `A.xmp` can belong to both `A.NEF` and `A.JPG`. A full-name `A.JPG.xmp` or `.greycard/A.JPG.gcd` follows the JPEG.
+5. Use **Show in Library** for a verified photo that is open in the project. A grid badge marks photos affected at the last check. Select one and choose **Review Import** to return to its issue. **Clear report** removes the badges. Opening another project also clears the results.
+
+**Changed can mean a newer edit.** Keep both versions until you have compared them. **Copy file path** copies the location of the counterpart to the clipboard. The review never writes to your photos or sidecars. Check for a renamed file before recovering a missing copy, then choose **Check again**. If no library files match, check the folder you opened first.
+
 ### Review exact copies
 
 After **Cull → Suggest picks**, choose **Exact copies** to see every file whose original bytes match another file in this project. The queue appears only when matches exist. Its count includes every matching path once, even if the photo has several virtual versions.

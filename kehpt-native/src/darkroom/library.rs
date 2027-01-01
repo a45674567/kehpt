@@ -311,6 +311,7 @@ impl Room {
         ui.add_space(18.);
         ui.separator();
         section(ui, "Project");
+        self.import_check_button(ui);
         if self.info["classic_database"] == true
             && theme::action(ui, "Review Classic Picks…", self.ready(), false)
         {

@@ -176,7 +176,15 @@ kehpt verify-import summary.json --library /media/Library --backup /media/Backup
 kehpt verify-import summary.json --backup /media/Replacement
 ```
 
-The check reads each distinct recorded photo and XMP at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
+The check reads each distinct recorded photo and sidecar at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
+
+The source build also offers [Library → Check Import Files](docs/LIGHTROOM.md#check-imported-files-in-library). For the same read-only issue list from the CLI, use the following command.
+
+```sh
+kehpt verify-import summary.json --library /media/Library --backup /media/Backup --review
+```
+
+With `--review`, a successful command means the report was generated. Check `failed` for the number of mismatches. Each entry in `issues` lists its location, relative path, status, related photos and corresponding copies on the other checked drive. Omit `--backup` for a library-only check. Older reports without source paths cannot link copies across drives. Leave off `--review` in scripts that depend on a nonzero exit for mismatches.
 
 ### Cull, export and proof
 

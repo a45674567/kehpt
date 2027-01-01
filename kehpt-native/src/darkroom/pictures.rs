@@ -484,6 +484,24 @@ impl Room {
             string(v, "name"),
             conflict::decision_summary(v)
         );
+        if !compact {
+            if let Some(issue) = self.import_check.badge(string(v, "path")) {
+                let text = if rect.width() < 110. { "!" } else { issue };
+                let galley = painter.layout_no_wrap(
+                    text.into(),
+                    egui::FontId::proportional(11.),
+                    Color32::BLACK,
+                );
+                let origin = rect.min + vec2(8., 8.);
+                painter.rect_filled(
+                    Rect::from_min_size(origin, galley.size()).expand(3.),
+                    3.,
+                    Color32::from_rgb(255, 191, 123),
+                );
+                painter.galley(origin, galley, Color32::BLACK);
+                title.push_str(&format!("  ·  {issue} at last import check"));
+            }
+        }
         let label = string(v, "label");
         if !label.is_empty() {
             title.push_str("  ·  ");

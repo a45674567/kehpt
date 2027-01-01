@@ -91,8 +91,11 @@ fn both_locations_follow_each_original_and_backups_keep_the_card_layout() {
     let retry = run(t, &args);
     assert_eq!(retry["copied"], 0);
     assert_eq!(retry["matching_sidecars"], 7);
-    let manifest = Path::new(done["manifest"].as_str().unwrap())
-        .strip_prefix(t.join("library"))
+    // The macOS temporary directory can be reached through /var or
+    // /private/var. Resolve both before moving either destination.
+    let summary = fs::canonicalize(done["manifest"].as_str().unwrap()).unwrap();
+    let manifest = summary
+        .strip_prefix(fs::canonicalize(t.join("library")).unwrap())
         .unwrap();
     fs::rename(t.join("shoot"), t.join("offline")).unwrap();
     fs::rename(t.join("library"), t.join("moved")).unwrap();

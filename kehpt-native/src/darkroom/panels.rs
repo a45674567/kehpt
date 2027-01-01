@@ -40,6 +40,10 @@ impl Room {
             self.decisions_panel(ctx);
             return None;
         }
+        if self.import_check.open {
+            self.import_check_panel(ctx);
+            return None;
+        }
         if self.restore.is_some() {
             self.restore_panel(ctx);
             return None;

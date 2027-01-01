@@ -1,6 +1,7 @@
 //! Recheck the destinations of a completed import without mounting its card.
 //! Paths in the summary only identify relative names. The operator supplies
 //! the current roots, even if the recorded roots still exist.
+mod review;
 use super::*;
 use serde::Deserialize;
 use std::{collections::BTreeMap, io::Read, path::Component};
@@ -15,6 +16,9 @@ pub struct VerifyImport {
     /// Current backup root, including the card's directory structure
     #[arg(long)]
     backup: Option<PathBuf>,
+    /// Read-only issue list with related photos and matching copies. Inspect "failed" for mismatches.
+    #[arg(long, requires = "library")]
+    review: bool,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +39,9 @@ struct Summary {
 
 #[derive(Deserialize)]
 struct Entry {
+    // Only a join key. Never read a card path supplied by a summary.
+    #[serde(default)]
+    source: Option<PathBuf>,
     dest: PathBuf,
     bytes: u64,
     sha256: String,
@@ -178,12 +185,18 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             .all(|(i, owner)| plan.contains_key(&(*i, owner.as_path()))),
         "Missing original for Greycard edit"
     );
+    let anchors = dirs
+        .iter()
+        .flatten()
+        .map(|dir| ingest::Anchor::open(dir))
+        .collect::<Result<Vec<_>>>()?;
+    let mut problems = BTreeMap::new();
     let mut verified = [0usize; 2];
     let mut failed = 0;
     let mut examples = String::new();
     let total = plan.keys().filter(|(i, _)| dirs[*i].is_some()).count();
     ingest::progress("Rechecking import", 0, total, 0);
-    for ((i, name), entry) in plan {
+    for (&(i, name), entry) in &plan {
         let Some(dir) = &dirs[i] else { continue };
         if stop() {
             if failed > 0 {
@@ -200,6 +213,9 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             Ok(()) => verified[i] += 1,
             Err(e) => {
                 failed += 1;
+                if args.review {
+                    problems.insert((i, name), review::status(&e));
+                }
                 if failed <= 10 {
                     examples.push_str(&format!(
                         "\n{} · {:?} · {e}",
@@ -216,17 +232,26 @@ pub fn verify_import(args: &VerifyImport) -> Result<Value> {
             0,
         );
     }
+    ensure!(
+        anchors.iter().all(ingest::Anchor::current),
+        "An import drive changed or disconnected. Reconnect it and check again."
+    );
     let n = verified.iter().sum::<usize>();
     ensure!(
-        failed == 0,
+        args.review || failed == 0,
         "{failed} file(s) failed verification. {n} matched. Showing up to 10 failures.{examples}"
     );
-    ensure!(n > 0, "Select a library or backup to verify");
+    ensure!(total > 0, "Select a library or backup to verify");
     let mut result = json!({"algorithm":"sha256","verified":n,"manifest":path});
     for (i, key) in ["library_verified", "backup_verified"].iter().enumerate() {
         if dirs[i].is_some() {
             result[key] = json!(verified[i]);
         }
+    }
+    if args.review {
+        result["failed"] = json!(failed);
+        result["has_backup"] = json!(recorded[1].is_some());
+        result["issues"] = review::issues(&summary, &problems, &dirs, &stop)?;
     }
     Ok(result)
 }

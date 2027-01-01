@@ -11,6 +11,7 @@ mod decisions;
 mod delivery;
 mod detail;
 mod icons;
+mod import_check;
 mod library;
 mod library_index;
 mod local;
@@ -89,6 +90,7 @@ enum Task {
     Open,
     Decisions,
     DecisionsSaved(i64),
+    ImportCheck,
     Restore,
     Restored(String),
     Reconnect,
@@ -136,6 +138,7 @@ pub(super) struct Room {
     recent: Vec<String>,
     migration: Migration,
     decisions: Option<decisions::Review>,
+    import_check: import_check::Review,
     restore: Option<restore::Review>,
     reconnect: Option<reconnect::Review>,
     conflict: Option<conflict::Review>,
@@ -293,7 +296,7 @@ impl Room {
         if self.job.is_some() {
             return;
         }
-        if !matches!(kind, Task::Setup) {
+        if !matches!(kind, Task::Setup | Task::ImportCheck) {
             args.insert(0, "project".into());
         }
         let tools = self.model_tools.clone();
@@ -354,6 +357,7 @@ impl Room {
             }
         }
         self.decisions = None;
+        self.import_check = Default::default();
         self.restore = None;
         self.reconnect = None;
         self.conflict = None;
@@ -457,6 +461,7 @@ impl Room {
                             format!("Saved {n} classic decisions")
                         };
                     }
+                    Task::ImportCheck => self.import_check.receive(value, &self.photos),
                     Task::Restore if value["written"] == true => {
                         self.start(
                             ctx,
