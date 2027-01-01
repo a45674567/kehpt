@@ -31,6 +31,7 @@ enum Tool {
     Erase,
     Fix,
     Sample,
+    FilmBase,
     Colour(ColourTarget),
 }
 
@@ -149,7 +150,13 @@ impl Local {
         }
     }
     pub(super) fn sampling(&self) -> bool {
-        matches!(self.tool, Tool::Sample | Tool::Colour(_))
+        matches!(self.tool, Tool::Sample | Tool::FilmBase | Tool::Colour(_))
+    }
+    pub(super) fn sampling_film(&self) -> bool {
+        self.tool == Tool::FilmBase
+    }
+    pub(super) fn sample_film(&mut self) {
+        self.start(Tool::FilmBase);
     }
     pub(super) fn sample(&mut self, enabled: bool) {
         self.start(if enabled { Tool::Sample } else { Tool::Idle });
@@ -168,6 +175,7 @@ impl Local {
             Tool::Fix => "Drag from the blemish to a clean sample.",
             Tool::Colour(_) => "Click the colour you want to select. Esc cancels.",
             Tool::Sample => "Click a midtone grey on the photo. Esc cancels.",
+            Tool::FilmBase => "Click the clear film border, away from markings. Esc cancels.",
             Tool::Idle => "",
         }
     }
@@ -898,6 +906,9 @@ impl Room {
                 if rsp.clicked() && self.ready() {
                     let (task, command) = if let Tool::Colour(target) = self.local.tool {
                         (Task::Colour(self.active, target, s.clone()), "colour")
+                    } else if self.local.sampling_film() {
+                        self.local.sample(false);
+                        (Task::FilmBase(self.active, s.clone()), "film-base")
                     } else {
                         self.local.sample(false);
                         (Task::Neutral(self.active, s.clone()), "neutral")

@@ -124,6 +124,14 @@ A Linux engine staged with the current LibRaw 0.22.0 extension opened the ten pu
 
 Nine files matched across all 3,781,190 output pixels. The FinePix S5000 RAF produced a skipped framing warning. The package tests also exercise eight synthetic DNG orientations with an inset crop, an XMP override and a catalog refresh after losing access to the decoder. Compare against independent Lightroom exports before claiming camera-specific framing accuracy.
 
+#### Film negative conversion
+
+Run `cargo test --locked -p kehpt --test portable -- negative::` and `cargo test --locked -p kehpt-desktop -- film_`. The simulated strip covers an orange mask, dust on a clear border, clipped and uneven samples, neutral balance on the positive, preview averaging, disabled adjustments and proof comparison. Check that syncing a base alone preserves each destination’s white balance.
+
+On Linux an independent fixture used a 1,536 × 1,024 RGB ramp with a clear border. Each channel’s transmission was its base divided by `(1 + light × (2^(range / gamma) − 1))^gamma`. The base was (0.78, 0.382, 0.167), range 4.5 stops and gamma 0.8. The scan was encoded as an LZW-compressed 16-bit sRGB TIFF. Kehpt measured the border, saved the conversion and reopened the project. Across 4,718,592 channel values read back with libtiff, the maximum absolute linear error against the ramp was below 0.00019. The 16-bit export differed from the sRGB encoding of the float export by at most one code value. The original file was unchanged.
+
+These checks exercise the conversion math. Compare colour casts, skin tones, shadow grain and dense highlights with reference scans of real film. Check sampling on a rotated scan, across frames from a single roll and after changing light sources.
+
 #### Working TIFFs from a folder project
 
 Run `cargo test --locked -p kehpt --test portable -- working_tiff:: crop:: linear_colour linear_ramps` to exercise 1,024 distinct ramp levels, recovery of over-white values after reopening a 32-bit file, ICC profiles, framing, finishing-edit warnings and destination safety.

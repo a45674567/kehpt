@@ -146,6 +146,7 @@ impl Progress {
             ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
             ("project", "deliver") => "Checking delivery",
             ("project", "neutral") => "Sampling white balance",
+            ("project", "film-base") => "Measuring the film base",
             ("project", "mask") => "Creating subject mask",
             ("project", "suggest") => "Finding keepers",
             ("project", "presets") => "Importing presets",

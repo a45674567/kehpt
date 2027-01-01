@@ -3,7 +3,9 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 16] = [
+const LINEAR: usize = 3;
+const FILM: usize = 16;
+const GROUPS: [&str; 17] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -20,6 +22,7 @@ const GROUPS: [&str; 16] = [
     "Sharpening",
     "Noise reduction",
     "Calibration",
+    "Film negative",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -32,7 +35,7 @@ fn group(key: &str) -> Option<usize> {
         "contrast" | "shadows" | "highlights" | "whites" | "blacks" => 2,
         "curve_shadows" | "darks" | "lights" | "curve_highlights" | "shadow_split"
         | "midtone_split" | "highlight_split" => 9,
-        "linear" => 3,
+        "linear" => LINEAR,
         "saturation" | "vibrance" => 4,
         "texture" | "clarity" | "dehaze" => 11,
         _ if kehpt_render::sharpen::KEYS.contains(&key) => 13,
@@ -107,6 +110,13 @@ impl SourceEdit {
         for g in self.values.keys().filter_map(|k| group(k)) {
             edited[g] = true;
         }
+        if let Some(linear) = self.values.get("linear").and_then(Value::as_object) {
+            if linear.contains_key("negative") {
+                edited[FILM] = true;
+                // A base-only sample should not reset each frame's balance.
+                edited[LINEAR] = linear.len() > 1;
+            }
+        }
         edited
     }
 
@@ -123,6 +133,20 @@ impl SourceEdit {
                 if selected(key) && !same(value, &settings[key]) {
                     values.insert(key.clone(), value.clone());
                 }
+            }
+        }
+        // Film conversion runs inside Linear colour but can be synced
+        // independently of each frame's white balance and roll-off.
+        if groups[FILM] || groups[LINEAR] {
+            let film = if groups[FILM] {
+                self.values.get("linear").and_then(|v| v.get("negative"))
+            } else {
+                settings["linear"].get("negative")
+            };
+            if let Some(negative) = film {
+                result["linear"]["negative"] = negative.clone();
+            } else if let Some(linear) = result.get_mut("linear").and_then(Value::as_object_mut) {
+                linear.remove("negative");
             }
         }
         result
@@ -515,7 +539,7 @@ impl Review {
                 ui.add_space(6.);
                 ui.label(concat!(
                     "Checked groups replace all their controls, including defaults. ",
-                    "Linear colour includes white balance and roll-off."
+                    "Linear colour includes white balance and roll-off. Film negative copies the base and conversion separately."
                 ));
                 ui.weak("Each version keeps its masks, repairs, ratings and flags.");
                 ui.separator();
@@ -576,6 +600,38 @@ mod tests {
     }
 
     #[test]
+    fn film_and_balance_transfer_independently() {
+        let base = json!({"base":[0.8,0.5,0.2],"gamma":0.72,"range":5.5});
+        let film = SourceEdit::capture(
+            0,
+            &json!({"settings":{"linear":{"negative":base}}}),
+            &json!({}),
+        );
+        let plain = SourceEdit::capture(0, &json!({"settings":{"linear":{"tint":-5}}}), &json!({}));
+        let combined = json!({"linear":{"tint":-5,"negative":base}});
+        let mut chosen = [false; GROUPS.len()];
+        chosen[FILM] = true;
+        assert_eq!(film.edited(), chosen);
+        assert_eq!(film.apply(&json!({"linear":{"tint":-5}}), chosen), combined);
+        assert_eq!(
+            film.apply(&json!({}), chosen),
+            json!({"linear":{"negative":base}})
+        );
+        assert_eq!(
+            plain.apply(&combined, chosen),
+            json!({"linear":{"tint":-5}})
+        );
+        assert_eq!(
+            plain.apply(&json!({"linear":{"negative":base}}), plain.edited()),
+            combined
+        );
+        assert_eq!(
+            film.apply(&json!({"linear":{"warmth":12}}), plain.edited()),
+            json!({"linear":{}})
+        );
+    }
+
+    #[test]
     fn switches_follow_their_group_and_legacy_sources_reenable_controls() {
         let mut defaults = json!({});
         for panel in kehpt_render::panels::ALL {
@@ -628,7 +684,7 @@ mod tests {
             &json!({"settings":{
                 "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
-                "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
+                "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30,"negative":{"base":[0.8,0.5,0.2]}},
                 "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"calibration_tint":12,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
@@ -692,7 +748,7 @@ mod tests {
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "noise_color":80,"noise_luma":52,"noise_luma_detail":36,
             "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"calibration_tint":12,"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30,"negative":{"base":[0.8,0.5,0.2]}},"calibration_tint":12,"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(

@@ -16,6 +16,13 @@ fn section_state(title: &str, v: &Value) -> &'static str {
         "Light" if off("enable_regions") => "Regions off",
         "Curve" => pair("enable_curves", "enable_regions"),
         "Colour" if v["look"] != "mono" && off("enable_mixer") => "Mixer off",
+        "Colour" if v["linear"]["negative"].is_object() => {
+            if v["linear"]["negative"]["enabled"] == false {
+                "Film off"
+            } else {
+                "Negative"
+            }
+        }
         "Effects" => pair("enable_vignette", "enable_grain"),
         _ => kehpt_render::panels::ALL
             .iter()
@@ -264,9 +271,13 @@ impl Room {
                         colour::monochrome(ui, &mut settings)
                     },
                 );
-                fold(ui, "Colour", false, "", |ui| {
-                    self.balance_panel(ui, &mut settings)
-                });
+                fold(
+                    ui,
+                    "Colour",
+                    false,
+                    section_state("Colour", &settings),
+                    |ui| self.balance_panel(ui, &mut settings),
+                );
                 continue;
             }
             fold(ui, title, false, section_state(title, &settings), |ui| {
@@ -382,7 +393,7 @@ impl Room {
         let (low, high) = range.into_inner();
         let prior = settings[key].as_f64().unwrap_or(default);
         let mut value = prior;
-        let (step, precision) = if key == "sharpen_radius" {
+        let (step, precision) = if matches!(key, "sharpen_radius" | "range") {
             (0.1, 1)
         } else if high <= 4. {
             (0.01, 2)
@@ -401,6 +412,8 @@ impl Room {
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_text(match key {
+                        "range" => "Stops from clear film to white in the positive. Raise to recover more dense highlight detail.",
+                        "gamma" => "Film contrast. Raise to brighten midtones while keeping black and white fixed.",
                         "calibration_tint" => "Move shadows toward green or magenta. Midtones and highlights stay neutral.",
                         "calibration_red_hue" => "Shift the red primary toward magenta or yellow.",
                         "calibration_green_hue" => "Shift the green primary toward yellow or cyan.",
@@ -501,7 +514,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0,"calibration_tint":-18,"calibration_green_sat":60,"calibration_blue_hue":-44,"enable_noise":false,"enable_regions":false,"enable_grain":false,"enable_grading":false});
+        let settings = json!({"linear":{"negative":{"base":[0.8,0.42,0.16],"range":4.25,"gamma":0.735}},"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0,"calibration_tint":-18,"calibration_green_sat":60,"calibration_blue_hue":-44,"enable_noise":false,"enable_regions":false,"enable_grain":false,"enable_grading":false});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()

@@ -82,6 +82,7 @@ enum Task {
     Discover,
     Suggest,
     Neutral(usize, Value),
+    FilmBase(usize, Value),
     Colour(usize, local::ColourTarget, Value),
     Mask(usize, Option<usize>, Value),
     Setup,
@@ -435,6 +436,7 @@ impl Room {
                         self.receive_colour(i, target, previous, value)
                     }
                     Task::Neutral(i, previous) => self.receive_balance(i, previous, value),
+                    Task::FilmBase(i, previous) => self.receive_film_base(i, previous, value),
                     Task::Mask(i, refine, previous) => {
                         self.receive_mask(i, refine, previous, value)
                     }

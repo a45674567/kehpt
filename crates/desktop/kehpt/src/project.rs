@@ -59,6 +59,8 @@ enum Action {
     Suggest(suggest::Options),
     /// Sample a grey patch in the full-resolution original (x and y from 0 to 1).
     Neutral { folder: PathBuf, x: f32, y: f32 },
+    /// Sample the unexposed border of a film negative (x and y from 0 to 1).
+    FilmBase { folder: PathBuf, x: f32, y: f32 },
     /// Sample repaired sRGB for a colour mask (x and y from 0 to 1).
     Colour { folder: PathBuf, x: f64, y: f64 },
     /// Create a portable subject mask from a photo version on standard input.
@@ -115,7 +117,12 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Migrate(opts) => migrate::run(opts),
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
-        Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
+        Action::Neutral { folder, x, y } => {
+            linear::sample(&root(&folder)?, &input()?, x, y, linear::Sample::Grey)
+        }
+        Action::FilmBase { folder, x, y } => {
+            linear::sample(&root(&folder)?, &input()?, x, y, linear::Sample::FilmBase)
+        }
         Action::Colour { folder, x, y } => masks::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save(options) => save::run(options, input()?),

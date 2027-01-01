@@ -1,7 +1,9 @@
 //! Scene-referred adjustments for portable versions. Keep the default path
 //! unchanged so a proof made before this pipeline still refers to the same edit.
+mod negative;
 use super::*;
 use image::{Rgb32FImage, RgbImage};
+use negative::Negative;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
@@ -15,6 +17,8 @@ pub(super) struct Linear {
     tint: i16,
     #[serde(default)]
     rolloff: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    negative: Option<Negative>,
 }
 fn unity() -> [f32; 3] {
     [1.; 3]
@@ -25,7 +29,17 @@ impl Linear {
             return Ok(None);
         };
         ensure!(raw.is_object(), "Expected linear adjustments");
-        let v: Self = serde_json::from_value(raw.clone())?;
+        ensure!(
+            raw.get("negative").is_none_or(Value::is_object),
+            "Expected film negative settings"
+        );
+        let mut v: Self = serde_json::from_value(raw.clone())?;
+        if let Some(negative) = &v.negative {
+            negative.validate()?;
+        }
+        // Fingerprints describe the rendered result. A disabled conversion
+        // keeps its controls in the sidecar and leaves old proofs unchanged.
+        v.negative = v.negative.filter(|n| n.enabled);
         ensure!(
             v.gains.iter().all(|n| (0.25..=4.).contains(n))
                 && (-100..=100).contains(&v.warmth)
@@ -48,8 +62,8 @@ impl Linear {
 
     pub(super) fn render(&self, path: &Path, stops: f32, edge: Option<u32>) -> Result<RgbImage> {
         let source = match edge {
-            Some(edge) => preview(path, edge)?,
-            None => read(path)?,
+            Some(edge) => preview(path, edge, self.negative.as_ref())?,
+            None => input_image(path, self.negative.as_ref())?,
         };
         let adjust = self.transform(stops);
         Ok(RgbImage::from_fn(
@@ -79,7 +93,7 @@ impl Linear {
 
     pub(super) fn full_precision(&self, path: &Path, stops: f32) -> Result<Rgb32FImage> {
         use rayon::prelude::*;
-        let mut image = read(path)?;
+        let mut image = input_image(path, self.negative.as_ref())?;
         let adjust = self.transform(stops);
         image.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
             for pixel in chunk.as_chunks_mut::<3>().0 {
@@ -98,10 +112,25 @@ fn valid(image: &Rgb32FImage) -> bool {
     image.as_raw().iter().all(|v| (0.0..=65535.).contains(v))
 }
 
-pub(super) fn sample(dir: &Path, row: &Value, x: f32, y: f32) -> Result<Value> {
+// Invert at source resolution. Averaging a negative first would change
+// bright detail and make the fit preview disagree with the exported image.
+fn input_image(path: &Path, negative: Option<&Negative>) -> Result<Rgb32FImage> {
+    let mut image = read(path)?;
+    if let Some(n) = negative {
+        n.convert(&mut image);
+    }
+    Ok(image)
+}
+
+pub(super) enum Sample {
+    Grey,
+    FilmBase,
+}
+
+pub(super) fn sample(dir: &Path, row: &Value, x: f32, y: f32, sample: Sample) -> Result<Value> {
     ensure!(
         [x, y].iter().all(|v| (0.0..=1.).contains(v)),
-        "Choose a grey point on the photo"
+        "Choose a point on the photo"
     );
     let path = original(dir, row)?;
     let before = stamp(&path)?;
@@ -110,24 +139,31 @@ pub(super) fn sample(dir: &Path, row: &Value, x: f32, y: f32) -> Result<Value> {
         "Reopen the photo before sampling"
     );
     transfer::progress("Sampling original", 0, 1, 0);
-    let rgb = read(&path)?;
-    let gains = crate::studio::neutral(&rgb, x * 100., y * 100.)?;
+    let result = match sample {
+        Sample::FilmBase => json!({"base":negative::sample(&read(&path)?, x, y)?}),
+        Sample::Grey => {
+            let linear = Linear::read(&row["settings"])?;
+            let rgb = input_image(&path, linear.as_ref().and_then(|l| l.negative.as_ref()))?;
+            json!({"gains":crate::studio::neutral(&rgb, x * 100., y * 100.)?})
+        }
+    };
     ensure!(
         (row["source"].is_null() || row["source"] == digest(&path)?) && before == stamp(&path)?,
         "Original changed. Reopen the project."
     );
-    Ok(json!({"gains":gains}))
+    Ok(result)
 }
 
 // A small, direct-mapped local cache avoids repeating a full demosaic on
 // every slider movement. A collision or corrupt entry is simply a miss.
 // Never use it to sample neutrals, generate models or deliver photographs.
-fn slot(path: &Path, edge: u32) -> Result<(PathBuf, [u8; 32])> {
+fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<(PathBuf, [u8; 32])> {
     let dir = home()?.join("linear-previews");
     ensure!(!dir.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(&dir)?;
     let key: [u8; 32] = Sha256::digest(serde_json::to_vec(&(
-        "linear-v1",
+        "linear-v2",
+        negative,
         utf(path)?,
         stamp(path)?,
         edge,
@@ -162,14 +198,16 @@ fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Rgb32FImage> {
         .finalize();
     (digest[..] == header[40..] && valid(&image)).then_some(image)
 }
-fn preview(path: &Path, edge: u32) -> Result<Rgb32FImage> {
-    let cache = (edge <= 1600).then(|| slot(path, edge).ok()).flatten();
+fn preview(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Rgb32FImage> {
+    let cache = (edge <= 1600)
+        .then(|| slot(path, edge, negative).ok())
+        .flatten();
     if let Some((dest, key)) = &cache {
         if let Some(rgb) = cached(dest, key, edge) {
             return Ok(rgb);
         }
     }
-    let source = read(path)?;
+    let source = input_image(path, negative)?;
     let (w, h) = source.dimensions();
     let image = if w.max(h) <= edge {
         source

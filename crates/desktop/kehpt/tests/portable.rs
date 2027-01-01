@@ -15,6 +15,8 @@ mod grading;
 mod inspection;
 #[path = "portable/monochrome.rs"]
 mod monochrome;
+#[path = "portable/negative.rs"]
+mod negative;
 #[path = "portable/partial.rs"]
 mod partial;
 #[path = "portable/pick_check.rs"]

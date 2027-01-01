@@ -242,7 +242,7 @@ To carry one edit through a burst, open the finished version in **Develop** and 
 
 To start with one destination, choose **Copy** (Shift+C), move to another version and choose **Paste…** (Shift+V). Paste opens the same review with that version checked if eligible. The copy captures the settings at that moment and clears when you open a project.
 
-Click a destination name to compare its current edit with the proposed result. Its checkbox controls whether it will be saved. **Edited only** selects the groups changed on the source. Each checked group replaces **all** its controls. For example, copying Tone with only Shadows adjusted also resets Contrast to the source default. Groups marked **reset** restore defaults. Linear colour includes white balance and highlight roll-off. Masks, spot repairs, skin softening, ratings, flags and keywords stay with each destination.
+Click a destination name to compare its current edit with the proposed result. Its checkbox controls whether it will be saved. **Edited only** selects the groups changed on the source. Each checked group replaces **all** its controls. For example, copying Tone with only Shadows adjusted also resets Contrast to the source default. Groups marked **reset** restore defaults. Linear colour includes white balance and highlight roll-off. [Film negative](#convert-a-film-negative) transfers the base, range, gamma and on/off setting separately. Masks, spot repairs, skin softening, ratings, flags and keywords stay with each destination.
 
 Check the count on **Apply** before saving. **Back** or Escape cancels the review. During saving, **Stop after this version** or Escape leaves completed saves in place. A conflict or write error stops the queue for review. Use **Edit history** on an individual version to recover its previous adjustments.
 
@@ -391,6 +391,22 @@ Open **Colour → Colour mixer** to choose one of eight bands. Drag Hue, Saturat
 Open **Light → Curve** to adjust the overall RGB curve or a single channel. Click the graph to add or select a point, then drag it. Use **Point**, **In** and **Out** for precise edits. The input and output range is 0–255. **Remove** leaves at least two points. **Reset channel** returns one channel to a straight line.
 
 A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Show original** to compare with the original or save a snapshot before trying a different preset.
+
+## Convert a film negative
+
+Start with a scan or a camera photograph of a negative that includes a clear, unexposed film border. Use the same backlight, capture exposure and camera white balance for every frame you intend to sync. A high-bit-depth TIFF or a supported RAW gives you more room to adjust a dense negative.
+
+1. Open **Develop → Colour → Sample film base**. Click a clear stretch of the film border, away from lettering, sprocket holes and the backlight outside the film. Sample before cropping off the border. Press **Esc** to cancel.
+2. Kehpt measures a patch up to 9 × 9 pixels on the full-resolution original. It switches on **Linear colour** and **Film negative** and shows the positive. If the sample is uneven, too dark or clipped, try another patch or rescan with a different exposure.
+3. Use **Range (stops)** to set how much denser than the clear film a white highlight should be. Raise it to reveal detail in bright areas. Lower it if the image is too dark. **Film gamma** adjusts midtone brightness. Raising it lightens midtones. Start with 4 stops and gamma 0.65.
+4. Choose **Sample grey** on a neutral midtone of the positive to correct a residual cast. Finish with the usual light, colour and crop controls. For a monochrome negative, choose **B&W**.
+5. To reuse the conversion, choose [Sync…](#sync-develop-settings), then **None** and **Film negative**. Preview the other frames before applying. This enables linear processing on the destinations and preserves each frame’s white balance, exposure and roll-off.
+
+Clear **Film negative** to compare with the scan while retaining the measured base and sliders. **Resample base** always reads the original scan. Turning off **Linear colour** removes the conversion along with the other linear adjustments. Undo restores them.
+
+Kehpt divides each linear RGB channel by its measured base and converts transmission to a positive using a single film gamma. Conversion happens before preview resizing, white balance, exposure and roll-off. The chosen density range sets the white limit. The same conversion applies to JPEGs, proofs and both working TIFF formats. A film stock’s individual dye curves, ageing and scanner colour response can require further correction.
+
+For scripts, run `kehpt project film-base Shoot 0.05 0.5 < version.json` with a row from `project open`. Coordinates are fractions of the oriented original before a Develop crop or rotation. The result contains the three linear RGB values in `base`. Assign the result to `settings.linear.negative` on that version. Optional fields include `enabled`, `range` (1–10 stops) and `gamma` (0.3–2.0). Sampling alone leaves the project unchanged.
 
 ## Set white balance from the original
 
@@ -552,7 +568,7 @@ For scripts, each entry in `pick_check.targets` contains `target`, `shortlist`, 
 
 ## Save a working TIFF
 
-Choose a working TIFF to continue editing a single photo in another application. Kehpt reads the full-resolution original and applies **Linear colour**, exposure and framing. These files include the sampled white balance, warmth, tint, highlight roll-off, flips, turns, straightening and crop.
+Choose a working TIFF to continue editing a single photo in another application. Kehpt reads the full-resolution original and applies **Linear colour**, exposure and framing. These files include any film conversion, sampled white balance, warmth, tint, highlight roll-off, flips, turns, straightening and crop.
 
 1. In **Develop → Colour**, turn on **Linear colour** and check the exposure. RAW decoding can look different after enabling this option.
 2. Open **Deliver → Single** and choose a format.
