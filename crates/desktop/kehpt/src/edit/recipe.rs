@@ -119,16 +119,20 @@ fn effective_recipe_ignores_number_spelling_and_identity_curves() -> Result<()> 
 #[test]
 fn presence_only_enters_proof_hash_when_active() -> Result<()> {
     let mut legacy = defaults();
-    for key in ["texture", "clarity"] {
+    for key in ["texture", "clarity", "dehaze"] {
         legacy.as_object_mut().unwrap().remove(key);
     }
     let mut current = validate(&legacy)?;
     assert_eq!(current, defaults());
     assert_eq!(stored(current.clone()), stored(legacy.clone()));
     super::omit_inactive(&mut current);
-    assert!(current.get("texture").is_none() && current.get("clarity").is_none());
+    assert!(
+        current.get("texture").is_none()
+            && current.get("clarity").is_none()
+            && current.get("dehaze").is_none()
+    );
     let recipe = |v: &Value| fingerprint(v, Value::Null, Value::Null, &None, None);
-    for key in ["texture", "clarity"] {
+    for key in ["texture", "clarity", "dehaze"] {
         let mut changed = legacy.clone();
         changed[key] = json!(-12);
         assert_ne!(recipe(&legacy)?, recipe(&changed)?);

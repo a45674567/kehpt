@@ -144,6 +144,18 @@ A Linux trial used seven public Apollo 11 JPEGs at a 1,280-pixel long edge (AS11
 
 All seven improved. Across 11,230,720 pixels, pooled RGB PSNR rose from 29.10 to 33.63 dB. This measures added uniform noise. Check high-ISO RAW shadows, skin and fabric at 1:1 against independent reference edits before drawing conclusions about sensor noise or Lightroom rendering.
 
+#### Dehaze checks
+
+Run `cargo test --locked -p kehpt-render dehaze::` and the Presence integration tests above. A Linux trial used the same seven [Apollo 11 JPEGs](#noise-reduction-checks). For each decoded RGB channel `c`, round `c × (1 − a) + 255 × a` to the nearest 8-bit value. Apply `kehpt_render::dehaze::apply` at +100 and compare with the decoded original before re-encoding. Pool the squared errors across the seven images.
+
+| Added white haze | RGB PSNR before | RGB PSNR after |
+| --- | ---: | ---: |
+| 12% | 20.96 dB | 30.17 dB |
+| 32% | 12.45 dB | 26.32 dB |
+| 8% at the left edge increasing linearly to 44% at the right | 13.59 dB | 17.49 dB |
+
+All 21 comparisons improved. At 12% haze, mean squared error fell by only 25% on AS11-40-5878 versus 88% across the set. The global estimate was less effective with uneven haze. Check real fog, backlight, shadow colour and natural gradients independently against Lightroom exports.
+
 #### Subject edge checks
 
 Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterned -- --nocapture`. The test measures mean absolute opacity error near a synthetic wavy boundary with diagonal strands. It compares **Refine edges** with and without **Patterned background** at widths of 512, 1,024, 2,048 and 4,096 pixels. Opacity ranges from 0 to 1.

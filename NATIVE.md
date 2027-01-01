@@ -429,7 +429,7 @@ LibRaw supplies linear, white-balanced 16-bit camera RGB with automatic brighten
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
 
-Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [Dehaze](docs/LIGHTROOM.md#reduce-haze-or-add-mist), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh
 kehpt inspect-preset autumn.xmp
@@ -450,11 +450,11 @@ For batch delivery, `--preset` starts with neutral defaults. Use it on its own w
 
 ### Adjust local contrast
 
-Open **Presence** in the Rust editor. Use **Texture** for fine detail and **Clarity** for larger shapes. Both accept whole numbers between −100 and +100. Negative values soften detail. Check the full-size result before applying these settings to a batch.
+Open **Presence** in the Rust editor. Use **Texture** for fine detail and **Clarity** for larger shapes. Raise **Dehaze** to reduce haze or lower it to add mist. All three accept whole numbers between −100 and +100. Check the full-size result before applying these settings to a batch.
 
 ```sh
-kehpt develop SHOOT Landscape --texture 18 --clarity 12
-kehpt develop SHOOT Soft --texture -15 --clarity -5
+kehpt develop SHOOT Landscape --texture 18 --clarity 12 --dehaze 15
+kehpt develop SHOOT Soft --texture -15 --clarity -5 --dehaze -10
 ```
 
 ### Reduce noise

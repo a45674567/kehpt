@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod colour;
+pub mod dehaze;
 pub mod focus;
 pub mod frame_rate;
 pub mod framing;

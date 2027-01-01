@@ -2123,7 +2123,7 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
     let pkg = fixture(t);
-    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Dehaze="-19" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"
         c:LuminanceSmoothing="70" c:LuminanceNoiseReductionDetail="26" c:LuminanceNoiseReductionContrast="11"
         c:ColorNoiseReduction="64" c:ColorNoiseReductionDetail="43" c:ColorNoiseReductionSmoothness="68"/></r:RDF>"#;
     fs::write(t.join("detail.xmp"), xml).unwrap();
@@ -2131,7 +2131,7 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     assert_eq!(preset["skipped"], json!([]));
     assert_eq!(
         preset["changes"],
-        json!({"texture":-65,"clarity":42,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4,
+        json!({"texture":-65,"clarity":42,"dehaze":-19,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4,
         "noise_luma":70,"noise_luma_detail":26,"noise_luma_contrast":11,
         "noise_color":64,"noise_color_detail":43,"noise_color_smoothness":68})
     );
@@ -2145,8 +2145,13 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         assert_eq!(frame["defaults"][key], 0);
         frame["settings"][key] = preset["changes"][key].clone();
     }
+    let texture = server.post("/edit/1/download", &frame);
+    assert!(texture != plain);
+    assert!(html.contains(r#"id="dehaze" type="range" min="-100" max="100""#));
+    assert_eq!(frame["defaults"]["dehaze"], 0);
+    frame["settings"]["dehaze"] = preset["changes"]["dehaze"].clone();
     let presence = server.post("/edit/1/download", &frame);
-    assert!(presence != plain);
+    assert!(presence != texture);
     assert!(html.contains(r#"id="sharpen_radius" type="range" min="0.5" max="3" step="0.1""#));
     assert!(html.contains(r#"id="sharpen" type="range" min="0" max="150""#));
     for key in kehpt_render::sharpen::KEYS {
@@ -2173,6 +2178,8 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         "-65",
         "--clarity",
         "42",
+        "--dehaze",
+        "-19",
         "--sharpen",
         "117",
         "--sharpen-radius",

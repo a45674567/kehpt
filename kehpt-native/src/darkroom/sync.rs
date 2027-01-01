@@ -33,7 +33,7 @@ fn group(key: &str) -> Option<usize> {
         | "midtone_split" | "highlight_split" => 9,
         "linear" => 3,
         "saturation" | "vibrance" => 4,
-        "texture" | "clarity" => 11,
+        "texture" | "clarity" | "dehaze" => 11,
         _ if kehpt_render::sharpen::KEYS.contains(&key) => 13,
         _ if kehpt_render::noise::CONTROLS.iter().any(|c| c.0 == key) => 14,
         _ if kehpt_render::grading::controls().any(|field| field.key == key) => 12,
@@ -566,7 +566,7 @@ mod tests {
                 "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
-                "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
+                "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
         );
@@ -582,10 +582,10 @@ mod tests {
         presence_only[11] = true;
         assert_eq!(
             source.apply(
-                &json!({"texture":-40,"clarity":8,"contrast":1.5,"grain":9}),
+                &json!({"texture":-40,"clarity":8,"dehaze":-52,"contrast":1.5,"grain":9}),
                 presence_only
             ),
-            json!({"texture":32,"contrast":1.5,"grain":9})
+            json!({"texture":32,"dehaze":27,"contrast":1.5,"grain":9})
         );
         let mut sharpen_only = [false; GROUPS.len()];
         sharpen_only[13] = true;
@@ -629,7 +629,7 @@ mod tests {
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "noise_color":80,"noise_luma":52,"noise_luma_detail":36,
             "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(

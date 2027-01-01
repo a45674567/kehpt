@@ -266,6 +266,7 @@ pub(crate) fn translate<'a>(
                 "SharpenDetail" => "sharpen_detail",
                 "SharpenEdgeMasking" => "sharpen_masking",
                 "Texture" => "texture",
+                "Dehaze" => "dehaze",
                 "Clarity" | "Clarity2012" => "clarity",
                 "ToneCurve"
                 | "ToneCurvePV2012"
@@ -353,7 +354,7 @@ fn scalar(setting: &str, key: &str, value: &str) -> Result<Value> {
     {
         ensure!(number.fract() == 0., "Invalid {key}");
     }
-    if setting.starts_with("bw_") || matches!(setting, "texture" | "clarity") {
+    if setting.starts_with("bw_") || matches!(setting, "texture" | "clarity" | "dehaze") {
         ensure!(
             (-100.0..=100.0).contains(&number) && number.fract() == 0.,
             "Invalid {key}"
@@ -547,12 +548,15 @@ fn grayscale_mix_keeps_explicit_values_separate_from_colour_adjustments() {
 fn presence_uses_global_settings_and_resolves_legacy_clarity() {
     let xml = format!(
         r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
-        c:Clarity="-8" c:Clarity2012="+30"><c:Texture>-18</c:Texture>
-        <c:Mask><r:Description c:Texture="96" c:Clarity2012="-90"/></c:Mask>
+        c:Clarity="-8" c:Clarity2012="+30" c:Dehaze="-23"><c:Texture>-18</c:Texture>
+        <c:Mask><r:Description c:Texture="96" c:Clarity2012="-90" c:Dehaze="77"/></c:Mask>
         </r:Description></r:RDF>"#
     );
     let result = parse(&xml).unwrap();
-    assert_eq!(result["changes"], json!({"texture":-18,"clarity":30}));
+    assert_eq!(
+        result["changes"],
+        json!({"texture":-18,"clarity":30,"dehaze":-23})
+    );
     assert_eq!(result["skipped"], json!(["Clarity", "Mask"]));
     let old = parse(&xml.replace("+30", "0")).unwrap();
     assert_eq!(old["changes"]["clarity"], -8);
@@ -560,6 +564,11 @@ fn presence_uses_global_settings_and_resolves_legacy_clarity() {
     for bad in ["NaN", "-101", "100.2", "0.5", ""] {
         assert!(parse(&xml.replace("-18", bad)).is_err());
         assert!(parse(&xml.replace("+30", bad)).is_err());
+        let invalid = xml.replace("-23", bad);
+        assert!(parse(&invalid).is_err());
+        let partial = read_xmp(&invalid, None, Mode::Import).unwrap();
+        assert_eq!(partial["changes"], json!({"texture":-18,"clarity":30}));
+        assert_eq!(partial["skipped"], json!(["Clarity", "Dehaze", "Mask"]));
     }
 }
 

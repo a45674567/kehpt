@@ -589,6 +589,7 @@ pub fn review(
                     controls["sharpen_masking"] = json!(["Masking", 0, 0]);
                     controls["texture"] = json!(["Texture", -100, 0]);
                     controls["clarity"] = json!(["Clarity", -100, 0]);
+                    controls["dehaze"] = json!(["Dehaze", -100, 0]);
                     controls["whites"] = json!(["Whites", -100, 0]);
                     controls["blacks"] = json!(["Blacks", -100, 0]);
                     controls["curve_shadows"] = json!(["Curve shadows", -100, 0]);
@@ -638,7 +639,7 @@ pub fn review(
                                 "highlight_split"
                             ]
                         ],
-                        ["Presence", ["texture", "clarity"]],
+                        ["Presence", ["texture", "clarity", "dehaze"]],
                         [
                             "Noise reduction",
                             kehpt_render::noise::CONTROLS.map(|(key, _, _)| key)

@@ -9,14 +9,14 @@ fn classic_preserves_presence_on_masters_copies_and_legacy_presets() {
         .unwrap()
         .execute_batch(
             "
-        UPDATE Adobe_imageDevelopSettings SET text='s = { Texture=10, Clarity2012=-36, Sharpness=82, SharpenRadius=1.3, LuminanceSmoothing=40, ColorNoiseReduction=17 }';
-        INSERT INTO Adobe_imageDevelopSettings VALUES(21,6,'s = { Texture=-17, Clarity=55, Sharpness=0, LuminanceNoiseReductionDetail=65, ColorNoiseReduction=0 }');
+        UPDATE Adobe_imageDevelopSettings SET text='s = { Texture=10, Clarity2012=-36, Dehaze=28, Sharpness=82, SharpenRadius=1.3, LuminanceSmoothing=40, ColorNoiseReduction=17 }';
+        INSERT INTO Adobe_imageDevelopSettings VALUES(21,6,'s = { Texture=-17, Clarity=55, Dehaze=-38, Sharpness=0, LuminanceNoiseReductionDetail=65, ColorNoiseReduction=0 }');
     ",
         )
         .unwrap();
     fs::write(
         d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate"),
-        "s = { title = 'Sun', value = { settings = { Clarity=-24, Texture=0, SharpenDetail=34, SharpenEdgeMasking=60, ColorNoiseReductionDetail=47, ColorNoiseReductionSmoothness=38, LuminanceNoiseReductionContrast=19, }, }, }",
+        "s = { title = 'Sun', value = { settings = { Clarity=-24, Dehaze=0, Texture=0, SharpenDetail=34, SharpenEdgeMasking=60, ColorNoiseReductionDetail=47, ColorNoiseReductionSmoothness=38, LuminanceNoiseReductionContrast=19, }, }, }",
     )
     .unwrap();
     let catalog = fs::read(d.join("work.lrcat")).unwrap();
@@ -39,15 +39,15 @@ fn classic_preserves_presence_on_masters_copies_and_legacy_presets() {
     let copy = rows.iter().find(|v| v["name"] == "Film").unwrap();
     assert_eq!(
         master["settings"],
-        json!({"texture":10,"clarity":-36,"sharpen":82,"sharpen_radius":1.3,"noise_luma":40,"noise_color":17})
+        json!({"texture":10,"clarity":-36,"dehaze":28,"sharpen":82,"sharpen_radius":1.3,"noise_luma":40,"noise_color":17})
     );
     assert_eq!(
         copy["settings"],
-        json!({"texture":-17,"clarity":55,"sharpen":0,"noise_luma_detail":65,"noise_color":0})
+        json!({"texture":-17,"clarity":55,"dehaze":-38,"sharpen":0,"noise_luma_detail":65,"noise_color":0})
     );
     assert_eq!(
         project["presets"][0]["settings"],
-        json!({"clarity":-24,"texture":0,"sharpen_detail":34,"sharpen_masking":60,"noise_color_detail":47,"noise_color_smoothness":38,"noise_luma_contrast":19})
+        json!({"clarity":-24,"dehaze":0,"texture":0,"sharpen_detail":34,"sharpen_masking":60,"noise_color_detail":47,"noise_color_smoothness":38,"noise_luma_contrast":19})
     );
     assert_eq!(fs::read(d.join("work.lrcat")).unwrap(), catalog);
 }
@@ -65,13 +65,13 @@ fn presence_survives_reopening_and_native_detail_matches_export_and_proof_review
     .save(&path)
     .unwrap();
     let before = fs::read(&path).unwrap();
-    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-80" c:Clarity2012="+64" c:Sharpness="89" c:SharpenRadius="1.2" c:SharpenDetail="57" c:SharpenEdgeMasking="18" c:LuminanceSmoothing="63" c:ColorNoiseReduction="81"/></r:RDF>"#;
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-80" c:Clarity2012="+64" c:Dehaze="+31" c:Sharpness="89" c:SharpenRadius="1.2" c:SharpenDetail="57" c:SharpenEdgeMasking="18" c:LuminanceSmoothing="63" c:ColorNoiseReduction="81"/></r:RDF>"#;
     fs::write(path.with_extension("xmp"), xml).unwrap();
     let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
     let mut row = open();
     assert_eq!(
         row["settings"],
-        json!({"texture":-80,"clarity":64,"sharpen":89,"sharpen_radius":1.2,"sharpen_detail":57,"sharpen_masking":18,"noise_luma":63,"noise_color":81})
+        json!({"texture":-80,"clarity":64,"dehaze":31,"sharpen":89,"sharpen_radius":1.2,"sharpen_detail":57,"sharpen_masking":18,"noise_luma":63,"noise_color":81})
     );
     row["settings"]["look"] = json!("mono");
     invoke(d, &["save", "photos"], Some(&row), true);
@@ -103,7 +103,7 @@ fn presence_survives_reopening_and_native_detail_matches_export_and_proof_review
     invoke(d, &["save", "photos"], Some(&mono), true);
     assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
     saved = open();
-    for key in ["texture", "clarity", "sharpen", "noise_luma"] {
+    for key in ["texture", "clarity", "dehaze", "sharpen", "noise_luma"] {
         let max = if key == "sharpen" { 150 } else { 100 };
         for invalid in [json!(-101), json!(max + 1), json!(17.25), json!("10")] {
             let mut bad = saved.clone();

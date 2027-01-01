@@ -52,6 +52,7 @@ fn optional_keys() -> impl Iterator<Item = String> {
         "vibrance",
         "texture",
         "clarity",
+        "dehaze",
         "curve_shadows",
         "curve_highlights",
     ]
@@ -73,7 +74,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
     if let Some(values) = settings.as_object_mut() {
         grading::proof(values);
         detail::omit(values, true);
-        for key in ["texture", "clarity"] {
+        for key in ["texture", "clarity", "dehaze"] {
             if values.get(key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(key);
             }
@@ -387,6 +388,7 @@ pub fn render(
     }
     let width = im.width() as usize;
     detail::reduce_noise(im.as_mut(), width, &v);
+    kehpt_render::dehaze::apply(im.as_mut(), number(&v["dehaze"]) as i32);
     kehpt_render::presence::apply(
         im.as_mut(),
         width,
@@ -498,6 +500,9 @@ pub struct Controls {
     /// Adjust broader local contrast (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub clarity: i32,
+    /// Remove haze or add mist (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub dehaze: i32,
     /// Reduce luminance noise (0 to 100)
     #[arg(long, default_value_t = 0)]
     pub noise_luma: i32,

@@ -169,6 +169,7 @@ impl Room {
                 &[
                     ("texture", "Texture", -100., 100.),
                     ("clarity", "Clarity", -100., 100.),
+                    ("dehaze", "Dehaze", -100., 100.),
                 ][..],
             ),
             ("Colour grading", &[][..]),
@@ -311,6 +312,7 @@ impl Room {
                         "noise_color" => "Reduce coloured speckles while protecting brightness detail.",
                         "noise_color_detail" => "Raise to preserve fine colour boundaries.",
                         "noise_color_smoothness" => "Raise to smooth wider patches of colour noise.",
+                        "dehaze" => "Raise to reduce haze or lower to add mist. Check shadows and sky at 1:1. Double-click to reset.",
                         "sharpen" => "Strengthen edges. Zero turns sharpening off without resetting the other controls.",
                         "sharpen_radius" => "Use a small radius for fine detail and a larger one for broader edges.",
                         "sharpen_detail" => "Bring out fine texture. High values can also emphasise noise.",
@@ -397,7 +399,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()

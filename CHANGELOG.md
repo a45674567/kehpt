@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Reduce haze or add mist](docs/LIGHTROOM.md#reduce-haze-or-add-mist) in **Develop → Presence**. Global Dehaze settings now transfer from Lightroom Classic, XMP and legacy presets. Sync them with Texture and Clarity.
+
 - [Reduce luminance and colour noise](docs/LIGHTROOM.md#reduce-noise) in Develop. Inspect the result at 1:1, import six Lightroom sliders and sync noise settings separately from sharpening. Both amounts start at zero.
 
 - [Match camera frame rates](docs/FILM.md#camera-frame-rates-on-main) in photo films and linked Bloodshot projects. Choose 23.976, 29.97, 47.952 or 59.94 fps, see elapsed time under the playhead and keep adjacent audio ranges aligned.
