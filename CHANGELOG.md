@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Recover project previews](docs/LIGHTROOM.md#choose-preview-settings) from the original when a disk thumbnail is damaged. Keep viewing photos when the local cache cannot be written.
+
 - Generate project thumbnails and Fit previews with less temporary memory. While a larger preview loads, [reuse a matching preview](docs/LIGHTROOM.md#choose-preview-settings) so switching to Original or Compare keeps the correct edit on screen.
 
 - [Browse Lightroom stacks](docs/LIGHTROOM.md#browse-lightroom-stacks) in Library and Cull. Press Shift+S to search all members or S to open the current stack. Review position changes before refreshing from Lightroom.

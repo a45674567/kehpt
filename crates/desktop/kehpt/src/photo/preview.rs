@@ -114,7 +114,7 @@ mod tests {
     }
 
     #[test]
-    fn cached_previews_are_interchangeable_across_both_renderers() -> anyhow::Result<()> {
+    fn project_previews_match_reference_and_can_reuse_legacy_jpegs() -> anyhow::Result<()> {
         let temp = tempfile::tempdir()?;
         let original = temp.path().join("portrait.jpg");
         let project = temp.path().join("project");
@@ -122,11 +122,14 @@ mod tests {
         pattern(195, 301).save(&original)?;
         let bytes = std::fs::read(&original)?;
         for edge in [80, 224, 300, 1600] {
-            let a = photo::project_thumbnail(&original, &project, edge)?;
-            let b = photo::thumbnail(&original, &reference, edge, None)?;
-            assert_eq!(a.file_name(), b.file_name());
-            assert_eq!(std::fs::read(a)?, std::fs::read(&b)?);
-            assert_eq!(photo::project_thumbnail(&original, &reference, edge)?, b);
+            let a = photo::project_cache::render(&original, edge, Some(&project))?;
+            let b = photo::thumbnail(&original, &reference.join("darkroom"), edge, None)?;
+            assert_eq!(a, std::fs::read(&b)?);
+            assert_eq!(
+                photo::project_cache::render(&original, edge, Some(&reference))?,
+                a
+            );
+            assert!(!b.with_extension("khp").exists());
         }
         assert_eq!(std::fs::read(original)?, bytes);
         Ok(())

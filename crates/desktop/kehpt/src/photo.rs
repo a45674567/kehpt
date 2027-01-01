@@ -1,6 +1,8 @@
 mod camera;
 pub use camera::CameraProfile;
 mod preview;
+mod project_cache;
+pub(crate) use project_cache::project_preview;
 mod raw_exif;
 mod x3f;
 use crate::storage::*;
@@ -435,32 +437,29 @@ pub fn resize(im: RgbImage, size: u32) -> RgbImage {
     imageops::resize(&im, w, h, FilterType::Lanczos3)
 }
 
-pub fn project_thumbnail(path: &Path, cache: &Path, edge: u32) -> Result<PathBuf> {
-    cached_thumbnail(path, cache, edge, None, preview::resize)
-}
-pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Result<PathBuf> {
-    cached_thumbnail(path, cache, edge, hash, resize)
-}
-fn cached_thumbnail(
+fn preview_name(
     path: &Path,
-    cache: &Path,
     edge: u32,
+    (len, mtime): (u64, i64),
     hash: Option<&str>,
-    reduce: fn(RgbImage, u32) -> RgbImage,
-) -> Result<PathBuf> {
-    let (len, mtime) = stamp(path)?;
-    ensure!(!cache.is_symlink(), "Unsafe preview cache");
-    fs::create_dir_all(cache)?;
-    let key = format!(
+) -> Result<String> {
+    Ok(format!(
         "{:x}",
         Sha256::digest(match hash {
             Some(h) => format!("rust3:{}:{h}:{edge}", utf(path)?),
             None => format!("rust2:{}:{mtime}:{len}:{edge}", utf(path)?),
         })
-    );
+    ))
+}
+
+pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Result<PathBuf> {
+    let (len, mtime) = stamp(path)?;
+    ensure!(!cache.is_symlink(), "Unsafe preview cache");
+    fs::create_dir_all(cache)?;
+    let key = preview_name(path, edge, (len, mtime), hash)?;
     let dest = within(cache, &cache.join(format!("{key}.jpg")))?;
     if !dest.is_file() {
-        let bytes = jpeg(&reduce(decode(path)?, edge), 85)?;
+        let bytes = jpeg(&resize(decode(path)?, edge), 85)?;
         ensure!(
             stamp(path)? == (len, mtime),
             "Original changed during preview"

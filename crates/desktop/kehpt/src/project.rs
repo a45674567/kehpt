@@ -239,9 +239,11 @@ impl Recipe {
             self.global["exposure"] = json!(0.);
             linear.render(path, ev, edge)?
         } else if let Some(n) = edge {
-            let cache = home()?.join("darkroom");
-            let cached = photo::project_thumbnail(path, &cache, n)?;
-            image::open(cached)?.into_rgb8()
+            image::load_from_memory_with_format(
+                &photo::project_preview(path, n)?,
+                image::ImageFormat::Jpeg,
+            )?
+            .into_rgb8()
         } else {
             photo::decode(path)?
         };
@@ -304,9 +306,7 @@ fn render_version(
     if let Some(n) = edge {
         // Neutral grid cells can use the cached JPEG directly.
         if overlay.is_none() && row["settings"].as_object().is_some_and(|s| s.is_empty()) {
-            let path =
-                photo::project_thumbnail(&original(dir, row)?, &home()?.join("darkroom"), n)?;
-            return Ok(fs::read(path)?);
+            return photo::project_preview(&original(dir, row)?, n);
         }
     }
     let (image, _) = render_pixels(dir, row, edge, overlay, None)?;

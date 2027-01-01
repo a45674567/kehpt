@@ -60,6 +60,14 @@ cargo test --locked -p kehpt-desktop -- pictures::tests::
 cargo test --locked --release -p kehpt --bin kehpt photo::preview::tests::preview_profile -- --exact --ignored --nocapture
 ```
 
+To check [camera preview recovery](docs/release-checklist.md#raw-preview-recovery), use a folder of backed-up RAW samples you have permission to test. Set `KEHPT_RAW_SAMPLES` to its absolute path. For a standalone build without system LibRaw, set `KEHPT_LIBRAW` to the absolute path of your trusted decoder library. Only regular files directly inside the sample folder are considered. Each frame gets a fresh temporary home directory. The test truncates a disposable thumbnail there and compares the rebuilt JPEG with the first render. It checks the original’s digest before and after. Keep samples and logs outside Git.
+
+```sh
+cargo test --locked -p kehpt --bin kehpt -- photo::project_cache::
+cargo test --locked -p kehpt --test portable -- preview_cache::
+cargo test --locked --release -p kehpt --test portable preview_cache::camera_preview_trial -- --ignored --exact --nocapture
+```
+
 To reproduce the large Lightroom migration check, run the following test. It builds a synthetic 100,000-file catalog with one available photo, migrates it, reopens the folder and compares every missing path with the saved report. This measures catalog handling with offline drives. It does not measure RAW transfer speed.
 
 ```sh

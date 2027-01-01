@@ -341,6 +341,8 @@ Open **☰ → Preview settings…** or press **Ctrl+,** on Windows and Linux or
 - To release the main workspace’s cached previews, check **Clear workspace previews when saving**. Visible photos reload as needed. Your originals, edits, disk thumbnails and resumable deliveries stay in place.
 - Choose a starting scope for Fit. When **Histogram** is selected, choose its starting channel too. **Defaults** selects the RGB histogram and 128 MiB. These choices live in your user folder and stay out of project sidecars.
 
+Kehpt checks newly saved project thumbnails on disk before displaying them. If a thumbnail is damaged, reopening the photo rebuilds it from the available original. If the cache is full or read-only, Kehpt renders in memory and may take longer the next time you open the photo. Keep the original connected. A preview cannot replace a missing file or restore an edit.
+
 ## Check colour and clipping
 
 In Library, Cull or Develop, press **H** to return to the histogram. Press **H** again to cycle through **RGB**, **Red**, **Green**, **Blue** and **Luma**. The inspector shows the percentage of preview pixels at 0 and 255. Hover for a more precise reading. RGB counts each pixel once per end even if several channels clip. A saturated pixel can count at both ends. Single channels count only that colour. Luma uses Rec. 709 weights on the displayed RGB values. To remember a channel across restarts, save it in [Preview settings](#choose-preview-settings).

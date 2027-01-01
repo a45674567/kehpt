@@ -27,6 +27,8 @@ mod pick_check;
 mod presence;
 #[path = "portable/preset_review.rs"]
 mod preset_review;
+#[path = "portable/preview_cache.rs"]
+mod preview_cache;
 #[path = "portable/proof_moves.rs"]
 mod proof_moves;
 #[path = "portable/refresh.rs"]

@@ -150,6 +150,14 @@ The packaged Linux engine read these seven CC0 samples from [raw.pixls.us](https
 
 Rescanning restored the missing camera models for CR3, RAF, ORF and RW2 and kept the cached previews. A separate file listed as DNG (3839) began with a JPEG header and failed RAW decoding. It is excluded from the seven successful checks. Single files cannot establish model-wide compatibility, white-balance accuracy or culling quality.
 
+#### RAW preview recovery
+
+Follow the [camera preview test instructions](../CONTRIBUTING.md#local-checks). Compare the first request, the next request with a warm cache and a request after truncating the cache entry to four bytes. The timings include engine startup. The first request uses an empty project cache and may benefit from the operating system’s file cache.
+
+A Linux debug build using the packaged LibRaw 0.22.0 decoder checked the ten public samples above at a 300-pixel long edge. For every file the cached and repaired JPEGs matched the first render byte for byte. Every original retained its SHA-256 digest. Before the fix, truncating the Canon EOS 40D cache entry produced a successful four-byte response. The same check now returns the complete 28,835-byte JPEG. These are single-file recovery checks. Test larger shoots and physical drives separately.
+
+New project preview entries bind the JPEG checksum to the original path, file size, modification time and preview edge. Earlier plain JPEG thumbnails have no checksum. Kehpt bounds and decodes those files before reuse. A structurally valid older JPEG can still contain the wrong picture. The preview check does not rehash an original or replace [import verification](LIGHTROOM.md#check-imported-files-in-library).
+
 #### RAW framing
 
 A Linux engine staged with the current LibRaw 0.22.0 extension opened the ten public samples above with generated XMP. To repeat, set TIFF orientation 5 and crop the original from 21% to 44% across and 35% to 58% down. For the Pentax K-r DNG, use its 4,288 × 2,848 default rectangle starting at (10, 10) within the active image. Compare the transposed crop of the unedited decode with the full-resolution project detail output.

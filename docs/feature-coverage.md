@@ -50,7 +50,7 @@ The [Greycard review and priorities](GREYCARD.md) cover all 14 workflow chapters
 | GAL-02 | Face search and keyword search for clients | RC | Filter proofs by photographer-confirmed faces, shared keywords, photo numbers and favourites. No biometric uploads. |
 | GAL-03 | Print and digital sales | PARTIAL | Optional price lists, offline requests, verified quotes and digital-only selections. Payments, tax, shipping and lab fulfilment remain open. |
 | PLAT-01 | macOS, Windows and Linux | PARTIAL | CI configured for macOS, Windows and Linux. Field validation pending. |
-| PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. |
+| PLAT-02 | RAW, JPEG and TIFF support | RC | RAW, JPEG and TIFF including 16-bit grayscale preview conversion. On main, [project previews](release-checklist.md#raw-preview-recovery) recover from a damaged cache entry when the original is available. |
 | PLAT-03 | Fully offline operation | SHIPPED | OpenCV fallback & `kehpt taste` (`scipy` solver) run offline; MediaPipe, CLIP search and Whisper use separate one-time online setup options |
 
 ### 3b. Diem parity
