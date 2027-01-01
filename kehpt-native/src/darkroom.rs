@@ -1,6 +1,7 @@
 //! A single selection lives through library, culling, editing and delivery.
 //! Only the engine reads or changes project files. Texture work is bounded.
 mod adjustments;
+mod archive;
 mod assisted;
 mod automatic;
 mod balance;
@@ -82,6 +83,7 @@ enum Source {
     Copies(Option<u64>),
 }
 enum Task {
+    Archive,
     Discover,
     Suggest,
     Neutral(usize, Value),
@@ -139,6 +141,7 @@ pub(super) struct Room {
     discovered: Value,
     recent: Vec<String>,
     migration: Migration,
+    archive: Option<archive::Review>,
     decisions: Option<decisions::Review>,
     rejects: Option<rejects::Review>,
     import_check: import_check::Review,
@@ -360,6 +363,7 @@ impl Room {
                 }
             }
         }
+        self.archive = None;
         self.decisions = None;
         self.rejects = None;
         self.import_check = Default::default();
@@ -440,6 +444,11 @@ impl Room {
                     }
                 }
                 Ok((value, index)) => match job.kind {
+                    Task::Archive => {
+                        if let Some(review) = &mut self.archive {
+                            review.receive(value);
+                        }
+                    }
                     Task::Suggest => self.receive_suggestions(value),
                     Task::Colour(i, target, previous) => {
                         self.receive_colour(i, target, previous, value)

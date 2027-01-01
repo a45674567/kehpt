@@ -170,6 +170,9 @@ impl Room {
                                 }
                             }
                         });
+                        if ui.button("Restore Archive…").clicked() {
+                            self.choose_archive(&ctx, true);
+                        }
                         let catalogs = self.discovered["catalogs"]
                             .as_array()
                             .cloned()

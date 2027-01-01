@@ -42,6 +42,10 @@ Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with
 
 Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder. Open the page directly, save a list of favourites and load it in Deliver. Confirm that the browser makes no external requests.
 
+Exercise [Archive Project](LIGHTROOM.md#archive-and-restore-a-project) on a disposable shoot with two snapshots. Change a sidecar, rename one photo and remove another from the working copy. Confirm the transfer estimate counts only new content. Interrupt a transfer on a test drive, reconnect and recheck. Restore both snapshots into different empty folders and compare relative names and bytes, including masks, XMP and Greycard copies. Verify that a different existing file blocks restore without replacement.
+
+A Linux source-build check used 2,000 synthetic files with 1,250 distinct contents on temporary storage. Changing five small edit files transferred 70 bytes of new content plus the snapshot list. All 2,000 restored names and contents matched. A separate 32-file transfer stopped after its first verified copy, resumed and restored every file. Replacing a directory during a 16-file transfer stopped the operation and left the replacement empty. Returning the original directory allowed a fresh check and completion. Physical disconnects and large RAW files still need field testing.
+
 In [Cull](LIGHTROOM.md#compare-across-bursts), analyse a shoot with two bursts. Filter the shortlist, pin a reference, switch bursts with the bracket keys and check linked 1:1 panning. Click the left pane and rate a candidate. Confirm only the right photo changes. Return to the queue and verify the search, star filter and rating after the switch.
 
 In [Review rejects](LIGHTROOM.md#review-rejected-photos), include two edits of the same photo, a pinned reference and a rejected version outside the search. Check that **Cancel** leaves all flags in place. Clear the rated versions, undo and redo. Wait for saves to finish and reopen the folder. Verify the ratings, excluded versions and original bytes.

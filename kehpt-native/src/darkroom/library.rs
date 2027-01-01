@@ -327,6 +327,9 @@ impl Room {
         ui.separator();
         section(ui, "Project");
         self.import_check_button(ui);
+        if theme::action(ui, "Archive Project…", self.ready(), false) {
+            self.choose_archive(ui.ctx(), false);
+        }
         if self.info["classic_database"] == true
             && theme::action(ui, "Review Classic Picks…", self.ready(), false)
         {

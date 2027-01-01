@@ -76,6 +76,23 @@ When refreshing, tick the custom preset folders you want Kehpt to check again. O
 
 You can also choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Kehpt also keeps both versions if an incomplete conversion would drop an existing adjustment or point curve channel, even if you have made no local edits. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
 
+### Archive and restore a project
+
+Use **Archive Project…** to keep dated copies of an entire project on another drive. Search results, star filters and selections do not limit the backup. Save pending edits first and pause other applications that write to the folder.
+
+1. In **Library → Project**, choose **Archive Project…** and select an existing location outside your project. For a project named `My Shoot`, Kehpt uses `My Shoot.kehpt-archive` inside that location. Choose a separate location for an unrelated project with the same name.
+2. Review **All files**, **To copy**, **Changed edits** and **Earlier only**. Checking reads file contents and can take time on a large drive. An earlier-only file stays in the previous snapshot. Renaming a photo can produce both a new path and an earlier-only path without copying its bytes again.
+3. Choose **Save snapshot**. Kehpt copies and verifies missing content before publishing the numbered snapshot. Unchanged files share storage across snapshots. The transfer size excludes the snapshot list and filesystem overhead. If a stored copy is missing but its contents still exist in the project, **Copy missing files** can fill the gap. Different bytes at an existing archive location stop the transfer.
+4. Keep the **entire archive folder** together. The JSON files inside `snapshots` are lists of paths, sizes and checksums. Their contents depend on the files inside `objects`. Copying the list alone cannot recover a project.
+
+**Scope and privacy.** The archive includes ordinary files throughout the project, including unrelated visible files, delivery records, project presets, masks, edit backups, XMP and Greycard files. Treat it as private. Kehpt includes `.kehpt` and `.greycard` folders but skips other dot-prefixed entries and the project write lock. Back up classic databases separately. Symbolic links and unsupported names stop the check. The archive preserves file contents and relative names. Empty folders, permissions, creation dates and extended attributes are outside its scope.
+
+**To recover a project**, choose **Restore Archive…** on the welcome screen or in **☰**. Select a trusted JSON file inside `snapshots`. The highest numbered file is the latest snapshot. Choose an empty destination outside the archive, review the files and choose **Restore files**. Open the restored folder once verification finishes. Test this on a separate drive before relying on the backup. Checksums detect accidental changes and cannot establish who created an archive.
+
+**If a transfer stops**, reconnect the same drives and choose **Check again**. A new check reuses verified copies. When restoring, a partially filled destination must contain only matching files from the selected snapshot. Choose another empty folder if there are different or unrelated files. Never remove the only working copy to resolve a conflict.
+
+For scripts, preview with `kehpt project archive "My Shoot" "Backup Drive"` or `kehpt project archive "path/to/snapshots/FILE.json" "Restored Shoot" --restore`. Both destination folders must already exist. Repeat the same command with `--write --expect PLAN`, substituting the returned `plan`. Check again if the inputs changed.
+
 ### Reconnect edits after a rename
 
 Move or rename the photo and its `filename.ext.kehpt.json` together whenever possible. If you moved only the photo, keep the old edit file in the project.

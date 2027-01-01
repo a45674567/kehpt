@@ -57,6 +57,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop before publishing the delivery folder",
             ),
+            "archive" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop between files. Check again to reuse verified copies.",
+            ),
             "restore" => ("KEHPT_IMPORT_CANCEL", "Stop before restoring edits"),
             "retouch-source" => ("KEHPT_IMPORT_CANCEL", "Stop finding the source"),
             "reopen" => ("KEHPT_IMPORT_CANCEL", "Stop before saving a new version"),
@@ -129,6 +133,10 @@ impl Progress {
         let check = args.iter().any(|a| a == "--dry-run")
             || (command == "project" && sub == "migrate" && !args.iter().any(|a| a == "--write"));
         let title = match (command, sub) {
+            ("project", "archive") if args.iter().any(|a| a == "--write") => {
+                "Transferring archive files"
+            }
+            ("project", "archive") => "Reviewing archive",
             ("project", "restore") if args.iter().any(|a| a == "--write") => {
                 "Verifying selected backup"
             }
@@ -223,7 +231,7 @@ impl Progress {
         } else if command == "project"
             && matches!(
                 sub,
-                "reconnect" | "restore" | "decisions" | "retouch-source"
+                "reconnect" | "restore" | "decisions" | "retouch-source" | "archive"
             )
         {
             sub
@@ -269,6 +277,7 @@ impl Progress {
                     | "retouch-source"
                     | "decisions"
                     | "restore"
+                    | "archive"
             ),
             cancel: Cancel::for_command(command, check),
         }

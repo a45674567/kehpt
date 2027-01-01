@@ -259,6 +259,14 @@ impl Room {
                         self.choose_folder(&ctx);
                         ui.close_menu()
                     }
+                    if !self.root.is_empty() && !self.migration.open && ui.button("Archive Project…").clicked() {
+                        self.choose_archive(&ctx, false);
+                        ui.close_menu();
+                    }
+                    if !self.migration.open && ui.button("Restore Archive…").clicked() {
+                        self.choose_archive(&ctx, true);
+                        ui.close_menu();
+                    }
                     if !self.recent.is_empty() {
                         ui.menu_button("Open Recent", |ui| {
                             for path in self.recent.clone() {

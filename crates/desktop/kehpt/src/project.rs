@@ -1,4 +1,5 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
+mod archive;
 mod classic;
 pub(crate) mod crop;
 mod decisions;
@@ -41,6 +42,8 @@ enum Action {
     Discover,
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
+    /// Compare or save a project snapshot. Use --restore to recover a snapshot into a separate folder.
+    Archive(archive::Options),
     /// Review picks, ratings and colour labels from an existing Kehpt database.
     Decisions(decisions::Options),
     /// Review edits separated from renamed or moved originals.
@@ -111,6 +114,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
+        Action::Archive(opts) => archive::run(opts),
         Action::Decisions(opts) => decisions::run(opts),
         Action::Reconnect(opts) => reconnect::run(opts),
         Action::Restore(opts) => restore::run(opts),
