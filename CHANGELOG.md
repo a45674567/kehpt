@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Find a moved original](docs/LIGHTROOM.md#after-moving-an-original) when reopening a delivered edit. Review the matched location before saving a copy. Kehpt stops if more than one photo matches.
+
 - [Reopen a delivered edit](docs/LIGHTROOM.md#reopen-a-delivered-edit) as a new version in Develop. Kehpt checks that the saved adjustments reproduce the exact JPEG before saving a copy.
 
 - [Find an exported JPEG](docs/LIGHTROOM.md#find-an-exported-jpeg) by its contents in **Deliver → Delivery history**. See the source version, proof number and edit choice even if the file was renamed. The history stays in the project.

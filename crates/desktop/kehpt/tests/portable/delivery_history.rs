@@ -253,3 +253,114 @@ fn missing_recipe_or_inexact_reproduction_cannot_create_a_copy() {
         2
     );
 }
+
+#[test]
+fn renamed_delivered_version_tracks_the_reviewed_location_and_preserves_the_receipt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let mut first = setup(d)[0].clone();
+    let root = d.join("project");
+    let old = root.join("private.jpg");
+    let side = root.join("private.jpg.kehpt.json");
+    fs::remove_file(root.join("twin.jpg")).unwrap();
+    first["star"] = json!(5);
+    invoke(d, &["save", "project"], Some(&first), true);
+    let saved = invoke(d, &["open", "project"], None, true)["photos"][0].clone();
+    let exported = invoke(d, &["export", "project", "Studio.jpg"], Some(&saved), true);
+    let id = exported["history_id"].as_str().unwrap();
+    let receipt = root.join(format!(".kehpt/deliveries/{id}.json"));
+    let original = fs::read(&receipt).unwrap();
+    let args = ["deliveries", "project", "--id", id, "--file=Studio.jpg"];
+    let write = |check: &Value, ok| {
+        let mut opts = args.to_vec();
+        opts.extend(["--write", "--expect", check["plan"].as_str().unwrap()]);
+        invoke(d, &opts, None, ok)
+    };
+    let before = invoke(d, &args, None, true);
+    let folder = root.join("Portraits");
+    fs::create_dir(&folder).unwrap();
+    let renamed = folder.join("New.JPG");
+    let renamed_side = folder.join("New.JPG.kehpt.json");
+    fs::rename(&old, &renamed).unwrap();
+    // A stranded sidecar, then a missing one, must both block even a neutral edit.
+    invoke(d, &args, None, false);
+    fs::rename(&side, d.join("parked")).unwrap();
+    invoke(d, &args, None, false);
+    fs::rename(d.join("parked"), &renamed_side).unwrap();
+    write(&before, false);
+    let review = invoke(d, &args, None, true);
+    assert_eq!(
+        review["moved"],
+        json!({"from":"private.jpg","to":"Portraits/New.JPG"})
+    );
+    // Another identical original counts even with an unreadable sidecar.
+    fs::copy(&renamed, root.join("copy.jpg")).unwrap();
+    fs::write(root.join("copy.jpg.kehpt.json"), "bad").unwrap();
+    write(&review, false);
+    fs::remove_file(root.join("copy.jpg")).unwrap();
+    fs::remove_file(root.join("copy.jpg.kehpt.json")).unwrap();
+    // An unrelated replacement at the old path is never bypassed.
+    image::RgbImage::new(5, 5).save(&old).unwrap();
+    invoke(d, &args, None, false);
+    fs::remove_file(&old).unwrap();
+    fs::rename(&folder, root.join("Final")).unwrap();
+    write(&review, false);
+    let check = invoke(d, &args, None, true);
+    assert_eq!(check["moved"]["to"], "Final/New.JPG");
+    let copy = write(&check, true);
+    assert_eq!(copy["local"]["path"], "Final/New.JPG");
+    assert_eq!(copy["local"]["star"], 5);
+    let photos = invoke(d, &["open", "project"], None, true)["photos"].clone();
+    assert_eq!(photos.as_array().unwrap().len(), 2);
+    assert_eq!(photos[0]["revision"], saved["revision"]);
+    assert_eq!(photos[1], copy["local"]);
+    assert_eq!(fs::read(receipt).unwrap(), original);
+    assert!(!side.exists());
+}
+
+#[test]
+fn moved_original_rejects_historical_twins_and_accepts_a_unique_legacy_export() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let rows = setup(d);
+    let root = d.join("project");
+    let batch = ["deliver", "project", "Photos", "--all"];
+    let check = invoke(d, &batch, None, true);
+    let receipt = write_batch(d, &batch, None, &check, true);
+    let issued = invoke(d, &["export", "project", "Solo.jpg"], Some(&rows[0]), true);
+    fs::remove_file(root.join("twin.jpg")).unwrap();
+    fs::rename(root.join("private.jpg"), root.join("new.jpg")).unwrap();
+    let id = receipt["history_id"].as_str().unwrap();
+    invoke(
+        d,
+        &[
+            "deliveries",
+            "project",
+            "--id",
+            id,
+            "--file=photo-000001.jpg",
+        ],
+        None,
+        false,
+    );
+    let dir = root.join(".kehpt/deliveries");
+    let id = issued["history_id"].as_str().unwrap();
+    let mut old: Value =
+        serde_json::from_slice(&fs::read(dir.join(format!("{id}.json"))).unwrap()).unwrap();
+    let entry = old["entries"][0].as_object_mut().unwrap();
+    assert_eq!(entry.remove("had_sidecar"), Some(json!(false)));
+    assert_eq!(
+        entry.remove("source_bytes"),
+        Some(json!(root.join("new.jpg").metadata().unwrap().len()))
+    );
+    use sha2::{Digest, Sha256};
+    let data = serde_json::to_vec(&old).unwrap();
+    let id = format!("{:x}", Sha256::digest(&data));
+    fs::write(dir.join(format!("{id}.json")), data).unwrap();
+    let args = ["deliveries", "project", "--id", &id, "--file=Solo.jpg"];
+    let review = invoke(d, &args, None, true);
+    assert_eq!(review["moved"]["to"], "new.jpg");
+    assert!(!root.join("new.jpg.kehpt.json").exists());
+    fs::rename(root.join("new.jpg"), root.join("wrong.png")).unwrap();
+    invoke(d, &args, None, false);
+}

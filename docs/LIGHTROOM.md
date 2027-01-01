@@ -413,12 +413,22 @@ From the command line, use `kehpt project deliveries PROJECT` to list deliveries
 ### Reopen a delivered edit
 
 1. In **Deliver → Delivery history…**, choose **View files** and select a JPEG. If more than one file matches, check the original and version name.
-2. Choose **Check edit**. Kehpt checks the original at its project location and looks for the delivered adjustments in that version’s current settings, history, snapshots and unedited defaults. It renders the photo at the delivered size and checks for a byte-for-byte match. This step leaves your edits alone.
+2. Choose **Check edit**. Kehpt verifies the original by content and looks for the delivered adjustments in that version’s current settings, history, snapshots and unedited defaults. It renders the photo at the delivered size and checks for a byte-for-byte match. This step leaves your edits alone.
 3. Choose **Open as new version**. Kehpt repeats the check and opens a separate editable copy in **Develop**. The copy shares the original and inherits the version’s current rating, flag, keywords and collections. The existing version keeps its own settings, snapshots and history.
 
-The receipt stores fingerprints. It cannot reconstruct adjustments that were never saved or have dropped out of history. Save a named snapshot for important looks. A missing mask, changed original, moved photo within the project or different renderer can prevent verification. Moving the entire project together is fine.
+The receipt stores fingerprints. It cannot reconstruct adjustments that were never saved or have dropped out of history. Save a named snapshot for important looks. A missing mask, changed original or different renderer can prevent verification. Moving the entire project together is fine.
 
-To check from the command line, use the delivery ID and the **exported filename** in its record. Use the returned plan to confirm the copy.
+#### After moving an original
+
+If the original is missing from its recorded location, **Check edit** searches for identical file contents in the open project. Check **New location** before choosing **Open as new version**. The new version goes beside the photo there. The original delivery record keeps its old path. If the photo moves again before saving, repeat the check.
+
+- Move each photo with its Kehpt sidecar. If the edits stayed behind, [reconnect the photo](#reconnect-edits-after-a-rename) first. If you moved the files while the project was open, reopen the project to refresh the Library.
+- Kehpt stops if a replacement occupies the old path, the file type changed, several visible originals match, or the delivery included identical photos under different paths. Restore the intended photo and edits to their original location to resolve ambiguity.
+- Older records lack the original file size and may require reading every photo. Use **Stop** to cancel before a copy is saved.
+
+#### Check a delivered edit from the command line
+
+Use the delivery ID and the **exported filename** in its record. Use the returned plan to confirm the copy.
 
 ```sh
 kehpt project deliveries PROJECT --id ID --file=photo-000001.jpg

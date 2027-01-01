@@ -48,6 +48,7 @@ impl Cancel {
                 "Stop before publishing the delivery folder",
             ),
             "restore" => ("KEHPT_IMPORT_CANCEL", "Stop before restoring edits"),
+            "reopen" => ("KEHPT_IMPORT_CANCEL", "Stop before saving a new version"),
             "decisions" | "reconnect" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
@@ -199,6 +200,11 @@ impl Progress {
             "mask"
         } else if command == "project" && sub == "suggest" {
             "suggestions"
+        } else if command == "project"
+            && sub == "deliveries"
+            && args.iter().any(|a| a.starts_with("--file="))
+        {
+            "reopen"
         } else if command == "project" && sub == "deliver" {
             "delivery"
         } else {
@@ -215,6 +221,7 @@ impl Progress {
                     | "library"
                     | "migration"
                     | "delivery"
+                    | "reopen"
                     | "suggestions"
                     | "reconnect"
                     | "decisions"
@@ -416,6 +423,19 @@ mod tests {
             let token = progress.cancel.as_ref().unwrap().lock().unwrap();
             assert_eq!(token.variable, "KEHPT_IMPORT_CANCEL");
             assert_eq!(token.help.contains("without changing"), check);
+            args.push("--write".into());
+        }
+    }
+
+    #[test]
+    fn original_search_and_recheck_can_be_stopped_before_saving() {
+        let mut args = vec!["project".into(), "deliveries".into(), "folder".into()];
+        assert!(Progress::new(&args).cancel.is_none());
+        args.push("--file=Select.jpg".into());
+        for _ in 0..2 {
+            let progress = Progress::new(&args);
+            assert!(progress.mounted);
+            assert!(progress.cancel.is_some());
             args.push("--write".into());
         }
     }

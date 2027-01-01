@@ -32,6 +32,9 @@ pub(super) struct Entry {
     sha256: String,
     path: String,
     source: String,
+    source_bytes: Option<u64>,
+    #[serde(default)]
+    had_sidecar: bool,
     version: String,
     revision: Option<String>,
     name: String,
@@ -77,6 +80,8 @@ pub(super) fn entry(row: &Value, record: &Value, name: &str, sha: &str, proofed:
         sha256: sha.into(),
         path: text(&row["path"]).into(),
         source: text(&record["source"]).into(),
+        source_bytes: row["stamp"][0].as_u64(),
+        had_sidecar: row["source"].is_string() && row["from_classic"] != true,
         version: text(&row["id"]).into(),
         revision: revision.as_str().map(str::to_owned),
         name: text(&row["name"]).into(),
@@ -134,14 +139,16 @@ pub(super) fn record(
 
 pub(in crate::project) fn single(dir: &Path, output: &Path, mut row: Value) -> Result<Value> {
     let target = destination(output)?;
-    if row["source"].as_str().is_none() {
-        row["source"] = json!(digest(&original(dir, &row)?)?);
-    }
+    let source = match row["source"].as_str() {
+        Some(value) => value.to_owned(),
+        None => digest(&original(dir, &row)?)?,
+    };
     let recipe = settings(&row["settings"])?.fingerprint()?;
+    let details = json!({"source":source,"recipe":recipe});
+    let mut item = entry(&row, &details, file_name(&target)?, "", false);
+    row["source"] = json!(source);
     let bytes = render_version(dir, &row, None, None, None)?;
-    let sha = hash(&bytes);
-    let details = json!({"source":row["source"],"recipe":recipe});
-    let item = entry(&row, &details, file_name(&target)?, &sha, false);
+    item.sha256 = hash(&bytes);
     atomic(&target, &bytes, false)?;
     let mut report = json!({"output":output,"bytes":bytes.len()});
     record(dir, &target, "single", &mut report, vec![item]);

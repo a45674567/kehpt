@@ -40,37 +40,7 @@ pub(super) fn resolve(
         return Ok(Vec::new());
     }
 
-    // Scan every visible original of a relevant size once, including files
-    // with unreadable or missing edits. They still count toward ambiguity.
-    let mut candidates = Vec::new();
-    for file in walk_files(walkdir::WalkDir::new(dir)) {
-        checkpoint(stop)?;
-        let file = file?;
-        if photo::photo(&file) {
-            let before = stamp(&file)?;
-            if sizes.contains(&before.0) {
-                candidates.push((file, before));
-            }
-        }
-    }
-    let mut progress = Scan::new("Finding moved favourites", candidates.len());
-    let mut bytes = 0;
-    for (i, (file, before)) in candidates.iter().enumerate() {
-        checkpoint(stop)?;
-        let path = within(dir, file)?;
-        let fingerprint = digest(&path)?;
-        ensure!(
-            *before == stamp(&path)?,
-            "Photo changed. Check the list again."
-        );
-        if let Some(found) = sources.get_mut(&fingerprint) {
-            ensure!(found.is_none(),
-                "Several originals match a moved favourite. Restore the original path or resolve duplicate photos.");
-            *found = Some(relative(path.strip_prefix(dir)?)?);
-        }
-        bytes += before.0;
-        progress.update(i + 1, bytes);
-    }
+    find(dir, &sizes, &mut sources, stop)?;
 
     let mut moves = BTreeMap::new();
     for row in rows {
@@ -102,4 +72,47 @@ pub(super) fn resolve(
         .into_iter()
         .map(|(from, to)| json!({"from":from,"to":to}))
         .collect())
+}
+
+// Older delivery receipts have no size hint. In that case check every
+// visible original, still requiring exactly one matching content digest.
+pub(super) fn find(
+    dir: &Path,
+    sizes: &BTreeSet<u64>,
+    sources: &mut BTreeMap<String, Option<String>>,
+    stop: &impl Fn() -> bool,
+) -> Result<()> {
+    // Scan every visible original of a relevant size once, including files
+    // with unreadable or missing edits. They still count toward ambiguity.
+    let mut candidates = Vec::new();
+    for file in walk_files(walkdir::WalkDir::new(dir)) {
+        checkpoint(stop)?;
+        let file = file?;
+        if photo::photo(&file) {
+            let before = stamp(&file)?;
+            if sizes.is_empty() || sizes.contains(&before.0) {
+                candidates.push((file, before));
+            }
+        }
+    }
+    let mut progress = Scan::new("Finding moved originals", candidates.len());
+    let mut bytes = 0;
+    for (i, (file, before)) in candidates.iter().enumerate() {
+        checkpoint(stop)?;
+        let path = within(dir, file)?;
+        let fingerprint = digest(&path)?;
+        ensure!(
+            *before == stamp(&path)?,
+            "Photo changed during the search. Check again."
+        );
+        if let Some(found) = sources.get_mut(&fingerprint) {
+            ensure!(found.is_none(),
+                "Several originals match a moved photo. Restore the original path or resolve duplicate photos.");
+            *found = Some(relative(path.strip_prefix(dir)?)?);
+        }
+        bytes += before.0;
+        progress.update(i + 1, bytes);
+    }
+
+    Ok(())
 }

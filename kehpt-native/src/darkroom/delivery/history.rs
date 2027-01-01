@@ -118,6 +118,11 @@ impl History {
         ui.separator();
         let verified = self.verified();
         let button = if verified {
+            if let Some(path) = self.check["moved"]["to"].as_str() {
+                section(ui, "New location");
+                ui.add(egui::Label::new(path).wrap().selectable(true));
+                ui.weak("Check this location before saving a copy beside the photo.");
+            }
             let matched = &self.check["matched"];
             let origin = if let Some(name) = matched["snapshot"].as_str() {
                 format!("Snapshot “{name}”")
@@ -243,6 +248,17 @@ impl Room {
         }
         let history = &mut self.delivery.history;
         if result["plan"].is_string() {
+            if let Some(path) = result["moved"]["to"].as_str() {
+                if !self
+                    .photos
+                    .iter()
+                    .any(|row| row["path"] == path && row["id"] == result["version"])
+                {
+                    history.check = Value::Null;
+                    self.fault = format!("Found {path}. Reopen the project to load its new location, then check the edit again.");
+                    return;
+                }
+            }
             history.check = result;
         } else if result["delivery"].is_object() {
             history.check = Value::Null;
@@ -336,6 +352,22 @@ mod tests {
     }
 
     #[test]
+    fn moved_original_must_be_present_in_the_open_library() {
+        let mut room = Room::default();
+        room.receive_history(json!({"id":"receipt","delivery":{"entries":[{"file":"a.jpg"}]}}));
+        let check = json!({"plan":"plan","receipt":"receipt","file":"a.jpg","version":"master",
+            "moved":{"from":"a.jpg","to":"Moved/a.jpg"}});
+        room.photos.push(json!({"path":"Moved/a.jpg","id":"other"}));
+        room.receive_history(check.clone());
+        assert!(!room.delivery.history.verified());
+        assert!(room.fault.contains("Moved/a.jpg"));
+        room.photos
+            .push(json!({"path":"Moved/a.jpg","id":"master"}));
+        room.receive_history(check);
+        assert!(room.delivery.history.verified());
+    }
+
+    #[test]
     fn history_keeps_the_draft_and_limits_drawing_to_visible_rows() {
         let mut room = Room::default();
         room.delivery.mode = Mode::Proof;
@@ -363,7 +395,11 @@ mod tests {
                         let mut detail = record.clone();
                         detail["entries"] = Value::Array(vec![item.clone(); 1000]);
                         room.receive_history(json!({"id":digest,"delivery":detail}));
-                        room.receive_history(json!({"receipt":digest,"file":item["file"],"plan":digest,"matched":{"snapshot":long}}));
+                        let location = format!("{long}new.jpg");
+                        room.photos.push(json!({"path":location,"id":"master"}));
+                        room.receive_history(json!({"receipt":digest,"file":item["file"],"plan":digest,
+                            "version":"master","matched":{"snapshot":long},"moved":{"from":item["path"],"to":location}}));
+                        assert!(room.delivery.history.verified());
                     }
                     _ => room.receive_history(json!({"sha256":digest,"deliveries":[]})),
                 }
