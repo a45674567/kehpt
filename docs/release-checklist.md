@@ -156,6 +156,8 @@ Run `cargo test --locked -p kehpt-render dehaze::` and the Presence integration 
 
 All 21 comparisons improved. At 12% haze, mean squared error fell by only 25% on AS11-40-5878 versus 88% across the set. The global estimate was less effective with uneven haze. Check real fog, backlight, shadow colour and natural gradients independently against Lightroom exports.
 
+For a separate Linux compatibility check, give each of the ten [public RAW samples](#mixed-camera-and-pairing-trials) a fresh XMP with global `Dehaze="+35"`. Open the folder, confirm the imported value and compare 640-pixel Fit previews at +35, 0 and −35. With the RC 8 desktop LibRaw build all ten produced distinct previews and kept both source and XMP checksums. With the system `libraw.so.23` nine passed. The Sigma SD9 X3F returned −2 at open. Kehpt now reports the missing format support as a possible cause. This checks application of the slider, without assessing camera colour accuracy.
+
 #### Subject edge checks
 
 Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterned -- --nocapture`. The test measures mean absolute opacity error near a synthetic wavy boundary with diagonal strands. It compares **Refine edges** with and without **Patterned background** at widths of 512, 1,024, 2,048 and 4,096 pixels. Opacity ranges from 0 to 1.

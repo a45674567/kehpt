@@ -153,6 +153,35 @@ fn decoder_library() -> Result<&'static libloading::Library> {
     LIBRARY.as_ref().map_err(|err| anyhow::anyhow!("{err:#}"))
 }
 
+// LibRaw_errors values are part of the C interface. Keep the code for
+// troubleshooting without treating every failure as a damaged original.
+fn raw_error(path: &Path, stage: &str, code: i32) -> anyhow::Error {
+    let format = ext(path).to_ascii_uppercase();
+    let advice = match code {
+        -2 | -8 if format == "X3F" => "Check the original and use a decoder with Sigma X3F support, such as the one in Kehpt’s desktop package.",
+        -2 | -8 => "Check the original and whether this decoder supports the camera and recording mode.",
+        -100007 | -100013 => "Free some memory and try again.",
+        -100008 | -100009 => "Check that the copy is complete and compare it with the original.",
+        -100012 => "This image exceeds the decoder’s size limit.",
+        _ => "Check the original and the installed RAW decoder.",
+    };
+    anyhow::anyhow!("Could not {stage} this {format} file. {advice} (LibRaw {code})")
+}
+
+#[test]
+fn raw_errors_distinguish_unsupported_formats_from_read_failures() {
+    let file = Path::new("test.x3f");
+    let unsupported = raw_error(file, "open", -2).to_string();
+    assert!(unsupported.contains("open this X3F") && unsupported.contains("X3F support"));
+    assert!(unsupported.contains("LibRaw -2"));
+    let incomplete = raw_error(file, "unpack", -100009).to_string();
+    assert!(incomplete.contains("unpack") && incomplete.contains("copy is complete"));
+    assert!(!incomplete.contains("X3F support"));
+    let other = raw_error(Path::new("photo.nef"), "develop", -8).to_string();
+    assert!(other.contains("NEF") && other.contains("recording mode"));
+    assert!(!other.contains("X3F"));
+}
+
 fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Result<DynamicImage> {
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
@@ -204,10 +233,12 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
         let h = init(0);
         ensure!(!h.is_null(), "LibRaw allocation failed");
         let result = (|| -> Result<DynamicImage> {
-            ensure!(
-                open(h, data.as_mut_ptr().cast(), data.len()) == 0 && unpack(h) == 0,
-                "Cannot decode RAW"
-            );
+            let check = |stage, status| {
+                ensure!(status == 0, raw_error(path, stage, status));
+                Ok::<_, anyhow::Error>(())
+            };
+            check("open", open(h, data.as_mut_ptr().cast(), data.len()))?;
+            check("unpack", unpack(h))?;
             // LibRaw's camera mode also handles missing multipliers, camera
             // white samples and files with white balance already applied.
             // The desktop build exposes the flag without depending on offsets
@@ -231,10 +262,10 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
                 gamma(h, 0, 1.);
                 gamma(h, 1, 1.);
             }
-            ensure!(process(h) == 0, "RAW development failed");
+            check("develop", process(h))?;
             let mut status = 0;
             let ptr = make(h, &mut status);
-            ensure!(!ptr.is_null(), "LibRaw output error {status}");
+            ensure!(!ptr.is_null(), raw_error(path, "render", status));
             let b = &*ptr;
             let n = b.width as usize * b.height as usize;
             let expected = if custom.is_some() { 16 } else { 8 };

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- RAW errors now identify the failed step and [suggest checks](NATIVE.md#format-and-model-dependencies) for unsupported files, incomplete copies and memory limits.
+
 - [Reduce haze or add mist](docs/LIGHTROOM.md#reduce-haze-or-add-mist) in **Develop → Presence**. Global Dehaze settings now transfer from Lightroom Classic, XMP and legacy presets. Sync them with Texture and Clarity.
 
 - [Reduce luminance and colour noise](docs/LIGHTROOM.md#reduce-noise) in Develop. Inspect the result at 1:1, import six Lightroom sliders and sync noise settings separately from sharpening. Both amounts start at zero.
