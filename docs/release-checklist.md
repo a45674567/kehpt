@@ -44,6 +44,8 @@ Open Review, Develop, Library and a transcript with the network disconnected. Co
 
 In [Cull](LIGHTROOM.md#compare-across-bursts), analyse a shoot with two bursts. Filter the shortlist, pin a reference, switch bursts with the bracket keys and check linked 1:1 panning. Click the left pane and rate a candidate. Confirm only the right photo changes. Return to the queue and verify the search, star filter and rating after the switch.
 
+In [Review rejects](LIGHTROOM.md#review-rejected-photos), include two edits of the same photo, a pinned reference and a rejected version outside the search. Check that **Cancel** leaves all flags in place. Clear the rated versions, undo and redo. Wait for saves to finish and reopen the folder. Verify the ratings, excluded versions and original bytes.
+
 Use a shoot with both orientations and a burst. Verify that cached previews fit the native panel without stretching. Return from Review with Esc and check the active thumbnail and scroll position. In Develop, compare both sides with B, hide the inspector and filmstrip with P and F, and switch between RGB, luma and waveform. Check undo, redo, saving and reloading, then repeat on a narrow viewport with reduced motion. Confirm the three sizes of the inspector remain scrollable.
 
 ## Native application

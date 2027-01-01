@@ -650,13 +650,22 @@ impl Room {
                 }
                 if ui.available_width() > 150. {
                     ui.add_space(8.);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&self.message).size(11.).color(theme::sub(ui)),
+                    let saving = matches!(self.job.as_ref().map(|j| &j.kind), Some(Task::Save(_)));
+                    let remaining = self.pending.len() + usize::from(saving);
+                    let status = if remaining > 1 && !self.blocked && (saving || self.job.is_none())
+                    {
+                        format!(
+                            "{} left to save",
+                            crate::canvas::quantity(remaining, "edit")
                         )
-                        .truncate(),
+                    } else {
+                        self.message.clone()
+                    };
+                    ui.add(
+                        egui::Label::new(RichText::new(&status).size(11.).color(theme::sub(ui)))
+                            .truncate(),
                     )
-                    .on_hover_text(&self.message);
+                    .on_hover_text(status);
                 }
             });
         });

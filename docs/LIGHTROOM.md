@@ -159,13 +159,24 @@ When a rating or flag removes a photo from the results, Kehpt selects the next p
 
 If you reject a photo by mistake, press **Ctrl/Cmd Z** even if the next photo is already on screen or the last result has disappeared. Kehpt restores the decision on the exact version you marked and selects it if it matches your current filters and is not the pinned reference in Compare. Hover over the toolbar arrows to see which photo and version will change. In a narrow window, open the menu for **Undo decision** and **Redo decision**.
 
-Library and Cull share the last 200 decisions until the project reloads. A new decision clears redo. Kehpt saves corrections to the sidecar as usual. If you resolve a save conflict with **Keep both**, the history follows your local copy. Develop keeps a separate adjustment history for each version.
+Library and Cull share up to 200 undo steps until the project reloads. A [reject review](#review-rejected-photos) counts as one step. Large reviews can shorten the history once it covers more than 20,000 changes. The latest step stays intact. A new decision clears redo. Kehpt saves corrections to the sidecar as usual. If you resolve a save conflict with **Keep both**, the history follows your local copy. Develop keeps a separate adjustment history for each version.
 
 Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 
 The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).
+
+### Review rejected photos
+
+A reject flag applies to one version. It leaves the original in its folder. To clear a single flag in **Library** or **Cull**, select the version and press **U**.
+
+1. Open **Rejected** under **My photos**. Narrow the results by search or minimum stars if needed. Once any pending edits finish saving, choose **Review rejects…**.
+2. Choose **Preview** to inspect a version without selecting it. Check the path and version name when different photos share a filename. The large preview shows that version’s edits.
+3. Check the versions to return to unflagged. **Select rated** selects editable versions with at least one star. **Select all** stays within the filtered results. Pinned references and classic database edits are protected. **Esc** or **Cancel** exits without changes.
+4. Choose **Clear … reject flags**. Those versions leave **Rejected** and keep their stars, colour labels and adjustments. They can now appear in unflagged delivery selections. Review the batch before export.
+
+**Ctrl/Cmd Z** restores the flags in one step, even when the results are empty. **Ctrl/Cmd Shift Z** clears them again. Undo is available during the current session. Kehpt saves each version separately, so wait for pending saves to finish before disconnecting a drive. If another app changed an edit, [resolve the conflict](#keep-both-versions-after-a-save-conflict) before the remaining saves continue.
 
 ## Find a Lightroom preset
 

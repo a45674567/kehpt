@@ -23,6 +23,7 @@ mod pictures;
 mod pins;
 mod proof_review;
 mod reconnect;
+mod rejects;
 mod restore;
 mod review_history;
 mod scopes;
@@ -139,6 +140,7 @@ pub(super) struct Room {
     recent: Vec<String>,
     migration: Migration,
     decisions: Option<decisions::Review>,
+    rejects: Option<rejects::Review>,
     import_check: import_check::Review,
     restore: Option<restore::Review>,
     reconnect: Option<reconnect::Review>,
@@ -359,6 +361,7 @@ impl Room {
             }
         }
         self.decisions = None;
+        self.rejects = None;
         self.import_check = Default::default();
         self.restore = None;
         self.reconnect = None;

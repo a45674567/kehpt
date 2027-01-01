@@ -36,6 +36,10 @@ impl Room {
             self.sync_panel(ctx);
             return None;
         }
+        if self.rejects.is_some() {
+            self.rejects_panel(ctx);
+            return None;
+        }
         if self.decisions.is_some() {
             self.decisions_panel(ctx);
             return None;

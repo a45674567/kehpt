@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review rejected photos](docs/LIGHTROOM.md#review-rejected-photos) in Library or Cull. Preview versions, clear selected flags and undo the set together. The toolbar shows how many edits still need saving.
+
 - [Compare candidates across bursts](docs/LIGHTROOM.md#compare-across-bursts) with one photo pinned on the left. Use the bracket keys to switch bursts and return to your filtered queue when finished.
 
 - [Restore a missing XMP or Greycard edit](docs/LIGHTROOM.md#restore-a-missing-imported-edit) from a verified card backup. Review the affected photos and both paths before copying. Existing files are protected.

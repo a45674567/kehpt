@@ -36,6 +36,8 @@ cargo test --locked -p kehpt --test portable
 
 To check [RGB pins](docs/LIGHTROOM.md#compare-rgb-readings) against a full render, run `cargo test --locked -p kehpt-desktop --bin kehpt-desktop --no-run`. Copy the test executable printed by Cargo and the built `kehpt` engine into the same temporary directory. Run the test executable with `rgb_pins_across_full_renders --ignored`. It generates a two-colour JPEG, changes exposure and framing, checks that Fit and 1:1 agree and verifies that the original stays intact.
 
+With the same pair of executables, run the desktop test executable with `reject_review_survives_reopen --ignored`. This checks [reject review](docs/LIGHTROOM.md#review-rejected-photos) through the desktop save queue. It reopens a synthetic photo with two versions after clearing, undoing and redoing the flags. The test verifies both star ratings and compares the original bytes after each save.
+
 To compare Library performance, run the same build profile on the same machine before and after your change. The optional test times initial filtering (including index creation), six search updates, 20 rating changes, 20 undo and redo pairs, and 2,000 navigation steps over 20,000 synthetic photo versions. It excludes file access, decoding, drawing and autosave.
 
 ```sh

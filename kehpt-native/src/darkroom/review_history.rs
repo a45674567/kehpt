@@ -4,7 +4,7 @@ use super::*;
 
 const LIMIT: usize = 200;
 
-struct Mark {
+pub(super) struct Mark {
     index: usize,
     path: String,
     version: String,
@@ -13,14 +13,61 @@ struct Mark {
     next: Value,
 }
 
+impl Mark {
+    fn new(index: usize, row: &Value, key: &'static str, next: Value) -> Self {
+        Self {
+            index,
+            path: string(row, "path").to_owned(),
+            version: string(row, "id").to_owned(),
+            key,
+            previous: row.get(key).cloned(),
+            next,
+        }
+    }
+
+    pub(super) fn clear_reject(index: usize, row: &Value) -> Self {
+        Self::new(index, row, "flag", json!(0))
+    }
+
+    fn matches(&self, photos: &[Value], redo: bool) -> bool {
+        let expected = if redo {
+            self.previous.as_ref()
+        } else {
+            Some(&self.next)
+        };
+        photos.get(self.index).is_some_and(|row| {
+            row["legacy"] != true
+                && string(row, "path") == self.path
+                && string(row, "id") == self.version
+                && row.get(self.key) == expected
+        })
+    }
+}
+
+// A review is one undo step, including when it spans more than LIMIT versions.
+type Step = Vec<Mark>;
+
 #[derive(Default)]
 pub(super) struct History {
-    undo: VecDeque<Mark>,
-    redo: VecDeque<Mark>,
+    undo: VecDeque<Step>,
+    redo: VecDeque<Step>,
 }
 
 impl History {
-    fn stacks(&mut self, redo: bool) -> (&mut VecDeque<Mark>, &mut VecDeque<Mark>) {
+    fn record(&mut self, step: Step) {
+        self.redo.clear();
+        // Keep the latest action intact but bound the cost of repeated large reviews.
+        let mut total = self.undo.iter().map(Vec::len).sum::<usize>() + step.len();
+        while self.undo.len() >= LIMIT || total > 20_000 {
+            let Some(oldest) = self.undo.pop_front() else {
+                break;
+            };
+            total -= oldest.len();
+        }
+        self.undo.push_back(step);
+    }
+
+    fn stacks(&mut self, redo: bool) -> (&mut VecDeque<Step>, &mut VecDeque<Step>) {
         if redo {
             (&mut self.redo, &mut self.undo)
         } else {
@@ -31,13 +78,16 @@ impl History {
     pub(super) fn resolve(&mut self, index: usize, copy: Option<(usize, &Value)>) {
         for stack in [&mut self.undo, &mut self.redo] {
             stack.retain_mut(|step| {
-                if step.index != index {
-                    return true;
-                }
-                let Some((i, local)) = copy else { return false };
-                step.index = i;
-                step.version = string(local, "id").to_owned();
-                true
+                step.retain_mut(|mark| {
+                    if mark.index != index {
+                        return true;
+                    }
+                    let Some((i, local)) = copy else { return false };
+                    mark.index = i;
+                    mark.version = string(local, "id").to_owned();
+                    true
+                });
+                !step.is_empty()
             });
         }
     }
@@ -78,19 +128,8 @@ impl Room {
         let i = self.active;
         let row = &mut self.photos[i];
         if row[key] != value {
-            let history = &mut self.review_history;
-            if history.undo.len() == LIMIT {
-                history.undo.pop_front();
-            }
-            history.undo.push_back(Mark {
-                index: i,
-                path: string(row, "path").to_owned(),
-                version: string(row, "id").to_owned(),
-                key,
-                previous: row.get(key).cloned(),
-                next: value.clone(),
-            });
-            history.redo.clear();
+            self.review_history
+                .record(vec![Mark::new(i, row, key, value.clone())]);
             row[key] = value;
             self.dirty();
             self.refilter_decision(i);
@@ -100,7 +139,7 @@ impl Room {
         }
     }
 
-    fn reviewed_mark(&self, redo: bool) -> Option<&Mark> {
+    fn reviewed_step(&self, redo: bool) -> Option<&Step> {
         if !self.can_mark() {
             return None;
         }
@@ -110,17 +149,66 @@ impl Room {
         } else {
             history.undo.back()?
         };
-        let row = self.photos.get(step.index)?;
-        let expected = if redo {
-            step.previous.as_ref()
+        // The toolbar is drawn every frame. Validate the entire set on replay.
+        (step.len() > 1 || step[0].matches(&self.photos, redo)).then_some(step)
+    }
+
+    pub(super) fn clear_rejects(&mut self, step: Vec<Mark>) {
+        if !self.ready()
+            || self.source != Source::Rejected
+            || step.is_empty()
+            || !step.iter().all(|mark| {
+                mark.key == "flag"
+                    && mark.previous.as_ref().and_then(Value::as_i64) == Some(-1)
+                    && mark.next == 0
+                    && self.reference != Some(mark.index)
+                    && self.visible.binary_search(&mark.index).is_ok()
+                    && mark.matches(&self.photos, true)
+            })
+        {
+            self.fault = "The selection changed. Review rejected photos again.".into();
+            return;
+        }
+        let n = step.len();
+        self.apply_marks(&step, true);
+        self.review_history.record(step);
+        self.message = format!(
+            "Cleared {}  ·  Undo available",
+            crate::canvas::quantity(n, "reject flag")
+        );
+    }
+
+    fn apply_marks(&mut self, step: &[Mark], redo: bool) {
+        for mark in step {
+            let row = &mut self.photos[mark.index];
+            if let Some(value) = if redo {
+                Some(&mark.next)
+            } else {
+                mark.previous.as_ref()
+            } {
+                row[mark.key] = value.clone();
+            } else {
+                row.as_object_mut().unwrap().remove(mark.key);
+            }
+        }
+        if let [mark] = step {
+            self.dirty_version(mark.index);
+            self.refilter_decision(mark.index);
         } else {
-            Some(&step.next)
-        };
-        (row["legacy"] != true
-            && string(row, "path") == step.path
-            && string(row, "id") == step.version
-            && row.get(step.key) == expected)
-            .then_some(step)
+            // Rebuild the filtered view once. Removing individual entries and
+            // scanning the pending queue per photo would both be quadratic.
+            self.delivery.invalidate();
+            self.last_change = Some(Instant::now());
+            let mut queued: std::collections::HashSet<_> = self.pending.iter().copied().collect();
+            for mark in step {
+                let i = mark.index;
+                self.index.replace(i, &self.photos[i]);
+                if queued.insert(i) {
+                    self.pending.push_back(i);
+                }
+            }
+            self.filter();
+        }
     }
 
     pub(super) fn history_action(&self, redo: bool) -> (bool, String) {
@@ -132,9 +220,13 @@ impl Room {
                 format!("{verb} adjustment"),
             );
         }
-        let Some(step) = self.reviewed_mark(redo) else {
+        let Some(step) = self.reviewed_step(redo) else {
             return (false, format!("{verb} decision"));
         };
+        if step.len() > 1 {
+            return (true, format!("{verb} clearing {} reject flags", step.len()));
+        }
+        let step = &step[0];
         let field = match step.key {
             "star" => "rating",
             "label" => "colour label",
@@ -149,25 +241,23 @@ impl Room {
             self.undo(redo);
             return;
         }
-        let Some(step) = self.reviewed_mark(redo) else {
+        let Some(step) = self.reviewed_step(redo) else {
             return;
         };
-        let i = step.index;
-        let (from, to) = self.review_history.stacks(redo);
-        let step = from.pop_back().unwrap();
-        let value = if redo {
-            Some(&step.next)
-        } else {
-            step.previous.as_ref()
-        };
-        if let Some(value) = value {
-            self.photos[i][step.key] = value.clone();
-        } else {
-            self.photos[i].as_object_mut().unwrap().remove(step.key);
+        if !step.iter().all(|mark| mark.matches(&self.photos, redo)) {
+            self.fault = "A reviewed version changed. No flags were changed.".into();
+            return;
         }
-        to.push_back(step);
-        self.dirty_version(i);
-        self.refilter_decision(i);
+        let i = step[0].index;
+        let n = step.len();
+        let step = self.review_history.stacks(redo).0.pop_back().unwrap();
+        self.apply_marks(&step, redo);
+        self.review_history.stacks(redo).1.push_back(step);
+        if n > 1 {
+            let verb = if redo { "Cleared" } else { "Restored" };
+            self.message = format!("{verb} {n} reject flags");
+            return;
+        }
         // A filter may have hidden the affected frame, even the last one.
         // Leave unrelated results and the user's search intact.
         let visible = self.visible.binary_search(&i).is_ok();

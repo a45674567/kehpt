@@ -261,6 +261,18 @@ impl Room {
                 next = Some(source);
             }
         }
+        if self.source == Source::Rejected
+            && !self.visible.is_empty()
+            && ui
+                .add_enabled(self.ready(), egui::Button::new("Review rejects…"))
+                .on_disabled_hover_text("Wait for edits to finish saving.")
+                .on_hover_text(
+                    "Preview the filtered versions and choose which reject flags to clear.",
+                )
+                .clicked()
+        {
+            self.rejects = Some(rejects::Review::new(self));
+        }
         if matches!(self.source, Source::Review { .. }) {
             let row = (!self.visible.is_empty()).then(|| &self.photos[self.active]);
             if review_options(ui, &mut skipped_only, row).changed() {
