@@ -124,6 +124,7 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
         for key in [
             "name",
             "invert",
+            "luminance",
             "feather",
             "exposure",
             "saturation",

@@ -261,7 +261,7 @@ Kehpt applies white balance, exposure and roll-off in floating point before conv
 
 ## Mask and repair a photo
 
-In **Develop**, choose **Masks** and drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to check the pink overlay. It shows coverage before opacity. The markers and overlay never appear in your exports.
+In **Develop**, choose **Masks**. For a two-point tool, drag directly on the photo. The white marker shows the start and the blue marker shows the end. Press **O** to check the pink overlay. It shows coverage before opacity. The markers and overlay never appear in your exports.
 
 ![A two-point subject mask in the native Develop workspace](native-masks.jpg)
 
@@ -271,6 +271,7 @@ In **Develop**, choose **Masks** and drag directly on the photo. The white marke
 | --- | --- |
 | Linear | Drag from the area you want to adjust toward the area to leave unchanged. |
 | Radial | Drag from the centre to the edge of a circle. |
+| Luminance | Select by brightness. Drag the handles on the grey scale or enter the two endpoints. |
 | Brush | Click for one dab or drag a stroke. Radius is a percentage of the short image edge. |
 | Subject | Drag from the subject to a nearby background colour. Check the overlay and try Fine edges, Patterned background or Solid background. |
 
@@ -279,6 +280,18 @@ Choose an existing mask in the list. Use **Paint** or **Erase** for corrections.
 In **Repair**, select **Heal** to blend colours at the edge or **Clone** to copy the sample. Drag from the blemish to a clean sample. Select a saved repair to change its size, opacity or position. Undo reverses a whole stroke or repair. Each version holds up to 96 repairs.
 
 Kehpt saves local edits with the photo version. Preview, full-size JPEG, batch and proof exports apply repairs first, then masks, then global adjustments. Check subject edges at export size because the preview uses fewer pixels. Recheck favourites after changing a mask or repair.
+
+### Select a luminance range
+
+To lift the dark parts of a portrait, choose **Develop → Masks → Luminance → Shadows**. Press **O** to hide the pink overlay while adjusting Exposure. A new mask starts at **Midtones** with the overlay on.
+
+- Drag the upper handle to set **Low** and the lower handle to set **High**, or type the values. The scale runs from black at 0 to white at 100. Tones between the endpoints receive the full adjustment at 100% opacity.
+- **Range fade** softens the transition outside both endpoints. A fade of 10 extends a 35–65 range to 25–75. Set it to zero for a hard cutoff.
+- **Paint** adds areas outside the range and **Erase** removes areas. **Brush feather** controls the softness of those strokes. **Invert** switches to the opposite selection.
+
+To brighten only the dark parts of a face, first select the face with a brush or subject mask. Enable **Limit by luminance**, then choose **Shadows**. The range restricts the entire selection, including brush corrections and inversion. Turn the limit off to recover the underlying selection. Refining a subject with ViTMatte leaves the range editable.
+
+Kehpt measures perceptual lightness (CIE L*) after linear development and repairs, before other masks and creative adjustments. Changing the mask’s exposure keeps its selection stable. Changing RAW development or repairing the underlying pixels can change the selection. Check fine transitions at **1:1**. These controls are for Kehpt project versions. Lightroom’s local masks do not transfer.
 
 ### Optional automatic masks
 

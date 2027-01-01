@@ -1,5 +1,6 @@
 //! Local edits use oriented coordinates. One complete gesture becomes one
 //! undo step. Cursor paths and the inspection overlay never enter a sidecar.
+mod luminance;
 use super::*;
 use egui::{pos2, Pos2, Rect, Response, Stroke};
 type Point = [f64; 2];
@@ -75,12 +76,16 @@ fn mask_name(layer: &Value, n: usize) -> String {
     let shape = match string(layer, "shape") {
         "matte" => "Automatic",
         "radial" => "Radial",
+        "luminance" => "Luminance",
         "linear" => "Linear",
         "subject" => "Subject",
         _ => "Brush",
     };
     let name = string(layer, "name");
     format!("{}   {}", n + 1, if name.is_empty() { shape } else { name })
+}
+fn can_reposition(mask: &Value) -> bool {
+    matches!(string(mask, "shape"), "linear" | "radial" | "subject")
 }
 fn brush_usage(s: &Value) -> (usize, usize) {
     items(s, "gradients")
@@ -231,6 +236,11 @@ impl Local {
             append(&mut s["gradients"][self.mask], "strokes", stroke);
         } else if self.tool == Tool::Position {
             let layer = &mut s["gradients"][self.mask];
+            // Undo may restore a different kind of mask during a gesture.
+            if !can_reposition(layer) {
+                self.start(Tool::Idle);
+                return Ok(());
+            }
             layer["start"] = json!(a);
             layer["end"] = json!(b);
             self.start(Tool::Idle);
@@ -418,6 +428,13 @@ impl Room {
                         self.local.start(tool);
                     }
                 }
+                if ui
+                    .button("Luminance")
+                    .on_hover_text("Select a range from dark to light")
+                    .clicked()
+                {
+                    self.new_luminance(s);
+                }
             });
         });
         if matches!(self.local.tool, Tool::New(_)) {
@@ -430,9 +447,11 @@ impl Room {
             }
             return;
         }
-        if n == 0 {
+        if items(s, "gradients").is_empty() {
             self.local.start(Tool::Idle);
-            ui.weak("Choose a tool, then drag on the photograph.");
+            ui.weak(
+                "Drag on the photo to draw a mask, or choose Luminance to select by brightness.",
+            );
             return;
         }
         let index = self.local.mask;
@@ -468,7 +487,10 @@ impl Room {
                 (Tool::Erase, "Erase"),
                 (Tool::Position, "Reposition"),
             ] {
-                if tool == Tool::Position && matches!(shape.as_str(), "brush" | "matte") {
+                if tool == Tool::Position && !can_reposition(mask) {
+                    if self.local.tool == Tool::Position {
+                        self.local.start(Tool::Idle);
+                    }
                     continue;
                 }
                 let on = self.local.tool == tool;
@@ -490,6 +512,10 @@ impl Room {
             if self.local.brush() {
                 self.local.brush_size(ui);
             }
+        }
+        if luminance::panel(ui, mask) {
+            self.local.overlay = true;
+            self.last_change = None;
         }
         if shape == "matte" {
             let mut refine = mask["refine"] == true;
@@ -540,11 +566,23 @@ impl Room {
             ("feather", "Feather", 1., 100.),
             ("opacity", "Opacity", 0., 100.),
         ] {
+            if key == "feather"
+                && shape == "luminance"
+                && items(mask, "strokes").is_empty()
+                && !self.local.brush()
+            {
+                continue;
+            }
             let default = match key {
                 "opacity" => 100.,
                 "feather" if shape == "linear" => 100.,
                 "feather" => 55.,
                 _ => 0.,
+            };
+            let title = if shape == "luminance" && key == "feather" {
+                "Brush feather"
+            } else {
+                title
             };
             Self::slider(ui, mask, key, title, lo..=hi, default);
         }

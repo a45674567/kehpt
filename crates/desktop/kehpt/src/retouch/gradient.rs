@@ -15,6 +15,7 @@ enum Shape {
     Linear,
     Radial,
     Brush,
+    Luminance,
     Subject,
     Matte,
 }
@@ -116,6 +117,8 @@ fn smooth(t: f32) -> f32 {
 pub struct Gradient {
     shape: Shape,
     #[serde(skip_serializing_if = "Option::is_none")]
+    luminance: Option<Luminance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     matte: Option<Matte>,
     #[serde(skip_serializing_if = "Option::is_none")]
     asset: Option<String>,
@@ -144,6 +147,39 @@ pub struct Gradient {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     name: String,
 }
+/// Full strength between two CIE L* values, with a smooth transition
+/// outside each endpoint. The input is repaired sRGB, before local grading.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Luminance {
+    low: u8,
+    high: u8,
+    fade: u8,
+}
+
+impl Luminance {
+    fn weight(self, light: f32) -> f32 {
+        let distance = (self.low as f32 - light).max(light - self.high as f32);
+        if distance <= 0. {
+            1.
+        } else if self.fade == 0 {
+            0.
+        } else {
+            smooth(1. - distance / self.fade as f32)
+        }
+    }
+}
+
+fn lightness([r, g, b]: [u8; 3]) -> f32 {
+    let lut = &*LINEAR;
+    let y = 0.2126 * lut[r as usize] + 0.7152 * lut[g as usize] + 0.0722 * lut[b as usize];
+    if y <= 216. / 24389. {
+        y * (24389. / 27.)
+    } else {
+        116. * y.cbrt() - 16.
+    }
+}
+
 fn zero(v: &i16) -> bool {
     *v == 0
 }
@@ -201,7 +237,14 @@ fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
                 "Invalid brush stroke or mask limit exceeded"
             );
         }
+        if let Some(range) = g.luminance {
+            ensure!(
+                portable && range.low < range.high && range.high <= 100 && range.fade <= 100,
+                "Choose an increasing luminance range and fade between 0 and 100 in Develop."
+            );
+        }
         let valid = match (g.shape, g.start, g.end) {
+            (Shape::Luminance, None, None) => g.luminance.is_some(),
             (Shape::Matte, None, None) if portable => g.asset.as_ref().is_some_and(|id| {
                 id.len() == 64
                     && id
@@ -252,6 +295,7 @@ struct Mask<'a> {
     subject: Option<Subject<'a>>,
     segments: Vec<Segment>,
     shape: Shape,
+    luminance: Option<Luminance>,
     origin: [f32; 2],
     delta: [f32; 2],
     norm: f32,
@@ -309,6 +353,7 @@ impl<'a> Mask<'a> {
         Ok(Self {
             subject,
             shape: g.shape,
+            luminance: g.luminance,
             segments: Segment::compile(&g.strokes, w, h),
             origin,
             delta,
@@ -326,18 +371,24 @@ impl<'a> Mask<'a> {
         let t = match self.shape {
             Shape::Linear => 1. - (x * self.delta[0] + y * self.delta[1]) * self.norm,
             Shape::Radial => 1. - ((x * x + y * y) * self.norm).sqrt(),
-            Shape::Brush | Shape::Subject | Shape::Matte => 0.,
+            Shape::Brush | Shape::Subject | Shape::Matte | Shape::Luminance => 0.,
         };
         smooth(t * self.width)
     }
-    fn scanline(&self, offset: usize, y: f32, pixels: &[[u8; 3]]) -> Vec<f32> {
-        if self.segments.is_empty() && self.subject.is_none() {
+    fn scanline(&self, offset: usize, y: f32, pixels: &[[u8; 3]], light: &[f32]) -> Vec<f32> {
+        if self.segments.is_empty()
+            && self.subject.is_none()
+            && !matches!(self.shape, Shape::Luminance)
+        {
             return Vec::new();
         }
         let mut line: Vec<_> = pixels
             .iter()
             .enumerate()
             .map(|(x, p)| {
+                if let (Shape::Luminance, Some(range)) = (self.shape, self.luminance) {
+                    return range.weight(light[x]);
+                }
                 let x = (offset + x) as f32 + 0.5;
                 match &self.subject {
                     Some(Subject::Guided(guide, mask)) => guide.sample(mask, x, y, p),
@@ -367,15 +418,17 @@ impl<'a> Mask<'a> {
         }
         line
     }
-    fn weight(&self, offset: usize, x: usize, y: f32, line: &[f32]) -> f32 {
+    fn weight(&self, offset: usize, x: usize, y: f32, line: &[f32], light: &[f32]) -> f32 {
         let weight = line
             .get(x)
             .copied()
             .unwrap_or_else(|| self.base((offset + x) as f32 + 0.5, y));
-        if self.invert {
-            1. - weight
-        } else {
-            weight
+        let oriented = if self.invert { 1. - weight } else { weight };
+        // A standalone range can be extended with paint. On other layers
+        // the range limits the final selection, including paint and inversion.
+        match (self.shape, self.luminance) {
+            (Shape::Luminance, _) | (_, None) => oriented,
+            (_, Some(range)) => oriented * range.weight(light[x]),
         }
     }
 }
@@ -388,6 +441,8 @@ pub fn coverage(mut rgb: RgbImage, layer: &Gradient) -> Result<GrayImage> {
     );
     let mut base = layer.clone();
     base.invert = false;
+    // Project refinement carries the live tonal limit to the new matte.
+    base.luminance = None;
     apply(&mut rgb, &[base], Some(0))?;
     Ok(GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
         image::Luma([rgb[(x, y)][0]])
@@ -422,6 +477,10 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
         .iter()
         .map(|g| Mask::new(g, w, h, guide.as_ref()))
         .collect::<Result<_>>()?;
+    let needs_light = masks
+        .iter()
+        .enumerate()
+        .any(|(i, mask)| mask.luminance.is_some() && inspect.is_none_or(|target| i == target));
     let decode = &*LINEAR;
     let encode = &*SRGB;
     photo
@@ -434,20 +493,27 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
             const STRIP: usize = 4096;
             for (chunk, strip) in row.as_chunks_mut::<3>().0.chunks_mut(STRIP).enumerate() {
                 let offset = chunk * STRIP;
+                let light: Vec<_> = if needs_light {
+                    strip.iter().copied().map(lightness).collect()
+                } else {
+                    Vec::new()
+                };
                 let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
                     Some(m) if inspect.is_none_or(|index| index == i) => {
-                        m.scanline(offset, y, strip)
+                        m.scanline(offset, y, strip, &light)
                     }
                     _ => Vec::new(),
                 });
                 for (x, p) in strip.iter_mut().enumerate() {
                     if let Some(i) = inspect {
-                        p.fill((masks[i].weight(offset, x, y, &lines[i]) * 255.).round() as u8);
+                        p.fill(
+                            (masks[i].weight(offset, x, y, &lines[i], &light) * 255.).round() as u8,
+                        );
                         continue;
                     }
                     let mut rgb = p.map(|b| decode[b as usize]);
                     for (m, line) in masks.iter().zip(&lines) {
-                        let a = m.weight(offset, x, y, line) * m.opacity;
+                        let a = m.weight(offset, x, y, line, &light) * m.opacity;
                         if a == 0. {
                             continue;
                         }
@@ -470,6 +536,103 @@ mod tests {
     use super::*;
     use image::Rgb;
     use serde_json::json;
+    fn range() -> Value {
+        json!({"shape":"luminance","luminance":{"low":30,"high":70,"fade":10},
+            "invert":false,"feather":55,"exposure":1.,"saturation":0})
+    }
+
+    #[test]
+    fn luminance_tracks_perceptual_lightness_and_fades_smoothly() {
+        for (rgb, expected) in [
+            ([0; 3], 0.),
+            ([255; 3], 100.),
+            ([128; 3], 53.59),
+            ([255, 0, 0], 53.23),
+            ([0, 255, 0], 87.74),
+            ([0, 0, 255], 32.30),
+        ] {
+            assert!((lightness(rgb) - expected).abs() < 0.05);
+        }
+        let mut band = Luminance {
+            low: 30,
+            high: 70,
+            fade: 10,
+        };
+        for (l, expected) in [
+            (20., 0.),
+            (25., 0.5),
+            (30., 1.),
+            (70., 1.),
+            (75., 0.5),
+            (80., 0.),
+        ] {
+            assert_eq!(band.weight(l), expected);
+        }
+        band.fade = 0;
+        assert_eq!(band.weight(29.99), 0.);
+        assert_eq!(band.weight(30.), 1.);
+    }
+
+    #[test]
+    fn range_validation_requires_ordered_endpoints_and_no_geometry() {
+        let g = range();
+        let data = json!({"gradients":[g]});
+        assert_eq!(json!(portable(&data).unwrap()), data["gradients"]);
+        assert!(read(&data).is_err());
+        for bounds in [
+            Value::Null,
+            json!({"low":40,"high":40,"fade":0}),
+            json!({"low":70,"high":30,"fade":1}),
+            json!({"low":1,"high":101,"fade":1}),
+            json!({"low":1,"high":100,"fade":101}),
+            json!({"low":1,"high":100,"fade":2,"other":1}),
+        ] {
+            let mut bad = g.clone();
+            bad["luminance"] = bounds;
+            assert!(portable(&json!({"gradients":[bad]})).is_err());
+        }
+        let mut bad = g;
+        bad["start"] = json!([0., 0.]);
+        assert!(portable(&json!({"gradients":[bad]})).is_err());
+    }
+
+    #[test]
+    fn range_intersection_follows_brush_and_invert_across_render_strips() {
+        let mut g = brush();
+        g["luminance"] = range()["luminance"].clone();
+        let input = RgbImage::from_fn(9001, 101, |x, _| {
+            Rgb([if x % 2 == 0 { 128 } else { 245 }; 3])
+        });
+        let inspect = |g: &Value| {
+            let mut im = input.clone();
+            apply(
+                &mut im,
+                &portable(&json!({"gradients":[g]})).unwrap(),
+                Some(0),
+            )
+            .unwrap();
+            im
+        };
+        let a = inspect(&g);
+        assert_eq!(a[(4096, 50)][0], 255);
+        assert_eq!(a[(4097, 50)][0], 0);
+        assert_eq!(a[(4500, 50)][0], 0);
+        g["invert"] = json!(true);
+        let b = inspect(&g);
+        assert_eq!(b[(4096, 50)][0], 0);
+        assert_eq!(b[(4500, 50)][0], 255);
+        assert_eq!(b[(4501, 50)][0], 0);
+        // Refinement bakes brush geometry only, leaving the limit editable.
+        let layers = portable(&json!({"gradients":[g]})).unwrap();
+        let alpha = coverage(input.clone(), &layers[0]).unwrap();
+        assert_eq!(alpha[(4097, 50)][0], 255);
+        let mut standalone = range();
+        standalone["strokes"] = g["strokes"].clone();
+        let extended = inspect(&standalone);
+        assert_eq!(extended[(4097, 50)][0], 255);
+        assert_eq!(extended[(4500, 50)][0], 0);
+    }
+
     fn brush() -> Value {
         json!({"shape":"brush","invert":false,"feather":60,"exposure":1.,"saturation":0,"strokes":[
             {"radius":100,"erase":false,"points":[[1000,5000],[9000,5000]]},

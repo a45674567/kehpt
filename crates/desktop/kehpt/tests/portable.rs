@@ -1413,6 +1413,92 @@ fn detail_pixels_match_the_entire_delivery_before_jpeg_encoding() {
     invoke(d, &["detail", "photos"], Some(&row), false);
 }
 #[test]
+fn luminance_mask_reopens_and_matches_detail_export_and_client_proof() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let path = d.join("photos/zones.tif");
+    image::RgbImage::from_fn(192, 64, |x, _| {
+        image::Rgb([[32u8, 128, 224][(x / 64) as usize]; 3])
+    })
+    .save(&path)
+    .unwrap();
+    let before = fs::read(&path).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    let mask = json!({"shape":"luminance","luminance":{"low":35,"high":65,"fade":10},
+        "invert":false,"feather":55,"exposure":1.,"saturation":0});
+    row["settings"] = json!({"gradients":[mask]});
+    row["snapshots"] = json!({"Middle":row["settings"]});
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let mut saved = open();
+    assert_eq!(saved["settings"], row["settings"]);
+    assert_eq!(saved["snapshots"], row["snapshots"]);
+    let check = |im: &image::RgbImage| {
+        for (n, expected) in [32, 176, 224].into_iter().enumerate() {
+            let sample = im[((1 + 2 * n as u32) * im.width() / 6, im.height() / 2)];
+            assert!(
+                sample.0.iter().all(|v| v.abs_diff(expected) <= 3),
+                "{sample:?}"
+            );
+        }
+    };
+    check(&preview(d, &saved, &[]));
+    let detail = pixels(d, &saved, "detail", &[]);
+    let overlay = pixels(d, &saved, "detail", &["--overlay", "0"]);
+    assert_eq!(detail.len(), 12 + 192 * 64 * 3);
+    assert_eq!(overlay.len(), detail.len());
+    for (x, (pixel, tinted)) in detail[12..]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(overlay[12..].as_chunks::<3>().0)
+        .enumerate()
+    {
+        if (64..128).contains(&(x % 192)) {
+            assert!(tinted[0] > pixel[0] && tinted[1] < pixel[1]);
+        } else {
+            assert_eq!(pixel, tinted);
+        }
+    }
+    invoke(d, &["export", "photos", "zones.jpg"], Some(&saved), true);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 93)
+        .encode(&detail[12..], 192, 64, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    assert!(jpeg == fs::read(d.join("zones.jpg")).unwrap());
+    let args = ["deliver", "photos", "Gallery", "--all", "--proof", "Zones"];
+    let plan = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &plan, true);
+    check(
+        &image::open(d.join("Gallery/photo-000001.jpg"))
+            .unwrap()
+            .into_rgb8(),
+    );
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
+    assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
+    let range = &mut saved["settings"]["gradients"][0]["luminance"];
+    range["low"] = json!(90);
+    invoke(d, &["save", "photos"], Some(&saved), false);
+    assert_eq!(open()["settings"], row["settings"]);
+    saved["settings"]["gradients"][0]["luminance"]["low"] = json!(0);
+    invoke(d, &["save", "photos"], Some(&saved), true);
+    assert_eq!(
+        invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
 fn portable_masks_and_repairs_render_in_previews_exports_and_proof_returns() {
     let t = tempfile::tempdir().unwrap();
     let d = t.path();

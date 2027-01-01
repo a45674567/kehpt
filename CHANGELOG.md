@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Select shadows, midtones or highlights](docs/LIGHTROOM.md#select-a-luminance-range) in Develop. Drag the endpoints to fine-tune the selection, soften the transition or limit another mask to the same tones.
+
 - [Review exact copies](docs/LIGHTROOM.md#review-exact-copies) across folders in Cull. Survey matching originals side by side and keep each file’s edits and ratings separate. The built-in scorer now shares measurements when the originals and decoded previews match.
 
 - [Grade shadows, midtones and highlights](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights) or tint the whole image in Develop. Lightroom grading and older split tones transfer to editable wheels, including on monochrome versions.
