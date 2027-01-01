@@ -419,7 +419,7 @@ impl Room {
             }
             if let Some(i) = next {
                 self.source = Source::All;
-                self.min_star = 0;
+                self.filters = Filters::default();
                 self.query.clear();
                 self.filter();
                 self.select(i)

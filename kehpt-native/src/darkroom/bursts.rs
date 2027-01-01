@@ -41,7 +41,7 @@ impl Index {
 pub(super) struct Queue {
     source: Source,
     query: String,
-    min_star: i64,
+    filters: Filters,
     view: View,
     active: usize,
 }
@@ -121,7 +121,7 @@ impl Room {
             self.group_return = Some(Queue {
                 source: std::mem::take(&mut self.source),
                 query: std::mem::take(&mut self.query),
-                min_star: self.min_star,
+                filters: self.filters,
                 view: self.view,
                 active: self.active,
             });
@@ -144,7 +144,7 @@ impl Room {
         };
         self.source = queue.source;
         self.query = queue.query;
-        self.min_star = queue.min_star;
+        self.filters = queue.filters;
         self.view = queue.view;
         self.before = false;
         self.select(queue.active);
@@ -260,7 +260,7 @@ mod tests {
     fn survey_visits_analysed_originals_in_project_order_and_restores_filters() {
         let mut room = shoot();
         room.query = "c".into();
-        room.min_star = 4;
+        room.filters = Filters::at_least(4);
         room.filter();
         assert_eq!(room.visible, [4]);
         room.browse_burst(0);
@@ -276,7 +276,7 @@ mod tests {
         room.leave_group();
         assert!(room.source == Source::Suggested && room.view == View::Loupe);
         assert_eq!(room.query, "c");
-        assert_eq!(room.min_star, 4);
+        assert_eq!(room.filters, Filters::at_least(4));
         assert_eq!(room.visible, [4]);
         assert_eq!(room.active, 4);
         assert!(room.pending.is_empty());
@@ -297,7 +297,7 @@ mod tests {
         room.decision("flag", json!(1));
         assert_eq!(room.comparison(1), [0, 5]);
         room.browse_burst(-1);
-        room.min_star = 4;
+        room.filters = Filters::at_least(4);
         room.filter();
         room.decision("star", json!(2));
         assert_eq!(room.visible, [0]);
@@ -362,7 +362,7 @@ mod tests {
                     });
             });
         }
-        room.min_star = 5;
+        room.filters = Filters::at_least(5);
         room.filter();
         assert!(room.visible.is_empty());
         room.browse_burst(-1);

@@ -165,7 +165,7 @@ impl Room {
         }
         self.source = source;
         self.query.clear();
-        self.min_star = 0;
+        self.filters = Filters::default();
         self.filter();
     }
     pub(super) fn assist_controls(&mut self, ui: &mut Ui) {
@@ -269,7 +269,7 @@ impl Room {
                 Source::All
             };
             self.query.clear();
-            self.min_star = 0;
+            self.filters = Filters::default();
         }
         self.filter();
     }
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(room.visible, [0, 2, 3, 4]);
         assert!(room.view == View::Grid);
         room.active = 3;
-        room.min_star = 5;
+        room.filters = Filters::at_least(5);
         room.query = "b/".into();
         room.review_set(Source::Copies(Some(1)));
         assert_eq!(room.visible, [0, 3]);

@@ -132,6 +132,20 @@ impl Room {
             ctx.memory_mut(|m| m.surrender_focus(search_id()));
             return;
         }
+        if !self.root.is_empty() {
+            let reset = ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::L)
+            });
+            if reset {
+                self.clear_filters();
+                return;
+            }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::L)) {
+                self.hidden = false;
+                self.filters_open = !self.filters_open;
+                return;
+            }
+        }
         if ctx.wants_keyboard_input() {
             return;
         }
@@ -267,6 +281,16 @@ impl Room {
                 ui.spacing_mut().button_padding = vec2(7., 3.);
                 ui.spacing_mut().interact_size.y = 23.;
                 ui.spacing_mut().item_spacing.y = 3.;
+                if !self.root.is_empty() && !self.migration.open {
+                    if ui.selectable_label(self.filters_open, "Photo filters").clicked() {
+                        self.filters_open = !self.filters_open;
+                        ui.close_menu();
+                    }
+                    if self.reviewing() {
+                        self.label_menu(ui);
+                    }
+                    ui.separator();
+                }
                 if compact && self.reviewing() && !self.root.is_empty() && !self.migration.open {
                     for redo in [false,true] {
                         let (enabled, title) = self.history_action(redo);
@@ -446,44 +470,7 @@ impl Room {
                         .max(0.)
                         .min(avail.width() - width - 38.);
                     ui.add_space(pad);
-                    let filter = ui
-                        .menu_button(
-                            if self.min_star == 0 {
-                                "  ".to_owned()
-                            } else {
-                                format!("{} ★", self.min_star)
-                            },
-                            |ui| {
-                                ui.set_min_width(128.);
-                                for n in 0..=5 {
-                                    if ui
-                                        .selectable_value(
-                                            &mut self.min_star,
-                                            n,
-                                            if n == 0 {
-                                                "All ratings".to_owned()
-                                            } else {
-                                                format!("{n} ★ and up")
-                                            },
-                                        )
-                                        .clicked()
-                                    {
-                                        self.filter();
-                                        ui.close_menu();
-                                    }
-                                }
-                            },
-                        )
-                        .response
-                        .on_hover_text("Filter by rating");
-                    if self.min_star == 0 {
-                        icons::paint(
-                            ui.painter(),
-                            filter.rect.shrink(3.),
-                            Icon::Filter,
-                            theme::sub(ui),
-                        );
-                    }
+                    self.filter_button(ui);
                     let width = width.min(ui.available_width() - 4.);
                     ui.allocate_ui_with_layout(
                         vec2(width, 28.),
@@ -902,7 +889,7 @@ mod tests {
                     json!({"path":"Day 1/portrait.jpg","star":4}),
                     json!({"path":"Day 1/reception.jpg","star":1}),
                 ],
-                min_star: 3,
+                filters: Filters::at_least(3),
                 query: "missing".into(),
                 ..Default::default()
             };

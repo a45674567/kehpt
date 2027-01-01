@@ -5,7 +5,7 @@ use super::*;
 impl Room {
     fn compare_retouch(&mut self, source: usize, local: usize) {
         self.source = Source::All;
-        self.min_star = 0;
+        self.filters = Filters::default();
         self.query.clear();
         self.filter();
         self.select(local);
@@ -122,7 +122,7 @@ mod tests {
             active: 1,
             visible: vec![1],
             module: Module::Deliver,
-            min_star: 4,
+            filters: Filters::at_least(4),
             query: "film".into(),
             ..Default::default()
         };

@@ -582,22 +582,8 @@ impl Room {
                 theme::sub(ui),
             );
         }
-        if let Some(label) = v["label"].as_str() {
-            let color = match label {
-                "Red" => Some([242, 97, 93]),
-                "Yellow" => Some([244, 199, 86]),
-                "Green" => Some([120, 208, 127]),
-                "Blue" => Some([102, 172, 247]),
-                "Purple" => Some([196, 142, 232]),
-                _ => None,
-            };
-            if let Some([r, g, b]) = color {
-                painter.circle_filled(
-                    rect.right_bottom() - vec2(11., 11.),
-                    4.,
-                    Color32::from_rgb(r, g, b),
-                );
-            }
+        if let Some(color) = filters::swatch(filters::label(string(v, "label"))) {
+            painter.circle_filled(rect.right_bottom() - vec2(11., 11.), 4., color);
         }
         let mut rating = "★".repeat(val(v, "star").clamp(0, 5) as usize);
         if val(v, "flag") == 1 {
@@ -799,17 +785,17 @@ impl Room {
                 } else {
                     ui.heading("No photos match these filters");
                     ui.add_space(6.);
-                    if !self.query.is_empty() {
-                        if theme::action(ui, "Clear search", true, false) {
-                            self.query.clear();
-                            self.filter();
+                    if !self.query.is_empty() && theme::action(ui, "Clear search", true, false) {
+                        self.query.clear();
+                        self.filter();
+                    }
+                    if self.filters.active() {
+                        if theme::action(ui, "Clear photo filters", true, false) {
+                            self.clear_filters();
                         }
-                    } else if self.min_star > 0 {
-                        if theme::action(ui, "Show all ratings", true, false) {
-                            self.min_star = 0;
-                            self.filter();
-                        }
-                    } else if theme::action(ui, "Show all photos", true, false) {
+                    } else if self.query.is_empty()
+                        && theme::action(ui, "Show all photos", true, false)
+                    {
                         self.source = Source::All;
                         self.filter();
                     }

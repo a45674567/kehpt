@@ -115,6 +115,11 @@ impl Room {
                 .frame(side(ctx).inner_margin(Margin::symmetric(12, 0)))
                 .show(ctx, |ui| self.header(ui, card));
         }
+        if !setup && !self.hidden && self.filters_open {
+            egui::TopBottomPanel::top("photo-filters")
+                .frame(side(ctx).inner_margin(Margin::symmetric(12, 5)))
+                .show(ctx, |ui| self.filter_bar(ui));
+        }
         if !self.fault.is_empty() {
             TopBottomPanel::top("issues")
                 .frame(side(ctx))

@@ -7,6 +7,7 @@ struct Entry {
     metadata_len: usize,
     stars: i64,
     flag: i64,
+    label: u8,
 }
 
 impl Entry {
@@ -58,16 +59,18 @@ impl Entry {
             metadata_len,
             stars: val(row, "star"),
             flag: val(row, "flag"),
+            label: filters::label(string(row, "label")),
         }
     }
 
-    fn matches(&self, source: &Source, min_star: i64, terms: &[&str]) -> bool {
+    fn matches(&self, source: &Source, filters: Filters, terms: &[&str]) -> bool {
         let text = if matches!(source, Source::Review { .. }) {
             &self.text
         } else {
             &self.text[..self.metadata_len]
         };
-        self.stars >= min_star && terms.iter().all(|term| text.contains(term))
+        filters.matches(self.stars, self.flag, self.label)
+            && terms.iter().all(|term| text.contains(term))
     }
 }
 
@@ -118,7 +121,7 @@ impl Index {
                 members
                     .iter()
                     .copied()
-                    .find(|&i| self.entries[i].matches(&Source::All, 0, &terms))
+                    .find(|&i| self.entries[i].matches(&Source::All, Filters::default(), &terms))
                     .map(|i| (id, i))
             })
             .collect()
@@ -190,11 +193,12 @@ impl Room {
         };
         if let Some(members) = group {
             visible.extend(
-                members.iter().copied().filter(|&i| {
-                    self.index.entries[i].matches(&self.source, self.min_star, &terms)
-                }),
+                members
+                    .iter()
+                    .copied()
+                    .filter(|&i| self.index.entries[i].matches(&self.source, self.filters, &terms)),
             );
-        } else if self.source == Source::All && self.min_star == 0 && terms.is_empty() {
+        } else if self.source == Source::All && !self.filters.active() && terms.is_empty() {
             visible.extend(0..self.photos.len());
         } else {
             visible.extend(
@@ -203,7 +207,7 @@ impl Room {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, entry)| {
-                        (entry.matches(&self.source, self.min_star, &terms)
+                        (entry.matches(&self.source, self.filters, &terms)
                             && self.in_source(i, entry))
                         .then_some(i)
                     }),
@@ -226,7 +230,7 @@ impl Room {
         let entry = &self.index.entries[i];
         if entry.matches(
             &self.source,
-            self.min_star,
+            self.filters,
             &terms(&self.query.to_lowercase()),
         ) && self.in_source(i, entry)
         {
@@ -320,10 +324,10 @@ mod tests {
         room.query = "film sharpenradius".into();
         room.filter();
         assert_eq!(room.visible, [1]);
-        room.min_star = 5;
+        room.filters = Filters::at_least(5);
         room.filter();
         assert!(room.visible.is_empty());
-        room.min_star = 0;
+        room.filters = Filters::default();
         room.query = "untranslated".into();
         room.filter();
         assert_eq!(room.visible, [2]);
@@ -334,7 +338,7 @@ mod tests {
     #[test]
     fn decisions_keep_position_when_a_frame_leaves_the_results() {
         let mut room = shoot();
-        room.min_star = 3;
+        room.filters = Filters::at_least(3);
         room.source = Source::Picked;
         room.filter();
         room.select(1);

@@ -250,7 +250,7 @@ mod tests {
         assert!(!room.history_action(false).0);
         room.pending.clear();
         room.source = Source::All;
-        room.min_star = 4;
+        room.filters = Filters::at_least(4);
         room.filter();
         room.undo_action(true);
         assert_eq!(room.photos, expected);
@@ -272,7 +272,7 @@ mod tests {
                 0 => room.photos[2]["id"] = json!("different"),
                 1 => room.photos[2]["flag"] = json!(1),
                 2 => room.reference = Some(2),
-                3 => room.min_star = 2,
+                3 => room.filters = Filters::at_least(2),
                 _ => room.blocked = true,
             }
             room.filter();

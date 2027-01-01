@@ -81,7 +81,7 @@ impl Room {
         self.remember_queue();
         self.source = Source::Stack(id);
         self.query.clear();
-        self.min_star = 0;
+        self.filters = Filters::default();
         self.select(member);
         self.view = View::Grid;
         self.filter();
@@ -373,7 +373,7 @@ mod tests {
     fn opening_a_filtered_virtual_copy_and_returning_preserves_the_context() {
         let mut room = room();
         room.query = "été".into();
-        room.min_star = 4;
+        room.filters = Filters::at_least(4);
         room.source = Source::Album("Client".into());
         room.filter();
         let original = room.photos.clone();
@@ -397,8 +397,8 @@ mod tests {
         room.stack_shortcut(false);
         assert!(room.source == Source::Album("Client".into()) && room.view == View::Loupe);
         assert_eq!(
-            (room.min_star, room.query.as_str(), room.active),
-            (4, "été", 0)
+            (room.filters, room.query.as_str(), room.active),
+            (Filters::at_least(4), "été", 0)
         );
         assert_eq!(room.visible, [0]);
         assert!(room.pending.is_empty() && room.photos == original);
@@ -408,7 +408,7 @@ mod tests {
     fn undo_reinserts_the_correct_member_in_catalog_order_and_keeps_the_pin() {
         let mut room = room();
         room.open_stack(20, 1);
-        room.min_star = 4;
+        room.filters = Filters::at_least(4);
         room.filter();
         room.pin_reference();
         assert_eq!(room.active, 2);

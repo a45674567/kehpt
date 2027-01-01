@@ -38,7 +38,7 @@ Expand **Edits to review** in the migration preview to see the photo, version an
 | **Partially converted** | Check the skipped fields. Other usable changes remain editable, including verified crops. |
 | **Untranslated** | Kehpt could not translate the adjustments. Check the original version in Lightroom. |
 
-Use **Ctrl/Cmd F** in this view to find a skipped control such as `SharpenRadius`, a version name or a status. Search terms can include a filename and a setting together. The minimum star filter still applies. Leaving this view returns search to photo metadata.
+Use **Ctrl/Cmd F** in this view to find a skipped control such as `SharpenRadius`, a version name or a status. Search terms can include a filename and a setting together. [Photo filters](#filter-by-rating-flag-and-colour-label) still apply. Leaving this view returns search to photo metadata.
 
 Kehpt imports independent adjustments from a readable catalog, XMP file or legacy preset. If a sharpening radius is invalid, for example, Kehpt skips sharpening as a group and keeps valid exposure and colour edits. It checks point curves by channel. Files with conflicting assignments or malformed structure may remain untranslated. A preset needs at least one usable setting. In Develop, hover over a **Partial** preset to see what was skipped before applying it. Standalone XMP preset inspection and batch application still reject invalid supported values.
 
@@ -187,6 +187,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | First or last result in the grid | Home or End |
 | Search, then return to the photos with the search applied | Ctrl/Cmd F, then Enter |
 | Clear the search while typing | Esc |
+| Show or hide [photo filters](#filter-by-rating-flag-and-colour-label) | Ctrl/Cmd L |
+| Reset photo filters and keep the search | Ctrl/Cmd Shift L |
 | Pick, reject, clear flag | P, X, U |
 | Set or clear stars | 1–5, 0 |
 | Red, yellow, green, blue label | 6–9 |
@@ -198,19 +200,31 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Hide side panels, lights out, fullscreen | Tab outside Deliver, L, F |
 | Move between controls with Deliver open | Tab, Shift+Tab |
 
-Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and star filter.
+Search checks filenames, folder paths, version names, titles, captions, keywords, collections and colour labels. Each word must match somewhere in the same version. For example, `green "first dance"` can find a green-labelled photo with “first dance” in its caption. Quotes keep the words together in one field. Clearing the search keeps your source and photo filters.
 
-When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo. Hold an arrow key to move quickly. Press a rating or flag key once per photo. Holding it down won’t mark the next shot.
+When a rating, flag or label removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo. Hold an arrow key to move quickly. Press a rating or flag key once per photo. Holding it down won’t mark the next shot.
 
 If you reject a photo by mistake, press **Ctrl/Cmd Z** even if the next photo is already on screen or the last result has disappeared. Kehpt restores the decision on the exact version you marked and selects it if it matches your current filters and is not the pinned reference in Compare. Hover over the toolbar arrows to see which photo and version will change. In a narrow window, open the menu for **Undo decision** and **Redo decision**.
 
 Library and Cull share up to 200 undo steps until the project reloads. A [reject review](#review-rejected-photos) counts as one step. Large reviews can shorten the history once it covers more than 20,000 changes. The latest step stays intact. A new decision clears redo. Kehpt saves corrections to the sidecar as usual. If you resolve a save conflict with **Keep both**, the history follows your local copy. Develop keeps a separate adjustment history for each version.
 
-Use the sidebar button beside the menu to show or hide sources. The funnel beside search filters by minimum rating. The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
+Use the sidebar button beside the menu to show or hide sources. The funnel beside search opens [photo filters](#filter-by-rating-flag-and-colour-label). The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 
 The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).
+
+### Filter by rating, flag and colour label
+
+Click the funnel beside search or press **Ctrl/Cmd L**. To find the photos you still need to rate, choose **Unrated** and **Unflagged**. Select a folder or collection to narrow the results further.
+
+- **Rating** — Choose **At least**, **Exactly** or **At most**, then click a star. **At most** includes unrated versions. Click the selected star again to clear the rating limit.
+- **Flag** — Choose any combination of **Picked**, **Unflagged** and **Rejected**. Choose **Picked** and **Unflagged** together to hide rejects.
+- **Label** — Choose one or more colour swatches. **None** matches photos without a label. **Other** matches custom names, including localised labels. Use text search to narrow those names further. In Library or Cull, choose **☰ → Set colour label** to apply a colour to the selected version or remove its label.
+
+Within a group, any selected option qualifies. One version must match every active group, your search and the current source. A green original and a five-star purple copy will both disappear if you ask for five stars and green. Changing filters never changes your edits.
+
+Hide the bar to make room for photos. The dot on the funnel shows that filters are still active. Hover over it to review your choices. **Reset** or **Ctrl/Cmd Shift L** clears the filters and keeps the current source and search. Opening a stack or burst temporarily clears the filters. **Back to queue** brings them back.
 
 ### Browse Lightroom stacks
 
@@ -218,7 +232,7 @@ After copying a Lightroom Classic catalog, look for **Stacks** under **My photos
 
 1. Select **Stacks** or press **Shift+S**. Each row shows a cover and the number of available versions. Press **Ctrl/Cmd F** to search by stack number or a member’s filename, version name, keyword or other photo metadata.
 2. Click a row, or use the up and down arrows and **Enter**. If your search found a different member from the cover, Kehpt selects the match. **Escape** closes the browser without changing your selection.
-3. To go straight from a photograph to its stack, press **S** or choose **Open stack**. The grid opens with the search and star filters cleared. The badge on each tile shows its place among available versions. Choose the cover in the sidebar to return to the first member.
+3. To go straight from a photograph to its stack, press **S** or choose **Open stack**. The grid opens with the search and photo filters cleared. The badge on each tile shows its place among available versions. Choose the cover in the sidebar to return to the first member.
 4. Use **E** for Loupe, **N** for Survey or **C** for Compare. Rate versions independently. **S** or **Back to queue** restores the selection, view and filters you had before entering a stack or burst. Choosing another source discards that return point.
 
 Kehpt uses the lowest available numeric position as the cover. Ties follow project order, with missing positions last. An offline original can leave a stack with only one member. A [manual refresh](#changes-after-the-move) shows changes to stack membership and position, including when a conflicting edit would create a separate version. Browsing a stack leaves the Lightroom catalog and saved positions untouched.
@@ -227,7 +241,7 @@ Kehpt uses the lowest available numeric position as the cover. Ties follow proje
 
 A reject flag applies to one version. It leaves the original in its folder. To clear a single flag in **Library** or **Cull**, select the version and press **U**.
 
-1. Open **Rejected** under **My photos**. Narrow the results by search or minimum stars if needed. Once any pending edits finish saving, choose **Review rejects…**.
+1. Open **Rejected** under **My photos**. Narrow the results by search, rating or colour label if needed. Once any pending edits finish saving, choose **Review rejects…**.
 2. Choose **Preview** to inspect a version without selecting it. Check the path and version name when different photos share a filename. The large preview shows that version’s edits.
 3. Check the versions to return to unflagged. **Select rated** selects editable versions with at least one star. **Select all** stays within the filtered results. Pinned references and classic database edits are protected. **Esc** or **Cancel** exits without changes.
 4. Choose **Clear … reject flags**. Those versions leave **Rejected** and keep their stars, colour labels and adjustments. They can now appear in unflagged delivery selections. Review the batch before export.
@@ -674,7 +688,7 @@ After **Suggest picks**, use **Review bursts** in Cull to see groups of two or m
 1. Select a frame you like and press **Shift+C** or choose **Pin as reference**. The reference stays on the left. You can pin a frame from a different folder in the same project.
 2. Choose **Compare burst** in the inspector or **Review bursts** in the sidebar. Without a reference, the burst opens in Survey.
 3. Use **[** and **]** to change bursts and the left and right arrow keys to step through candidates. Press **K** to check focus at the same spot on both photos. In Compare, new ratings, flags and colour labels apply to the candidate. If only the reference matches your filters, rating pauses.
-4. Press **Shift+C** to replace the reference with the current candidate or **Shift+U** to clear it. **Back to queue** restores your previous view, search and star filter. Your original selection returns if it still matches. Any decisions you made stay in place.
+4. Press **Shift+C** to replace the reference with the current candidate or **Shift+U** to clear it. **Back to queue** restores your previous view, search and photo filters. Your original selection returns if it still matches. Any decisions you made stay in place.
 
 Opening a burst temporarily clears the search and minimum rating so you can see the entire group. Choosing another source or running **Suggest picks** again discards the return point.
 
@@ -715,7 +729,7 @@ The comparison uses the original previews. Kehpt checks the aspect ratio, then c
 
 After **Cull → Suggest picks**, choose **Exact copies** to see every file whose original bytes match another file in this project. The queue appears only when matches exist. Its count includes every matching path once, even if the photo has several virtual versions.
 
-Select a photo and choose **Survey copies** to compare its set across folders and bursts. Check the path in the inspector to tell identical filenames apart. Opening a set clears the search and star filters so you can see unrated copies too. Survey shows up to four at a time. Use the filmstrip to move through larger sets and **All exact copies** to return to the grid.
+Select a photo and choose **Survey copies** to compare its set across folders and bursts. Check the path in the inspector to tell identical filenames apart. Opening a set clears the search and photo filters so you can see unrated copies too. Survey shows up to four at a time. Use the filmstrip to move through larger sets and **All exact copies** to return to the grid.
 
 Each file keeps its own flags, stars and edits. A different sidecar can give two copies different looks. Changing metadata inside a file changes its bytes and takes it out of the set. Kehpt never deletes or merges files during this review. Run **Suggest picks** again to refresh the queue.
 
@@ -806,7 +820,7 @@ kehpt project retouch-source Shoot < returned.json
 
 ## Deliver a set and collect favourites
 
-Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search or minimum stars. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.
+Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search, rating, flag or colour label. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.
 
 1. For **Proof**, enter a client-facing gallery title. Select the maximum long edge in pixels. Full resolution is available for batch JPEGs and returns.
 2. Choose a new folder outside the project. **Check delivery** verifies the selection. Confirm the count to start. You can stop between photos. Kehpt publishes the new folder only after rendering and checking the JPEGs.

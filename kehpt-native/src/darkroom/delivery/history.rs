@@ -232,7 +232,7 @@ impl Room {
         self.delivery.history = History::default();
         self.photos.push(local);
         self.source = Source::All;
-        self.min_star = 0;
+        self.filters = Filters::default();
         self.query.clear();
         self.filter();
         self.select(self.photos.len() - 1);
@@ -329,7 +329,7 @@ mod tests {
         room.photos
             .push(json!({"path":"a.jpg","id":"master","settings":{"exposure":1.0}}));
         room.query = "missing".into();
-        room.min_star = 5;
+        room.filters = Filters::at_least(5);
         room.receive_history(
             json!({"id":"a","delivery":{"entries":[{"file":"3.jpg"},{"file":"4.jpg"}]}}),
         );

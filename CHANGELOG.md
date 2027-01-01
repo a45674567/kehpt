@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Filter Library and Cull](docs/LIGHTROOM.md#filter-by-rating-flag-and-colour-label) by precise star ratings, flags and colour labels. Combine filters with a search, show unrated versions or hide rejects. Use the main menu to set or clear a colour label.
+
 - [Reconnect a moved or renamed Lightroom catalog](docs/LIGHTROOM.md#locate-a-moved-lightroom-catalog) while photo drives are offline. Review both paths and save the verified location before resuming a copy or refreshing.
 
 - [Review missing Lightroom originals](docs/LIGHTROOM.md#review-missing-originals) in Library even after disconnecting the catalog and drives. Search paths, filter by source folder and locate a moved folder before checking the migration again.

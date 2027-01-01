@@ -12,6 +12,7 @@ mod crop;
 mod decisions;
 mod delivery;
 mod detail;
+mod filters;
 mod icons;
 mod import_check;
 mod library;
@@ -37,6 +38,7 @@ mod variations;
 mod welcome;
 use super::{egui, engine, progress, theme};
 use egui::{Color32, Context, Key, RichText, Ui};
+use filters::Filters;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -173,7 +175,8 @@ pub(super) struct Room {
     visible: Vec<usize>,
     source: Source,
     query: String,
-    min_star: i64,
+    filters: Filters,
+    filters_open: bool,
     message: String,
     fault: String,
     pending: VecDeque<usize>,
@@ -399,7 +402,8 @@ impl Room {
         self.changes.clear();
         self.redo.clear();
         self.query.clear();
-        self.min_star = 0;
+        self.filters = Filters::default();
+        self.filters_open = false;
         self.hidden = false;
         self.zoom = 1.;
         self.snapshot.clear();
@@ -792,7 +796,7 @@ mod tests {
         r.query = "coast".into();
         r.filter();
         assert_eq!(r.visible, [0]);
-        r.min_star = 4;
+        r.filters = Filters::at_least(4);
         r.filter();
         assert!(r.visible.is_empty());
         r.source = Source::Picked;

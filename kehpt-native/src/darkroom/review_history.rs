@@ -302,7 +302,7 @@ mod tests {
         let mut r = shoot();
         r.query = "green".into();
         r.source = Source::Picked;
-        r.min_star = 4;
+        r.filters = Filters::at_least(4);
         r.filter();
         let original = r.photos.clone();
         r.select(1);

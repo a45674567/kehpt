@@ -283,7 +283,7 @@ impl Room {
         self.client = client.into_iter().collect();
         self.source = Source::Client;
         self.query.clear();
-        self.min_star = 0;
+        self.filters = Filters::default();
         let approved = self.delivery.plan.take();
         let locations = self.delivery.checked_locations.take();
         self.filter();
@@ -484,7 +484,7 @@ mod tests {
         let rows = json!([{"path":"a.jpg","id":"original","star":3},{"path":"a.jpg","id":"copy","star":2}]);
         let mut room = Room {
             photos: rows.as_array().unwrap().clone(),
-            min_star: 5,
+            filters: Filters::at_least(5),
             ..Default::default()
         };
         room.delivery.plan = json!({"returned":[rows[1]],"plan":"approved"});

@@ -394,7 +394,7 @@ impl Room {
             self.fault.clear();
             if let Some(i) = show {
                 self.source = Source::All;
-                self.min_star = 0;
+                self.filters = Filters::default();
                 self.query.clear();
                 self.select_module(Module::Library);
                 self.filter();
