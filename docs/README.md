@@ -1,8 +1,8 @@
 # Kehpt guides
 
-Choose the guide that matches the app you’re using. The [source build](../README.md#build-from-source) opens folder projects directly. The [RC 10 download](../README.md#downloads) uses the earlier shoot database and browser editor.
+[Download RC 11](../README.md#downloads) to work with photo folders and Lightroom Classic catalogs in one window. For earlier shoots, [bring over your classic picks](LIGHTROOM.md#bring-over-classic-kehpt-picks) or open **☰ → More tools**.
 
-## Native workspace on main
+## Native workspace
 
 | I want to… | Guide |
 | --- | --- |
@@ -17,10 +17,11 @@ Choose the guide that matches the app you’re using. The [source build](../READ
 | Adjust a photo | [Presets and curves](LIGHTROOM.md#refine-a-preset-in-develop) · [Masks and repairs](LIGHTROOM.md#mask-and-repair-a-photo) · [Optional automatic masks](LIGHTROOM.md#optional-automatic-masks) |
 | Send proofs to a client | [Export a set and collect favourites](LIGHTROOM.md#deliver-a-set-and-collect-favourites) |
 
-## Desktop RC 10 and command line
+## Classic tools and command line
 
-- [First shoot in RC 10](desktop-rc10.md#your-first-shoot) and [install, upgrade and restore](../NATIVE.md)
+- [Install, upgrade and restore](../NATIVE.md#upgrade-or-restore-the-desktop-app) · [Earlier RC 10 workflow](desktop-rc10.md#your-first-shoot)
 - [Selected imports, Studio and Library](studio.md) and [photo films](FILM.md)
+- [Stabilise a video](../NATIVE.md#correct-pitch-and-yaw) · [Correct a calibrated lens](../NATIVE.md#use-a-gyroflow-lens-profile)
 - [Fedora AppImage](../NATIVE.md#run-the-linux-appimage) and [Docker](docker.md)
 - [Local tools and model dependencies](../NATIVE.md#format-and-model-dependencies)
 

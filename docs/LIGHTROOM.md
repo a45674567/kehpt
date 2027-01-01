@@ -1,6 +1,6 @@
 # Continue a shoot in Kehpt
 
-The [source build](../README.md#build-from-source) opens a photo folder or a Lightroom Classic catalog in one native window. This preview has been tested with synthetic catalogs. Keep the original library and backups while you check your work. The RC 10 installers still have the previous workspace.
+[Desktop RC 11](../README.md#downloads) opens a photo folder or a Lightroom Classic catalog in one native window. Migration has been tested with synthetic catalogs. Keep the original library and backups while you compare your edits. If you’re still using RC 10, see the [earlier workflow](desktop-rc10.md#your-first-shoot).
 
 ## Choose how to start
 

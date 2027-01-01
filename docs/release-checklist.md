@@ -1,6 +1,8 @@
-# Kehpt desktop RC 10 and Python reference release checks
+# Kehpt desktop RC 11 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+The [RC 11 build and tests](https://github.com/a45674567/kehpt/actions/runs/53213361309) cover the [native folder workspace](LIGHTROOM.md), Lightroom Classic migration fixtures, video lens correction and five distribution packages. The installer trials use RC 1, RC 3, RC 4, RC 9 and RC 10 as baselines on macOS, Windows and Ubuntu. Use [the rollback instructions](../NATIVE.md#upgrade-or-restore-the-desktop-app) and test private folder projects separately from classic shoot databases.
 
 The [RC 10 build and tests](https://github.com/a45674567/kehpt/actions/runs/52493196917) cover all five packages. The installed engine develops a generated RAW into a photo film, verifies the project and renders a frame on upgrade and reinstall. The RC 9 proof test requires successful delivery without an override. RC 1, RC 3 and RC 4 require acknowledgement of older proofs.
 
@@ -388,6 +390,8 @@ A separate compatibility check used the public [Hawkeye SplitV5 profile](https:/
 Run the same lens unit and export tests as for fisheye. Check four, five, eight and twelve coefficients against OpenCV 4.10 `cv::projectPoints` with identity pose. The unit fixture supplies two off-axis rays, one central ray and an off-centre camera matrix. Reject conflicting model declarations, unsupported coefficient counts, invalid radial limits and calibrations that fold or become singular inside the minimum view.
 
 The Standard export test constructs a 192 × 128 chart with twelve coefficients. It solves for the incoming rays by fixed-point iteration and compares every rendered luma sample with an ideal chart. On Linux with FFmpeg 7.1.5, the 19 variable-rate frames retained a 75.34° horizontal view with an average absolute error of 0.91 levels. Verify the one-second picture duration, audio, colour planes, unchanged sources, model name and absence of temporary files. A calibration with a pole in the image must leave no output folder.
+
+A separate four-second test used OpenCV 4.10 `undistortPoints` to generate all 144,000 rays for a 480 × 300 Standard lens with twelve coefficients. Reprojecting them with OpenCV gave a maximum difference below 0.000001 pixels. In the 96-frame side-by-side clip, the standard deviation of the marker angle fell from 1.50° to 0.31°. The final horizontal view was 64.63°. Repeat on real camera footage before relying on this result.
 
 #### Compare three-axis render times
 

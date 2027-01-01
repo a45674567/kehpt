@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [Desktop 0.5.0-rc.11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11)
+
+- [Open a folder or copy a Lightroom Classic catalog](docs/LIGHTROOM.md#choose-how-to-start) into one native workspace. Rate and edit photos, keep separate versions, then export JPEGs or collect client favourites. Back up the entire folder, including sidecars and the hidden project directory.
+
 - [Three-axis video exports](NATIVE.md#correct-pitch-and-yaw) now use a faster perspective transform for clips of up to 512 frames when available. The manifest records which renderer ran.
 
 - [Use a Gyroflow lens profile](NATIVE.md#use-a-gyroflow-lens-profile) to correct OpenCV Standard or Fisheye footage before three-axis stabilisation. Check the lens model and horizontal angles in the export result.
@@ -153,6 +157,13 @@
 - [Restore a missing or damaged edit file](docs/LIGHTROOM.md#restore-missing-or-damaged-edits) from a verified project backup. New saves keep recovery copies from the first edit onward.
 - [Compare conflicting edits](docs/LIGHTROOM.md#keep-both-versions-after-a-save-conflict) side by side. Save both versions or use the one on disk without discarding edits to other photos.
 - [Reconnect edits after a rename](docs/LIGHTROOM.md#reconnect-edits-after-a-rename) in a folder project. Check for replaced originals, review exact matches and resume interrupted archiving. Lightroom refresh follows recovered versions.
+
+## [Desktop 0.5.0-rc.10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10)
+
+- [Select individual captures across pages](docs/studio.md#desktop-selection-in-rc-10) and check that drives still match the transfer plan.
+- [Build a film from a shoot](docs/FILM.md) with an editable timeline and frame previews.
+
+## [Desktop 0.5.0-rc.9](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.9)
 
 - [Import selected photos and resume a saved plan](docs/studio.md#import-a-selection-and-resume-it) from the CLI. The desktop resets the contact sheet when it detects a changed card during paging.
 - Compare grouping limits with actual cull recall and profile exact offline search.

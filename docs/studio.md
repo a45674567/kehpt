@@ -1,6 +1,6 @@
 # Studio and Library
 
-This guide covers [Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10). See [the native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
+In [Desktop RC 11](../README.md#downloads), choose **☰ → Import from Card…** for a transfer or **☰ → More tools → Classic Review and Studio** for Studio. See the [native guide](../NATIVE.md#desktop-preview) for installation. Photo content search and AI enhancement use separate local models and a compatible ONNX Runtime library.
 
 ## Desktop selection in RC 10
 

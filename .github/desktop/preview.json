@@ -1,7 +1,6 @@
 {
-  "tag": "desktop-v0.5.0-rc.10",
-  "title": "Kehpt Desktop 0.5.0 RC 10 \u00b7 Selective import and photo films",
-  "commit": "4d58793b06b59a4c5f833d704b8845cbbcae9cb5",
-  "run": 52493196917,
-  "draft_id": 502191085
+  "tag": "desktop-v0.5.0-rc.11",
+  "title": "Kehpt Desktop 0.5.0 RC 11 · Native photo workspace and Lightroom Classic migration",
+  "commit": "6ce6cda12b6bee068d04838adbe9144c6f1a0472",
+  "run": 53213361309
 }

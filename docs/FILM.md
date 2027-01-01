@@ -1,6 +1,6 @@
 # Make a film from a shoot
 
-Available in Desktop RC 10 and [source builds](../README.md#build-from-source). The RC 9 installers predate this feature.
+In [Desktop RC 11](../README.md#downloads), choose **☰ → More tools → Proofs, Film and Batch Delivery**. Photo films first shipped in RC 10.
 
 ## Deliver a photo film
 

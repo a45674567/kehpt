@@ -1,30 +1,35 @@
-**Kehpt Desktop 0.5.0 RC 10** lets you choose individual pictures on a card and turn edited keepers into a short film.
+## Your shoot in one window
 
-### Try this build
+RC 11 brings Library, Cull, Develop and Deliver into the desktop app. [Start with a backed-up photo folder](https://github.com/a45674567/kehpt/blob/main/docs/LIGHTROOM.md#choose-how-to-start), or close Lightroom Classic and choose **From Lightroom** to copy a catalog into a new project.
 
-- In **Import**, choose **Selected Photos**. Pick across pages, Shift-click a range on the current page and review the list before copying. Resume an interrupted selection from its saved plan. [Import guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/studio.md#desktop-selection-in-rc-10)
-- Kehpt checks the source, destination and backup folders during transfer. If a drive is replaced, reconnect the original drive and recheck the plan. Keep your card until both copies are verified.
-- In **Deliver → Film**, choose a rating, canvas and timing. Preview frames or a contact sheet and save an editable timeline with numbered pictures. [Film guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/FILM.md)
-- For a movie with optional sound, install FFmpeg with the encoder you want. The optional Bloodshot CLI works with trusted linked media and advanced timelines. Neither tool is required for photo previews.
+[![Kehpt Develop with filmstrip, histogram and edit controls](https://raw.githubusercontent.com/a45674567/kehpt/6ce6cda12b6bee068d04838adbe9144c6f1a0472/docs/native-develop.jpg)](https://github.com/a45674567/kehpt/blob/main/docs/LIGHTROOM.md)
+
+### What to try
+
+- **Library** · Review missing originals, browse stacks, align multiple camera clocks and sort a shoot by time, name or rating.
+- **Cull** · Compare similar frames, check suggested picks against saved decisions and inspect focus at 1:1.
+- **Develop** · Review compatible Lightroom presets, adjust colour and tone, refine masks and save alternative versions beside the original.
+- **Deliver** · Resume a JPEG export, collect favourites in an offline gallery and compare a returned proof with the current edit.
+- **Video** · With local FFmpeg, a matching Gyroflow log and a known field of view or lens profile, [correct pitch, yaw and roll](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#correct-pitch-and-yaw). OpenCV Standard and Fisheye profiles are supported. This workflow is experimental.
 
 ### Before upgrading
 
-Keep the previous installer and a separate copy of the whole shoot, including hidden files and your catalogue. Unchanged RC 9 proof selections can be delivered directly. Earlier proofs without an edit record need review before delivery. Older installers cannot open the new Film workflow.
+Keep the previous installer and a backup of the entire shoot and catalogue, including hidden files. **Open folder** saves edits beside existing photos. **From Lightroom** copies available originals and supported settings into a new folder. Offline originals can be reconnected later. [Check preset and edit compatibility](https://github.com/a45674567/kehpt/blob/main/docs/LIGHTROOM.md#what-carries-over) against Lightroom exports before switching. Rendering is approximate.
 
-### Choose a download
+Coming from RC 10? Use **☰ → More tools** for the classic workflow or [review classic picks](https://github.com/a45674567/kehpt/blob/main/docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) in the new workspace. RC 10 cannot read RC 11 folder edits. Share exported files with clients and keep the project folder private.
 
-Back up your shoots and catalogue before upgrading. Verify the download against **SHA256SUMS**.
+### Downloads
 
-| System | Package | Start |
+Verify the file against **SHA256SUMS** before installing.
+
+| Platform | Package | Install |
 | --- | --- | --- |
-| Fedora and compatible Linux x86-64 | Kehpt-Linux-x86_64.AppImage | Run `chmod +x Kehpt-Linux-x86_64.AppImage`, then `./Kehpt-Linux-x86_64.AppImage`. [Running without FUSE](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/NATIVE.md#run-the-linux-appimage) |
-| Linux Docker Engine amd64 | Kehpt-Docker-amd64.tar.gz | Run `docker load -i Kehpt-Docker-amd64.tar.gz`, then `docker run --rm --network none kehpt:0.5.0-rc.10 --help`. [Mount a card and open Review](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/docker.md) |
-| Ubuntu 24.04 amd64 | Kehpt-Linux-amd64.deb | Run `sudo apt install ./Kehpt-Linux-amd64.deb`. |
-| macOS on Apple silicon | Kehpt-macOS-arm64.dmg | Drag Kehpt into Applications. |
-| Windows x64 | Kehpt-Windows-x64.exe | Run as your usual user. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| macOS on Apple silicon | [DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-macOS-arm64.dmg) | Drag Kehpt to Applications and eject the disk image. |
+| Windows x64 | [EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Windows-x64.exe) | Run as your usual user. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible x86-64 Linux | [AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-x86_64.AppImage) | Make executable with `chmod +x Kehpt-Linux-x86_64.AppImage`. Requires glibc 2.39+ and X11 or XWayland. [Run without FUSE](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#run-the-linux-appimage) |
+| Ubuntu 24.04 amd64 | [DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-amd64.deb) | Run `sudo apt install ./Kehpt-Linux-amd64.deb`. |
+| Docker Engine on Linux amd64 | [Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. The [container](https://github.com/a45674567/kehpt/blob/main/docs/docker.md) includes CLI and browser tools only. |
 
-The AppImage requires glibc 2.39 or later and X11 or XWayland. Docker includes the Rust CLI, RAW decoder and browser-based review and editing. For desktop controls and card detection, choose the native app. The container omits FFmpeg, AI models and GPU drivers.
+**Prerelease** · The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block installation. The desktop runs without Python. Video tools and optional AI models require separate setup.
 
-**This is a prerelease.** The Mac app is ad hoc signed and lacks Apple notarization. The Windows installer lacks a publisher signature. Use copies of your photos for testing.
-
-[Photo workflow and limits](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/GREYCARD.md) · [Open Media List](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/OML-HANDOVER.md) · [Installation and rollback](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Build and test results](https://github.com/a45674567/kehpt/actions/runs/52493196917) · [Compare with RC 9](https://github.com/a45674567/kehpt/compare/desktop-v0.5.0-rc.9...desktop-v0.5.0-rc.10)
+[Verify installation and roll back](https://github.com/a45674567/kehpt/blob/main/NATIVE.md#upgrade-or-restore-the-desktop-app) · [Test results](https://github.com/a45674567/kehpt/actions/runs/53213361309) · [Changes since RC 10](https://github.com/a45674567/kehpt/compare/desktop-v0.5.0-rc.10...desktop-v0.5.0-rc.11)

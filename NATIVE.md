@@ -1,14 +1,18 @@
 # Kehpt desktop and command-line guide
 
-**Building from main?** Start with the [native workspace and Lightroom migration guide](docs/LIGHTROOM.md). The RC 10 instructions below apply to the released installers. The classic tools are also available from the menu in the new workspace.
+**Using [Desktop RC 11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11)?** Start with the [native workspace and Lightroom migration guide](docs/LIGHTROOM.md). If you still have RC 10, see [the earlier workflow](docs/desktop-rc10.md#your-first-shoot).
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
-See [Studio and Library](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
+See [Studio and Library](docs/studio.md). It covers contact sheets, local models, compact indexes, visual comparison, RAW processing, enhancement, frame merging and GPU setup.
 
 ## Desktop workflow
 
-This guide covers [Desktop RC 10](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.10). Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
+Choose **Open folder** to browse a shoot, **From Lightroom** to copy an existing catalog or **Import from card** for a verified transfer. Library, Cull, Develop and Deliver share one window. [Use the folder workspace shortcuts](docs/LIGHTROOM.md#work-through-a-shoot) to navigate photos, rate and edit. A folder project saves changes beside each original. Back up the whole folder, including its hidden files.
+
+### Classic tools
+
+Open **☰ → More tools** for AI Culling, Classic Review and Studio, Proofs, Film and Batch Delivery, Drive Search and Indexing or Reconnect Files. The sidebar, shortcuts and browser controls below apply to these classic tools. Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.
 
 - **Import** previews the source before you copy. Select a date layout, check the plan and follow the file counts during transfer. Choose **Stop** to finish the current photo and any backup, then repeat the import to continue. [Card suggestions](#card-suggestions) can fill in the destinations for you.
 - **Cull** shows photos from the shoot and estimates how many frames your target will keep. Changing genre adjusts the scoring priorities. Manual decisions survive a new cull. The active shoot carries over to Review and Deliver.
@@ -28,17 +32,19 @@ For the portable Linux version, follow the [AppImage steps](#run-the-linux-appim
 | Linux x86-64 AppImage | [Verify and run the AppImage](#run-the-linux-appimage) as your usual user. | Quit and delete the AppImage. |
 | Ubuntu 24.04 amd64 | Run `sudo apt install ./Kehpt-Linux-amd64.deb` in Downloads, then select Kehpt in the launcher. Use an X11 or XWayland desktop with a file chooser portal. | Run `sudo apt remove kehpt`. |
 
-1. In **Cull**, open a backed-up shoot, set the genre and target, then choose **Cull Shoot**.
+To start with the new workspace, [open a backed-up folder](docs/LIGHTROOM.md#choose-how-to-start). For the classic shoot database and browser workflow, follow these steps.
+
+1. Choose **☰ → More tools → AI Culling**, open a backed-up shoot, set the genre and target, then choose **Cull Shoot**.
 2. In **Review**, choose **Open Contact Sheet**. Review, editing and library browsing use the default browser on a local connection. Save edits before choosing **End session**. Select **Write XMP & CSV** to export decisions.
 3. In **Deliver**, choose a format, a parent folder outside the shoot and a new folder name. For photos, select a minimum star rating or **Any** to include unrated picks. Choose **Create Delivery**.
 
 The desktop packages include the Rust engine and a dynamically loaded LibRaw build. Camera support varies. The desktop window covers common workflows, including setup for [photo and speech search](#set-up-photo-and-speech-search-in-desktop). Some advanced options require the CLI. To build from source, run `cargo build --release --locked -p kehpt -p kehpt-desktop` and launch `target/release/kehpt-desktop` alongside the engine. Use the OS-specific scripts under `packaging` in the order shown in the Tests workflow to package it.
 
-See [selective import](docs/studio.md#desktop-selection-in-rc-10) and [Deliver → Film](docs/FILM.md) for the new desktop workflows.
+See [selective import](docs/studio.md#desktop-selection-in-rc-10) and [Deliver → Film](docs/FILM.md) for additional desktop workflows.
 
 ## Run the Linux AppImage
 
-Download the [RC 10 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.10/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
+Download the [RC 11 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
 
 ```sh
 grep '  Kehpt-Linux-x86_64[.]AppImage$' SHA256SUMS | sha256sum -c - &&
@@ -48,11 +54,11 @@ chmod +x Kehpt-Linux-x86_64.AppImage &&
 
 Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If you see “Permission denied”, check the executable bit and that your folder permits launching programs. If you see “Cannot mount AppImage” or FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
 
-The RC 10 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Review and Develop open in your default browser.
+The RC 11 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Library, Cull and Develop run in the native window. Classic Review still opens in your default browser.
 
 ## Upgrade or restore the desktop app
 
-This preview is **0.5.0-rc.10**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include hidden files such as `.kehpt.db` and `.kehpt_previews`. Test the new version on a copy. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
+This preview is **0.5.0-rc.11**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include the hidden `.kehpt` directory, `*.kehpt.json` sidecars, `.kehpt.db` and `.kehpt_previews` where present. Test the new version on a copy. Use [Review Classic Picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) to bring selected decisions into a folder project. Older versions cannot read RC 11 folder edits. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -65,7 +71,7 @@ Replacing the executable leaves the project and catalogue in place. If you also 
 
 ## Docker on Linux
 
-Use the [Docker guide](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.10/docs/docker.md) to load the image, import from a read-only card, cull and review in a local browser.
+Use the [Docker guide](docs/docker.md) to load the image, import from a read-only card, cull and review in a local browser.
 
 ## Run the CLI included in Desktop
 
@@ -134,7 +140,7 @@ Choose **Check Import** to see how many Greycard files were found, including the
 
 ### Keep RAW and JPEG together during import
 
-The source build offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
+RC 11 offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
 
 | Choice | What happens |
 | --- | --- |
@@ -151,7 +157,7 @@ kehpt import CARD LIBRARY --backup BACKUP --pair-raw-jpeg --rename "{date}_{seq}
 
 Include both paths in a [selection list](docs/studio.md#desktop-selection-in-rc-10) to keep them together. Selecting one never adds the other. Pairing requires exactly one supported RAW and one JPEG with the same name before the extension, including case, in the same card folder. It cannot determine whether they depict the same moment. **Keep together** stops if the selected pair is ambiguous or existing copies cannot share a name safely. Review the files or choose **Separate files**. The option to skip paired JPEGs (`--skip-paired-jpegs`) leaves ambiguous groups in the import. Check `skipped_jpeg_paths` in the saved summary before clearing a card.
 
-Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use the source build to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
+Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use RC 11 to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
 
 Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude XMP files during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 
@@ -178,7 +184,7 @@ kehpt verify-import summary.json --backup /media/Replacement
 
 The check reads each distinct recorded photo and sidecar at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
 
-The source build also offers [Library → Check Import Files](docs/LIGHTROOM.md#check-imported-files-in-library). For the same read-only issue list from the CLI, use the following command.
+RC 11 also offers [Library → Check Import Files](docs/LIGHTROOM.md#check-imported-files-in-library). For the same read-only issue list from the CLI, use the following command.
 
 ```sh
 kehpt verify-import summary.json --library /media/Library --backup /media/Backup --review
@@ -214,7 +220,7 @@ Keep the SQLite project alongside its originals. Back up the whole directory wit
 
 ### Send a photo to another editor
 
-For folder projects on `main`, [edit and return a copy](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Choose a finished JPEG or a working TIFF. The external editor gets a new file outside the project. To compare the result, select the source version and use **Add retouched copy…**.
+For folder projects, [edit and return a copy](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Choose a finished JPEG or a working TIFF. The external editor gets a new file outside the project. To compare the result, select the source version and use **Add retouched copy…**.
 
 In classic **Review**, choose a trusted external application. Select its executable on Windows or Linux, or the application bundle on macOS. Choose an existing folder outside the shoot for JPEG copies, then open the review session. Open a frame and choose **Open JPEG copy in editor**. Each click creates a new full-resolution JPEG with the frame’s saved adjustments and repairs. Save any pending changes in Develop first. Extra effects selected in Deliver are separate.
 
@@ -708,7 +714,7 @@ The new folder contains `video.mp4` and a manifest with the source and output ch
 
 #### Gyro roll on main
 
-For a short SDR clip with a matching [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **Deliver → Video → Gyroflow** on main (**Gyro roll** in RC 10). Select the clip before choosing the log. Roll correction is the default. To smooth motion on all three axes, see [Correct pitch and yaw](#correct-pitch-and-yaw). Choose one timing method.
+For a short SDR clip with a matching [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **☰ → More tools → Proofs, Film and Batch Delivery**, then **Video → Gyroflow**. Select the clip before choosing the log. Roll correction is the default. To smooth motion on all three axes, see [Correct pitch and yaw](#correct-pitch-and-yaw). Choose one timing method.
 
 - **Match timing from clip movement** searches for a single offset between 0 and 2,000 ms. The logger must start at or before the clip. Use footage with distinctive roll near the beginning. The first 181 frames must contain at least one second of video and at least 25 frames. Low contrast, steady shots, repeating motion and moving subjects can make a match unreliable. If the match is unclear, export stops. Switch off matching to set timing yourself.
 - **Match clock drift** is an extra option under automatic timing. Use it when a correction looks right at the start but slips later. It compares movement at the beginning, middle and end to estimate a steady difference between the camera and sensor clocks. The first and last frames must span at least 12 seconds. Use footage with distinctive roll in all three sections. An unclear match or inconsistent timing stops the export. Split clips with a timing jump or use a verified manual setting.
@@ -726,7 +732,7 @@ Check that the logger was rigidly mounted and the axes and offset are correct. A
 
 #### Correct pitch and yaw
 
-On main, you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For footage with barrel, pincushion or fisheye distortion, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
+In RC 11 you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For footage with barrel, pincushion or fisheye distortion, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
 
 1. Choose **Deliver → Video → Gyroflow**, select the matching GCSV log and enable **Also correct pitch and yaw**.
 2. Choose **Field of view** and enter the **Horizontal field of view** of the recorded image in degrees, between 15 and 120. Account for the video crop. Use the horizontal angle, even for portrait footage. A diagonal angle or focal length in millimetres will give the wrong correction. Leave this option off if the angle is unknown.
@@ -745,7 +751,7 @@ Both paths sample the camera movement at each frame’s presentation time and us
 
 If your action camera records curved lines near the edges, use a matching [Gyroflow lens profile](https://github.com/gyroflow/lens_profiles) to straighten the image before three-axis stabilisation. Start with a short clip and check that straight lines stay straight near the edges. Processing high-resolution clips can be slow.
 
-1. In **Deliver → Video → Gyroflow**, select the clip and its GCSV log. Enable **Also correct pitch and yaw**.
+1. Open **☰ → More tools → Proofs, Film and Batch Delivery → Video → Gyroflow**. Select the clip and its GCSV log. Enable **Also correct pitch and yaw**.
 2. Choose **Lens profile → Choose profile…** and open the local JSON file for that camera, lens and recording mode. Kehpt checks dimensions. Check the lens, digital crop, zoom setting and camera mode yourself. Two modes can have the same resolution and different fields of view.
 3. Set the log timing and choose **Render video**. Kehpt calculates the widest supported rectilinear view that fits the calibrated image, between 15° and 120° horizontally. It then applies one fixed stabilisation crop to the whole clip.
 4. Check the reported lens model and compare the horizontal angles before and after stabilisation in the result. The 25% crop limit applies to stabilisation. Straightening the lens can remove additional content, particularly at the corners. Choosing a different clip or sensor log clears the profile selection.
@@ -769,7 +775,7 @@ Use a local, regular profile file up to 1 MiB. Kehpt checks its contents again b
 
 ## Move a shoot or reconnect a drive
 
-Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. To find [renamed photos within a shoot](ROADMAP.md#reconnect-renamed-originals-on-main), use **Find Matches** instead.
+Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. To find [renamed photos within a shoot](ROADMAP.md#reconnect-renamed-originals), use **Find Matches** instead.
 
 On main, **Check New Location** for shoots and **Check Drive** for Library drives show progress as Kehpt reads the originals. **Stop** ends the check after the current file and leaves the database unchanged. Review the number of files verified, the recorded location and the new location. For a Library drive, review how many files were already missing at the last scan. **Reconnect** appears after a successful check. Changing the drive name or destination clears the review.
 

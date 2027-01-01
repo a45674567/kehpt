@@ -23,7 +23,7 @@ See the [Studio and Library guide](studio.md) for setup, examples and limits.
 
 ## Your first shoot
 
-These steps describe the RC 10 installers. For the new native workspace on main, use the [folder and Lightroom guide](LIGHTROOM.md).
+These steps describe the RC 10 installers. For the native workspace in RC 11, use the [folder and Lightroom guide](LIGHTROOM.md).
 
 Start with a backed-up copy of a shoot. If you’re upgrading, [save the project and catalogue first](../NATIVE.md#upgrade-or-restore-the-desktop-app).
 
