@@ -15,7 +15,7 @@ const GENRES: [(&str, &str); 7] = [
 #[derive(Default)]
 pub(super) struct Assisted {
     genre: usize,
-    target: u8,
+    pub(super) target: u8,
     originals: usize,
     rows: HashMap<usize, Value>,
     groups: HashMap<i64, usize>,
@@ -174,7 +174,7 @@ impl Room {
         let check = ui
             .add_enabled(ready, egui::Button::new("Check saved picks…"))
             .on_hover_text(
-                "Rank without flags or ratings and see which of your keepers would be missed.",
+                "Compare keep rates and see which saved keepers would be missed. Flags and ratings are hidden during ranking.",
             )
             .clicked();
         if suggest || check {

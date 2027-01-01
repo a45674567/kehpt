@@ -85,7 +85,38 @@ fn pick_check_hides_saved_decisions_and_preserves_the_project() {
             assert_eq!(frame["versions"].as_array().unwrap().len(), 2);
         }
     }
+    // Every row must agree with an independent blind run at that exact target.
+    // Include the selected target once even when it is a standard checkpoint.
+    let targets = report["targets"].as_array().unwrap();
+    assert_eq!(targets.len(), 7);
+    for (trial, target) in targets.iter().zip([10, 20, 25, 30, 50, 75, 100]) {
+        assert_eq!(trial["target"].as_f64(), Some(f64::from(target)));
+        let text = target.to_string();
+        let mut other = check.clone();
+        other[3] = &text;
+        let fresh = invoke(d, &other, None, true);
+        let fresh = &fresh["pick_check"];
+        let other_targets = fresh["targets"].as_array().unwrap();
+        assert_eq!(other_targets.len(), if target == 25 { 7 } else { 6 });
+        for comparison in other_targets {
+            let original = targets
+                .iter()
+                .find(|v| v["target"] == comparison["target"])
+                .unwrap();
+            assert_eq!(comparison, original);
+        }
+        for key in [
+            "shortlist",
+            "extra",
+            "missed",
+            "shortlist_recall",
+            "review_recall",
+        ] {
+            assert_eq!(trial[key], fresh[key], "{key} at {target}%");
+        }
+    }
     let normal = invoke(d, &args, None, true);
+    assert!(normal.get("targets").is_none());
     for row in normal["analysis"].as_array().unwrap() {
         if row["path"] == miss["path"] || row["path"] == hit["path"] {
             assert_eq!(row["protected"], true);
@@ -174,6 +205,15 @@ fn identical_files_share_only_measurements_and_reopen_with_independent_picks() {
     );
     assert_eq!(check["pick_check"]["reused_scores"], 5);
     assert_eq!(check["pick_check"]["shared_scores"], 0);
+    // Identical scores and three exposures in one burst still cap the
+    // shortlist at three group winners, even with the target at 100%.
+    let trials = check["pick_check"]["targets"].as_array().unwrap();
+    assert_eq!(trials.len(), 6);
+    for (row, expected) in trials.iter().zip([1, 1, 1, 2, 3, 3]) {
+        assert_eq!(row["shortlist"]["total"], expected);
+    }
+    assert_eq!(trials[4]["shortlist"], trials[5]["shortlist"]);
+    assert_eq!(trials[4]["extra"], trials[5]["extra"]);
     assert_eq!(open()["photos"], before["photos"]);
     assert!(!folder.join(".kehpt.db").exists());
 }

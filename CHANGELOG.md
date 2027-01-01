@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Compare culling targets](docs/LIGHTROOM.md#compare-keep-rates) with a single analysis of a reviewed shoot. See how many extra frames, keepers and saved rejects each target surfaces, then choose a keep rate without changing saved decisions.
+
 - [Review incomplete Lightroom edits](docs/LIGHTROOM.md#check-imported-edits) by version and search for skipped settings. A bad control can now leave independent adjustments intact. Refresh keeps both versions if an incomplete conversion would lose a setting or curve channel.
 
 - [Sharpen edges at 1:1](docs/LIGHTROOM.md#sharpen-edges) in Develop with Amount, Radius, Detail and Masking. Bring in Lightroom sharpening settings, sync them across picks and check the result before delivery. Existing edits keep sharpening off until you enable it or import new settings.

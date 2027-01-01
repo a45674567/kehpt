@@ -3,6 +3,42 @@
 use super::*;
 use std::collections::HashMap;
 
+// The saved-pick comparison uses the same test for a burst even when
+// the winner did not make the initial shortlist.
+pub(crate) struct Winner {
+    pub id: i64,
+    score: f64,
+    focus: f64,
+    blink: bool,
+}
+
+impl From<&Value> for Winner {
+    fn from(row: &Value) -> Self {
+        Self {
+            id: int(&row["id"]),
+            score: number(&row["composite"]),
+            focus: number(&row["sharpness"]),
+            blink: int(&row["blink_flag"]) != 0,
+        }
+    }
+}
+
+impl Winner {
+    pub(crate) fn alternative(&self, row: &Value) -> Option<(&'static str, String)> {
+        if int(&row["blink_flag"]) != 0 {
+            return None;
+        }
+        let sharp = number(&row["sharpness"]);
+        if self.blink && int(&row["face_count"]) > 0 && sharp >= 0.25 {
+            Some(("Compare eyes", "The keeper has a possible blink. No blink was flagged in this frame. Compare expressions in Survey.".to_owned()))
+        } else if self.score - number(&row["composite"]) <= 0.05 && sharp >= self.focus + 0.10 {
+            Some(("Sharper alternative", format!("Sharpness is {:.0} points higher than the keeper on a 100-point scale. Compare focus in Survey.", (sharp-self.focus)*100.)))
+        } else {
+            None
+        }
+    }
+}
+
 pub(crate) fn annotate(images: &mut [Value]) {
     let mut winners = HashMap::new();
     for r in images.iter() {
@@ -11,15 +47,7 @@ pub(crate) fn annotate(images: &mut [Value]) {
             && r["reason"] != "exposure bracket"
         {
             if let Some(group) = r["group_id"].as_i64() {
-                winners.insert(
-                    group,
-                    (
-                        int(&r["id"]),
-                        number(&r["composite"]),
-                        number(&r["sharpness"]),
-                        int(&r["blink_flag"]) != 0,
-                    ),
-                );
+                winners.insert(group, Winner::from(r));
             }
         }
     }
@@ -39,21 +67,14 @@ pub(crate) fn annotate(images: &mut [Value]) {
             }
         } else if maybe(r) {
             r["review_hint"] = json!({"label":"Near cutoff","detail":"Best in this burst, just outside the shortlist. Check whether this moment belongs in the set."});
-        } else if !blink && r["reason"] == "duplicate-inferior" {
-            let Some(&(id, score, focus, eyes)) =
-                r["group_id"].as_i64().and_then(|g| winners.get(&g))
-            else {
+        } else if r["reason"] == "duplicate-inferior" {
+            let Some(winner) = r["group_id"].as_i64().and_then(|g| winners.get(&g)) else {
                 continue;
             };
-            let gap = score - number(&r["composite"]);
-            let (label, detail) = if eyes && int(&r["face_count"]) > 0 && sharp >= 0.25 {
-                ("Compare eyes", "The keeper has a possible blink. No blink was flagged in this frame. Compare expressions in Survey.".to_owned())
-            } else if gap <= 0.05 && sharp >= focus + 0.10 {
-                ("Sharper alternative", format!("Sharpness is {:.0} points higher than the keeper on a 100-point scale. Compare focus in Survey.", (sharp-focus)*100.))
-            } else {
+            let Some((label, detail)) = winner.alternative(r) else {
                 continue;
             };
-            r["review_hint"] = json!({"label":label,"detail":detail,"compared_to":id});
+            r["review_hint"] = json!({"label":label,"detail":detail,"compared_to":winner.id});
         }
     }
 }

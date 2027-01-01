@@ -28,7 +28,7 @@ The [Greycard review and priorities](GREYCARD.md) cover all 14 workflow chapters
 
 | ID | Capability | Status | Notes |
 | :-- | :-- | :-- | :-- |
-| CULL-01 | Automated culling pass | SHIPPED | `kehpt cull` |
+| CULL-01 | Automated culling pass | SHIPPED | `kehpt cull`. The source preview can [compare keep rates](LIGHTROOM.md#compare-keep-rates) with saved decisions hidden. |
 | CULL-02 | Scoring: sharpness, exposure, blinks, expression | SHIPPED | MediaPipe FaceLandmarker + OpenCV `< 5` Haar fallback (OpenCV 5 issue fixed in `v0.4.0`) |
 | CULL-03 | Genre-aware presets | SHIPPED | `--genre`, `--target`, `--count`; genre changes re-score from stored sub-scores (`v0.4.0`) |
 | CULL-04 | Burst grouping | SHIPPED | pHash + timestamp window; handles `--time-offset` per camera |

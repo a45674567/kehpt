@@ -59,13 +59,25 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         no_taste: true,
         ..Default::default()
     };
-    let result = cull::suggest(&dir, &config, &prior)?;
+    let mut trials = Vec::new();
+    if opt.check_picks {
+        for target in [10, 20, 30, 50, 75, 100] {
+            if target != opt.target {
+                trials.push(cull::Trial {
+                    target,
+                    outcomes: Vec::new(),
+                });
+            }
+        }
+    }
+    let result = cull::suggest(&dir, &config, &prior, &mut trials)?;
     if opt.check_picks {
         compare(
             &data,
             result,
             &config,
             dir.join(".kehpt_weights.json").exists(),
+            trials,
         )
     } else {
         Ok(result)
@@ -110,6 +122,7 @@ fn compare(
     mut result: Value,
     config: &cull::Options,
     custom_weights: bool,
+    trials: Vec<cull::Trial>,
 ) -> Result<Value> {
     let mut references: HashMap<&str, Vec<&Value>> = HashMap::new();
     for row in data["photos"]
@@ -156,19 +169,49 @@ fn compare(
     }
     ensure!(references.is_empty(), "Photo list changed during analysis");
     ensure!(total.kept > 0, "No saved picks to check");
-    let covered = shortlist.kept + extra.kept;
-    Ok(json!({
-        "pick_check":{
-            "genre":config.genre, "target":config.target,"custom_weights":custom_weights,
+    // The reference decisions enter the comparison only after every target
+    // has been ranked. Send aggregate counts, not another copy of every frame.
+    let summary = |target: f64, shortlist: &Counts, extra: &Counts| {
+        let covered = shortlist.kept + extra.kept;
+        json!({
+            "target": target,
             "shortlist_recall":shortlist.kept as f64 / total.kept as f64,
             "review_recall":covered as f64 / total.kept as f64,
             "missed":total.kept-covered,
-            "originals":total, "shortlist":shortlist, "extra":extra,
-            "reused_scores":result["reused_scores"],
-            "shared_scores":result["shared_scores"],
-            "frames":frames
+            "shortlist":shortlist, "extra":extra,
+        })
+    };
+    let mut check = summary(config.target.context("Missing target")?, &shortlist, &extra);
+    let mut targets = vec![check.clone()];
+    let rows = frames.as_array().context("Missing frames")?;
+    for trial in trials {
+        ensure!(
+            trial.outcomes.len() == rows.len(),
+            "Incomplete target comparison"
+        );
+        let mut selected = Counts::default();
+        let mut additional = Counts::default();
+        for (row, outcome) in rows.iter().zip(trial.outcomes) {
+            let label = text(&row["reference"]);
+            match outcome {
+                cull::Outcome::Shortlist => selected.add(label),
+                cull::Outcome::Extra => additional.add(label),
+                cull::Outcome::Neither => (),
+            }
         }
-    }))
+        targets.push(summary(f64::from(trial.target), &selected, &additional));
+    }
+    targets.sort_by(|a, b| number(&a["target"]).total_cmp(&number(&b["target"])));
+    check["targets"] = Value::Array(targets);
+    check["genre"] = json!(config.genre);
+    check["custom_weights"] = json!(custom_weights);
+    check["originals"] = json!(total);
+    check["reused_scores"] = result["reused_scores"].take();
+    check["shared_scores"] = result["shared_scores"].take();
+    check["frames"] = frames;
+    let mut response = json!({});
+    response["pick_check"] = check;
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -197,8 +240,12 @@ mod tests {
         let report = compare(
             &data,
             json!({"analysis":frames}),
-            &cull::Options::default(),
+            &cull::Options {
+                target: Some(25.),
+                ..Default::default()
+            },
             false,
+            Vec::new(),
         )
         .unwrap();
         let check = &report["pick_check"];

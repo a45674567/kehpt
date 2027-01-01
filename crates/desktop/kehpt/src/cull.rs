@@ -1,6 +1,7 @@
 mod exact;
 mod overview;
 mod pairs;
+mod targets;
 use crate::{brackets, photo::*, storage::*, variation::Signature};
 use anyhow::{ensure, Context, Result};
 pub use overview::overview;
@@ -11,6 +12,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
+pub(crate) use targets::{Outcome, Trial};
 
 pub const GENRES: [&str; 7] = [
     "general",
@@ -231,19 +233,29 @@ pub(crate) struct Prior {
     pub source: Value,
 }
 pub fn run(path: &Path, opt: &Options) -> Result<Value> {
-    analyze(path, opt, None)
+    analyze(path, opt, None, &mut [])
 }
-pub(crate) fn suggest(dir: &Path, opt: &Options, prior: &HashMap<PathBuf, Prior>) -> Result<Value> {
+pub(crate) fn suggest(
+    dir: &Path,
+    opt: &Options,
+    prior: &HashMap<PathBuf, Prior>,
+    trials: &mut [Trial],
+) -> Result<Value> {
     ensure!(
         opt.no_export && opt.stages.is_empty(),
         "Suggestions must be read-only"
     );
-    analyze(dir, opt, Some(prior))
+    ensure!(
+        trials.is_empty() || prior.values().all(|v| v.keep.is_none()),
+        "Hide saved decisions before comparing targets"
+    );
+    analyze(dir, opt, Some(prior), trials)
 }
 fn analyze(
     path: &Path,
     opt: &Options,
     portable: Option<&HashMap<PathBuf, Prior>>,
+    trials: &mut [Trial],
 ) -> Result<Value> {
     let dir = root(path)?;
     ensure!(
@@ -777,34 +789,18 @@ fn analyze(
         });
         let target = opt
             .count
-            .unwrap_or(((frames.len() as f64 * pct / 100.) as usize).max(1))
+            .unwrap_or_else(|| targets::count(frames.len(), pct))
             .min(frames.len());
-        let quota = target
-            .saturating_sub(
-                frames
-                    .iter()
-                    .filter(|f| f.manual.unwrap_or_else(|| protected.contains(&f.id)))
-                    .count(),
-            )
-            .min(candidates.len());
-        let cut = if quota > 0 {
-            candidates[quota - 1].score
-        } else {
-            0.
-        };
-        let chosen: HashSet<_> = candidates[..quota].iter().map(|f| f.id).collect();
-        let best: HashSet<_> = candidates.iter().map(|f| f.id).collect();
-        let borderline: HashSet<_> = candidates[quota..]
+        let reserved = frames
             .iter()
-            .filter(|f| {
-                quota > 0
-                    && opt.maybe_margin > 0.
-                    && f.quality.defect().is_none()
-                    && f.score >= cut - opt.maybe_margin
-            })
-            .take(((target as f64 * 0.5).round_ties_even() as usize).max(1))
-            .map(|f| f.id)
-            .collect();
+            .filter(|f| f.manual.unwrap_or_else(|| protected.contains(&f.id)))
+            .count();
+        let targets::Cut {
+            chosen,
+            borderline,
+            cut,
+        } = targets::rank(&candidates, target, reserved, opt.maybe_margin);
+        let best: HashSet<_> = candidates.iter().map(|f| f.id).collect();
         for f in frames.iter().filter(|f| f.manual.is_none()) {
             let bracket = protected.contains(&f.id);
             let keep = bracket || chosen.contains(&f.id);
@@ -859,6 +855,16 @@ fn analyze(
     if let Some(input) = portable {
         checkpoint()?;
         let mut entries = selections(&conn)?;
+        if !trials.is_empty() {
+            let alternatives = targets::alternatives(&entries, &candidates);
+            for trial in trials {
+                checkpoint()?;
+                let target = targets::count(entries.len(), f64::from(trial.target));
+                let selection =
+                    targets::rank(&candidates, target, protected.len(), opt.maybe_margin);
+                trial.outcomes = selection.replay(&entries, &protected, &alternatives);
+            }
+        }
         crate::web::attention::annotate(&mut entries);
         let mut analysis = Vec::with_capacity(entries.len());
         for row in entries {

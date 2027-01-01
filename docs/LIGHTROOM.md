@@ -432,11 +432,29 @@ Use a shoot you have already reviewed. In **Cull**, set the genre and target kee
 - **Missed by both** shows keepers that neither queue surfaced. Where a different frame from the same burst was shortlisted, compare the two originals side by side.
 - **Saved rejects** lets you inspect rejected frames that either queue surfaced. Photos without a decision contribute to review workload and stay outside the keeper and reject counts.
 
-Use the left and right arrows to move within a list. Choose **Back** or press Escape to return. Try another target and compare extra keepers with the number of extra frames to review.
+Use the left and right arrows to move within a list. Choose **Back** or press Escape to return to Cull.
 
 Each original counts once. A pick on any version takes precedence, followed by a star rating on a non-rejected version, then a rejection. The check uses an original preview even when the decision came from a virtual copy. Saved decisions can include imported or automatic flags. For a meaningful quality check, use independently reviewed shoots and avoid testing on photos used to tune custom weights. Kehpt reports when project weights are present.
 
 For scripts, run `kehpt project suggest "My Shoot" --check-picks --genre wedding --target 20`. The `pick_check` report includes counts for `originals`, `shortlist` and `extra`, fractions of saved keepers found before and after Second Look (`shortlist_recall` and `review_recall`), and per-original results in `frames`. It requires at least one saved keeper.
+
+#### Compare keep rates
+
+Choose **Compare targets…** in the saved picks report. Kehpt scores the shoot once and compares your target with 10%, 20%, 30%, 50%, 75% and 100%. Each target appears once. Use the up and down arrows or select a percentage to see the change from your current target.
+
+| Column | What it counts |
+| --- | --- |
+| Shortlist | All originals selected at that target, including protected exposure brackets. |
+| Extra | Additional originals surfaced by Second Look. Add this to the shortlist to estimate review work. |
+| Keepers found | Saved keepers on the shortlist plus additional keepers in Second Look. |
+| Missed | Saved keepers outside both queues. |
+| Rejects | Saved rejects you would encounter across the two queues. |
+
+For example, if moving to 30% adds 50 frames and finds two more saved keepers, you can decide whether that extra review is worthwhile. A 100% target can still miss a keeper when another photo won its burst. Protected brackets can exceed a small target. The comparison measures frame counts. Actual review time depends on the shoot.
+
+Choose **Back to saved picks** or press Escape to keep the current target and return to the same frame. **Use 30% in Cull** sets the chosen percentage and returns to Cull. Run **Suggest picks** to refresh your queues. Suggestions honour existing flags and ratings, so the final shortlist can differ from this check.
+
+For scripts, each entry in `pick_check.targets` contains `target`, `shortlist`, `extra`, `missed`, `shortlist_recall` and `review_recall`. The detailed `frames` list covers the requested percentage only.
 
 ## Deliver a set and collect favourites
 

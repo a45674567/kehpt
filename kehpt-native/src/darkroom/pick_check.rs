@@ -1,5 +1,6 @@
 //! Replay a cull with decisions hidden. A report is read-only and detached
 //! from the normal suggestion queues, selection and autosave.
+mod targets;
 use super::*;
 use std::collections::HashMap;
 
@@ -13,6 +14,7 @@ const GROUPS: [&str; 5] = [
 
 pub(super) struct Check {
     summary: Value,
+    comparing: Option<usize>,
     frames: Vec<Value>,
     versions: Vec<usize>,
     winners: HashMap<i64, usize>,
@@ -69,6 +71,7 @@ impl Check {
         let group = groups.iter().position(|g| !g.is_empty())?;
         Some(Self {
             summary,
+            comparing: None,
             frames,
             versions,
             winners,
@@ -169,6 +172,12 @@ impl Check {
                         stats["target"].as_f64().unwrap_or_default(),
                         if count == 1 { "original" } else { "originals" }
                     ));
+                    if let Some(rows) = stats["targets"].as_array().filter(|r| r.len() > 1) {
+                        if ui.button("Compare targets…").clicked() {
+                            self.comparing =
+                                rows.iter().position(|row| row["target"] == stats["target"]);
+                        }
+                    }
                     if stats["custom_weights"] == true {
                         ui.label("Custom project weights");
                     }
@@ -293,12 +302,30 @@ impl Room {
         self.fault =
             "Photos or saved decisions changed. Reopen the project and check again.".into();
     }
+    fn target_action(&mut self, action: targets::Action) {
+        let Some(review) = &mut self.pick_check else {
+            return;
+        };
+        match action {
+            targets::Action::Back => review.comparing = None,
+            targets::Action::Use(rate) => {
+                self.assisted.target = rate;
+                self.message =
+                    format!("Target set to {rate}%. Choose Suggest picks to update the queues.");
+                self.pick_check = None;
+            }
+            targets::Action::Stay => (),
+        }
+    }
+
     pub(super) fn pick_check_panel(&mut self, ctx: &Context) {
-        if self
-            .pick_check
-            .as_mut()
-            .is_some_and(|review| review.show(ctx, &self.root, &self.photos))
-        {
+        let Some(review) = self.pick_check.as_mut() else {
+            return;
+        };
+        if let Some(index) = &mut review.comparing {
+            let action = targets::show(ctx, &review.summary, index);
+            self.target_action(action);
+        } else if review.show(ctx, &self.root, &self.photos) {
             self.pick_check = None;
         }
     }
@@ -379,6 +406,71 @@ mod tests {
         room.pending.push_back(1);
         room.receive_suggestions(report);
         assert!(room.pick_check.is_none());
+    }
+
+    #[test]
+    fn comparing_targets_preserves_current_frame_queues_and_decisions_until_explicit_use() {
+        for (width, light) in [(640., true), (1340., false)] {
+            let (mut room, mut report) = sample();
+            let photos = room.photos.clone();
+            room.assisted.target = 25;
+            let rows: Vec<_> = [10, 20, 25, 30, 50, 75, 100]
+                .into_iter()
+                .map(|target| {
+                    json!({
+                        "target":target,"shortlist":{"kept":2,"total":3,"rejected":1},
+                        "extra":{"kept":1,"total":2,"rejected":0},"missed":1
+                    })
+                })
+                .collect();
+            report["pick_check"]["targets"] = json!(rows);
+            room.receive_suggestions(report);
+            room.pick_check.as_mut().unwrap().comparing = Some(2);
+            let ctx = Context::default();
+            theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            theme::appearance(&ctx, !light);
+            for (key, expected) in [
+                (Key::ArrowDown, Some(3)),
+                (Key::X, Some(3)),
+                (Key::ArrowUp, Some(2)),
+                (Key::ArrowUp, Some(1)),
+                (Key::Escape, None),
+            ] {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 480.),
+                    )),
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let output = ctx.run(input, |ctx| {
+                    room.show(ctx, false);
+                });
+                assert!(!output.shapes.is_empty());
+                let check = room.pick_check.as_ref().unwrap();
+                assert_eq!(check.comparing, expected);
+                assert_eq!(check.focus, 0);
+                assert_eq!(room.assisted.target, 25);
+            }
+            room.pick_check.as_mut().unwrap().comparing = Some(1);
+            room.target_action(targets::Action::Use(20));
+            assert!(room.pick_check.is_none());
+            assert_eq!(room.assisted.target, 20);
+            assert_eq!(room.active, 1);
+            assert_eq!(room.visible, [0, 1]);
+            assert_eq!(room.photos, photos);
+            assert!(room.pending.is_empty() && room.job.is_none());
+        }
     }
 
     #[test]
