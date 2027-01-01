@@ -39,7 +39,7 @@ pub struct Video {
     /// Also correct pitch and yaw. Supply the clip's horizontal field of view in degrees.
     #[arg(long, requires = "gyro", value_parser = gyro::field_of_view)]
     gyro_hfov: Option<f64>,
-    /// Rectify and stabilise with a matching Gyroflow OpenCV fisheye profile
+    /// Rectify and stabilise with a matching Gyroflow OpenCV fisheye or standard profile
     #[arg(long, requires = "gyro", conflicts_with = "gyro_hfov")]
     gyro_lens: Option<PathBuf>,
     /// Elapsed milliseconds in the gyro log at the first video frame
@@ -405,6 +405,7 @@ pub fn export(args: &Video) -> Result<Value> {
     write_json(&path, &manifest, false)?;
     let mut result = json!({"rendered":1,"manifest":path});
     if args.gyro_lens.is_some() {
+        result["gyro_lens_model"] = manifest["gyro"]["lens"]["model"].clone();
         result["gyro_rectified_hfov"] = manifest["gyro"]["horizontal_fov"].clone();
     }
     if args.gyro_hfov.is_some() || args.gyro_lens.is_some() {

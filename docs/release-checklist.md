@@ -383,6 +383,12 @@ The Linux test generates a fisheye recording of a stationary chart with the opti
 
 A separate compatibility check used the public [Hawkeye SplitV5 profile](https://github.com/gyroflow/lens_profiles/blob/f93bef657d34fa5700a9fc68f5db00bbc370d0b2/Hawkeye/Hawkeye_SplitV5_2K.json) with three uniform 2560 × 1440 frames at 60 fps and a generated yaw log. The rectified view was 95.29° and the final view was 92.81°. All 11,059,200 luma samples measured 205, including the corners. This checks profile parsing and edge coverage. No camera recording or calibration data ships with Kehpt. Repeat on real footage with straight lines across the field, checking the exact recording mode, edge curvature, colour fringes and export time.
 
+#### OpenCV Standard export
+
+Run the same lens unit and export tests as for fisheye. Check four, five, eight and twelve coefficients against OpenCV 4.10 `cv::projectPoints` with identity pose. The unit fixture supplies two off-axis rays, one central ray and an off-centre camera matrix. Reject conflicting model declarations, unsupported coefficient counts, invalid radial limits and calibrations that fold or become singular inside the minimum view.
+
+The Standard export test constructs a 192 × 128 chart with twelve coefficients. It solves for the incoming rays by fixed-point iteration and compares every rendered luma sample with an ideal chart. On Linux with FFmpeg 7.1.5, the 19 variable-rate frames retained a 75.34° horizontal view with an average absolute error of 0.91 levels. Verify the one-second picture duration, audio, colour planes, unchanged sources, model name and absence of temporary files. A calibration with a pole in the image must leave no output folder.
+
 #### Compare three-axis render times
 
 Time the complete CLI export, including verification, with the same input files and separate empty destinations. First use stock FFmpeg. Then use a local test wrapper that reports the perspective filter as unavailable during the two-frame probe and forwards all other calls to the same binary. Check that `gyro.renderer` changes and the rest of the gyro manifest stays identical.

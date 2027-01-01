@@ -1,7 +1,10 @@
-//! Interpret the static OpenCV fisheye subset of Gyroflow lens JSON.
+//! Interpret static OpenCV fisheye and standard calibrations in Gyroflow lens JSON.
 //! Neither filenames nor untrusted profile strings reach FFmpeg expressions.
 use super::*;
 use serde::Deserialize;
+
+mod standard;
+use standard::Standard;
 
 const MAX_SIZE: u64 = 1024 * 1024;
 
@@ -15,8 +18,12 @@ struct Size {
 struct Profile {
     calib_dimension: Size,
     orig_dimension: Option<Size>,
-    fisheye_params: Intrinsics,
+    fisheye_params: Option<Value>,
+    calib_params: Option<Value>,
     distortion_model: Option<String>,
+    use_opencv_fisheye: Option<bool>,
+    use_opencv_standard: Option<bool>,
+    is_superview: Option<bool>,
     input_horizontal_stretch: Option<f64>,
     input_vertical_stretch: Option<f64>,
     crop: Option<f64>,
@@ -28,9 +35,20 @@ struct Profile {
 }
 
 #[derive(Deserialize)]
+struct Parameters {
+    camera_matrix: [[f64; 3]; 3],
+    distortion_coeffs: Vec<f64>,
+    radial_distortion_limit: Option<f64>,
+}
+
+enum Distortion {
+    Fisheye([f64; 4]),
+    Standard(Standard),
+}
+
 struct Intrinsics {
     camera_matrix: [[f64; 3]; 3],
-    distortion_coeffs: [f64; 4],
+    distortion: Distortion,
     radial_distortion_limit: Option<f64>,
 }
 
@@ -65,11 +83,62 @@ pub(super) fn verify(path: &Path, hash: &Value) -> Result<()> {
     Ok(())
 }
 
+impl Profile {
+    fn intrinsics(self) -> Result<Intrinsics> {
+        // Current Gyroflow stores both models in fisheye_params. Older
+        // profiles used separate flags and a second block for standard lenses.
+        let standard = match self.distortion_model.as_deref() {
+            None => self.use_opencv_standard == Some(true),
+            Some("opencv_fisheye") => false,
+            Some("opencv_standard") => true,
+            _ => anyhow::bail!("Choose an OpenCV fisheye or standard lens profile"),
+        };
+        ensure!(
+            self.use_opencv_fisheye != Some(standard)
+                && self.use_opencv_standard != Some(!standard),
+            "Lens model and calibration flags disagree"
+        );
+        let block = if standard && self.distortion_model.is_none() {
+            self.calib_params
+        } else {
+            self.fisheye_params
+        };
+        let params: Parameters = serde_json::from_value(block.context("Missing lens calibration")?)
+            .context("Check the lens camera matrix and distortion coefficients")?;
+        ensure!(
+            params.distortion_coeffs.iter().all(|k| k.abs() <= 100.),
+            "Invalid lens distortion coefficients"
+        );
+        let distortion = if standard {
+            Distortion::Standard(Standard::new(&params.distortion_coeffs)?)
+        } else {
+            Distortion::Fisheye(
+                params
+                    .distortion_coeffs
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("Fisheye calibration needs four coefficients"))?,
+            )
+        };
+        Ok(Intrinsics {
+            camera_matrix: params.camera_matrix,
+            distortion,
+            radial_distortion_limit: params.radial_distortion_limit,
+        })
+    }
+}
+
 impl Lens {
+    pub(super) fn name(&self) -> &'static str {
+        match self.model.distortion {
+            Distortion::Fisheye(_) => "opencv_fisheye",
+            Distortion::Standard(_) => "opencv_standard",
+        }
+    }
+
     pub(super) fn load(path: &Path, width: u64, height: u64) -> Result<Self> {
         let data = read(path)?;
         let profile: Profile = serde_json::from_slice(&data).context(
-            "Choose a Gyroflow profile with a camera matrix and four fisheye coefficients",
+            "Choose a Gyroflow profile with a camera matrix and distortion coefficients",
         )?;
         let size = Size {
             w: width,
@@ -86,15 +155,15 @@ impl Lens {
             profile.crop,
         ];
         ensure!(
-            matches!(profile.distortion_model.as_deref(), None | Some("opencv_fisheye"))
+            profile.is_superview != Some(true)
                 && !profile.asymmetrical
                 && profile.digital_lens.is_none()
                 && profile.digital_lens_params.is_none()
                 && profile.interpolations.is_none()
                 && scales.into_iter().flatten().all(|v| v == 1.),
-            "Choose a fixed OpenCV fisheye profile without digital lens, stretching, cropping or interpolation"
+            "Choose a fixed OpenCV profile without asymmetry, digital lens, stretching, cropping or interpolation"
         );
-        let model = profile.fisheye_params;
+        let model = profile.intrinsics()?;
         let (w, h) = (width as f64, height as f64);
         model.validate(w, h)?;
         let fov = model.field(w, h)?;
@@ -116,7 +185,6 @@ impl Intrinsics {
                 && (0.05 * w..=5. * w).contains(&fy)
                 && (0.2 * w..=0.8 * w).contains(&cx)
                 && (0.2 * h..=0.8 * h).contains(&cy)
-                && self.distortion_coeffs.iter().all(|k| k.abs() <= 100.)
                 && self.radial_distortion_limit.is_none_or(|r| r > 0.),
             "Invalid or unsupported lens calibration. Check focal lengths, centre and distortion coefficients."
         );
@@ -135,6 +203,10 @@ impl Intrinsics {
         if self.radial_distortion_limit.is_some_and(|r| edge > r) {
             return false;
         }
+        let coeffs = match &self.distortion {
+            Distortion::Standard(model) => return model.fits(x, y, limit_x, limit_y),
+            Distortion::Fisheye(coeffs) => coeffs,
+        };
         let max = edge.atan();
         const STEPS: usize = 1024;
         let mut lower = 0.0_f64;
@@ -144,7 +216,7 @@ impl Intrinsics {
             let mut ratio = 1.;
             let mut power = upper * upper;
             let mut floor = lower * lower;
-            for (j, k) in self.distortion_coeffs.iter().enumerate() {
+            for (j, k) in coeffs.iter().enumerate() {
                 // Lower bound on the derivative of the radial polynomial.
                 slope += (3 + 2 * j) as f64 * k * if *k < 0. { power } else { floor };
                 ratio += k * power;
@@ -187,7 +259,13 @@ impl Intrinsics {
     // Inverse map from a rectilinear ray into the calibrated sensor plane.
     fn project(&self, x: f64, y: f64) -> (f64, f64) {
         let [[fx, _, cx], [_, fy, cy], _] = self.camera_matrix;
-        let [a, b, c, d] = self.distortion_coeffs;
+        let [a, b, c, d] = match &self.distortion {
+            Distortion::Standard(model) => {
+                let (u, v) = model.project(x, y);
+                return (cx + fx * u, cy + fy * v);
+            }
+            Distortion::Fisheye(coeffs) => *coeffs,
+        };
         let radius = x.hypot(y);
         if radius == 0. {
             return (cx, cy);
@@ -274,7 +352,7 @@ mod tests {
     #[test]
     fn full_cone_fits_an_off_centre_lens_including_curved_edges() {
         let profile: Profile = serde_json::from_value(data()).unwrap();
-        let model = profile.fisheye_params;
+        let model = profile.intrinsics().unwrap();
         let fov = model.field(640., 360.).unwrap();
         assert!((80.0..110.0).contains(&fov));
         assert!(!model.fits(640., 360., fov + 0.01));
@@ -292,6 +370,115 @@ mod tests {
                 assert!((2.0..=357.0).contains(&(186. + 292. * v * gain)));
             }
         }
+    }
+
+    #[test]
+    fn standard_projection_matches_opencv_and_keeps_every_pixel_inside() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("standard.json");
+        let k = [
+            -0.18, 0.065, 0.007, -0.012, 0.008, 0.024, 0.01, -0.002, 0.004, -0.003, -0.005, 0.002,
+        ];
+        // OpenCV 4.10 cv::projectPoints for two off-axis rays with
+        // identity pose and each supported prefix of the same calibration.
+        for (count, a, b) in [
+            (
+                4,
+                (169.5111430744, 22.08205353185),
+                (34.50615360512, 112.109017344512),
+            ),
+            (
+                5,
+                (169.7364553862221, 21.95663812931792),
+                (34.39551713616528, 112.1967362591832),
+            ),
+            (
+                8,
+                (168.2051561048319, 22.80900395974928),
+                (35.44127953055489, 111.36759607506),
+            ),
+            (
+                12,
+                (168.3540933688319, 22.52903998174928),
+                (35.5886584847949, 111.11730709458),
+            ),
+        ] {
+            put(
+                &p,
+                &json!({"distortion_model":"opencv_standard",
+                "calib_dimension":{"w":192,"h":128},
+                "fisheye_params":{"camera_matrix":[[112,0,98.3],[0,111,61.7],[0,0,1]],
+                "distortion_coeffs":&k[..count]}}),
+            );
+            let lens = Lens::load(&p, 192, 128).unwrap();
+            assert_eq!(lens.name(), "opencv_standard");
+            assert!((65.0..95.0).contains(&lens.fov));
+            for (x, y, expected) in [(0., 0., (98.3, 61.7)), (0.73, -0.41, a), (-0.6, 0.48, b)] {
+                let (u, v) = lens.model.project(x, y);
+                assert!((u - expected.0).abs() < 1e-10 && (v - expected.1).abs() < 1e-10);
+            }
+            let step = (lens.fov.to_radians() * 0.5).tan() / 96.;
+            for j in 0..128 {
+                for i in 0..192 {
+                    let (u, v) = lens
+                        .model
+                        .project((i as f64 - 95.5) * step, (j as f64 - 63.5) * step);
+                    assert!((2.0..=189.0).contains(&u) && (2.0..=125.0).contains(&v));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn standard_requires_consistent_model_and_complete_coefficients() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("legacy.json");
+        let mut doc = data();
+        doc["use_opencv_fisheye"] = json!(false);
+        doc["use_opencv_standard"] = json!(true);
+        put(&p, &doc);
+        assert!(Lens::load(&p, 640, 360).is_err());
+        doc["calib_params"] = doc["fisheye_params"].take();
+        put(&p, &doc);
+        let lens = Lens::load(&p, 640, 360).unwrap();
+        assert_eq!(lens.name(), "opencv_standard");
+        for (field, invalid) in [
+            ("use_opencv_fisheye", json!(true)),
+            ("distortion_model", json!("opencv_fisheye")),
+            ("is_superview", json!(true)),
+        ] {
+            let mut bad = doc.clone();
+            bad[field] = invalid;
+            put(&p, &bad);
+            assert!(Lens::load(&p, 640, 360).is_err());
+        }
+        for n in [0, 1, 2, 3, 6, 7, 9, 10, 11, 13, 14] {
+            doc["calib_params"]["distortion_coeffs"] = json!(vec![0.; n]);
+            put(&p, &doc);
+            assert!(Lens::load(&p, 640, 360).is_err(), "{n}");
+        }
+    }
+
+    #[test]
+    fn standard_rejects_poles_folds_and_unsupported_radii() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("fold.json");
+        let mut doc = data();
+        doc["distortion_model"] = json!("opencv_standard");
+        for coeffs in [
+            json!([-40., 0., 0., 0.]),
+            json!([0., 0., 0., 0., 0., -60., 0., 0.]),
+            json!([0., 0., 4., 0.]),
+            json!([0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 8., 0.]),
+        ] {
+            doc["fisheye_params"]["distortion_coeffs"] = coeffs;
+            put(&p, &doc);
+            assert!(Lens::load(&p, 640, 360).is_err());
+        }
+        doc["fisheye_params"]["distortion_coeffs"] = json!([0., 0., 0., 0.]);
+        doc["fisheye_params"]["radial_distortion_limit"] = json!(0.12);
+        put(&p, &doc);
+        assert!(Lens::load(&p, 640, 360).is_err());
     }
 
     #[test]
@@ -328,7 +515,7 @@ mod tests {
         for (key, value) in [
             ("/orig_dimension/w", json!(800)),
             ("/calib_dimension/h", json!(400)),
-            ("/distortion_model", json!("opencv_standard")),
+            ("/distortion_model", json!("unknown")),
             ("/fisheye_params/camera_matrix/0/0", json!(0)),
             ("/fisheye_params/camera_matrix/1/2", json!(900)),
             ("/fisheye_params/camera_matrix/0/1", json!(0.2)),

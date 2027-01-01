@@ -119,7 +119,7 @@ impl GyroTiming {
                 }
             }
         });
-        note(ui,"Choose a fixed Gyroflow OpenCV fisheye profile for this clip’s resolution and lens setting. Kehpt calculates the field of view. Extra edge cropping may occur.");
+        note(ui,"Choose a fixed Gyroflow profile for this lens and resolution. OpenCV Standard and Fisheye are supported. Correction may crop the edges.");
     }
 
     fn args(&self) -> Option<Vec<String>> {

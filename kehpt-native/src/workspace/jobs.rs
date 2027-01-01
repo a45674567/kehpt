@@ -181,8 +181,13 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
         }
     }
     if let Some(fov) = v["gyro_rectified_hfov"].as_f64() {
+        let model = match v["gyro_lens_model"].as_str() {
+            Some("opencv_standard") => "OpenCV Standard",
+            Some("opencv_fisheye") => "OpenCV Fisheye",
+            _ => "Lens corrected",
+        };
         text.push_str(&format!(
-            "\nLens corrected   ·   {fov:.1}° horizontal view before stabilisation"
+            "\n{model}   ·   {fov:.1}° horizontal view before stabilisation"
         ));
     }
     if let (Some(crop), Some(view)) = (
@@ -479,6 +484,15 @@ mod tests {
         assert!(
             text.contains("95.8°") && text.contains("Lens corrected") && text.contains("90.2°")
         );
+        for (model, label) in [
+            ("opencv_standard", "OpenCV Standard"),
+            ("opencv_fisheye", "OpenCV Fisheye"),
+            ("unknown", "Lens corrected"),
+        ] {
+            result["gyro_lens_model"] = serde_json::json!(model);
+            let text = summary(&result).unwrap();
+            assert!(text.contains(label) && text.contains("95.8°") && text.contains("90.2°"));
+        }
     }
 
     #[test]

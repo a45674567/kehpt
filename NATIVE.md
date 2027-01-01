@@ -722,11 +722,11 @@ kehpt video Take.mov ManualReview --gyro Take.gcsv --gyro-offset-ms 125 --gyro-d
 
 This experiment uses the orientation and scale fields in GCSV 1.0–1.3 to smooth brief roll movements. It applies one fixed crop across the clip. It needs FFmpeg 6.1 or later with sendcmd and rotate. Use a square-pixel clip that starts on the first video frame, without a display rotation tag. Keep the log under 32 MiB and one million samples, with at most 50 ms between samples. The log must cover all 3–12,000 frames. The timing check uses FFprobe and can time out on large files.
 
-Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and drift and watch the whole review copy. The drift limit is 5 ms per second and 1,000 ms in total. Kehpt uses actual frame timestamps, including variable-rate video. The manifest records the drift in milliseconds and parts per million, each matched section’s correlation and the lowest correlation. This experimental correction assumes a constant difference in clock rates. For a calibrated fisheye lens, see [Use a Gyroflow lens profile](#use-a-gyroflow-lens-profile). Horizon lock, creating calibration profiles and rolling-shutter correction remain open.
+Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and drift and watch the whole review copy. The drift limit is 5 ms per second and 1,000 ms in total. Kehpt uses actual frame timestamps, including variable-rate video. The manifest records the drift in milliseconds and parts per million, each matched section’s correlation and the lowest correlation. This experimental correction assumes a constant difference in clock rates. For a calibrated lens, see [Use a Gyroflow lens profile](#use-a-gyroflow-lens-profile). Horizon lock, creating calibration profiles and rolling-shutter correction remain open.
 
 #### Correct pitch and yaw
 
-On main, you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For fisheye footage, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
+On main, you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For footage with barrel, pincushion or fisheye distortion, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
 
 1. Choose **Deliver → Video → Gyroflow**, select the matching GCSV log and enable **Also correct pitch and yaw**.
 2. Choose **Field of view** and enter the **Horizontal field of view** of the recorded image in degrees, between 15 and 120. Account for the video crop. Use the horizontal angle, even for portrait footage. A diagonal angle or focal length in millimetres will give the wrong correction. Leave this option off if the angle is unknown.
@@ -748,13 +748,22 @@ If your action camera records curved lines near the edges, use a matching [Gyrof
 1. In **Deliver → Video → Gyroflow**, select the clip and its GCSV log. Enable **Also correct pitch and yaw**.
 2. Choose **Lens profile → Choose profile…** and open the local JSON file for that camera, lens and recording mode. Kehpt checks dimensions. Check the lens, digital crop, zoom setting and camera mode yourself. Two modes can have the same resolution and different fields of view.
 3. Set the log timing and choose **Render video**. Kehpt calculates the widest supported rectilinear view that fits the calibrated image, between 15° and 120° horizontally. It then applies one fixed stabilisation crop to the whole clip.
-4. Compare the horizontal angles before and after stabilisation in the result. The 25% crop limit applies to stabilisation. Straightening the lens can remove additional content, particularly at the corners. Choosing a different clip or sensor log clears the profile selection.
+4. Check the reported lens model and compare the horizontal angles before and after stabilisation in the result. The 25% crop limit applies to stabilisation. Straightening the lens can remove additional content, particularly at the corners. Choosing a different clip or sensor log clears the profile selection.
 
 ```sh
 kehpt video Take.mp4 Review --gyro Take.gcsv --gyro-offset-ms 125 --gyro-lens Lens.json
 ```
 
-Use either `--gyro-lens` or `--gyro-hfov`. Profiles must use the OpenCV fisheye model, a three-by-three camera matrix without skew and four distortion coefficients. Kehpt also accepts older profiles with an omitted or null model and these same fisheye fields. The calibration dimensions and any original dimensions must match the clip. Stretched, digitally warped, asymmetric, cropped and interpolated profiles are unsupported. Readout timing in a lens file does not enable rolling-shutter correction.
+Use either `--gyro-lens` or `--gyro-hfov`. The profile determines which correction Kehpt applies. Four coefficients can mean different things in the two models, so keep the original model setting.
+
+| Profile | Supported correction |
+| --- | --- |
+| OpenCV Fisheye | Four coefficients for a wide-angle fisheye projection. |
+| OpenCV Standard | Four or five coefficients for radial and tangential distortion. Eight add a rational radial correction. Twelve also correct thin-prism distortion. |
+
+Current Gyroflow JSON places the camera matrix and coefficients in `fisheye_params` for both models. Kehpt reads `distortion_model` as `opencv_standard` or `opencv_fisheye`. With an omitted or null model, Kehpt assumes fisheye unless the legacy `use_opencv_standard` flag selects `calib_params`. Conflicting flags stop the export. The command result reports the selected model in `gyro_lens_model`.
+
+Use an exact resolution match and a three-by-three camera matrix without skew. Kehpt uses the optical centre recorded in that matrix. Tilted sensors with 14 coefficients, digital lens effects, SuperView, stretching, asymmetry flags, crops and interpolation are unsupported. Readout timing in a lens file does not enable rolling-shutter correction. Kehpt narrows the view when necessary to keep the lens mapping inside the frame. If no safe view remains at 15°, check the recording mode and calibration.
 
 Use a local, regular profile file up to 1 MiB. Kehpt checks its contents again before publishing. The manifest records the profile checksum, dimensions and model. Profile names, author details, paths and calibration maps stay out of the delivery folder. This mode also requires the FFmpeg `movie`, `scale` and `remap` filters and PGM support.
 

@@ -380,7 +380,7 @@ impl Plan {
         if let Some(lens) = lens {
             filter = format!("{},{}", lens.maps(stage)?, filter);
             report["lens"] =
-                json!({"model":"opencv_fisheye","sha256":lens.hash,"width":width,"height":height});
+                json!({"model":lens.name(),"sha256":lens.hash,"width":width,"height":height});
         }
         report["source_sha256"] = json!(hash);
         report["orientation"] = json!(track.orientation);
