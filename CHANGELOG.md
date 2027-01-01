@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Crop individual photo versions](docs/LIGHTROOM.md#crop-a-photo) with **R**. Resize or reposition the frame, undo a crop and carry supported Lightroom framing into Develop and client proofs.
 - [Correct steady clock drift in Gyro roll](NATIVE.md#gyro-roll-on-main). Enter the measured change in timing or match roll at three points in a clip. Unclear matches stop before delivery.
 - [Check saved picks in Cull](docs/LIGHTROOM.md#check-saved-picks). Compare a fresh ranking with saved decisions, inspect missed keepers and see how much Second Look adds without changing the project.
 - [Follow client favourites after a rename](docs/LIGHTROOM.md#return-favourites-after-a-rename). Review verified file locations before export. Duplicate matches and stranded edits block delivery.

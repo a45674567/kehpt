@@ -130,6 +130,19 @@ impl Room {
                         }
                     }
                 });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let cropped = settings["crop"].is_array();
+                if ui
+                    .add_enabled(
+                        self.ready(),
+                        Button::new(if cropped { "Edit crop" } else { "Crop" }),
+                    )
+                    .on_hover_text("Crop this version (R)")
+                    .clicked()
+                {
+                    self.begin_crop();
+                }
+            });
         });
         ui.add_space(4.);
         for (title, controls) in [

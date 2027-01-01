@@ -113,6 +113,10 @@ impl Room {
                 return;
             }
         }
+        if consume(Key::R) {
+            self.begin_crop();
+            return;
+        }
         if self.clipping_available() && consume(Key::J) {
             self.clipping = !self.clipping;
         }

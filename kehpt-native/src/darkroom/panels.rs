@@ -20,6 +20,10 @@ impl Room {
             self.conflict_panel(ctx);
             return None;
         }
+        if self.crop.is_some() {
+            self.crop_panel(ctx);
+            return None;
+        }
         if self.pick_check.is_some() {
             self.pick_check_panel(ctx);
             return None;

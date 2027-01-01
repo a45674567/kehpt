@@ -61,10 +61,10 @@ pub fn companion(path: &Path) -> Option<PathBuf> {
 
 // Lightroom serialises settings as Lua tables. Read flat scalar assignments
 // only. Never load an interpreter or evaluate a template.
-pub fn translate(data: &str) -> Result<Value> {
+fn translate(data: &str, allow_crop: bool) -> Result<Value> {
     ensure!(data.len() <= 512 * 1024, "Adjustment data too large");
     if data.trim_start().starts_with('<') {
-        return crate::preset::parse(data);
+        return crate::preset::parse_for(data, allow_crop);
     }
     let mut fields = BTreeMap::new();
     let mut curves = BTreeMap::new();
@@ -135,13 +135,15 @@ pub fn translate(data: &str) -> Result<Value> {
             "Duplicate adjustment {key}"
         );
     }
-    crate::preset::translate(data, fields, curves)
+    crate::preset::translate(data, fields, curves, allow_crop)
 }
-pub fn apply(v: &mut Value, data: &str) {
+pub fn apply(v: &mut Value, data: &str, photo: bool) {
     if data.trim().is_empty() {
         return;
     }
-    match translate(data) {
+    let allow_crop =
+        photo && (v["orientation"].is_null() || v["orientation"] == "AB" || v["orientation"] == 1);
+    match translate(data, allow_crop) {
         Ok(result) => {
             v["settings"] = result["changes"].clone();
             v["status"] = json!(if result["skipped"].as_array().is_none_or(Vec::is_empty) {
@@ -167,7 +169,7 @@ pub fn apply_xmp(v: &mut Value, path: &Path) {
         return;
     };
     if data.contains("camera-raw-settings") {
-        apply(v, &data);
+        apply(v, &data, true);
     }
     if let Ok(doc) = roxmltree::Document::parse(&data) {
         for n in doc.descendants().filter(|n| n.is_element()) {
@@ -268,7 +270,7 @@ pub fn library(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Value>> {
                 }
             }
             let mut v = json!({"name":name,"group":group});
-            apply(&mut v, &s);
+            apply(&mut v, &s, false);
             if v["settings"].is_object() {
                 out.push(v)
             } else {
@@ -293,7 +295,7 @@ pub fn install(dir: &Path, files: Vec<PathBuf>) -> Result<Value> {
         );
         ensure!(p.metadata()?.len() <= 512 * 1024, "Preset exceeds 512 KiB");
         let data = fs::read_to_string(&p)?;
-        translate(&data).with_context(|| format!("Cannot apply {}", p.display()))?;
+        translate(&data, false).with_context(|| format!("Cannot apply {}", p.display()))?;
         let h = hash(data.as_bytes());
         let target = dir
             .join(".kehpt/presets")

@@ -285,7 +285,7 @@ pub fn load(
             .or_else(|| edits.get(&id).copied());
         if let Some(data) = key.and_then(|k| ids.get(&k)) {
             if let Some(source) = data.as_str() {
-                presets::apply(&mut v, source)
+                presets::apply(&mut v, source, true)
             } else {
                 v["status"] = json!("Untranslated")
             }

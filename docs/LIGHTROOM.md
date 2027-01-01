@@ -102,6 +102,7 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Set or clear stars | 1–5, 0 |
 | Red, yellow, green, blue label | 6–9 |
 | Develop, see original | D, backslash |
+| Crop this version, apply, cancel | R, Enter, Esc |
 | Copy settings, review pasted settings in Develop | Shift+C, Shift+V |
 | Undo or redo adjustments | Ctrl/Cmd Z, Ctrl/Cmd Shift Z |
 | Hide side panels, lights out, fullscreen | Tab, L, F |
@@ -117,6 +118,18 @@ The right-hand tools open **Presets** (overlapping circles), **Develop** (slider
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version to a new full-size JPEG.
 
 Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrtemplate` files. Plain folders also discover installed Adobe user presets on this computer. Migrated projects use their copied presets. The importer reads data fields without executing templates.
+
+## Crop a photo
+
+Press **R** on an editable version or open **Develop → Crop** beside Profile. The editor shows the full photo with the current adjustments and shades the area outside the frame.
+
+1. Choose **Free** to resize each side independently, **Original** for the photo’s proportions or a fixed ratio. **Swap sides** switches between portrait and landscape.
+2. Drag a handle to resize. Drag inside the frame or use the arrow keys to move it. Hold Shift for larger steps. The **−** and **+** buttons resize around the centre. The percentages show the width and height retained.
+3. Choose **Apply crop** to save one edit. **Cancel** or Escape leaves the version untouched. To remove a saved crop, open **Edit crop**, choose **Reset**, then **Apply crop**.
+
+Cropping leaves the original file intact. Kehpt applies masks, repairs and global effects to the full photo first, so a clone can use an area outside the crop. Framing follows the version through history, snapshots, previews, exports and proof review. Shared presets, Copy and Sync leave each destination’s framing alone. Check tight crops at **1:1** because Fit uses a reduced preview.
+
+Kehpt reads complete upright crop rectangles from Lightroom Classic develop text and Camera Raw XMP beside a photo. The four normalised edges must lie inside the picture and retain at least 1% of each dimension. Check the framing against a Lightroom export, especially for RAW files and images without orientation information. Rotated, mirrored or perspective-adjusted crops with recognised transform flags are skipped. Kehpt keeps other supported adjustments where possible.
 
 ## Inspect focus at 1:1
 
@@ -288,8 +301,8 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette and grain. Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
-| Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, crop, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, tonal adjustments, colour mixer, curves, monochrome, vignette, grain and [upright crops](#crop-a-photo). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, rotated crops, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |
 | Earlier Kehpt shoots | Use the menu for classic AI culling, review, masks, older proof returns, film and database-based output. These still use the classic database and some open a browser. Existing database edits stay protected. Portable edits are separate and are exported from native Deliver. |

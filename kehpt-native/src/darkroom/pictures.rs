@@ -8,6 +8,7 @@ use std::collections::HashMap;
 enum Placement {
     Grid,
     Comparison,
+    Crop,
     ActiveStrip,
     Loupe(bool),
 }
@@ -16,7 +17,7 @@ impl Placement {
         match self {
             Self::Grid => 300,
             Self::Comparison => 800,
-            Self::ActiveStrip | Self::Loupe(_) => 1600,
+            Self::ActiveStrip | Self::Loupe(_) | Self::Crop => 1600,
         }
     }
 }
@@ -198,10 +199,14 @@ impl Cache {
     ) -> Option<Rect> {
         let mut displayed = None;
         let edge = placement.edge();
-        let detail = matches!(placement, Placement::Loupe(_) | Placement::Comparison);
+        let detail = matches!(
+            placement,
+            Placement::Loupe(_) | Placement::Comparison | Placement::Crop
+        );
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
-        let mut loading = tile.is_none();
+        let tile_ready = tile.is_some();
+        let mut loading = !tile_ready;
         let mut warnings = None;
         let image = match tile {
             Some(Ok((texture, histogram))) => {
@@ -228,7 +233,7 @@ impl Cache {
         };
         let image = image.or_else(|| {
             // Never show a previous recipe under a new comparison label.
-            if placement == Placement::Comparison {
+            if matches!(placement, Placement::Comparison | Placement::Crop) {
                 return None;
             }
             self.order
@@ -284,7 +289,20 @@ impl Cache {
                 Color32::WHITE,
             );
         }
-        displayed
+        // Avoid accepting local gestures on a stale fallback thumbnail.
+        displayed.filter(|_| tile_ready)
+    }
+    pub(super) fn crop_preview(
+        &mut self,
+        ui: &Ui,
+        root: &str,
+        row: &Value,
+        area: Rect,
+    ) -> Option<Rect> {
+        if root.is_empty() {
+            return None;
+        }
+        self.image(ui, root, 0, row, area, Placement::Crop, false, None)
     }
     pub(super) fn comparison_preview(
         &mut self,

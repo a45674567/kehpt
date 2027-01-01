@@ -6,6 +6,7 @@ mod automatic;
 mod balance;
 mod colour;
 mod conflict;
+mod crop;
 mod decisions;
 mod delivery;
 mod detail;
@@ -133,6 +134,7 @@ pub(super) struct Room {
     colour: colour::Panel,
     assisted: assisted::Assisted,
     pick_check: Option<pick_check::Check>,
+    crop: Option<crop::Editor>,
     delivery: delivery::Delivery,
     client: std::collections::HashSet<usize>,
     active: usize,
@@ -367,6 +369,7 @@ impl Room {
         self.delivery = Default::default();
         self.client.clear();
         self.pick_check = None;
+        self.crop = None;
         self.assisted = assisted::Assisted::new(&self.photos);
     }
     fn poll(&mut self, ctx: &Context) {

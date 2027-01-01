@@ -711,24 +711,25 @@ impl Local {
         }
     }
     fn gesture(&mut self, ui: &Ui, rect: Rect, rsp: &Response, s: &Value) -> bool {
+        let visible = ui.clip_rect().intersect(rect);
         let pointer = rsp.interact_pointer_pos();
         let active = self.tool != Tool::Idle;
         if active && (rsp.drag_started() || rsp.clicked()) {
             let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
             self.path.clear();
             self.note.clear();
-            if let Some(p) = origin.filter(|p| rect.contains(*p)) {
+            if let Some(p) = origin.filter(|p| visible.contains(*p)) {
                 self.push(point(rect, p));
             }
         }
         if !self.path.is_empty() {
             if let Some(p) = pointer {
-                self.push(point(rect, p));
+                self.push(point(rect, visible.clamp(p)));
             }
         }
         let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let short = rect.width().min(rect.height());
-        let cursor = rsp.hover_pos().filter(|p| rect.contains(*p));
+        let cursor = rsp.hover_pos().filter(|p| visible.contains(*p));
         let ring = |p: Pos2, r: f32, col: Color32| {
             painter.circle_stroke(p, r, Stroke::new(3_f32, Color32::BLACK));
             painter.circle_stroke(p, r, Stroke::new(1.5_f32, col));
@@ -799,8 +800,10 @@ impl Local {
     }
 }
 impl Room {
-    pub(super) fn on_photo(&mut self, ui: &Ui, rect: Rect, rsp: &Response) {
+    pub(super) fn on_photo(&mut self, ui: &mut Ui, visible: Rect, rsp: &Response) {
         let s = &self.photos[self.active]["settings"];
+        let rect = crop::original_rect(visible, s);
+        ui.set_clip_rect(ui.clip_rect().intersect(visible));
         if self.local.sampling() {
             if let Some(pos) = rsp
                 .hover_pos()

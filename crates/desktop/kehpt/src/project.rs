@@ -1,5 +1,6 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod classic;
+pub(crate) mod crop;
 mod decisions;
 mod deliver;
 mod linear;
@@ -154,6 +155,7 @@ fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
 struct Recipe {
     global: Value,
     linear: Option<linear::Linear>,
+    crop: Option<crop::Crop>,
     spots: Vec<retouch::Spot>,
     masks: Vec<gradient::Gradient>,
 }
@@ -161,6 +163,9 @@ impl Recipe {
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
+        if let Some(crop) = self.crop {
+            self.global["crop"] = crop.edges();
+        }
         if let Some(linear) = &self.linear {
             self.global["linear"] = json!(linear);
         }
@@ -176,13 +181,14 @@ impl Recipe {
 fn settings(v: &Value) -> Result<Recipe> {
     let mut base = edit::defaults();
     for (k, value) in v.as_object().context("Expected adjustments")? {
-        if !matches!(k.as_str(), "gradients" | "spots" | "linear") {
+        if !matches!(k.as_str(), "gradients" | "spots" | "linear" | "crop") {
             base[k] = value.clone()
         }
     }
     Ok(Recipe {
         global: edit::validate(&base)?,
         linear: linear::Linear::read(v)?,
+        crop: crop::Crop::read(v)?,
         spots: retouch::read(v)?,
         masks: gradient::portable(v)?,
     })
@@ -280,7 +286,10 @@ fn render_pixels(
     if edge.is_none() {
         check()?;
     }
-    Ok(image)
+    Ok(match recipe.crop {
+        Some(crop) => crop.apply(image),
+        None => image,
+    })
 }
 fn initial() -> Value {
     json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})
