@@ -5,6 +5,8 @@ mod colour_range;
 mod crop;
 #[path = "portable/endpoints.rs"]
 mod endpoints;
+#[path = "portable/export_queue.rs"]
+mod export_queue;
 #[path = "portable/grading.rs"]
 mod grading;
 #[path = "portable/monochrome.rs"]

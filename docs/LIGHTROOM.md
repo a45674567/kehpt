@@ -397,6 +397,23 @@ Choose **Deliver** in the same window. **Single** saves the active version. For 
 4. In **Returns**, load the client's list and choose a new destination. Check the delivery. **Show client favourites** lets you inspect the exact versions in the grid without changing any ratings. This selection is available for the current session.
 5. If any favourites changed, choose **Compare changed edits…** to [compare the two edits](#compare-changed-favourites). You can also export all current edits directly. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after further edits. The final JPEGs follow the order of the returned list.
 
+### Resume a JPEG batch
+
+1. In **Deliver → Batch**, turn on **Allow resume** before checking the delivery. Leave enough space on this computer for a second copy of the JPEGs. Kehpt saves completed photos under `~/.kehpt/export-queue`, separate from the destination.
+2. Choose **Stop** to pause between photos. You can quit Kehpt, change Library filters or start another delivery. Reopen the same project at the same location on this computer.
+3. Open **Deliver → Batch → Saved batches…** and choose **Check batch**. Review the saved order, versions, size and destination. The folder you chose must still be unused. A change to an original, edit or rendering software can require a new batch.
+4. Choose **Resume export**. Kehpt verifies each saved JPEG before reuse and renders any missing or damaged frames again. The delivery folder appears only when the whole set is ready. Kehpt then removes its saved batch.
+
+To free space without finishing, choose **Discard… → Discard batch**. This removes only the local batch. Originals, edits and delivered folders stay in place. A forced quit can also leave a temporary `.kehpt-delivery-*` folder beside the destination. Resume always starts in a fresh temporary folder.
+
+This option applies to JPEG batches. Single photos, proofs and client returns use their usual export workflow.
+
+#### From the command line
+
+Check with `kehpt project deliver PROJECT OUTPUT --all --resumable --edge 1600`. Review the result, then repeat the command with `--write --expect PLAN`, replacing `PLAN` with the returned plan identifier.
+
+After an interruption, run `kehpt project export-queue PROJECT`. Check the saved selection with `kehpt project deliver PROJECT OUTPUT --resume PLAN` and repeat that command with `--write --expect PLAN` to finish. To discard a batch, use `kehpt project export-queue PROJECT --discard PLAN`.
+
 ### Return favourites after a rename
 
 If you move photos within a project, move their edit files with them or [reconnect the edits](#reconnect-edits-after-a-rename) first. Keep the project’s private `.kehpt/proofs` folder with the originals. The client can still use the gallery you sent.

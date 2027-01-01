@@ -92,6 +92,7 @@ enum Task {
     Plan,
     Copy,
     Save(usize),
+    ExportQueue,
     CheckBatch(u64),
     Deliver,
     Export,
@@ -398,7 +399,16 @@ impl Room {
                         }
                         self.blocked = true;
                     }
-                    self.fault = e;
+                    if matches!(job.kind, Task::Deliver)
+                        && job.progress.stopped()
+                        && self.delivery.can_resume()
+                    {
+                        self.message =
+                            "Stopped before publishing. Check Saved batches to resume.".into();
+                        self.fetch_queue(ctx, None);
+                    } else {
+                        self.fault = e;
+                    }
                 }
                 Ok((value, index)) => match job.kind {
                     Task::Suggest => self.receive_suggestions(value),
@@ -485,6 +495,7 @@ impl Room {
                         self.preset_filter.clear();
                         self.message = "Presets saved in this project".into();
                     }
+                    Task::ExportQueue => self.receive_queue(value),
                     Task::CheckBatch(generation) => self.delivery.checked(generation, value),
                     Task::Deliver => {
                         self.message = format!("{} JPEGs verified", value["count"]);

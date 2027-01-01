@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Resume interrupted JPEG batches](docs/LIGHTROOM.md#resume-a-jpeg-batch) after restarting Kehpt. Turn on **Allow resume** in **Deliver → Batch** to keep completed JPEGs locally, then check the saved versions and finish the export in their original order.
+
 - [Reopen a saved Studio merge](docs/studio.md#reopen-a-saved-merge). Restore HDR, fusion, focus stack and panorama settings, match renamed originals by content and save a new TIFF.
 
 - [Check focus at 1:1](docs/LIGHTROOM.md#inspect-focus-at-11) with **K** in Loupe or Compare. Strong edges light up in green across both frames. Press **K** again to see the same pixels without the overlay.

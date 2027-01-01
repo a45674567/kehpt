@@ -91,7 +91,7 @@ fn packaged_raw(executable: &Path) -> Option<PathBuf> {
     None
 }
 
-fn raw_library() -> Result<libloading::Library> {
+pub(crate) fn raw_library_path() -> Result<PathBuf> {
     let mut candidates = vec![];
     if let Some(v) = std::env::var_os("KEHPT_LIBRAW") {
         let p = PathBuf::from(v);
@@ -130,10 +130,15 @@ fn raw_library() -> Result<libloading::Library> {
     for p in candidates {
         if p.is_absolute() && p.is_file() {
             // Only the explicit override, the installed package or known system locations.
-            return Ok(unsafe { libloading::Library::new(p) }?);
+            return Ok(p);
         }
     }
     bail!("Install LibRaw or set KEHPT_LIBRAW to its absolute shared library path")
+}
+
+fn raw_library() -> Result<libloading::Library> {
+    let path = raw_library_path()?;
+    Ok(unsafe { libloading::Library::new(path) }?)
 }
 
 mod raw_frame;

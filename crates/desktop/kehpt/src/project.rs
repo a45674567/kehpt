@@ -64,6 +64,8 @@ enum Action {
     Save(save::Options),
     /// Review a batch or publish the verified selection to a new folder.
     Deliver(deliver::Options),
+    /// List or discard local checkpoints for this project's JPEG batches.
+    ExportQueue(deliver::queue::Options),
     /// Read a photo version on stdin and write a new JPEG.
     Export { folder: PathBuf, output: PathBuf },
     /// Stream uncompressed display pixels to the desktop's private scratch file.
@@ -125,6 +127,7 @@ pub fn run(options: Options) -> Result<Value> {
             Ok(Value::Null)
         }
         Action::Deliver(options) => deliver::run(options),
+        Action::ExportQueue(options) => deliver::queue::run(options),
         Action::Export { folder, output } => {
             let bytes = render_version(&root(&folder)?, &input()?, None, None, None)?;
             atomic(&destination(&output)?, &bytes, false)?;

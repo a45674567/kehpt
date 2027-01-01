@@ -1,5 +1,6 @@
 //! Portable delivery reads saved versions. Only a gallery-local identifier and
 //! numbered filenames cross the boundary between a client and the project.
+pub(super) mod queue;
 mod relocate;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,12 @@ pub(super) struct Options {
     /// Limit the long edge in pixels. Proofs default to 2048.
     #[arg(long,value_parser=clap::value_parser!(u32).range(320..=16384))]
     edge: Option<u32>,
+    /// Keep local JPEG checkpoints until the batch is published or discarded.
+    #[arg(long, conflicts_with_all=["proof","favourites"])]
+    resumable: bool,
+    /// Recheck a saved batch and reuse its verified JPEGs. See project export-queue.
+    #[arg(long, conflicts_with_all=["selection","proof","favourites","edge","all","min_stars","resumable"])]
+    resume: Option<String>,
     /// Publish only the exact batch checked with the same options.
     #[arg(long, requires = "expect")]
     write: bool,
@@ -183,10 +190,19 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "Enter a gallery title of 1–120 characters"
         );
     }
-    let edge = opt.edge.or(opt.proof.as_ref().map(|_| 2048));
+    let resumable = opt.resumable || opt.resume.is_some();
+    if resumable {
+        queue::check_destination(&out)?;
+    }
+    let mut edge = opt.edge.or(opt.proof.as_ref().map(|_| 2048));
     let stop = transfer::stop_token();
     checkpoint(&stop)?;
-    let mut selected = if opt.selection {
+    let _guard = if opt.write { Some(lock(&dir)?) } else { None };
+    let mut selected = if let Some(plan) = opt.resume.as_deref() {
+        let (size, selection) = queue::Batch::resume(&dir, plan, &out)?;
+        edge = size;
+        Some(selection)
+    } else if opt.selection {
         Some(serde_json::from_reader::<_, Vec<Value>>(
             std::io::stdin().take(64 << 20),
         )?)
@@ -210,8 +226,6 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             ensure!(chosen.insert(i), "Duplicate proof choice");
         }
     }
-    // Keep another Kehpt instance from committing edits between review and publication.
-    let _guard = if opt.write { Some(lock(&dir)?) } else { None };
     let folder = open(&dir)?;
     let photos = folder["photos"].as_array().context("Missing photo list")?;
     let by_key: BTreeMap<_, _> = photos.iter().map(|r| (key(r), r)).collect();
@@ -320,7 +334,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "The proof review changed. Check the delivery again."
         );
     }
-    let plan = hash(&serde_json::to_vec(&(&review_id, &proofed))?);
+    let mut plan = hash(&serde_json::to_vec(&(&review_id, &proofed))?);
+    if resumable {
+        transfer::progress("Checking saved batch", 0, count, 0);
+        plan = queue::identity(&plan, &records)?;
+        ensure!(opt.resume.as_ref().is_none_or(|saved| *saved==plan),
+            "The originals, edits or renderer changed. Start a new batch to use the current versions.");
+        checkpoint(&stop)?;
+    }
     let mut report = json!({"plan":plan,"output":out,"count":count,"changed":review,"gallery":gallery,"edge":edge,"written":false});
     if gallery.is_some() {
         report["moved"] = Value::Array(moved);
@@ -328,6 +349,17 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         report["proofed"] = json!(proofed.len());
     }
     if !opt.write {
+        if resumable {
+            report["cached"] = json!(queue::Batch::available(&dir, &plan)?);
+        }
+        if opt.resume.is_some() {
+            report["saved_versions"] = Value::Array(
+                versions
+                    .iter()
+                    .map(|(row, _)| json!({"path":row["path"], "name":row["name"]}))
+                    .collect(),
+            );
+        }
         // Returned names belong to the gallery, never the file system. Give
         // the desktop only verified references to the local versions.
         if gallery.is_some() {
@@ -339,6 +371,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         opt.expect.as_deref() == Some(&plan),
         "The reviewed delivery changed. Check it again."
     );
+    let cache = resumable
+        .then(|| queue::Batch::begin(&dir, &plan, &out, edge, &records))
+        .transpose()?;
+    let mut reused = 0usize;
     let stage = tempfile::Builder::new()
         .prefix(".kehpt-delivery-")
         .tempdir_in(parent)?;
@@ -347,13 +383,34 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut bytes = 0;
     for (i, ((v, render), record)) in versions.into_iter().zip(&records).enumerate() {
         checkpoint(&stop)?;
-        transfer::progress("Rendering JPEGs", i, count, bytes);
-        let version = json!({
-            "path":v["path"],"stamp":record["stamp"],"settings":render,"source":record["source"]
-        });
-        let data = render_version(&dir, &version, None, edge, None)
-            .with_context(|| format!("Could not render {}", text(&v["path"])))?;
         let id = i + 1;
+        let cached = if let Some(batch) = &cache {
+            transfer::progress("Verifying saved JPEGs", i, count, bytes);
+            batch.reuse(id)?
+        } else {
+            None
+        };
+        let (data, stage_name) = if let Some(data) = cached {
+            // Recheck just before reuse, as the renderer does for fresh frames.
+            let path = original(&dir, v)?;
+            ensure!(
+                v["stamp"] == json!(stamp(&path)?) && record["source"] == digest(&path)?,
+                "Original changed before resume"
+            );
+            reused += 1;
+            (data, "Verifying saved JPEGs")
+        } else {
+            transfer::progress("Rendering JPEGs", i, count, bytes);
+            let version = json!({
+                "path":v["path"],"stamp":record["stamp"],"settings":render,"source":record["source"]
+            });
+            let data = render_version(&dir, &version, None, edge, None)
+                .with_context(|| format!("Could not render {}", text(&v["path"])))?;
+            if let Some(batch) = &cache {
+                batch.save(id, &data)?;
+            }
+            (data, "Rendering JPEGs")
+        };
         let name = format!("photo-{id:06}.jpg");
         let target = stage.path().join(&name);
         atomic(&target, &data, false)?;
@@ -362,7 +419,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         bytes += data.len() as u64;
         entries.push(json!({"file":name,"id":id,"sha256":sha}));
         issued.insert(name, record);
-        transfer::progress("Rendering JPEGs", id, count, bytes);
+        transfer::progress(stage_name, id, count, bytes);
     }
     checkpoint(&stop)?;
     let mut manifest = json!({"completed":true,"entries":entries});
@@ -393,6 +450,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             }
         }
         return Err(error);
+    }
+    if let Some(batch) = cache {
+        // Publication succeeded. Cleanup failure must not invite a second delivery.
+        report["reused"] = json!(reused);
+        report["cleanup_pending"] = json!(batch.discard().is_err());
     }
     report["written"] = json!(true);
     report["bytes"] = json!(bytes);

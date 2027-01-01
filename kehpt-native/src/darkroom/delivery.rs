@@ -1,3 +1,4 @@
+mod queue;
 use super::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,7 @@ enum Mode {
 #[derive(Default)]
 pub(super) struct Delivery {
     mode: Mode,
+    queue: queue::Queue,
     picks: bool,
     output: String,
     title: String,
@@ -25,6 +27,9 @@ pub(super) struct Delivery {
 }
 
 impl Delivery {
+    pub(super) fn can_resume(&self) -> bool {
+        self.queue.enabled || self.queue.selected.is_some()
+    }
     pub(super) fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.plan = Value::Null;
@@ -33,6 +38,9 @@ impl Delivery {
     }
     pub(super) fn checked(&mut self, generation: u64, plan: Value) {
         if generation == self.generation {
+            if let Some(job) = &mut self.queue.selected {
+                job["cached"] = plan["cached"].clone();
+            }
             self.plan = plan;
         }
     }
@@ -88,17 +96,29 @@ impl Delivery {
     }
 
     fn args(&self, root: &str, write: bool) -> Vec<String> {
-        let mut a = vec!["deliver".into(), root.into(), self.output.clone()];
-        if self.mode == Mode::Returns {
-            a.extend(["--favourites".into(), self.favourites.clone()]);
+        let mut a = vec!["deliver".into(), root.into()];
+        if let Some(job) = &self.queue.selected {
+            a.extend([
+                string(job, "output").into(),
+                "--resume".into(),
+                string(job, "plan").into(),
+            ]);
         } else {
-            a.push("--selection".into());
-            if self.mode == Mode::Proof {
-                a.extend(["--proof".into(), self.title.trim().into()]);
+            a.push(self.output.clone());
+            if self.mode == Mode::Returns {
+                a.extend(["--favourites".into(), self.favourites.clone()]);
+            } else {
+                a.push("--selection".into());
+                if self.mode == Mode::Proof {
+                    a.extend(["--proof".into(), self.title.trim().into()]);
+                }
             }
-        }
-        if self.edge != 0 {
-            a.extend(["--edge".into(), self.edge.to_string()]);
+            if self.mode == Mode::Jpegs && self.queue.enabled {
+                a.push("--resumable".into());
+            }
+            if self.edge != 0 {
+                a.extend(["--edge".into(), self.edge.to_string()]);
+            }
         }
         if write {
             a.extend([
@@ -119,6 +139,7 @@ impl Delivery {
                 (Mode::Returns, "Returns"),
             ] {
                 if ui.selectable_value(&mut self.mode, mode, label).changed() {
+                    self.queue = Default::default();
                     self.edge = if mode == Mode::Proof { 2048 } else { 0 };
                     self.output.clear();
                     self.finished = Value::Null;
@@ -126,6 +147,9 @@ impl Delivery {
                 }
             }
         });
+        if self.queue.browsing() || self.finished["written"] == true {
+            return;
+        }
         match self.mode {
             Mode::Single => {}
             Mode::Returns => {
@@ -184,6 +208,9 @@ impl Delivery {
                         .changed();
                 }
             });
+        }
+        if self.mode == Mode::Jpegs {
+            changed |= self.queue.option(ui);
         }
         if changed {
             self.invalidate();
@@ -247,7 +274,9 @@ impl Room {
             return;
         }
         let mut args = self.delivery.args(&self.root, write);
-        let data = if self.delivery.mode == Mode::Returns {
+        let data = if self.delivery.queue.selected.is_some() {
+            None
+        } else if self.delivery.mode == Mode::Returns {
             let selected = choices.unwrap_or_else(|| proof_review::approved(&self.delivery.plan));
             // Bind even a switch back to all current edits to the previous review.
             if !selected.is_empty()
@@ -318,6 +347,33 @@ impl Room {
     fn batch_panel(&mut self, ui: &mut Ui, ready: bool) {
         let returns = self.delivery.mode == Mode::Returns;
         let proof = self.delivery.mode == Mode::Proof;
+        let d = &mut self.delivery;
+        if d.finished["written"] == true {
+            ui.separator();
+            ui.strong(format!("{} JPEGs verified", d.finished["count"]));
+            ui.label(string(&d.finished, "output"));
+            if val(&d.finished, "reused") > 0 {
+                ui.label(format!(
+                    "{} reused from the saved batch",
+                    d.finished["reused"]
+                ));
+            }
+            if d.finished["cleanup_pending"] == true {
+                ui.label("Delivery complete. Discard the extra local copy under Saved batches.");
+            }
+            if proof {
+                ui.label("Share the gallery folder. Your client can open index.html, select favourites and choose Save List.");
+            }
+            if ui.button("New delivery").clicked() {
+                d.finished = Value::Null;
+                d.queue = Default::default();
+                d.output.clear();
+            }
+            return;
+        }
+        if d.mode == Mode::Jpegs && self.saved_batches(ui, ready) {
+            return;
+        }
         let valid = if returns {
             !self.delivery.favourites.trim().is_empty()
         } else {
@@ -326,19 +382,6 @@ impl Room {
             count > 0 && (!proof || !self.delivery.title.trim().is_empty())
         };
         let d = &mut self.delivery;
-        if d.finished["written"] == true {
-            ui.separator();
-            ui.strong(format!("{} JPEGs verified", d.finished["count"]));
-            ui.label(string(&d.finished, "output"));
-            if proof {
-                ui.label("Share the gallery folder. Your client can open index.html, select favourites and choose Save List.");
-            }
-            if ui.button("New delivery").clicked() {
-                d.finished = Value::Null;
-                d.output.clear();
-            }
-            return;
-        }
         section(ui, "Destination");
         ui.weak("Choose a new folder outside this project.");
         ui.add_enabled_ui(ready, |ui| {
@@ -392,6 +435,9 @@ impl Room {
                 } else {
                     label = format!("Use current edits for {count}");
                 }
+            } else if val(&d.plan, "cached") > 0 {
+                ui.label(format!("{} saved JPEGs to verify", d.plan["cached"]));
+                label = format!("Resume {count} JPEGs");
             } else if proof {
                 label = format!("Create {count} proofs");
             } else {

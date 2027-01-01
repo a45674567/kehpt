@@ -138,6 +138,10 @@ impl Progress {
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
             ("project", "export") => "Exporting photograph",
+            ("project", "export-queue") if args.iter().any(|arg| arg == "--discard") => {
+                "Discarding saved batch"
+            }
+            ("project", "export-queue") => "Reading saved batches",
             ("import", _) if check => "Checking import",
             ("import", _) => "Importing photos",
             ("verify-import", _) => "Verifying import",

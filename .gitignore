@@ -21,6 +21,8 @@ env/
 
 # Kehpt project data created inside shoot folders (if a shoot is ever
 # placed inside the repo while testing)
+.kehpt/
+.kehpt-delivery-*/
 .kehpt.db
 .kehpt.db-wal
 .kehpt.db-shm
