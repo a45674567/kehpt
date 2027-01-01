@@ -168,7 +168,7 @@ fn checkpoint(stop: &impl Fn() -> bool) -> Result<()> {
     Ok(())
 }
 
-fn publish(stage: tempfile::TempDir, out: &Path) -> Result<()> {
+pub(super) fn publish(stage: tempfile::TempDir, out: &Path) -> Result<()> {
     // Never overwrite a directory that appeared during rendering, even an empty one.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {

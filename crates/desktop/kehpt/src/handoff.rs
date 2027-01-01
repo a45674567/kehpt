@@ -99,6 +99,27 @@ impl Editor {
         } else {
             original
         };
+        self.launch(&document)
+    }
+
+    /// Native handoff only accepts the new copy that the engine just
+    /// published into the folder chosen for this operation.
+    pub(crate) fn open_copy(&self, file: &Path) -> Result<()> {
+        let folder = self.copies.as_ref().context("Select a copy folder")?;
+        ensure!(
+            file.is_file()
+                && !file.is_symlink()
+                && absolute(file)?.parent() == Some(folder.as_path()),
+            "The editor copy moved. Open it manually."
+        );
+        self.launch(file)
+    }
+
+    fn launch(&self, document: &Path) -> Result<()> {
+        ensure!(
+            absolute(&self.program)? == self.program,
+            "Editor path changed. Choose the editor again."
+        );
         let mut launch = if cfg!(target_os = "macos") && self.program.is_dir() {
             let mut cmd = Command::new("/usr/bin/open");
             cmd.arg("-a").arg(&self.program);

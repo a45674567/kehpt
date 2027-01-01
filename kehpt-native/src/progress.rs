@@ -150,6 +150,7 @@ impl Progress {
             ("project", "presets") => "Importing presets",
             ("project", "open") => "Opening photographs",
             ("project", "export") => "Exporting photograph",
+            ("project", "retouched") => "Adding retouched copy",
             ("project", "working-tiff") => "Saving working TIFF",
             ("project", "export-queue") if args.iter().any(|arg| arg == "--discard") => {
                 "Discarding saved batch"

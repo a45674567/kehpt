@@ -165,7 +165,9 @@ Keep the SQLite project alongside its originals. Back up the whole directory wit
 
 ### Send a photo to another editor
 
-In **Review**, choose a trusted external application. Select its executable on Windows or Linux, or the application bundle on macOS. Choose an existing folder outside the shoot for JPEG copies, then open the review session. Open a frame and choose **Open JPEG copy in editor**. Each click creates a new full-resolution JPEG with the frame’s saved adjustments and repairs. Save any pending changes in Develop first. Extra effects selected in Deliver are separate.
+For folder projects on `main`, [edit and return a copy](docs/LIGHTROOM.md#edit-a-copy-in-another-application) from **Deliver → Single**. Choose a finished JPEG or a working TIFF. The external editor gets a new file outside the project. To compare the result, select the source version and use **Add retouched copy…**.
+
+In classic **Review**, choose a trusted external application. Select its executable on Windows or Linux, or the application bundle on macOS. Choose an existing folder outside the shoot for JPEG copies, then open the review session. Open a frame and choose **Open JPEG copy in editor**. Each click creates a new full-resolution JPEG with the frame’s saved adjustments and repairs. Save any pending changes in Develop first. Extra effects selected in Deliver are separate.
 
 ```sh
 kehpt review SHOOT --editor "/path/to/editor" --editor-copies "/path/to/Editor Copies"

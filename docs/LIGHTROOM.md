@@ -575,6 +575,26 @@ kehpt project working-tiff Shoot Portrait.tif < version.json
 kehpt project working-tiff Shoot Highlights.tif --float --before-finishing < version.json
 ```
 
+## Edit a copy in another application
+
+Use **Deliver → Single** for a round trip to your retouching application.
+
+1. Choose **Finished JPEG** to include all edits, or a [working TIFF](#save-a-working-tiff) to start from linear colour, exposure and framing.
+2. Choose **Edit a copy in…**, select a trusted editor application and save a new file outside the project. Kehpt gives the editor only the path to that copy. If the editor fails to start, open the saved file manually.
+3. Finish the edit and save a flattened RGB JPEG or TIFF. Return to **Deliver → Single** and check the photo and version shown under **Return from editor**. Choose **Add retouched copy…** and select the finished file. You can also bring back an earlier export this way.
+4. Compare the source version on the left with the returned photo on the right. Press **P** to pick the returned photo if you want to include it in a picks-only delivery. To compare again later, select the retouch and choose **Deliver → Single → Compare with source**.
+
+Kehpt copies the file into **Retouched** and gives it an independent sidecar. It checks the file contents, opens the image and verifies the selected source version before publishing both files together. The original and external file stay in place. The returned photo inherits stars, colour label, title, caption, capture time, keywords and collections. It starts unflagged with no creative adjustments. Returned TIFFs start with Linear colour enabled to retain floating-point highlights.
+
+Selecting the same file again for the same source version reopens the existing copy and preserves its edits. A changed file creates a separate copy. Kehpt uses the selected source version for this association, so check the name before adding a file. **Compare with source** shows that version’s current edits and requires the original path. Moving the whole project together preserves the association.
+
+For scripts, add `--editor` and a trusted application path to `project export` or `project working-tiff`. For the return, pass the source version from `project open` on standard input.
+
+```sh
+kehpt project working-tiff Shoot Working.tif --editor "/path/to/editor" < version.json
+kehpt project retouched Shoot Finished.tif < version.json
+```
+
 ## Deliver a set and collect favourites
 
 Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search or minimum stars. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.

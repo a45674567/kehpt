@@ -95,6 +95,7 @@ enum Task {
     Plan,
     Copy,
     Save(usize),
+    Retouched,
     ExportQueue,
     Deliveries,
     CheckBatch(u64),
@@ -513,6 +514,7 @@ impl Room {
                         self.preset_filter.clear();
                         self.message = "Presets saved in this project".into();
                     }
+                    Task::Retouched => self.receive_retouch(value),
                     Task::ExportQueue => self.receive_queue(value),
                     Task::Deliveries => self.receive_history(value),
                     Task::CheckBatch(generation) => self.delivery.checked(generation, value),
@@ -522,6 +524,9 @@ impl Room {
                     }
                     Task::Export => {
                         self.message = format!("Saved {}", string(&value, "output"));
+                        if let Some(warning) = value["editor_warning"].as_str() {
+                            self.fault = warning.to_string();
+                        }
                         self.delivery.finished = value;
                     }
                     Task::Plan => self.migration.plan = value,

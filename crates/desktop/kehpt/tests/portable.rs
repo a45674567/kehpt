@@ -25,6 +25,8 @@ mod presence;
 mod proof_moves;
 #[path = "portable/refresh.rs"]
 mod refresh;
+#[path = "portable/retouched.rs"]
+mod retouched;
 #[path = "portable/working_tiff.rs"]
 mod working_tiff;
 #[path = "portable/xmp.rs"]

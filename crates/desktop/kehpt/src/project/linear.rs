@@ -89,7 +89,7 @@ impl Linear {
         Ok(image)
     }
 }
-fn read(path: &Path) -> Result<Rgb32FImage> {
+pub(super) fn read(path: &Path) -> Result<Rgb32FImage> {
     let rgb = photo::linear(path, 240_000_000)?;
     ensure!(valid(&rgb), "Invalid linear image");
     Ok(rgb)

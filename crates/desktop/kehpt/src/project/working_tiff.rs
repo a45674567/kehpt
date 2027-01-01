@@ -13,6 +13,9 @@ pub(super) struct Options {
     /// Exclude finishing edits such as curves, masks and repairs.
     #[arg(long)]
     before_finishing: bool,
+    /// Open the new TIFF in this trusted editor.
+    #[arg(long)]
+    editor: Option<PathBuf>,
 }
 
 fn has_finishing(recipe: &Recipe) -> bool {
@@ -32,13 +35,19 @@ fn has_finishing(recipe: &Recipe) -> bool {
 
 pub(super) fn run(opts: Options, row: Value) -> Result<Value> {
     let dir = root(&opts.folder)?;
+    retouched::handoff(&dir, &opts.output, opts.editor.as_deref(), || {
+        write(&dir, &opts, row)
+    })
+}
+
+fn write(dir: &Path, opts: &Options, row: Value) -> Result<Value> {
     let output = destination(&opts.output)?;
     ensure!(
         output
             .extension()
             .and_then(|s| s.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
-            && !output.starts_with(&dir),
+            && !output.starts_with(dir),
         "Choose a new .tif or .tiff file outside the project"
     );
     ensure!(row["legacy"] != true, "Choose an editable version");
@@ -50,7 +59,7 @@ pub(super) fn run(opts: Options, row: Value) -> Result<Value> {
     let excluded = has_finishing(&recipe);
     ensure!(!excluded || opts.before_finishing,
         "This version has finishing edits. Use --before-finishing to export only Linear colour, exposure and framing, or export a finished JPEG.");
-    let path = original(&dir, &row)?;
+    let path = original(dir, &row)?;
     let before = stamp(&path)?;
     ensure!(
         row["stamp"] == json!(before),

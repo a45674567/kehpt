@@ -72,25 +72,64 @@ impl Format {
 impl Room {
     pub(super) fn single_panel(&mut self, ui: &mut Ui, ready: bool) {
         let row = (!self.visible.is_empty()).then(|| &self.photos[self.active]);
-        if !self.delivery.single.controls(ui, row, ready) {
+        let export = self.delivery.single.controls(ui, row, ready);
+        let format = self.delivery.single;
+        let edit = theme::action(
+            ui,
+            "Edit a copy in…",
+            ready && row.is_some_and(|r| format.available(r)),
+            false,
+        );
+        self.retouch_panel(ui, ready);
+        if !export && !edit {
             return;
         }
-        let format = self.delivery.single;
-        let picker = rfd::FileDialog::new();
+        let mut editor = None;
+        if edit {
+            let picker = rfd::FileDialog::new().set_title("Choose a trusted editor application");
+            #[cfg(windows)]
+            let picker = picker.add_filter("Application", &["exe"]);
+            let Some(path) = picker.pick_file() else {
+                return;
+            };
+            editor = Some(path);
+        }
+        let picker = rfd::FileDialog::new().set_title(if edit {
+            "Save a new copy outside the project"
+        } else {
+            "Save a new file"
+        });
+        let source = PathBuf::from(string(&self.photos[self.active], "path"));
+        let stem = source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Photo");
         let picker = if format == Format::Jpeg {
             picker
-                .set_file_name("Select.jpg")
+                .set_file_name(format!("{stem}-Edit.jpg"))
                 .add_filter("JPEG", &["jpg", "jpeg"])
         } else {
             picker
-                .set_file_name("Working.tif")
+                .set_file_name(format!("{stem}-Edit.tif"))
                 .add_filter("TIFF", &["tif", "tiff"])
         };
         if let Some(path) = picker.save_file() {
+            let Some(output) = path.to_str() else {
+                self.fault = "Choose a destination with a readable path.".into();
+                return;
+            };
+            let mut args = format.args(&self.root, output.to_owned());
+            if let Some(path) = editor {
+                let Some(program) = path.to_str() else {
+                    self.fault = "Choose an editor with a readable path.".into();
+                    return;
+                };
+                args.extend(["--editor".into(), program.to_owned()]);
+            }
             self.start(
                 ui.ctx(),
                 Task::Export,
-                format.args(&self.root, path.display().to_string()),
+                args,
                 Some(self.photos[self.active].clone()),
             );
         }
@@ -129,7 +168,13 @@ mod tests {
         for width in [208., 364.] {
             let ctx = Context::default();
             theme::install(&ctx);
-            for mut format in [Format::Jpeg, Format::Tiff16, Format::Float] {
+            for format in [Format::Jpeg, Format::Tiff16, Format::Float] {
+                let mut room = Room {
+                    visible: vec![0],
+                    photos: vec![json!({"path":"Portrait".repeat(45),"settings":{},"name":"Film"})],
+                    ..Default::default()
+                };
+                room.delivery.single = format;
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -140,7 +185,7 @@ mod tests {
                 let _ = ctx.run(input, |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         let available = ui.available_width();
-                        assert!(!format.controls(ui, Some(&json!({"settings":{}})), true));
+                        room.single_panel(ui, true);
                         assert!(ui.min_rect().width() <= available + 1.);
                     });
                 });

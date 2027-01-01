@@ -11,6 +11,7 @@ mod presets;
 mod reconnect;
 mod record;
 mod restore;
+mod retouched;
 mod save;
 mod suggest;
 mod working_tiff;
@@ -71,7 +72,15 @@ enum Action {
     /// Inspect a project's private delivery history or identify a JPEG.
     Deliveries(deliver::history::Options),
     /// Read a photo version on stdin and write a new JPEG.
-    Export { folder: PathBuf, output: PathBuf },
+    Export {
+        folder: PathBuf,
+        output: PathBuf,
+        /// Open the new JPEG in this trusted editor outside the project.
+        #[arg(long)]
+        editor: Option<PathBuf>,
+    },
+    /// Bring a retouched JPEG or TIFF back as an independent photograph.
+    Retouched { folder: PathBuf, file: PathBuf },
     /// Write a high-precision TIFF after Linear colour, exposure and framing.
     WorkingTiff(working_tiff::Options),
     /// Stream uncompressed display pixels to the desktop's private scratch file.
@@ -141,9 +150,21 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Deliver(options) => deliver::run(options),
         Action::ExportQueue(options) => deliver::queue::run(options),
         Action::Deliveries(options) => deliver::history::run(options),
+        Action::Retouched { folder, file } => retouched::run(&root(&folder)?, &file, input()?),
         Action::WorkingTiff(options) => working_tiff::run(options, input()?),
-        Action::Export { folder, output } => {
-            deliver::history::single(&root(&folder)?, &output, input()?)
+        Action::Export {
+            folder,
+            output,
+            editor,
+        } => {
+            let dir = root(&folder)?;
+            ensure!(
+                editor.is_none() || matches!(photo::ext(&output).as_str(), "jpg" | "jpeg"),
+                "Choose a new JPEG filename for this copy"
+            );
+            retouched::handoff(&dir, &output, editor.as_deref(), || {
+                deliver::history::single(&dir, &output, input()?)
+            })
         }
     }
 }
@@ -409,7 +430,17 @@ fn open(dir: &Path) -> Result<Value> {
         };
         let parent = relative(p.parent().unwrap().strip_prefix(dir)?)?;
         if !parent.is_empty() {
-            folders.insert(parent);
+            // Each retouch is published with its sidecar as one directory.
+            // Present a single folder for the whole set in the sidebar.
+            folders.insert(
+                if parent.starts_with("Retouched/")
+                    && doc["versions"][0]["retouched_from"].is_object()
+                {
+                    "Retouched".to_owned()
+                } else {
+                    parent
+                },
+            );
         }
         let source = doc["source"].clone();
         let database_only = !used.contains(&side) && old.contains_key(&name);

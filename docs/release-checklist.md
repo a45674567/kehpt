@@ -140,6 +140,12 @@ On Linux, libtiff read all six Deflate-compressed outputs and their ICC headers.
 
 The Nikon and Canon checks used the system LibRaw. The system decoder could not open this X3F and a stock LibRaw 0.22 build lacked usable camera white balance for it. The Sigma check passed with the Linux package’s LibRaw 0.22 extension and automatic fallback.
 
+#### External editor round trip
+
+Run `cargo test --locked -p kehpt --test portable -- retouched::` to check duplicate returns, saved decisions, project moves, over-white TIFF values and rejection of corrupt or mismatched files. The Unix test uses a local stand-in to check that the editor receives exactly one new file path. Run `cargo test --locked -p kehpt-desktop -- delivery::` to check Compare, source identity and inspector widths.
+
+On Linux a public Canon 40D sRAW copy was developed with Linear colour, Warmth +10, Tint −6 and +0.4 EV. A test editor received a single 16-bit TIFF path containing spaces and an ampersand. ImageMagick rewrote it as an LZW-compressed TIFF. The imported copy matched the external result byte for byte, retained five stars and a keyword and started unflagged. Importing it a second time reopened the same copy. The original RAW, its sidecar and the external result stayed unchanged. After moving the project and taking the external file offline, the retouch exported as a 1,944 × 1,296 JPEG. Check file pickers, application launch and actual editing in desktop retouching applications on each platform.
+
 #### Mixed-camera and pairing trials
 
 The Linux package processed all ten public RAW files together. Auto-exposure proofs and delivery JPEGs matched byte for byte at an 800-pixel maximum edge. A mixed-camera ICC batch stopped before writing. A 100-file run with ten links per original gave identical scores, ratings and decisions on repeat. This measures repeatability on ten distinct inputs.
