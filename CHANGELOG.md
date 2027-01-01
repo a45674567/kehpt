@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Three-axis video exports](NATIVE.md#correct-pitch-and-yaw) now use a faster perspective transform for clips of up to 512 frames when available. The manifest records which renderer ran.
+
 - [Use a Gyroflow lens profile](NATIVE.md#use-a-gyroflow-lens-profile) to correct fisheye footage before three-axis stabilisation. Check the rectified and final horizontal angles after rendering.
 
 - [Smooth pitch, yaw and roll](NATIVE.md#correct-pitch-and-yaw) in short video exports with a Gyroflow log and the recorded horizontal field of view. Review the fixed crop and final view after rendering.

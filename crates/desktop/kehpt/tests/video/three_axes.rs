@@ -72,7 +72,7 @@ fn chart(t: &Path, axis: [f64; 3], vfr: bool) {
 }
 
 #[test]
-#[ignore = "requires FFmpeg 6.1+ with v360, sendcmd, libx264 and AAC, plus FFprobe"]
+#[ignore = "requires FFmpeg 6.1+ with perspective, libx264 and AAC, plus FFprobe"]
 fn three_axis_chart_recovers_pitch_yaw_and_combined_rotation_with_sound() {
     for (name, axis, vfr) in [
         ("pitch", [1., 0., 0.], false),
@@ -111,6 +111,7 @@ fn three_axis_chart_recovers_pitch_yaw_and_combined_rotation_with_sound() {
             serde_json::from_slice(&fs::read(t.join("review/manifest.json")).unwrap()).unwrap();
         let gyro = &manifest["gyro"];
         assert_eq!(gyro["axis"], "three-axis");
+        assert_eq!(gyro["renderer"], "perspective");
         assert_eq!(gyro["orientation"], "Yzx");
         assert_eq!(gyro["horizontal_fov"], 90.);
         assert_eq!(gyro["crop_fraction"], result["gyro_crop_fraction"]);
@@ -158,4 +159,93 @@ fn three_axis_chart_recovers_pitch_yaw_and_combined_rotation_with_sound() {
         assert_eq!(fs::read(t.join("sensor.gcsv")).unwrap(), log);
         assert_eq!(fs::read_dir(t.join("review")).unwrap().count(), 2);
     }
+}
+
+#[test]
+#[ignore = "requires FFmpeg 6.1+ with perspective, v360, sendcmd, libx264 and FFprobe"]
+fn short_script_and_long_command_stream_keep_the_same_framing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let mut log = String::from(
+        "GYROFLOW IMU LOG\nversion,1.3\norientation,XYZ\ntscale,0.001\ngscale,1\nt,gx,gy,gz\n",
+    );
+    for ms in (0..=5500).step_by(5) {
+        let rate = 0.40 * (4. * std::f64::consts::PI * ms as f64 / 1000.).cos();
+        log.push_str(&format!("{ms},0,{rate},0\n"));
+    }
+    fs::write(t.join("sensor.gcsv"), log).unwrap();
+    let render = |count: usize, renderer: &str| {
+        let src = format!("bars-{count}.mp4");
+        ffmpeg(
+            t,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "smptebars=size=192x128:rate=100",
+                "-frames:v",
+                &count.to_string(),
+                "-c:v",
+                "libx264",
+                "-crf",
+                "12",
+                &src,
+            ],
+        );
+        let out = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+            .current_dir(t)
+            .args([
+                "video",
+                &src,
+                renderer,
+                "--gyro",
+                "sensor.gcsv",
+                "--gyro-offset-ms",
+                "125",
+                "--gyro-hfov",
+                "90",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(t.join(renderer).join("manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["gyro"]["renderer"], renderer);
+        assert_eq!(fs::read_dir(t.join(renderer)).unwrap().count(), 2);
+        let pixels = ffmpeg(
+            t,
+            &[
+                "-i",
+                &format!("{renderer}/video.mp4"),
+                "-fps_mode",
+                "passthrough",
+                "-pix_fmt",
+                "yuv420p",
+                "-f",
+                "rawvideo",
+                "-",
+            ],
+        );
+        assert_eq!(pixels.len(), count * 192 * 128 * 3 / 2);
+        (manifest["gyro"]["crop_fraction"].clone(), pixels)
+    };
+    // At this resolution 192 frames reach the per-pixel budget. The graph
+    // exceeds the Windows command line limit. Compare native YUV samples
+    // directly so that chroma upsampling does not bias the result.
+    let (crop, short) = render(192, "perspective");
+    let (long_crop, long) = render(193, "v360");
+    assert_eq!(crop, long_crop);
+    let error = short
+        .iter()
+        .zip(long)
+        .map(|(x, y)| f64::from(x.abs_diff(y)))
+        .sum::<f64>()
+        / short.len() as f64;
+    println!("Mean colour difference at the renderer boundary {error:.3}");
+    assert!(error < 3.);
 }

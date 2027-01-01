@@ -737,7 +737,9 @@ On main, you can smooth brief vertical and horizontal camera rotations as well a
 kehpt video Take.mov Review --gyro Take.gcsv --gyro-offset-ms 125 --gyro-hfov 83.5
 ```
 
-This experimental mode requires FFmpeg 6.1 or later with `v360` and `sendcmd`. Try a short clip first. Reprojecting frames can be slow at high resolutions. The engine integrates angular rates as quaternions, estimates the local camera path around each frame and uses one fixed crop to keep all four corners inside the image. The manifest records the input and output angles, peak corrections and crop. This corrects rotation. It cannot undo translation, parallax or motion blur.
+This experimental mode requires FFmpeg 6.1 or later. Try a short clip first. For up to 512 frames (about 17 seconds at 30 fps), Kehpt checks whether FFmpeg can apply a perspective transform. This works with a measured field of view or a lens profile. Kehpt lowers the frame limit for clips smaller than 65,536 pixels per frame, where parsing motion instructions can take longer than processing the image. Longer clips and installations that fail the check use the `v360` and `sendcmd` filters. High-resolution footage can take longer to process.
+
+Both paths sample the camera movement at each frame’s presentation time and use one fixed crop to keep all four corners inside the image. Look for `gyro.renderer` in `manifest.json` to see which filter ran. The manifest also records the input and output angles, peak corrections and crop. This corrects rotation. It cannot undo translation, parallax or motion blur.
 
 #### Use a Gyroflow lens profile
 

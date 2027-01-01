@@ -340,6 +340,15 @@ pub fn export(args: &Video) -> Result<Value> {
     if motion.is_some() {
         render_cmd.args(["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"]);
     }
+    let graph = filters.join(",");
+    if graph.contains("perspective=") {
+        // Keep per-frame motion data off the process list and avoid OS
+        // command line limits, particularly on Windows.
+        fs::File::create_new(stage.path().join("filters.txt"))?.write_all(graph.as_bytes())?;
+        render_cmd.args(["-filter_script:v", "filters.txt"]);
+    } else {
+        render_cmd.args(["-vf", &graph]);
+    }
     run(
         render_cmd
             .args([
@@ -349,8 +358,6 @@ pub fn export(args: &Video) -> Result<Value> {
                 "-1",
                 "-map_chapters",
                 "-1",
-                "-vf",
-                &filters.join(","),
                 "-c:v",
                 "libx264",
                 "-crf",

@@ -359,15 +359,17 @@ The Linux engine matched the 125 ms offset on both charts. A separate trial used
 
 #### Three-axis correction
 
-Run `cargo test --locked -p kehpt --test video -- three_axes:: --ignored --nocapture` with FFmpeg 6.1 or later, including v360, sendcmd, libx264 and AAC. The test projects rays onto a stationary chart using an independent rotation formula. The GCSV axis order is `Yzx` and the log starts 125 ms early. The 320 × 240 source has a 90° horizontal field of view. Check that picture timing, sound and source checksums survive, the output has no black edges and invalid or excessive crops publish nothing.
+Run `cargo test --locked -p kehpt --test video -- three_axes:: --ignored --nocapture` with FFmpeg 6.1 or later, including perspective, v360, sendcmd, libx264 and AAC. The test projects rays onto a stationary chart using an independent rotation formula. The GCSV axis order is `Yzx` and the log starts 125 ms early. The 320 × 240 source has a 90° horizontal field of view. Check that picture timing, sound and source checksums survive, the output has no black edges and invalid or excessive crops publish nothing.
 
 On Linux with FFmpeg 7.1.5, the mean absolute difference between successive 240 × 160 greyscale centre crops was as follows. The percentages give the total fraction removed from each dimension.
 
-| Chart | Frames | Before | After | Crop |
-| --- | ---: | ---: | ---: | ---: |
-| Pitch | 48 | 18.200 | 0.429 | 9.74% |
-| Yaw, variable rate | 38 | 20.006 | 0.526 | 8.92% |
-| Combined rotation, variable rate | 38 | 16.524 | 0.389 | 10.70% |
+| Chart | Frames | Before | With v360 | With perspective | Crop |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pitch | 48 | 18.200 | 0.429 | 0.437 | 9.74% |
+| Yaw, variable rate | 38 | 20.006 | 0.526 | 0.533 | 8.92% |
+| Combined rotation, variable rate | 38 | 16.524 | 0.389 | 0.416 | 10.70% |
+
+The renderer changes after 512 frames, or earlier for images under 65,536 pixels. The lower limit is one frame per 128 pixels. This limits FFmpeg’s cost of parsing all eight coordinate expressions on every frame. The colour-bar test at 192 × 128 reaches that limit at 192 frames. Check that a 193-frame export switches from `perspective` to `v360`, keeps the same crop and differs by less than three levels on average over the shared YUV420 samples. On Linux the average difference was 1.18 levels. Both exports should contain only the movie and manifest.
 
 A separate 96-frame test used a 480 × 300 calibration chart at 24 fps. Apply yaw, pitch and roll in that order with sine amplitudes of 0.032, 0.025 and 0.037 radians, frequencies of 2, 4 and 3 Hz, and phases of 0, 0.3 and −0.4 radians. Use the body rates of that combined rotation in an XYZ log at 200 Hz, starting 300 ms early. With a 90° horizontal view, Kehpt kept 81.09° after a 14.45% crop per dimension. Two coloured markers still showed some residual tilt. The standard deviation of their angle fell from 1.50° to 0.32° across the 96 frames.
 
@@ -375,11 +377,24 @@ Repeat on a rigidly mounted camera with measured horizontal view and a static ba
 
 #### Calibrated fisheye export
 
-For [lens profile import](../NATIVE.md#use-a-gyroflow-lens-profile), run `cargo test --locked -p kehpt --bin kehpt -- video::gyro::profile` and `cargo test --locked -p kehpt --test video -- lens:: --ignored --nocapture`. Use FFmpeg with PGM decoding, movie, scale, remap, sendcmd, v360, libx264 and AAC. Check that wrong dimensions, malformed coefficients, digital lens settings, a changed profile or a request combining a profile with an explicit field of view cannot publish an export.
+For [lens profile import](../NATIVE.md#use-a-gyroflow-lens-profile), run `cargo test --locked -p kehpt --bin kehpt -- video::gyro::profile` and `cargo test --locked -p kehpt --test video -- lens:: --ignored --nocapture`. Use FFmpeg with PGM decoding, movie, scale, remap, perspective, libx264 and AAC. Check that wrong dimensions, malformed coefficients, digital lens settings, a changed profile or a request combining a profile with an explicit field of view cannot publish an export.
 
-The Linux test generates a fisheye recording of a stationary chart with the optical centre offset from the image centre. The test camera solves the distortion equation numerically. The renderer projects in the opposite direction using the four coefficients from a local profile. Compare every output luma sample against an ideal rectilinear chart at the reported final angle. With FFmpeg 7.1.5 the average absolute error was 2.60 levels across 19 variable-rate frames at 192 × 128. The horizontal view after stabilisation was 77.90°. Check both chroma planes, edge fill, audio, a full one-second picture duration and unchanged clip, sensor log and profile bytes.
+The Linux test generates a fisheye recording of a stationary chart with the optical centre offset from the image centre. The test camera solves the distortion equation numerically. The renderer projects in the opposite direction using the four coefficients from a local profile. Compare every output luma sample against an ideal rectilinear chart at the reported final angle. With FFmpeg 7.1.5 the average absolute error across 19 variable-rate frames at 192 × 128 was 0.98 levels with perspective and 2.60 with v360. The horizontal view after stabilisation was 77.90°. Check both chroma planes, edge fill, audio, a full one-second picture duration and unchanged clip, sensor log and profile bytes.
 
 A separate compatibility check used the public [Hawkeye SplitV5 profile](https://github.com/gyroflow/lens_profiles/blob/f93bef657d34fa5700a9fc68f5db00bbc370d0b2/Hawkeye/Hawkeye_SplitV5_2K.json) with three uniform 2560 × 1440 frames at 60 fps and a generated yaw log. The rectified view was 95.29° and the final view was 92.81°. All 11,059,200 luma samples measured 205, including the corners. This checks profile parsing and edge coverage. No camera recording or calibration data ships with Kehpt. Repeat on real footage with straight lines across the field, checking the exact recording mode, edge curvature, colour fringes and export time.
+
+#### Compare three-axis render times
+
+Time the complete CLI export, including verification, with the same input files and separate empty destinations. First use stock FFmpeg. Then use a local test wrapper that reports the perspective filter as unavailable during the two-frame probe and forwards all other calls to the same binary. Check that `gyro.renderer` changes and the rest of the gyro manifest stays identical.
+
+One paired run on a two-vCPU Linux worker with a debug build and FFmpeg 7.1.5 gave these wall times. Treat them as a diagnostic. Retest a release build on the target machine before estimating throughput.
+
+| Synthetic input | v360 | Perspective |
+| --- | ---: | ---: |
+| 96 frames at 480 × 300, fisheye chart with simultaneous pitch, yaw and roll | 16.90 s | 6.67 s |
+| 3 frames at 2560 × 1440, uniform field with the Hawkeye profile | 8.65 s | 5.16 s |
+
+On the 96-frame chart, mean absolute change between successive centre crops fell from 30.84 levels to 8.34 with perspective and 8.35 with v360. Some residual tilt remained. The three-frame test checks setup cost and coverage only.
 
 #### Linear clock drift
 

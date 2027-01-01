@@ -67,7 +67,7 @@ impl GyroTiming {
                         "Enter 15° to 120°. Leave pitch and yaw off if unknown.",
                     );
                 }
-                note(ui, "For rectilinear video at fixed zoom. Use the field of view after any in-camera crop. Requires FFmpeg with v360.");
+                note(ui, "For rectilinear video at fixed zoom. Use the field of view after any in-camera crop. Try a short clip first.");
             }
         }
         crate::theme::check(ui, &mut self.auto_sync, "Match timing from clip movement");

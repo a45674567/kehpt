@@ -2,6 +2,8 @@
 //! camera frame, using one constant focal length for the entire review copy.
 use super::*;
 
+mod perspective;
+
 pub(in crate::video) fn field_of_view(s: &str) -> std::result::Result<f64, String> {
     s.parse::<f64>()
         .ok()
@@ -192,12 +194,11 @@ pub(super) fn filter(
     fov: f64,
 ) -> Result<(String, Value)> {
     let lens = Lens::new(w, h, fov);
-    let mut file = BufWriter::new(File::create_new(stage.join("axes.cmd"))?);
+    let mut matrices = Vec::with_capacity(times.len());
     let mut fit = 1.;
     let mut peak = 0.0_f64;
     let mut peaks = [0.0_f64; 3];
-    let mut previous = [0.0_f64; 3];
-    for (i, &t) in times.iter().enumerate() {
+    for &t in times {
         let delta = track.smooth_pose(clock.at(t))?;
         peak = peak.max(norm(delta));
         ensure!(
@@ -206,17 +207,55 @@ pub(super) fn filter(
         );
         let m = Rotation::from_vector(delta).matrix();
         fit = lens.fit(&m, fit)?;
-        // v360 uses Y-X-Z composition with rorder=ypr. reset_rot=1 makes
-        // commands absolute, so holding an axis never integrates it again.
-        let degrees = [
-            m[0][2].atan2(m[2][2]),
-            (-m[1][2]).asin(),
-            m[1][0].atan2(m[1][1]),
-        ]
-        .map(f64::to_degrees);
+        matrices.push(m);
+        for (peak, degrees) in peaks.iter_mut().zip(euler(m)) {
+            *peak = peak.max(degrees.abs());
+        }
+    }
+    ensure!(
+        peak >= 0.0001,
+        "No measurable gyro jitter. Check the sensor axes or choose Off."
+    );
+    let angle = |t: f64| 2. * t.atan().to_degrees();
+    let vfov = angle(lens.half_height);
+    let out_h = angle(lens.half_width * fit);
+    let out_v = angle(lens.half_height * fit);
+    let (renderer, filter) = if perspective::available(times.len(), w * h, stage)? {
+        (
+            "perspective",
+            perspective::filter(&matrices, w, h, lens.half_width, fit),
+        )
+    } else {
+        write_commands(stage, times, &matrices)?;
+        ("v360", format!("sendcmd=f=axes.cmd,v360=input=rectilinear:output=rectilinear:w={w}:h={h}:ih_fov={fov:.9}:iv_fov={vfov:.9}:h_fov={out_h:.9}:v_fov={out_v:.9}:rorder=ypr:reset_rot=1:interp=line,setsar=1"))
+    };
+    Ok((
+        filter,
+        json!({"renderer":renderer,"axis":"three-axis","projection":"rectilinear","horizontal_fov":fov,
+        "output_horizontal_fov":out_h,"peak_degrees":peak.to_degrees(),
+        "peak_yaw_degrees":peaks[0],"peak_pitch_degrees":peaks[1],"peak_roll_degrees":peaks[2],
+        "crop_fraction":1.-fit,"crop_width":(w*fit).floor() as u32,"crop_height":(h*fit).floor() as u32}),
+    ))
+}
+
+fn euler(m: [Vector; 3]) -> Vector {
+    // v360 uses Y-X-Z composition with rorder=ypr. reset_rot=1 makes
+    // commands absolute, so holding an axis never integrates it again.
+    [
+        m[0][2].atan2(m[2][2]),
+        (-m[1][2]).asin(),
+        m[1][0].atan2(m[1][1]),
+    ]
+    .map(f64::to_degrees)
+}
+
+fn write_commands(stage: &Path, times: &[f64], matrices: &[[Vector; 3]]) -> Result<()> {
+    let mut file = BufWriter::new(File::create_new(stage.join("axes.cmd"))?);
+    let mut previous = [0.0_f64; 3];
+    for (i, &m) in matrices.iter().enumerate() {
+        let degrees = euler(m);
         let mut first = true;
         for (j, axis) in ["yaw", "pitch", "roll"].iter().enumerate() {
-            peaks[j] = peaks[j].max(degrees[j].abs());
             if (degrees[j] - previous[j]).abs() < 1e-7 {
                 continue;
             }
@@ -234,22 +273,7 @@ pub(super) fn filter(
         }
     }
     file.flush()?;
-    ensure!(
-        peak >= 0.0001,
-        "No measurable gyro jitter. Check the sensor axes or choose Off."
-    );
-    let angle = |t: f64| 2. * t.atan().to_degrees();
-    let vfov = angle(lens.half_height);
-    let out_h = angle(lens.half_width * fit);
-    let out_v = angle(lens.half_height * fit);
-    let filter=format!("sendcmd=f=axes.cmd,v360=input=rectilinear:output=rectilinear:w={w}:h={h}:ih_fov={fov:.9}:iv_fov={vfov:.9}:h_fov={out_h:.9}:v_fov={out_v:.9}:rorder=ypr:reset_rot=1:interp=line,setsar=1");
-    Ok((
-        filter,
-        json!({"axis":"three-axis","projection":"rectilinear","horizontal_fov":fov,
-        "output_horizontal_fov":out_h,"peak_degrees":peak.to_degrees(),
-        "peak_yaw_degrees":peaks[0],"peak_pitch_degrees":peaks[1],"peak_roll_degrees":peaks[2],
-        "crop_fraction":1.-fit,"crop_width":(w*fit).floor() as u32,"crop_height":(h*fit).floor() as u32}),
-    ))
+    Ok(())
 }
 
 #[cfg(test)]

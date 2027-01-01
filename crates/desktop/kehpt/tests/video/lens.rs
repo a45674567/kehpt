@@ -84,7 +84,7 @@ fn input(dir: &Path) {
 }
 
 #[test]
-#[ignore = "requires FFmpeg 6.1+ with geq, v360, sendcmd, libx264, AAC and FFprobe"]
+#[ignore = "requires FFmpeg 6.1+ with PGM, movie, remap, perspective, libx264, AAC and FFprobe"]
 fn calibrated_variable_rate_export_matches_rectilinear_chart() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -131,6 +131,7 @@ fn calibrated_variable_rate_export_matches_rectilinear_chart() {
         format!("{:x}", Sha256::digest(profile.as_bytes()))
     );
     assert_eq!(lens["model"], "opencv_fisheye");
+    assert_eq!(manifest["gyro"]["renderer"], "perspective");
     assert!(!manifest.to_string().contains("private photographer"));
     assert!(!manifest.to_string().contains(PROFILE));
     assert_eq!(manifest["video"]["audio"], true);
