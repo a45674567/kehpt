@@ -130,41 +130,58 @@ impl Workspace {
         }
         ui.add_space(8.);
         folder(ui, "New location", &mut self.new_location);
-        let path = self.new_location.clone();
-        let drive = self.recover_drive.then(|| self.drive.clone());
-        if self
-            .move_review
-            .as_ref()
-            .is_some_and(|r| !r.matches(drive.as_deref(), &path))
-        {
-            self.move_review = None;
-        }
-        let token = self.move_review.as_ref().map(|review| review.token.clone());
-        let mut args = if let Some(name) = &drive {
-            vec!["library", "relink", name.as_str(), &path]
-        } else {
-            vec!["relink", &path]
-        };
-        if let Some(review) = &self.move_review {
-            review.show(ui);
-        } else {
-            note(
-                ui,
-                "Check the files at the new location before reconnecting.",
+        let drive = self.recover_drive.then_some(self.drive.as_str());
+        if let Some(request) = review_move(ui, &mut self.move_review, drive, &self.new_location) {
+            self.launch(
+                &request.iter().map(String::as_str).collect::<Vec<_>>(),
+                false,
             );
         }
-        let valid = !path.trim().is_empty() && drive.as_ref().is_none_or(|d| !d.trim().is_empty());
-        ui.horizontal_wrapped(|ui| {
-            if action(ui, "Check New Location", valid, self.move_review.is_none()) {
-                args.push("--dry-run");
-                self.launch(&args, false);
-            } else if let Some(token) = token.as_deref().filter(|_| primary(ui, "Reconnect", valid))
-            {
-                args.extend(["--expect", token]);
-                self.launch(&args, false);
-            }
-        });
     }
+}
+
+// Keep panel layout and the reviewed command independent of the native
+// workspace, which installs the macOS menu on the application thread.
+fn review_move(
+    ui: &mut Ui,
+    review: &mut Option<Review>,
+    drive: Option<&str>,
+    path: &str,
+) -> Option<Vec<String>> {
+    if review.as_ref().is_some_and(|r| !r.matches(drive, path)) {
+        *review = None;
+    }
+    if let Some(review) = review.as_ref() {
+        review.show(ui);
+    } else {
+        note(
+            ui,
+            "Check the files at the new location before reconnecting.",
+        );
+    }
+    let valid = !path.trim().is_empty() && drive.is_none_or(|d| !d.trim().is_empty());
+    ui.horizontal_wrapped(|ui| {
+        let token = if action(ui, "Check New Location", valid, review.is_none()) {
+            None
+        } else {
+            let checked = review.as_ref()?;
+            if !primary(ui, "Reconnect", valid) {
+                return None;
+            }
+            Some(checked.token.as_str())
+        };
+        let mut args = match drive {
+            Some(name) => vec!["library", "relink", name, path],
+            None => vec!["relink", path],
+        };
+        if let Some(token) = token {
+            args.extend(["--expect", token]);
+        } else {
+            args.push("--dry-run");
+        }
+        Some(args.into_iter().map(String::from).collect())
+    })
+    .inner
 }
 
 #[cfg(test)]
@@ -209,17 +226,14 @@ mod tests {
         result["directory"] = json!(format!("/new/{}", "a".repeat(150)));
         for (width, dark) in [(355., true), (720., false)] {
             let ctx = egui::Context::default();
-            let mut app = Workspace::new(&ctx, true);
+            theme::install(&ctx);
             ctx.set_visuals(if dark {
                 egui::Visuals::dark()
             } else {
                 egui::Visuals::light()
             });
-            app.recover_drive = true;
-            app.drive = "Archive".into();
-            app.new_location = "/new".into();
-            app.move_review = Review::from_check(&args, &result).unwrap();
-            let frame = |app: &mut Workspace| {
+            let mut review = Review::from_check(&args, &result).unwrap();
+            let frame = |review: &mut Option<Review>, drive: &str| {
                 let input = egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 1000.))),
                     ..Default::default()
@@ -227,16 +241,23 @@ mod tests {
                 let _ = ctx.run(input, |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         let right = ui.max_rect().right();
-                        app.reconnect(ui);
+                        field(
+                            ui,
+                            "Catalogue name",
+                            &mut drive.to_owned(),
+                            "e.g. Studio archive",
+                            false,
+                        );
+                        folder(ui, "New location", &mut String::from("/new"));
+                        assert!(review_move(ui, review, Some(drive), "/new").is_none());
                         assert!(ui.min_rect().right() <= right + 1.);
                     });
                 });
             };
-            frame(&mut app);
-            assert_eq!(app.move_review.as_ref().unwrap().offline, 12);
-            app.drive = "Other drive".into();
-            frame(&mut app);
-            assert!(app.move_review.is_none());
+            frame(&mut review, "Archive");
+            assert_eq!(review.as_ref().unwrap().offline, 12);
+            frame(&mut review, "Other drive");
+            assert!(review.is_none());
         }
     }
 }
