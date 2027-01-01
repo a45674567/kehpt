@@ -5,6 +5,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(clap::Args)]
 pub(super) struct Options {
     folder: PathBuf,
+    /// Limit recovery to one project-relative photo. Still check for duplicates.
+    #[arg(long, value_name = "RELATIVE_PATH")]
+    photo: Option<String>,
     /// Restore one reviewed backup.
     #[arg(long, requires = "expect")]
     write: bool,
@@ -88,12 +91,16 @@ fn verify(dir: &Path, doc: &Value) -> Result<()> {
 
 // A backup's identity comes from its content-addressed name, not from any
 // path encoded inside a file. Reconnect archives carry the hash in move.json.
-fn backups(recovery: &Path) -> Result<Vec<(PathBuf, String)>> {
+fn backups(
+    recovery: &Path,
+    check_stop: &impl Fn() -> Result<()>,
+) -> Result<Vec<(PathBuf, String)>> {
     let mut files = vec![];
     if !recovery.try_exists()? {
         return Ok(files);
     }
     for entry in fs::read_dir(recovery)? {
+        check_stop()?;
         let entry = entry?;
         let path = entry.path();
         let kind = entry.file_type()?;
@@ -116,6 +123,7 @@ fn backups(recovery: &Path) -> Result<Vec<(PathBuf, String)>> {
                 continue;
             }
             for child in fs::read_dir(path)? {
+                check_stop()?;
                 let child = child?;
                 if child.file_type()?.is_file() && reconnect::owner(&child.path()).is_some() {
                     files.push((child.path(), text(&record["revision"]).to_owned()));
@@ -127,43 +135,138 @@ fn backups(recovery: &Path) -> Result<Vec<(PathBuf, String)>> {
     Ok(files)
 }
 
-fn scan(dir: &Path, recovery: &Path) -> Result<(Vec<Choice>, Vec<Value>, usize)> {
-    let files = walk(dir)?;
-    let old = legacy(dir)?;
-    let stop = transfer::stop_token();
-    let photos: Vec<_> = files.iter().filter(|p| photo::photo(p)).collect();
-    let mut seen = HashSet::new();
-    let mut ambiguous = HashSet::new();
-    let mut targets = HashMap::new();
-    let mut skipped = Vec::new();
-    let mut bytes = 0;
-    for (i, p) in photos.iter().enumerate() {
-        if stop() {
-            return Err(transfer::stopped("Stopped before restoring edits."));
+struct Report {
+    choices: Vec<Choice>,
+    skipped: Vec<Value>,
+    invalid: usize,
+    stats: Value,
+}
+
+struct Candidate {
+    name: String,
+    before: (u64, i64),
+}
+
+fn candidates<'a>(
+    dir: &Path,
+    photos: &[&'a PathBuf],
+    photo: Option<&str>,
+    skipped: &mut Vec<Value>,
+    check_stop: &impl Fn() -> Result<()>,
+) -> Result<HashMap<&'a PathBuf, Candidate>> {
+    // Resolve the selection against the live walk, never as a free-form file path.
+    let selected = photo
+        .map(|name| {
+            photos
+                .iter()
+                .copied()
+                .find(|p| {
+                    p.strip_prefix(dir)
+                        .ok()
+                        .and_then(|rel| relative(rel).ok())
+                        .as_deref()
+                        == Some(name)
+                })
+                .context("Selected photo not found in this project")
+        })
+        .transpose()?;
+    let old = legacy_records(dir, selected.map(PathBuf::as_path))?;
+    let mut candidates = HashMap::new();
+    let mut edits = Scan::new("Checking edit files", selected.map_or(photos.len(), |_| 1));
+    let mut checked = 0;
+    for &p in photos {
+        if selected.is_some_and(|one| p != one) {
+            continue;
         }
+        check_stop()?;
+        checked += 1;
+        edits.update(checked, 0);
         let name = relative(p.strip_prefix(dir)?)?;
-        let before = stamp(p)?;
-        let source = digest(p)?;
-        ensure!(stamp(p)? == before, "Original changed during scan");
-        bytes += before.0;
-        transfer::progress("Checking original files", i + 1, photos.len(), bytes);
-        if !seen.insert(source.clone()) {
-            ambiguous.insert(source.clone());
-        }
         let side = sidecar(p)?;
         if side.is_symlink() || old.contains_key(&name) {
             skipped.push(json!({"path":name,"reason":"Linked file or classic project record"}));
             continue;
         }
         if side.try_exists()? && document(&side).is_ok() {
+            if selected.is_some() {
+                skipped.push(json!({"path":name,"reason":"The existing edit file is readable"}));
+            }
             continue;
         }
-        match damage(&side, &source) {
+        let before = stamp(p)?;
+        candidates.insert(p, Candidate { name, before });
+    }
+    Ok(candidates)
+}
+
+fn scan(dir: &Path, recovery: &Path, photo: Option<&str>) -> Result<Report> {
+    let stop = transfer::stop_token();
+    let check_stop = || {
+        if stop() {
+            return Err(transfer::stopped("Stopped before restoring edits."));
+        }
+        Ok(())
+    };
+    check_stop()?;
+    let mut files = Vec::new();
+    for file in walk_files(walkdir::WalkDir::new(dir)) {
+        check_stop()?;
+        files.push(file?);
+    }
+    files.sort();
+    let photos: Vec<_> = files.iter().filter(|p| photo::photo(p)).collect();
+    let mut skipped = Vec::new();
+    let mut candidates = candidates(dir, &photos, photo, &mut skipped, &check_stop)?;
+    let stored = if candidates.is_empty() {
+        vec![]
+    } else {
+        backups(recovery, &check_stop)?
+    };
+    let mut seen = HashSet::new();
+    let mut ambiguous = HashSet::new();
+    let mut targets = HashMap::new();
+    let mut bytes = 0;
+    let mut originals = Vec::new();
+    if !stored.is_empty() {
+        let sizes: HashSet<_> = candidates.values().map(|c| c.before.0).collect();
+        // Equal content requires equal length. Include every file of a candidate
+        // size, even photos with healthy edits or a different extension.
+        for &p in &photos {
+            check_stop()?;
+            let before = stamp(p)?;
+            if let Some(candidate) = candidates.get(p) {
+                ensure!(candidate.before == before, "Original changed during scan");
+            }
+            if sizes.contains(&before.0) {
+                originals.push((p, before));
+            }
+        }
+    } else {
+        for (p, Candidate { name, .. }) in &candidates {
+            if sidecar(p)?.try_exists()? {
+                skipped.push(json!({"path":name,"reason":"Unreadable edit file with no backup"}));
+            }
+        }
+    }
+    let mut checking = Scan::new("Checking original files", originals.len());
+    for (i, (p, before)) in originals.iter().copied().enumerate() {
+        check_stop()?;
+        let source = digest(p)?;
+        ensure!(stamp(p)? == before, "Original changed during scan");
+        bytes += before.0;
+        checking.update(i + 1, bytes);
+        if !seen.insert(source.clone()) {
+            ambiguous.insert(source.clone());
+        }
+        let Some(Candidate { name, .. }) = candidates.remove(p) else {
+            continue;
+        };
+        match damage(&sidecar(p)?, &source) {
             Ok(damaged) => {
                 targets.insert(
                     source,
                     Target {
-                        photo: p.to_path_buf(),
+                        photo: p.clone(),
                         path: name,
                         damaged,
                     },
@@ -175,6 +278,7 @@ fn scan(dir: &Path, recovery: &Path) -> Result<(Vec<Choice>, Vec<Value>, usize)>
         }
     }
     for p in &files {
+        check_stop()?;
         if reconnect::owner(p).is_some_and(|original| !original.exists()) {
             if let Ok(doc) = document(p) {
                 ambiguous.insert(text(&doc["source"]).to_owned());
@@ -186,16 +290,12 @@ fn scan(dir: &Path, recovery: &Path) -> Result<(Vec<Choice>, Vec<Value>, usize)>
     let mut found = HashSet::new();
     let mut unique = HashSet::new();
     let mut preview_bytes = 0;
-    let stored = if targets.is_empty() {
-        vec![]
-    } else {
-        backups(recovery)?
-    };
+    let mut backup_bytes = 0;
+    let mut verifying = Scan::new("Verifying edit backups", stored.len());
     for (i, (file, revision)) in stored.iter().enumerate() {
-        if stop() {
-            return Err(transfer::stopped("Stopped before restoring edits."));
-        }
-        transfer::progress("Verifying edit backups", i + 1, stored.len(), 0);
+        check_stop()?;
+        verifying.update(i, backup_bytes);
+        backup_bytes += file.metadata().map_or(0, |m| m.len());
         if unique.contains(revision) {
             continue;
         }
@@ -250,6 +350,8 @@ fn scan(dir: &Path, recovery: &Path) -> Result<(Vec<Choice>, Vec<Value>, usize)>
             summary,
         });
     }
+    verifying.update(stored.len(), backup_bytes);
+    check_stop()?;
     for (source, target) in targets {
         if ambiguous.contains(&source) {
             skipped.push(json!({"path":target.path,"reason":"Duplicate original or disconnected edits. Check Reconnect Edits first."}));
@@ -265,7 +367,16 @@ fn scan(dir: &Path, recovery: &Path) -> Result<(Vec<Choice>, Vec<Value>, usize)>
             .then_with(|| b.summary["time"].as_i64().cmp(&a.summary["time"].as_i64()))
     });
     skipped.sort_by(|a, b| text(&a["path"]).cmp(text(&b["path"])));
-    Ok((choices, skipped, invalid))
+    let stats = json!({
+        "photos": photos.len(), "hashed": originals.len(), "originalBytes": bytes,
+        "backupFiles": stored.len(), "backupBytes": backup_bytes
+    });
+    Ok(Report {
+        choices,
+        skipped,
+        invalid,
+        stats,
+    })
 }
 
 fn restore(dir: &Path, recovery: &Path, choice: &Choice) -> Result<Value> {
@@ -322,7 +433,12 @@ pub(super) fn run(opts: Options) -> Result<Value> {
         );
     }
     let recovery = within(&dir, &dir.join(".kehpt/recovery"))?;
-    let (choices, skipped, invalid) = scan(&dir, &recovery)?;
+    let Report {
+        choices,
+        skipped,
+        invalid,
+        stats,
+    } = scan(&dir, &recovery, opts.photo.as_deref())?;
     if let Some(expected) = opts.expect {
         let choice = choices
             .iter()
@@ -331,5 +447,7 @@ pub(super) fn run(opts: Options) -> Result<Value> {
         return restore(&dir, &recovery, choice);
     }
     let available: Vec<_> = choices.into_iter().map(|c| c.summary).collect();
-    Ok(json!({"written":false,"choices":available,"skipped":skipped,"invalid":invalid}))
+    Ok(
+        json!({"written":false,"choices":available,"skipped":skipped,"invalid":invalid,"photo":opts.photo,"scan":stats}),
+    )
 }

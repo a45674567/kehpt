@@ -52,6 +52,12 @@ To reproduce the large Lightroom migration check, run the following test. It bui
 cargo test --locked --release -p kehpt --test portable large_offline_lightroom_catalog -- --ignored --exact --nocapture
 ```
 
+To measure edit backup growth and recovery, run the following check. It saves 40 successive exposure adjustments on one small JPEG and prints backup bytes after 1, 10 and 40 saves. It then removes the edit file and creates 9,999 additional synthetic files. Exactly 100 share the JPEG’s size. The check reports wall times including CLI startup, verifies that 101 originals were read by content and compares the recovered file byte for byte. The extra files exercise directory traversal and duplicate checks without decoding RAW images. Record storage type and build profile when comparing results.
+
+```sh
+cargo test --locked --release -p kehpt --test portable large_selected_edit_recovery -- --ignored --exact --nocapture
+```
+
 Before a broad change, run the workspace checks used by [CI](.github/workflows/tests.yml).
 
 ```sh

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Restore edits for one selected photo](docs/LIGHTROOM.md#restore-missing-or-damaged-edits) without reading every differently sized original. Recovery checks for duplicates and warns when copied backups share a timestamp.
 - Add multiple custom preset folders when copying a Lightroom catalog. When you [resume from Library](docs/LIGHTROOM.md#resume-a-lightroom-copy) or refresh, choose which saved folders to include again.
 - [Reopen Lightroom projects with large offline lists](docs/LIGHTROOM.md#changes-after-the-move) and check for reconnected originals directly from Library. Catalog, original and edit checks show progress. Opening and resuming projects now use buffered edit file reads.
 - [Resume an interrupted Lightroom copy](docs/LIGHTROOM.md#resume-a-lightroom-copy) from Library. Kehpt checks file contents, shows progress and flags changes to originals, companions and presets before continuing. Older incomplete copies require a reviewed refresh.

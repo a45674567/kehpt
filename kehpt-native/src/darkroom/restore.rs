@@ -1,4 +1,4 @@
-//! Review one verified local edit backup at a time, independent of the current selection.
+//! Review one verified backup at a time, for one photo or the whole project.
 use super::*;
 
 #[derive(Default)]
@@ -18,16 +18,27 @@ impl Review {
     }
 }
 
+fn restore_args(root: &str, photo: Option<&str>, token: Option<String>) -> Vec<String> {
+    let mut args = vec!["restore".into(), root.to_owned()];
+    if let Some(path) = photo {
+        args.push(format!("--photo={path}"));
+    }
+    if let Some(token) = token {
+        args.extend(["--write".into(), "--expect".into(), token]);
+    }
+    args
+}
+
 impl Room {
     pub(super) fn scan_backups(&mut self, ctx: &Context) {
+        self.check_backups(ctx, None);
+    }
+
+    pub(super) fn check_backups(&mut self, ctx: &Context, photo: Option<String>) {
         if self.ready() {
-            self.restore = Some(Review::default());
-            self.start(
-                ctx,
-                Task::Restore,
-                vec!["restore".into(), self.root.clone()],
-                None,
-            );
+            let args = restore_args(&self.root, photo.as_deref(), None);
+            self.restore = Some(Review::new(json!({"photo":photo})));
+            self.start(ctx, Task::Restore, args, None);
         }
     }
 
@@ -42,6 +53,8 @@ impl Room {
         let failed = !self.fault.is_empty();
         let mut back = false;
         let mut scan = false;
+        let mut all = false;
+        let scope = review.report["photo"].as_str().map(str::to_owned);
         let mut token = None;
         let mut scroll = false;
         if ready && ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -79,6 +92,9 @@ impl Room {
                 ui.horizontal_wrapped(|ui| {
                     back |= theme::action(ui, "Back", ready, false);
                     ui.heading("Restore edits");
+                    if let Some(path) = &scope {
+                        ui.strong(base(path)).on_hover_text(path);
+                    }
                     if ready && !failed && !choices.is_empty() {
                         if choices.len() == 1 {
                             ui.label("1 backup");
@@ -91,6 +107,14 @@ impl Room {
                         }
                     }
                     scan = theme::action(ui, "Check again", ready && !review.confirm, false);
+                    if scope.is_some() {
+                        all = theme::action(
+                            ui,
+                            "Check whole project",
+                            ready && !review.confirm,
+                            false,
+                        );
+                    }
                 });
             });
         if ready && !failed {
@@ -102,7 +126,8 @@ impl Room {
                         if review.confirm {
                             let path = string(row, "path");
                             let date = string(row, "date");
-                            ui.strong(format!("Restore the backup from {date} for {path}?"));
+                            ui.strong(format!("Restore backup {} of {} for {path}?", review.selected + 1, choices.len()));
+                            ui.label(format!("{date}  ·  {}  ·  {}", conflict::decision_summary(row), details(row)));
                             if row["damaged"].is_string() {
                                 ui.label("Kehpt will preserve the damaged file in the recovery folder before replacing it.");
                             } else {
@@ -113,7 +138,7 @@ impl Room {
                                     review.confirm = false;
                                 }
                                 if theme::action(ui, "Restore edits", true, true) {
-                                    token = Some(string(row, "plan").to_owned());
+                                    token = Some((string(row, "path").to_owned(), string(row, "plan").to_owned()));
                                 }
                             });
                         } else {
@@ -194,6 +219,9 @@ impl Room {
                     theme::card(ui).show(ui, |ui| {
                         ui.heading(string(row, "path"));
                         ui.label(string(row, "date"));
+                        if shared_time(choices, review.selected) {
+                            ui.label("Several backups show this time. Compare the previews and edit details before restoring.");
+                        }
                         ui.add_space(8.);
                         if row["settings"].is_object() {
                             review.pictures.comparison_preview(
@@ -215,8 +243,17 @@ impl Room {
                     });
                 } else {
                     ui.heading("No matching backups");
-                    ui.label("Kehpt only offers backups for missing or damaged edit files.");
-                    ui.label("Open the whole project folder with its original photos and recovery files.");
+                    if let Some(path) = &scope {
+                        ui.strong(path);
+                        if let Some(reason) = review.report["skipped"][0]["reason"].as_str() {
+                            ui.label(reason);
+                        } else {
+                            ui.label("No verified backup matches this photo. Check the whole project to look for other missing edits.");
+                        }
+                    } else {
+                        ui.label("Kehpt only offers backups for missing or damaged edit files.");
+                        ui.label("Open the whole project folder with its original photos and recovery files.");
+                    }
                     notices(ui, &review.report);
                 }
             });
@@ -226,24 +263,31 @@ impl Room {
             if failed {
                 self.open(ctx, self.root.clone());
             }
-        } else if scan {
+        } else if all {
             self.scan_backups(ctx);
-        } else if let Some(plan) = token {
-            self.restore = Some(Review::default());
-            self.start(
-                ctx,
-                Task::Restore,
-                vec![
-                    "restore".into(),
-                    self.root.clone(),
-                    "--write".into(),
-                    "--expect".into(),
-                    plan,
-                ],
-                None,
-            );
+        } else if scan {
+            self.check_backups(ctx, scope);
+        } else if let Some((path, plan)) = token {
+            // A project-wide review still restores just one photo. Only recheck
+            // its potential duplicates and its backup before applying the plan.
+            let args = restore_args(&self.root, Some(&path), Some(plan));
+            self.restore = Some(Review::new(json!({"photo":path})));
+            self.start(ctx, Task::Restore, args, None);
         }
     }
+}
+
+// The engine groups by photo, then orders backups by modification time.
+// Copying a project can give different edits the same displayed timestamp.
+fn shared_time(choices: &[Value], index: usize) -> bool {
+    let Some(row) = choices.get(index) else {
+        return false;
+    };
+    [index.checked_sub(1), Some(index + 1)]
+        .into_iter()
+        .flatten()
+        .filter_map(|i| choices.get(i))
+        .any(|other| other["path"] == row["path"] && other["date"] == row["date"])
 }
 
 fn details(row: &Value) -> String {
@@ -261,10 +305,21 @@ fn details(row: &Value) -> String {
 }
 
 fn notices(ui: &mut Ui, report: &Value) {
+    let stats = &report["scan"];
+    if val(stats, "backupFiles") > 0 {
+        ui.add_space(8.);
+        ui.weak(format!(
+            "Checked {} of {} originals by content",
+            val(stats,"hashed"), val(stats,"photos")
+        )).on_hover_text("Only files with the same size can be duplicates. Kehpt checks their contents before restoring.");
+    }
     let invalid = val(report, "invalid");
     if invalid > 0 {
         ui.add_space(8.);
         ui.label(format!("Unverified backups skipped  ·  {invalid}"));
+    }
+    if report["photo"].is_string() {
+        return;
     }
     if let Some(skipped) = report["skipped"].as_array().filter(|s| !s.is_empty()) {
         ui.collapsing(format!("Left unchanged  ·  {}", skipped.len()), |ui| {
@@ -279,6 +334,36 @@ fn notices(ui: &mut Ui, report: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copied_backups_warn_only_for_the_same_photo_and_display_time() {
+        let choices = [
+            json!({"path":"one.jpg","date":"Today"}),
+            json!({"path":"one.jpg","date":"Yesterday"}),
+            json!({"path":"one.jpg","date":"Yesterday"}),
+            json!({"path":"two.jpg","date":"Yesterday"}),
+        ];
+        assert!(!shared_time(&choices, 0));
+        assert!(shared_time(&choices, 1));
+        assert!(shared_time(&choices, 2));
+        assert!(!shared_time(&choices, 3));
+    }
+
+    #[test]
+    fn restore_scopes_the_write_to_the_reviewed_row_even_with_unusual_names() {
+        assert_eq!(restore_args("Trip", None, None), ["restore", "Trip"]);
+        assert_eq!(
+            restore_args("Trip", Some("-Day one/frame.jpg"), Some("review".into())),
+            [
+                "restore",
+                "Trip",
+                "--photo=-Day one/frame.jpg",
+                "--write",
+                "--expect",
+                "review"
+            ]
+        );
+    }
 
     #[test]
     fn backup_navigation_and_cancel_never_write_or_leak_shortcuts() {

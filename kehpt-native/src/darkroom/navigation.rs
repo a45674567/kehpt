@@ -205,12 +205,18 @@ impl Room {
                         self.scan_edits(&ctx);
                         ui.close_menu()
                     }
-                    if !self.root.is_empty()
-                        && !self.migration.open
-                        && ui.button("Restore Edits…").clicked()
-                    {
-                        self.scan_backups(&ctx);
-                        ui.close_menu()
+                    if !self.root.is_empty() && !self.migration.open {
+                        if !self.visible.is_empty() && self.photos.get(self.active).is_some()
+                            && ui.button("Restore Edits for Selected Photo…").clicked()
+                        {
+                            let path = string(&self.photos[self.active], "path").to_owned();
+                            self.check_backups(&ctx, Some(path));
+                            ui.close_menu()
+                        }
+                        if ui.button("Restore Edits in Project…").clicked() {
+                            self.scan_backups(&ctx);
+                            ui.close_menu()
+                        }
                     }
                     if self.info["classic_database"] == true
                         && !self.migration.open

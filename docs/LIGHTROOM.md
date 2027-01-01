@@ -56,9 +56,11 @@ On the command line, run `kehpt project reconnect "My Shoot"`. Review `matches` 
 
 If the photo still opens but your adjustments have disappeared, check for a backup **before making another edit**. If you renamed the photo without its edits, [reconnect it first](#reconnect-edits-after-a-rename).
 
-1. Open the whole project, then choose **☰ → Restore Edits…**. For an unreadable edit file you can also start from **Library → Project**. The scan reads the originals to match their contents. It can take time on a large drive.
-2. Choose a backup by date, rating and preview. The up and down arrows move through backups. The preview shows the first version. Restoring brings back every version in that backup, including saved adjustments, snapshots and history.
-3. Choose **Restore this backup…** and check the photo and date. **Esc** cancels confirmation. Choose **Restore edits** to recheck the files, restore that photo and reopen it in Library.
+1. Open the whole project. Select the photo and choose **☰ → Restore Edits for Selected Photo…**. If the photo is missing from Library, choose **☰ → Restore Edits in Project…** instead. For an unreadable edit file you can also start from **Library → Project**.
+2. Choose a backup by date, rating and preview. If several backups show the same time after a folder copy, compare the preview and adjustment details. The up and down arrows move through backups. The preview shows the first version. Restoring brings back every version in that backup, including saved adjustments, snapshots and history.
+3. Choose **Restore this backup…** and check the photo, backup number and edit details. **Esc** cancels confirmation. Choose **Restore edits** to recheck the files, restore that photo and reopen it in Library.
+
+A selected-photo check lists the whole project to catch duplicates and disconnected edits. It reads the contents of the selected original and other photos of exactly the same size when backups are available. This can still take time on drives with many same-size photos. Choose **Check whole project** to look for other missing edits.
 
 ![Restore Edits showing three saved adjustments for a single Apollo 11 photo](native-restore.png)
 
@@ -66,7 +68,7 @@ Kehpt preserves damaged bytes in `.kehpt/recovery/damaged-<digest>.bin`. The ori
 
 **Keep an independent backup of the whole folder.** New saves stage a verified recovery copy alongside earlier edits under `.kehpt/recovery`. Each distinct edit file takes space, including copies prepared just before an interrupted save. The date shows when the backup file was written. Older projects may only have earlier saves available. These copies cannot recover a lost original or a failed drive.
 
-For scripts, run `kehpt project restore "My Shoot"`. Review `choices` and `skipped`, then pass one choice's `plan` to `kehpt project restore "My Shoot" --write --expect TOKEN`. A stale choice requires a new scan. The result includes the relative path of any preserved damaged file.
+For scripts, run `kehpt project restore "My Shoot" --photo "Day 1/frame.jpg"` with the exact project-relative path shown by `project open`. Omit `--photo` for a project-wide check. Review `choices` and `skipped`. The `scan` object reports the photo count, how many originals were read by content, their combined size and the number and size of backup files examined. To restore one choice, repeat the command with `--write --expect TOKEN` using its `plan` value. A stale choice requires a new scan. The result includes the relative path of any preserved damaged file.
 
 ### Keep both versions after a save conflict
 

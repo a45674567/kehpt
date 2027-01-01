@@ -1915,6 +1915,138 @@ fn restore_latest_or_an_older_edit_without_overwriting_healthy_work() {
 }
 
 #[test]
+fn selected_restore_checks_equal_sizes_protects_orphans_and_skips_other_originals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let src = photos.join("Day 1/a.JPG");
+    let sc = photos.join("Day 1/a.JPG.kehpt.json");
+    let selection = ["restore", "photos", "--photo", "Day 1/a.JPG"];
+    let scan = || invoke(d, &selection, None, true);
+    assert_eq!(scan()["scan"]["hashed"], 0);
+    let row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    invoke(d, &["save", "photos"], Some(&row), true);
+    assert_eq!(scan()["scan"]["hashed"], 0);
+    let saved = fs::read(&sc).unwrap();
+    fs::remove_file(&sc).unwrap();
+    let mut other = fs::read(&src).unwrap();
+    let length = other.len() as u64;
+    other[2] ^= 1;
+    let equal = photos.join("equal.NEF");
+    fs::write(&equal, &other).unwrap();
+    fs::write(photos.join("unrelated.jpg"), b"unrelated").unwrap();
+    let review = scan();
+    assert_eq!(review["photo"], "Day 1/a.JPG");
+    assert_eq!(
+        review["scan"],
+        json!({"photos":3,"hashed":2,"originalBytes":length*2,
+        "backupFiles":1,"backupBytes":saved.len()})
+    );
+    assert_eq!(review["choices"].as_array().unwrap().len(), 1);
+    let all = invoke(d, &["restore", "photos"], None, true);
+    assert_eq!(all["choices"], review["choices"]);
+    let token = all["choices"][0]["plan"].as_str().unwrap();
+    let write = [&selection[..], &["--write", "--expect", token]].concat();
+    for invalid in [
+        "../Day 1/a.JPG",
+        "Day 1/../Day 1/a.JPG",
+        "absent.jpg",
+        src.to_str().unwrap(),
+    ] {
+        invoke(
+            d,
+            &[
+                "restore", "photos", "--photo", invalid, "--write", "--expect", token,
+            ],
+            None,
+            false,
+        );
+    }
+    fs::copy(&src, &equal).unwrap();
+    // A duplicate protected by a healthy edit still makes recovery ambiguous.
+    fs::write(photos.join("equal.NEF.kehpt.json"), &saved).unwrap();
+    assert_eq!(scan()["choices"], json!([]));
+    invoke(d, &write, None, false);
+    fs::remove_file(&equal).unwrap();
+    assert_eq!(scan()["choices"], json!([]));
+    invoke(d, &write, None, false);
+    assert!(!sc.exists());
+    fs::remove_file(photos.join("equal.NEF.kehpt.json")).unwrap();
+    invoke(d, &write, None, true);
+    assert_eq!(fs::read(sc).unwrap(), saved);
+    assert_eq!(scan()["scan"]["hashed"], 0);
+}
+
+#[test]
+#[ignore = "Creates 10,000 synthetic files and measures 40 edit backups"]
+fn large_selected_edit_recovery() {
+    use std::time::Instant;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let photos = d.join("photos");
+    let sc = photos.join("Day 1/a.JPG.kehpt.json");
+    let length = fs::metadata(photos.join("Day 1/a.JPG")).unwrap().len();
+    let recovery = photos.join(".kehpt/recovery");
+    let storage = || {
+        fs::read_dir(&recovery)
+            .unwrap()
+            .map(|e| e.unwrap().metadata().unwrap().len())
+            .sum::<u64>()
+    };
+    for i in 1..=40 {
+        let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+        row["settings"] = json!({"exposure":i as f64 / 10.0});
+        invoke(d, &["save", "photos"], Some(&row), true);
+        if matches!(i, 1 | 10 | 40) {
+            eprintln!("{i} saves | {} backup bytes", storage());
+        }
+    }
+    let last = fs::read(&sc).unwrap();
+    fs::remove_file(&sc).unwrap();
+    // Recovery compares contents without decoding. Exactly 100 other files
+    // share the selected JPEG's length, none contain that JPEG.
+    let equal = vec![0u8; length as usize];
+    for index in 1..10_000 {
+        let bytes: &[u8] = if index <= 100 { &equal } else { b"fixture" };
+        fs::write(photos.join(format!("frame-{index:05}.jpg")), bytes).unwrap();
+    }
+    let args = ["restore", "photos", "--photo", "Day 1/a.JPG"];
+    let start = Instant::now();
+    let review = invoke(d, &args, None, true);
+    let elapsed = start.elapsed();
+    assert_eq!(
+        review["scan"],
+        json!({"photos":10000,"hashed":101,"originalBytes":101*length,
+        "backupFiles":40,"backupBytes":storage()})
+    );
+    let choices = review["choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 40);
+    let latest = choices
+        .iter()
+        .find(|row| row["settings"]["exposure"] == 4.0)
+        .unwrap();
+    let start = Instant::now();
+    invoke(
+        d,
+        &[
+            &args[..],
+            &["--write", "--expect", latest["plan"].as_str().unwrap()],
+        ]
+        .concat(),
+        None,
+        true,
+    );
+    eprintln!(
+        "{} | review {elapsed:?} | restore {:?}",
+        review["scan"],
+        start.elapsed()
+    );
+    assert_eq!(fs::read(sc).unwrap(), last);
+}
+
+#[test]
 fn restore_refuses_ambiguous_changed_or_unverified_files() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
