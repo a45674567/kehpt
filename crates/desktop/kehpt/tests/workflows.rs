@@ -1933,3 +1933,57 @@ fn renamed_recovery_is_unique_verified_and_transactional() {
     );
     run(base, &["verify", "shoot"]);
 }
+
+#[test]
+fn exact_copy_scores_keep_distinct_previews_groups_and_overrides() {
+    let tmp = fixture(1);
+    let d = tmp.path();
+    let folder = d.join("shoot");
+    let first = folder.join("0001.jpg");
+    fs::rename(folder.join("frame-1.jpg"), &first).unwrap();
+    for name in ["0002.jpg", "0030.jpg", "0031.jpg"] {
+        fs::copy(&first, folder.join(name)).unwrap();
+    }
+    let args = ["cull", "shoot", "--protect-variations", "--no-export"];
+    let mut forced = args.to_vec();
+    forced.extend(["--force", "--score-workers", "1"]);
+    assert_eq!(run(d, &args)["shared_scores"], 3);
+    let db = Connection::open(folder.join(".kehpt.db")).unwrap();
+    let count = |sql: &str| db.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(count("SELECT COUNT(DISTINCT preview_path) FROM images"), 4);
+    assert_eq!(count("SELECT COUNT(DISTINCT group_id) FROM groups"), 2);
+    db.execute_batch("UPDATE selections SET selected=(image_id=1), star=CASE image_id WHEN 1 THEN 5 ELSE 0 END, human_override=1 WHERE image_id IN (1,2);").unwrap();
+    assert_eq!(run(d, &args)["shared_scores"], 0);
+    assert_eq!(run(d, &forced)["shared_scores"], 3);
+    assert_eq!(
+        run(d, &["cull", "shoot", "--stages", "select", "--no-export"])["shared_scores"],
+        0
+    );
+    assert_eq!(count("SELECT COUNT(*) FROM selections WHERE image_id=1 AND selected=1 AND star=5 AND human_override=1"),1);
+    assert_eq!(count("SELECT COUNT(*) FROM selections WHERE image_id=2 AND selected=0 AND star=0 AND human_override=1"),1);
+
+    let preview: String = db
+        .query_row("SELECT preview_path FROM images WHERE id=1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    image::RgbImage::from_pixel(96, 72, image::Rgb([245; 3]))
+        .save(&preview)
+        .unwrap();
+    assert_eq!(run(d, &forced)["shared_scores"], 2);
+    assert_eq!(
+        count("SELECT COUNT(DISTINCT mean_luminance) FROM scores"),
+        2
+    );
+    // A bad preview must still abort before committing any new results.
+    fs::write(&preview, b"truncated").unwrap();
+    assert!(!invoke(d, &forced).status.success());
+    assert_eq!(
+        count("SELECT COUNT(DISTINCT mean_luminance) FROM scores"),
+        2
+    );
+    assert_eq!(
+        count("SELECT COUNT(*) FROM selections WHERE human_override=1"),
+        2
+    );
+}

@@ -186,8 +186,12 @@ impl Room {
             }
         }
         if let Some(source) = next {
-            self.source = source;
-            self.filter()
+            if matches!(source, Source::Copies(_)) {
+                self.review_set(source);
+            } else {
+                self.source = source;
+                self.filter()
+            }
         }
         ui.add_space(18.);
         ui.separator();
@@ -457,6 +461,12 @@ impl Room {
         if mode != Module::Develop {
             ui.separator();
         }
+        if matches!(mode, Module::Cull | Module::Library) {
+            if let Some(source) = self.assisted.copy_panel(ui, i, &self.source) {
+                self.review_set(source);
+                return;
+            }
+        }
         if v["legacy"] == true && mode != Module::Deliver {
             ui.label("This photo has a classic project edit. Use Classic Review for local adjustments and delivery.");
             if ui.button("Open classic tools").clicked() {
@@ -470,11 +480,7 @@ impl Room {
             _ => {
                 if mode == Module::Cull {
                     if let Some(group) = self.assisted.explain(ui, i) {
-                        self.source = Source::Burst(group);
-                        self.query.clear();
-                        self.min_star = 0;
-                        self.view = View::Survey;
-                        self.filter();
+                        self.review_set(Source::Burst(group));
                         return;
                     }
                 }

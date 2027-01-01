@@ -3,7 +3,7 @@
 use image::{imageops, RgbImage};
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Signature {
     aspect: f64,
     cells: [[u8; 3]; 25],

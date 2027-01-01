@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review exact copies](docs/LIGHTROOM.md#review-exact-copies) across folders in Cull. Survey matching originals side by side and keep each file’s edits and ratings separate. The built-in scorer now shares measurements when the originals and decoded previews match.
+
 - [Grade shadows, midtones and highlights](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights) or tint the whole image in Develop. Lightroom grading and older split tones transfer to editable wheels, including on monochrome versions.
 - [Adjust Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity) in Develop. Carry both settings over from Lightroom and sync them together under **Presence**.
 - Piping a large CLI report into a tool that stops reading early now exits cleanly. Kehpt streams JSON reports and still reports errors when the destination cannot accept the data.

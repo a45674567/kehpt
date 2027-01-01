@@ -710,7 +710,11 @@ impl Room {
             if show_caption {
                 let caption = format!(
                     "{}     ·     {}",
-                    base(string(v, "path")),
+                    if matches!(self.source, Source::Copies(_)) {
+                        string(v, "path")
+                    } else {
+                        base(string(v, "path"))
+                    },
                     if before {
                         "Before"
                     } else if paired && n == 0 && self.reference == Some(i) {
@@ -719,7 +723,7 @@ impl Room {
                         string(v, "name")
                     }
                 );
-                ui.painter().text(
+                ui.painter().with_clip_rect(rect).text(
                     rect.center_bottom(),
                     egui::Align2::CENTER_BOTTOM,
                     caption,

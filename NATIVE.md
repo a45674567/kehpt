@@ -207,7 +207,13 @@ In Cull, enable **Keep exposure brackets together** or run `kehpt cull SHOOT --p
 
 In Review, choose **Brackets**, open a frame and press **S** to compare the set from dark to light. EV labels measure stops relative to the middle exposure. Automatic bracket picks also appear under **Uncertain** for inspection. Running just `--stages select` uses the saved sets. Run a full cull with the option off to clear the grouping.
 
-Kehpt looks for 3, 5, 7 or 9 consecutive, visually similar photos with evenly spaced shutter speeds, matching camera model, ISO and aperture, and original capture times within the burst window (at most four seconds). Lens and focal length must match when present. Ordinary exposure changes can look like a bracket. Missing metadata, interleaved cameras, longer sequences or changes in ISO or aperture can prevent detection. You still need an HDR editor to merge the frames.
+Kehpt looks for 3, 5, 7 or 9 consecutive, visually similar photos with evenly spaced shutter speeds, matching camera model, ISO and aperture, and original capture times within the burst window (at most four seconds). Lens and focal length must match when present. Ordinary exposure changes can look like a bracket. Missing metadata, interleaved cameras, longer sequences or changes in ISO or aperture can prevent detection. Use [Studio](docs/studio.md) to merge a verified bracket into a new TIFF.
+
+### Review repeated originals
+
+Run `kehpt project suggest PROJECT` to [find exact copies](docs/LIGHTROOM.md#review-exact-copies). Matching rows in `analysis` carry the same numeric `copy_set` within that report. Only files with identical original bytes share an ID. Unique files omit the field. These IDs can change between runs.
+
+In `cull --json` and `project suggest`, `shared_scores` counts fresh measurements shared within this run. The built-in scorer checks both the original digest and the dimensions and RGB pixels of each decoded preview. A forced cull can still share fresh measurements. Custom face models score separately. The `reused_scores` count in project suggestions covers measurements loaded from a previous run.
 
 ### Give creative variations a separate chance
 

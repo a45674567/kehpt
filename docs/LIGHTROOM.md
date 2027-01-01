@@ -324,6 +324,14 @@ In **Cull**, choose a genre and a target keep rate. The count covers the entire 
 
 Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
 
+### Review exact copies
+
+After **Cull → Suggest picks**, choose **Exact copies** to see every file whose original bytes match another file in this project. The queue appears only when matches exist. Its count includes every matching path once, even if the photo has several virtual versions.
+
+Select a photo and choose **Survey copies** to compare its set across folders and bursts. Check the path in the inspector to tell identical filenames apart. Opening a set clears the search and star filters so you can see unrated copies too. Survey shows up to four at a time. Use the filmstrip to move through larger sets and **All exact copies** to return to the grid.
+
+Each file keeps its own flags, stars and edits. A different sidecar can give two copies different looks. Changing metadata inside a file changes its bytes and takes it out of the set. Kehpt never deletes or merges files during this review. Run **Suggest picks** again to refresh the queue.
+
 ### Check saved picks
 
 Use a shoot you have already reviewed. In **Cull**, set the genre and target keep rate and choose **Check saved picks…**. Kehpt ranks the whole project with saved flags and ratings hidden, then compares the result with the decisions on disk. The check leaves the current selection, suggestion queues, original photos and sidecars alone.

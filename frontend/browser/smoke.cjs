@@ -473,7 +473,9 @@ async function largeReview(page) {
     const stamp = Math.floor(i / 4) * 10 + i % 4;
     fs.writeFileSync(path.join(folder, String(stamp).padStart(7, '0') + '.jpg'), jpeg);
   }
-  execFileSync(app, ['cull', 'event', '--target', '25', '--no-export'], options);
+  const analysis = JSON.parse(execFileSync(app,
+    ['cull', 'event', '--target', '25', '--no-export', '--json'], options));
+  assert.equal(analysis.shared_scores, count - 1);
   const url = await serve('review', 'event');
   const start = Date.now();
   await page.goto(url);

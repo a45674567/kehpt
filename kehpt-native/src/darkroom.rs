@@ -72,6 +72,7 @@ enum Source {
     Suggested,
     SecondLook,
     Burst(i64),
+    Copies(Option<u64>),
 }
 enum Task {
     Discover,

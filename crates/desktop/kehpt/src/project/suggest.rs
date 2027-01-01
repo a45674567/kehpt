@@ -165,6 +165,7 @@ fn compare(
             "missed":total.kept-covered,
             "originals":total, "shortlist":shortlist, "extra":extra,
             "reused_scores":result["reused_scores"],
+            "shared_scores":result["shared_scores"],
             "frames":frames
         }
     }))

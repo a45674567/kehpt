@@ -96,3 +96,84 @@ fn pick_check_hides_saved_decisions_and_preserves_the_project() {
     assert!(!folder.join(".kehpt.db").exists());
     assert!(!folder.join(".kehpt_previews").exists());
 }
+
+#[test]
+fn identical_files_share_only_measurements_and_reopen_with_independent_picks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let folder = d.join("photos");
+    fs::create_dir(&folder).unwrap();
+    let first = folder.join("img1000.jpg");
+    image::RgbImage::from_fn(96, 72, |x, y| image::Rgb([(x + y) as u8, 52, 203]))
+        .save(&first)
+        .unwrap();
+    fs::create_dir(folder.join("backup")).unwrap();
+    for name in ["img1001.jpg", "img2000.jpg", "backup/img1000.jpg"] {
+        fs::copy(&first, folder.join(name)).unwrap();
+    }
+    // Changing only non-pixel bytes must also prevent sharing.
+    let mut other = fs::read(&first).unwrap();
+    other.extend_from_slice(b"another file");
+    fs::write(folder.join("img4000.jpg"), other).unwrap();
+
+    let open = || invoke(d, &["open", "photos"], None, true);
+    let item = |name: &str| {
+        open()["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["path"] == name)
+            .unwrap()
+            .clone()
+    };
+    let mut keep = item("img1000.jpg");
+    keep["star"] = json!(5);
+    keep["settings"] = json!({"exposure":0.65,"contrast":1.1});
+    invoke(d, &["save", "photos"], Some(&keep), true);
+    let mut reject = item("img1001.jpg");
+    reject["flag"] = json!(-1);
+    invoke(d, &["save", "photos"], Some(&reject), true);
+    let before = open();
+    let args = ["suggest", "photos", "--target", "100"];
+    let first_pass = invoke(d, &args, None, true);
+    assert_eq!(first_pass["shared_scores"], 3);
+    assert_eq!(first_pass["reused_scores"], 0);
+    let rows = first_pass["analysis"].as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    let rated = rows
+        .iter()
+        .find(|row| row["path"] == "img1000.jpg")
+        .unwrap();
+    let set = rated["copy_set"].as_u64().unwrap();
+    for row in rows {
+        assert_eq!(
+            row["copy_set"].as_u64(),
+            (row["path"] != "img4000.jpg").then_some(set)
+        );
+        assert_eq!(row["score"], rows[0]["score"]);
+        let saved = matches!(row["path"].as_str().unwrap(), "img1000.jpg" | "img1001.jpg");
+        assert_eq!(row["protected"], saved);
+        // The same-numbered backup competes in the rated frame's burst.
+        // A byte-identical original in a later burst remains eligible.
+        let backup = row["path"] == "backup/img1000.jpg";
+        if backup {
+            assert_eq!(row["group"], rated["group"]);
+            assert_eq!(row["reason"], "duplicate-inferior");
+        }
+        assert_eq!(row["suggested"], !saved && !backup, "{row}");
+    }
+    let again = invoke(d, &args, None, true);
+    assert_eq!(again["analysis"], first_pass["analysis"]);
+    assert_eq!(again["shared_scores"], 0);
+    assert_eq!(again["reused_scores"], 5);
+    let check = invoke(
+        d,
+        &["suggest", "photos", "--target", "100", "--check-picks"],
+        None,
+        true,
+    );
+    assert_eq!(check["pick_check"]["reused_scores"], 5);
+    assert_eq!(check["pick_check"]["shared_scores"], 0);
+    assert_eq!(open()["photos"], before["photos"]);
+    assert!(!folder.join(".kehpt.db").exists());
+}

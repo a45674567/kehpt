@@ -19,6 +19,8 @@ pub(super) struct Assisted {
     originals: usize,
     rows: HashMap<usize, Value>,
     groups: HashMap<i64, usize>,
+    copies: HashMap<u64, usize>,
+    copy_count: usize,
     suggested: usize,
     second: usize,
 }
@@ -44,6 +46,32 @@ impl Assisted {
     pub(super) fn in_group(&self, i: usize, group: i64) -> bool {
         self.rows.get(&i).is_some_and(|v| v["group"] == group)
     }
+    fn copies_of(&self, i: usize) -> Option<(u64, usize)> {
+        let id = self.rows.get(&i)?["copy_set"].as_u64()?;
+        Some((id, *self.copies.get(&id)?))
+    }
+    pub(super) fn in_copies(&self, i: usize, set: Option<u64>) -> bool {
+        self.copies_of(i)
+            .is_some_and(|(id, _)| set.is_none_or(|s| id == s))
+    }
+    pub(super) fn copy_panel(&self, ui: &mut Ui, i: usize, source: &Source) -> Option<Source> {
+        let (id, n) = self.copies_of(i)?;
+        ui.strong(format!("{n} exact copies"));
+        ui.add(
+            egui::Label::new(string(&self.rows[&i], "path"))
+                .wrap()
+                .selectable(true),
+        );
+        ui.weak("Each file keeps its own edits and ratings.");
+        let (title, next) = if source == &Source::Copies(Some(id)) {
+            ("All exact copies", None)
+        } else {
+            ("Survey copies", Some(id))
+        };
+        let clicked = ui.button(title).clicked();
+        ui.separator();
+        clicked.then_some(Source::Copies(next))
+    }
     pub(super) fn queues(&self, ui: &mut Ui, source: &Source) -> Option<Source> {
         if self.rows.is_empty() {
             return None;
@@ -58,6 +86,17 @@ impl Assisted {
             {
                 return Some(s);
             }
+        }
+        if self.copy_count > 0
+            && ui
+                .selectable_label(
+                    matches!(source, Source::Copies(_)),
+                    format!("Exact copies  ·  {}", self.copy_count),
+                )
+                .on_hover_text("Show all files with byte-identical originals across folders.")
+                .clicked()
+        {
+            return Some(Source::Copies(None));
         }
         None
     }
@@ -99,6 +138,17 @@ impl Assisted {
     }
 }
 impl Room {
+    pub(super) fn review_set(&mut self, source: Source) {
+        self.view = if source == Source::Copies(None) {
+            View::Grid
+        } else {
+            View::Survey
+        };
+        self.source = source;
+        self.query.clear();
+        self.min_star = 0;
+        self.filter();
+    }
     pub(super) fn assist_controls(&mut self, ui: &mut Ui) {
         section(ui, "Assisted cull");
         let prefs = &mut self.assisted;
@@ -154,6 +204,7 @@ impl Room {
         }
         let mut rows = HashMap::new();
         let mut groups = HashMap::new();
+        let mut copies = HashMap::<u64, usize>::new();
         let Some(entries) = result["analysis"].as_array_mut() else {
             self.fault = "Missing analysis results".into();
             return;
@@ -164,6 +215,9 @@ impl Room {
                 if self.photos[i]["stamp"] == v["stamp"] {
                     if let Some(g) = v["group"].as_i64() {
                         *groups.entry(g).or_default() += 1;
+                    }
+                    if let Some(id) = v["copy_set"].as_u64() {
+                        *copies.entry(id).or_default() += 1;
                     }
                     rows.insert(i, v.take());
                 }
@@ -178,11 +232,16 @@ impl Room {
         a.second = rows.values().filter(|v| v["hint"].is_object()).count();
         a.rows = rows;
         a.groups = groups;
+        copies.retain(|_, n| *n > 1);
+        a.copy_count = copies.values().sum();
+        a.copies = copies;
         self.message = format!(
             "{} suggested  ·  {} for a second look",
             a.suggested, a.second
         );
-        if self.module == Module::Cull || matches!(self.source, Source::Burst(_)) {
+        if self.module == Module::Cull
+            || matches!(self.source, Source::Burst(_) | Source::Copies(_))
+        {
             self.source = if a.suggested > 0 {
                 Source::Suggested
             } else if a.second > 0 {
@@ -200,6 +259,49 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copy_surveys_span_folders_exclude_versions_and_refresh_with_analysis() {
+        let mut room = Room {
+            module: Module::Cull,
+            photos: vec![
+                json!({"path":"a/01.jpg","stamp":1,"star":5}),
+                json!({"path":"a/01.jpg","stamp":1,"name":"Mono"}),
+                json!({"path":"a/02.jpg","stamp":2}),
+                json!({"path":"b/01.jpg","stamp":3,"flag":-1}),
+                json!({"path":"b/02.jpg","stamp":4}),
+                json!({"path":"c.jpg","stamp":5}),
+            ],
+            ..Default::default()
+        };
+        let original = room.photos.clone();
+        let mut result = json!({"analysis":[
+            {"path":"b/01.jpg","stamp":3,"copy_set":1,"group":7},
+            {"path":"a/01.jpg","stamp":1,"copy_set":1,"group":3},
+            {"path":"b/02.jpg","stamp":4,"copy_set":2,"group":7},
+            {"path":"a/02.jpg","stamp":2,"copy_set":2,"group":3},
+            {"path":"c.jpg","stamp":5,"group":7}
+        ]});
+        room.receive_suggestions(result.clone());
+        assert_eq!(room.assisted.copy_count, 4);
+        room.review_set(Source::Copies(None));
+        assert_eq!(room.visible, [0, 2, 3, 4]);
+        assert!(room.view == View::Grid);
+        room.active = 3;
+        room.min_star = 5;
+        room.query = "b/".into();
+        room.review_set(Source::Copies(Some(1)));
+        assert_eq!(room.visible, [0, 3]);
+        assert_eq!(room.active, 3);
+        assert!(room.view == View::Survey);
+        for row in result["analysis"].as_array_mut().unwrap() {
+            row.as_object_mut().unwrap().remove("copy_set");
+        }
+        room.receive_suggestions(result);
+        assert_eq!(room.assisted.copy_count, 0);
+        assert_eq!(room.visible.len(), 6);
+        assert_eq!(original, room.photos);
+        assert!(room.pending.is_empty());
+    }
     #[test]
     fn suggestions_bind_to_the_first_version_without_saving_and_reject_stale_results() {
         let mut room = Room {

@@ -189,6 +189,8 @@ impl Room {
                 Source::SecondLook => "Second Look",
                 Source::Client => "Client favourites",
                 Source::Burst(_) => "Burst",
+                Source::Copies(None) => "Exact copies",
+                Source::Copies(Some(_)) => "Matching originals",
                 Source::Folder(f) | Source::Album(f) => f,
             };
             ui.add_space(6.);

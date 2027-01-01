@@ -1,3 +1,4 @@
+mod exact;
 mod overview;
 mod pairs;
 use crate::{brackets, photo::*, storage::*, variation::Signature};
@@ -464,6 +465,27 @@ fn analyze(
         };
         reuse.push((cached, faces));
     }
+    let copy_sets = if portable.is_some() {
+        exact::groups(
+            photos
+                .iter()
+                .zip(&prepared)
+                .map(|(path, (_, _, _, sha))| (path.as_path(), sha.as_str())),
+        )
+    } else {
+        Default::default()
+    };
+    let copies = if scoring && detector.is_none() {
+        exact::ExactCopies::new(
+            prepared
+                .iter()
+                .zip(&reuse)
+                .filter(|(_, (cached, _))| cached.is_none())
+                .map(|((_, _, _, sha), _)| sha.as_str()),
+        )
+    } else {
+        exact::ExactCopies::default()
+    };
     completed.store(0, std::sync::atomic::Ordering::Relaxed);
     progress("Scoring photographs", 0);
     let results = rayon::ThreadPoolBuilder::new()
@@ -473,7 +495,7 @@ fn analyze(
             prepared
                 .par_iter()
                 .zip(reuse)
-                .map(|((_, preview, _, _), (cache, faces))| -> Result<_> {
+                .map(|((_, preview, _, sha), (cache, faces))| -> Result<_> {
                     checkpoint()?;
                     if let Some((hash, values, mut signature)) = cache {
                         if opt.protect_variations && signature.is_none() {
@@ -488,13 +510,14 @@ fn analyze(
                     if !cluster && !scoring {
                         return Ok((0, [0.; 10], None));
                     }
-                    let im = decode(preview)?;
-                    let signature = opt.protect_variations.then(|| Signature::measure(&im));
-                    let result = (
-                        phash(&im),
-                        if scoring { score(im, faces) } else { [0.; 10] },
-                        signature,
-                    );
+                    let result = copies.measure(sha, decode(preview)?, |im| {
+                        let signature = opt.protect_variations.then(|| Signature::measure(&im));
+                        (
+                            phash(&im),
+                            if scoring { score(im, faces) } else { [0.; 10] },
+                            signature,
+                        )
+                    });
                     progress(
                         "Scoring photographs",
                         completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
@@ -507,6 +530,8 @@ fn analyze(
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
+    let shared_scores = copies.shared_scores();
+    drop(copies);
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut frames = vec![];
     for ((p, ((size, mtime), preview, ex, sha)), (hash, s, signature)) in
@@ -830,6 +855,7 @@ fn analyze(
     set_meta(&tx, "cluster_settings", &Value::Null)?;
     tx.commit()?;
     let mut result = status(&conn, &dir)?;
+    result["shared_scores"] = json!(shared_scores);
     if let Some(input) = portable {
         checkpoint()?;
         let mut entries = selections(&conn)?;
@@ -843,13 +869,17 @@ fn analyze(
                 prior.stamp == json!(stamp(p)?),
                 "Photo changed while comparing bursts"
             );
-            analysis.push(json!({
+            let mut analyzed = json!({
                 "path":relative,"stamp":prior.stamp,"protected":prior.keep.is_some(),
                 "suggested":prior.keep.is_none()&&int(&row["selected"])==1,
                 "rating":row["star"],"reason":row["reason"],"group":row["group_id"],
                 "score":row["composite"],"sharpness":row["sharpness"],"exposure":row["exposure"],
                 "blink":row["blink_flag"],"faces":row["face_count"],"hint":row["review_hint"]
-            }));
+            });
+            if let Some(set) = copy_sets.get(p) {
+                analyzed["copy_set"] = json!(set);
+            }
+            analysis.push(analyzed);
         }
         result["reused_scores"] = json!(reused);
         result["analysis"] = Value::Array(analysis);

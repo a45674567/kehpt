@@ -96,6 +96,7 @@ impl Room {
             Source::Suggested => self.assisted.suggested(i),
             Source::SecondLook => self.assisted.second(i),
             Source::Burst(g) => self.assisted.in_group(i, *g),
+            Source::Copies(set) => self.assisted.in_copies(i, *set),
             Source::Client => self.client.contains(&i),
             Source::Review => self.photos[i]["status"].is_string(),
             Source::Picked => entry.flag == 1,
