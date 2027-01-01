@@ -211,7 +211,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     ensure!(!path.starts_with(&out), "Choose a separate destination");
     let meta = within(&out, &out.join(".kehpt"))?;
     let info = within(&out, &meta.join("project.json"))?;
-    let existing = if opt.refresh || opt.resume {
+    let continuing = opt.refresh || opt.resume;
+    let destination_anchor = transfer::Anchor::existing(&out)?;
+    let existing = if continuing {
         let previous = record::read(&info)?;
         ensure!(
             previous["format"] == "kehpt.project/1" && previous["catalog"] == json!(path),
@@ -300,7 +302,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut names = BTreeSet::new();
     let mut version_count = 0;
     let mut stars = 0;
-    let imported = if opt.refresh || opt.resume {
+    let imported = if continuing {
         Imported::read(&out, &check_stop)?
     } else {
         Imported::default()
@@ -340,7 +342,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "Original changed while checking {name}"
         );
         let mut available = false;
-        if opt.resume || opt.refresh {
+        if continuing {
             let target = within(&out, &out.join(&location))?;
             if target.try_exists()? {
                 ensure!(
@@ -387,7 +389,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             edit_state: None,
             verified: available,
         };
-        if opt.refresh {
+        if continuing {
             item.edit_state = changes.preview(&out, &item)?;
         }
         planned.push(item);
@@ -442,7 +444,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
-    if opt.refresh {
+    if continuing {
         report["conflicts"] = json!(changes.conflicts());
         report["changes"] = serde_json::to_value(changes)?;
     }
@@ -453,11 +455,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         opt.expect.as_ref().is_none_or(|s| s == &token),
         "Migration changed. Check the project again."
     );
-    if !opt.resume && !opt.refresh {
+    ensure!(
+        destination_anchor.current(),
+        "The destination changed during the check. Reconnect the drive and check again."
+    );
+    if !continuing {
         fs::create_dir(&out)?;
     }
     let _guard = lock(&out)?;
-    if opt.refresh || opt.resume {
+    if continuing {
         ensure!(
             record::read(&info)? == existing,
             "Project changed. Check again."
@@ -470,12 +476,18 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             );
         }
     }
-    write_json(&info, &record, info.try_exists()?)?;
+    ensure!(
+        destination_anchor.current(),
+        "The destination changed before copying. Check the drive again."
+    );
+    write_json(&info, &record, continuing)?;
+    let active = checkpoint::Active::saved(&out, &info)?;
     let archive = within(&out, &meta.join("migration").join(&catalog.signature))?;
     fs::create_dir_all(&archive)?;
     for name in ["catalog.lrcat", "catalog.lrcat-wal"] {
         let file = catalog.snapshot.path().join(name);
         if file.exists() {
+            active.check()?;
             copy(&out, &file, &archive.join(name))?;
         }
     }
@@ -489,6 +501,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                 "Migration paused. Resume to verify and continue.",
             ));
         }
+        active.check()?;
         copy_verified(&source, &within(&out, &target)?, &digest)?;
         done += 1;
         transfer::progress("Copying presets", done, total, copied);
@@ -505,11 +518,12 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             stamp(&photo.path)? == item.revision,
             "Source changed during migration"
         );
+        active.check()?;
         let target = within(&out, &out.join(location))?;
-        if opt.refresh {
+        if continuing {
             ensure!(
                 target.try_exists()? == item.verified,
-                "Original location changed. Check the refresh again."
+                "Original location changed. Check the migration again."
             );
         }
         let moved = location != &photo.target;
@@ -525,6 +539,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             copy_verified(&photo.path, &target, h)?;
         }
         for (c, sha) in &item.companions {
+            active.check()?;
             let relative = c.strip_prefix(photo.path.parent().unwrap())?;
             let dest = within(&out, &target.parent().unwrap().join(relative))?;
             // Retain the original companion name privately after a rename.
@@ -548,16 +563,17 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             json!({"format":"kehpt.photo/1","source":h,"versions":[]})
         };
         ensure!(doc["source"] == h, "Changed original in destination");
-        if opt.refresh {
+        if continuing {
             let live = existed.then(|| changes::revision(&doc)).transpose()?;
             ensure!(
                 live == item.edit_state,
-                "Project edits changed. Check the refresh again."
+                "Project edits changed. Check the migration again."
             );
         }
         let before = doc.clone();
         conflicts += merge(&mut doc, &photo.versions, |_, _, _| {})?;
         if doc != before {
+            active.check()?;
             commit(&out, &sc, &doc, existed.then_some(&before))?;
         }
         done += 1;
@@ -568,6 +584,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         classic::signature(&path)? == catalog.signature,
         "Source catalog changed. Review a refresh."
     );
+    active.check()?;
     report["written"] = json!(true);
     report["conflicts"] = json!(conflicts);
     write_json(&archive.join("report.json"), &report, true)?;
@@ -576,6 +593,12 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         &json!(catalog.groups),
         true,
     )?;
+    active.check()?;
+    ensure!(
+        record::read(&info)? == record,
+        "The project checkpoint changed. Check the copy again."
+    );
+    drop(active);
     record["complete"] = json!(true);
     write_json(&info, &record, true)?;
     Ok(report)

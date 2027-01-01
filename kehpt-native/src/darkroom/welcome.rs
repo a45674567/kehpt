@@ -30,6 +30,14 @@ impl Migration {
         }
     }
 
+    pub(super) fn interrupted(&mut self, saved: bool) {
+        self.plan["plan"] = Value::Null;
+        if saved {
+            self.refresh = false;
+            self.resume = true;
+        }
+    }
+
     fn args(&self, write: bool) -> Vec<String> {
         let mut args = vec![
             "migrate".into(),
@@ -328,7 +336,7 @@ impl Migration {
             ui.label(format!("Update  ·  {}", self.destination));
         }
         if self.resume {
-            ui.label("Use the same presets and companion files. If a drive moved, check the migration and choose Locate beside its old path.");
+            ui.label("Choose Check migration to review remaining changes. Use the same presets and companion files. If a drive moved, choose Locate beside its old path.");
         }
         section(ui, "Presets");
         let mut installed = !self.no_installed;
@@ -409,7 +417,7 @@ impl Migration {
                     val(p, "files")
                 ));
             }
-            if self.refresh && p["changes"].is_object() {
+            if (self.refresh || self.resume) && p["changes"].is_object() {
                 refresh::show(ui, &p["changes"]);
             }
             if let Some(issues) = p["resumeIssues"].as_array().filter(|list| !list.is_empty()) {
@@ -516,6 +524,42 @@ mod tests {
             migration.preset_folders.insert(a.clone(), false);
             assert!(!migration.args(true).contains(&a));
             assert!(migration.args(true).contains(&b));
+        }
+    }
+
+    #[test]
+    fn interruption_preserves_choices_and_only_resumes_a_published_copy() {
+        for refresh in [false, true] {
+            let mut migration = Migration {
+                open: true,
+                refresh,
+                path: "Shoot.lrcat".into(),
+                destination: "Project".into(),
+                ..Default::default()
+            };
+            migration.map.insert("10".into(), "Drive".into());
+            migration.preset_folders.insert("Looks".into(), true);
+            let args = migration.args(false);
+            migration.plan = json!({"plan":"old","files":2,"resumeIssues":[]});
+            migration.interrupted(false);
+            assert!(!migration.can_copy());
+            assert_eq!(migration.args(false), args);
+            migration.plan["plan"] = json!("checked");
+            migration.interrupted(true);
+            assert!(migration.resume && !migration.refresh && !migration.can_copy());
+            assert_eq!(
+                migration.args(false),
+                [
+                    "migrate",
+                    "Shoot.lrcat",
+                    "Project",
+                    "--root",
+                    "10=Drive",
+                    "--presets",
+                    "Looks",
+                    "--resume"
+                ]
+            );
         }
     }
 

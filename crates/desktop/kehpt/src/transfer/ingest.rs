@@ -82,13 +82,13 @@ fn import_error(error: anyhow::Error) -> anyhow::Error {
 
 // Keep the original directory handle alive. A volume can disappear and leave
 // an ordinary directory at the very same path. Never silently copy there.
-struct Anchor<'a> {
+pub(crate) struct Anchor<'a> {
     path: &'a Path,
     handle: same_file::Handle,
 }
 
 impl<'a> Anchor<'a> {
-    fn existing(path: &'a Path) -> Result<Self> {
+    pub(crate) fn existing(path: &'a Path) -> Result<Self> {
         let mut dir = path;
         while !dir.try_exists()? {
             dir = dir.parent().context("Missing import drive")?;
@@ -103,9 +103,14 @@ impl<'a> Anchor<'a> {
         Ok(Self { path: dir, handle })
     }
 
+    pub(crate) fn current(&self) -> bool {
+        !self.path.is_symlink()
+            && same_file::Handle::from_path(self.path).is_ok_and(|h| h == self.handle)
+    }
+
     fn check(&self) -> Result<()> {
         ensure!(
-            !self.path.is_symlink() && same_file::Handle::from_path(self.path).is_ok_and(|h| h == self.handle),
+            self.current(),
             "Import location changed or disconnected. Reconnect the original drive at {} and check the import again. Keep the card until both copies are verified.",
             self.path.display()
         );

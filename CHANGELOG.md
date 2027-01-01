@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Resume an interrupted Lightroom copy or refresh](docs/LIGHTROOM.md#resume-a-lightroom-copy) with the remaining changes visible. Kehpt checks for local edits made after review and stops if the project checkpoint disappears or is replaced during copying.
+
 - [Review Lightroom changes](docs/LIGHTROOM.md#changes-after-the-move) before refreshing a project. See newly available photos, virtual copies, rating changes and edits Kehpt will keep separately. A change to the reviewed sidecars requires another check.
 
 - [Find a moved original](docs/LIGHTROOM.md#after-moving-an-original) when reopening a delivered edit. Review the matched location before saving a copy. Kehpt stops if more than one photo matches.

@@ -65,3 +65,58 @@ pub(super) fn issues(previous: &Value, signature: &str, current: &Value) -> Vec<
     }
     issues
 }
+
+// A removable volume can leave a writable directory behind at the same
+// path. Hold the published checkpoint open and verify it between writes.
+pub(super) struct Active<'a> {
+    dir: &'a Path,
+    info: &'a Path,
+    handle: same_file::Handle,
+}
+
+impl<'a> Active<'a> {
+    pub(super) fn saved(dir: &'a Path, info: &'a Path) -> Result<Self> {
+        let handle = same_file::Handle::from_path(within(dir, info)?)?;
+        if std::env::var_os("KEHPT_IMPORT_PROGRESS").is_some() {
+            eprintln!(
+                "KEHPT_PROGRESS {}",
+                json!({"stage":"Preparing verified copy","done":0,"total":0,"bytes":0,"checkpoint":true})
+            );
+        }
+        Ok(Self { dir, info, handle })
+    }
+
+    pub(super) fn check(&self) -> Result<()> {
+        let path = within(self.dir, self.info)?;
+        ensure!(
+            !self.dir.is_symlink() && same_file::Handle::from_path(path).is_ok_and(|file| file == self.handle),
+            "The project drive disconnected or its checkpoint changed. Reconnect the original drive and check the copy again."
+        );
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_drive_at_the_same_path_cannot_receive_the_rest_of_the_copy() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let drive = root.path().join("Drive");
+        let away = root.path().join("Away");
+        let info = drive.join(".kehpt/project.json");
+        fs::create_dir_all(info.parent().unwrap())?;
+        fs::write(&info, b"checkpoint")?;
+        let active = Active::saved(&drive, &info)?;
+        active.check()?;
+        fs::rename(&drive, &away)?;
+        assert!(active.check().is_err());
+        fs::create_dir_all(info.parent().unwrap())?;
+        fs::write(&info, b"checkpoint")?;
+        assert!(active.check().is_err());
+        fs::rename(&drive, root.path().join("Replacement"))?;
+        fs::rename(&away, &drive)?;
+        active.check()
+    }
+}

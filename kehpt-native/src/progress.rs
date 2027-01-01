@@ -20,6 +20,8 @@ struct Update {
     bytes: u64,
     #[serde(default)]
     stopped: bool,
+    #[serde(default)]
+    checkpoint: bool,
 }
 
 // Keep the sentinel private and alive until both the command and its
@@ -234,17 +236,28 @@ impl Progress {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).stopped
     }
 
+    pub fn has_checkpoint(&self) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .checkpoint
+    }
+
     fn record(&self, line: &str) -> bool {
         let Some(msg) = line.strip_prefix("KEHPT_PROGRESS ") else {
             return false;
         };
-        let Ok(next) = serde_json::from_str::<Update>(msg) else {
+        let Ok(mut next) = serde_json::from_str::<Update>(msg) else {
             return false;
         };
         if next.done > next.total {
             return false;
         }
-        *self.state.lock().unwrap_or_else(|e| e.into_inner()) = next;
+        // A later progress tick or Stop acknowledgement must not hide the
+        // fact that this job already published a resumable project.
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        next.checkpoint |= state.checkpoint;
+        *state = next;
         true
     }
     pub fn run(&self, cmd: &mut Command) -> std::io::Result<Output> {
@@ -412,6 +425,22 @@ mod tests {
             let p = Progress::new(&args.into_iter().map(String::from).collect::<Vec<_>>());
             assert_eq!(p.title, title);
         }
+    }
+
+    #[test]
+    fn migration_resume_depends_on_acknowledged_checkpoint_publication() {
+        let args = ["project".into(), "migrate".into(), "--write".into()];
+        let progress = Progress::new(&args);
+        assert!(!progress.has_checkpoint());
+        assert!(progress.record(r#"KEHPT_PROGRESS {"stage":"Preparing verified copy","done":0,"total":0,"bytes":0,"checkpoint":true}"#));
+        assert!(progress.record(
+            r#"KEHPT_PROGRESS {"stage":"Verifying photographs","done":1,"total":4,"bytes":10}"#
+        ));
+        assert!(progress.record(
+            r#"KEHPT_PROGRESS {"stage":"Stopped","done":0,"total":0,"bytes":0,"stopped":true}"#
+        ));
+        assert!(progress.has_checkpoint() && progress.stopped());
+        assert!(!Progress::new(&args).has_checkpoint());
     }
 
     #[test]

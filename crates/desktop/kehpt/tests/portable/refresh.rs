@@ -151,3 +151,71 @@ fn reviewed_refresh_expires_after_a_local_change_even_if_counts_are_identical() 
     assert_eq!(fs::read(info).unwrap(), marker);
     assert_eq!(fs::read(edit).unwrap(), b"broken");
 }
+
+#[test]
+fn paused_refresh_previews_local_edits_and_rejects_stale_resume() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    Connection::open(d.join("work.lrcat"))
+        .unwrap()
+        .execute_batch("UPDATE Adobe_images SET rating=2 WHERE id_local=5;")
+        .unwrap();
+    pause_with_options(d, &["--refresh"]);
+    let open = || invoke(d, &["open", "New"], None, true);
+    let args = ["migrate", "work.lrcat", "New", "--resume"];
+    let check = || invoke(d, &args, None, true);
+    let resume = |plan: &Value, ok| {
+        invoke(
+            d,
+            &[
+                &args[..],
+                &["--write", "--expect", plan["plan"].as_str().unwrap()],
+            ]
+            .concat(),
+            None,
+            ok,
+        )
+    };
+    let before = check();
+    assert_eq!(before["changes"]["updates"][0]["star"], 2);
+    assert_eq!(before["conflicts"], 0);
+    let mut local = open()["photos"][0].clone();
+    local["star"] = json!(5);
+    local["settings"]["exposure"] = json!(-0.75);
+    invoke(d, &["save", "New"], Some(&local), true);
+    let edited = open();
+    assert_eq!(edited["project"]["complete"], false);
+    let plan = check();
+    let copy = &plan["changes"]["copies"][0];
+    assert_eq!(plan["conflicts"], 1);
+    assert_eq!(copy["previousStar"], 5);
+    assert_eq!(copy["star"], 2);
+    assert_ne!(plan["plan"], before["plan"]);
+    resume(&before, false);
+    assert_eq!(open(), edited);
+    let result = resume(&plan, true);
+    assert_eq!(result["changes"], plan["changes"]);
+    let completed = open();
+    assert_eq!(completed["project"]["complete"], true);
+    assert_eq!(completed["photos"][0]["settings"]["exposure"], -0.75);
+    assert_eq!(completed["photos"][0]["star"], 5);
+    assert_eq!(completed["photos"][2]["id"], copy["id"]);
+    assert_eq!(completed["photos"][2]["star"], 2);
+    assert_eq!(completed["photos"][2]["settings"]["exposure"], 1.25);
+    resume(&plan, false);
+    assert_eq!(open(), completed);
+}

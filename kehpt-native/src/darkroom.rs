@@ -391,8 +391,14 @@ impl Room {
             match outcome {
                 Err(e) => {
                     if matches!(job.kind, Task::Plan | Task::Copy) {
-                        // A failed recheck or paused copy invalidates the previous approval.
-                        self.migration.plan["plan"] = Value::Null;
+                        let saved = matches!(job.kind, Task::Copy) && job.progress.has_checkpoint();
+                        self.migration.interrupted(saved);
+                        if saved
+                            && self.root == self.migration.destination
+                            && self.info["project"].is_object()
+                        {
+                            self.info["project"]["complete"] = json!(false);
+                        }
                     }
                     if let Task::Save(i) = job.kind {
                         if !self.pending.contains(&i) {
@@ -400,7 +406,13 @@ impl Room {
                         }
                         self.blocked = true;
                     }
-                    if matches!(job.kind, Task::Deliver)
+                    if matches!(job.kind, Task::Copy)
+                        && job.progress.has_checkpoint()
+                        && job.progress.stopped()
+                    {
+                        self.message =
+                            "Copy paused. Check the remaining changes before resuming.".into();
+                    } else if matches!(job.kind, Task::Deliver)
                         && job.progress.stopped()
                         && self.delivery.can_resume()
                     {

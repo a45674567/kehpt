@@ -18,9 +18,14 @@ Use **Open Folder** on the new project from now on. Kehpt can reopen it after a 
 
 ### Resume a Lightroom copy
 
+These steps apply to both a first copy and a refresh. If you stop during copying, Kehpt switches to **Resume Lightroom copy** once it has saved a checkpoint. The selected drives and presets stay in the form. Stopping during the initial check leaves the original form in place.
+
 1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
 2. Use the same preset choices. In projects created with this build, **Resume copy…** lists previously selected custom folders on this computer. Tick each folder to include it again. Use **Add preset folder…** for a new location or a folder missing from the list. Choose **Check migration**. If a photo drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
-3. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
+3. Review [What will change](#changes-after-the-move). You can see which originals still need copying, which versions need updating and where Kehpt will keep both edits. If you changed a rating or adjustment after checking, repeat **Check migration**.
+4. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
+
+**If a destination drive disconnects**, reconnect the original drive before resuming. Kehpt checks the identity of the project checkpoint between writes. A different folder at the same path can’t take over the running copy. Keep the Lightroom library and originals until you have verified the completed project.
 
 If the catalog, originals, XMP or Greycard files, presets or profiles changed, Kehpt pauses the resume. Restore the original file set and check again. A photo that was offline at the first check can be brought in later with **Refresh from Lightroom**. If you intend to change the file set, or started the copy in an older build without saved checks, open the partial project and [review a fresh import plan](#changes-after-the-move) with **Refresh from Lightroom**. Check missing files carefully before proceeding.
 
@@ -520,7 +525,7 @@ kehpt project migrate "/path/Library.lrcat" "/path/New project" --write --expect
 kehpt project open "/path/New project"
 ```
 
-For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. Check `alreadyVerified` for the number of matching originals in the destination and `resumeIssues` for changes that prevent resuming. The review token applies only to the chosen operation. The migration result includes the full `missing` array. For newly written projects, use `project.missingCount` in the `open` response. The inline `project.missing` list is omitted above 256 unavailable paths. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
+For a later check, add `--refresh` to both migration commands. For an interrupted copy use `--resume` instead. Check `alreadyVerified` for the number of matching originals in the destination and `resumeIssues` for changes that prevent resuming. For either operation, inspect `changes.newOriginals`, `changes.additions`, `changes.updates` and `changes.copies` for the remaining work. The review token applies only to the chosen operation and the reviewed files. Pass it with `--write --expect PLAN_VALUE` to reject stale approvals. The migration result includes the full `missing` array. For newly written projects, use `project.missingCount` in the `open` response. The inline `project.missing` list is omitted above 256 unavailable paths. A failed or paused copy can leave verified files in the destination. Keep the source until the report is complete and the results have been checked.
 
 ## Linear colour checks on Linux
 
