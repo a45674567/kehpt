@@ -15,6 +15,7 @@ mod library_index;
 mod local;
 mod navigation;
 mod panels;
+mod pick_check;
 mod pictures;
 mod proof_review;
 mod reconnect;
@@ -131,6 +132,7 @@ pub(super) struct Room {
     local: local::Local,
     colour: colour::Panel,
     assisted: assisted::Assisted,
+    pick_check: Option<pick_check::Check>,
     delivery: delivery::Delivery,
     client: std::collections::HashSet<usize>,
     active: usize,
@@ -364,6 +366,7 @@ impl Room {
         self.migration = Default::default();
         self.delivery = Default::default();
         self.client.clear();
+        self.pick_check = None;
         self.assisted = assisted::Assisted::new(&self.photos);
     }
     fn poll(&mut self, ctx: &Context) {

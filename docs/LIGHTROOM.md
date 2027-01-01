@@ -240,6 +240,21 @@ In **Cull**, choose a genre and a target keep rate. The count covers the entire 
 
 Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
 
+### Check saved picks
+
+Use a shoot you have already reviewed. In **Cull**, set the genre and target keep rate and choose **Check saved picks…**. Kehpt ranks the whole project with saved flags and ratings hidden, then compares the result with the decisions on disk. The check leaves the current selection, suggestion queues, original photos and sidecars alone.
+
+- **Shortlisted** counts saved keepers that made the initial cut.
+- **Second Look only** shows additional frames worth checking. A warning on a frame already shortlisted adds nothing to this count.
+- **Missed by both** shows keepers that neither queue surfaced. Where a different frame from the same burst was shortlisted, compare the two originals side by side.
+- **Saved rejects** lets you inspect rejected frames that either queue surfaced. Photos without a decision contribute to review workload and stay outside the keeper and reject counts.
+
+Use the left and right arrows to move within a list. Choose **Back** or press Escape to return. Try another target and compare extra keepers with the number of extra frames to review.
+
+Each original counts once. A pick on any version takes precedence, followed by a star rating on a non-rejected version, then a rejection. The check uses an original preview even when the decision came from a virtual copy. Saved decisions can include imported or automatic flags. For a meaningful quality check, use independently reviewed shoots and avoid testing on photos used to tune custom weights. Kehpt reports when project weights are present.
+
+For scripts, run `kehpt project suggest "My Shoot" --check-picks --genre wedding --target 20`. The `pick_check` report includes counts for `originals`, `shortlist` and `extra`, fractions of saved keepers found before and after Second Look (`shortlist_recall` and `review_recall`), and per-original results in `frames`. It requires at least one saved keeper.
+
 ## Deliver a set and collect favourites
 
 Choose **Deliver** in the same window. **Single** saves the active version. For **Batch** or **Proof**, use the Library filters to narrow the set by folder, collection, search or minimum stars. Choose **In view** for every visible version except rejects, or **Picks in view** for visible picks only. Virtual copies are separate versions.

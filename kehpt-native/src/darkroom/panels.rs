@@ -20,6 +20,10 @@ impl Room {
             self.conflict_panel(ctx);
             return None;
         }
+        if self.pick_check.is_some() {
+            self.pick_check_panel(ctx);
+            return None;
+        }
         if self.delivery.review.is_some() {
             self.proof_review_panel(ctx);
             return None;

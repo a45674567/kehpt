@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Check saved picks in Cull](docs/LIGHTROOM.md#check-saved-picks). Compare a fresh ranking with saved decisions, inspect missed keepers and see how much Second Look adds without changing the project.
 - [Follow client favourites after a rename](docs/LIGHTROOM.md#return-favourites-after-a-rename). Review verified file locations before export. Duplicate matches and stranded edits block delivery.
 - [Compare changed client favourites](docs/LIGHTROOM.md#compare-changed-favourites) and export any mix of verified proof settings and current edits. Project edits stay intact.
 - [Copy, paste and sync Develop settings](docs/LIGHTROOM.md#sync-develop-settings) across selected versions with side-by-side previews. Keep local adjustments and ratings, stop between saves and restore prior settings from History.

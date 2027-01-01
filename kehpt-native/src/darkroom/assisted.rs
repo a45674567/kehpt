@@ -119,8 +119,16 @@ impl Room {
         let target = (n * usize::from(prefs.target) / 100).max(1).min(n);
         ui.label(format!("About {target} of {n} originals"));
         ui.weak("Includes picks and rated photos. Flags and stars stay as you set them.");
-        if theme::action(ui, "Suggest picks", n > 0 && self.ready(), true) {
-            let args = vec![
+        let ready = n > 0 && self.ready();
+        let suggest = theme::action(ui, "Suggest picks", ready, true);
+        let check = ui
+            .add_enabled(ready, egui::Button::new("Check saved picks…"))
+            .on_hover_text(
+                "Rank without flags or ratings and see which of your keepers would be missed.",
+            )
+            .clicked();
+        if suggest || check {
+            let mut args = vec![
                 "suggest".into(),
                 self.root.clone(),
                 "--genre".into(),
@@ -128,11 +136,18 @@ impl Room {
                 "--target".into(),
                 self.assisted.target.to_string(),
             ];
+            if check {
+                args.push("--check-picks".into());
+            }
             self.start(ui.ctx(), Task::Suggest, args, None);
         }
         ui.separator();
     }
     pub(super) fn receive_suggestions(&mut self, mut result: Value) {
+        if result["pick_check"].is_object() {
+            self.receive_pick_check(result["pick_check"].take());
+            return;
+        }
         let mut first = HashMap::new();
         for (i, v) in self.photos.iter().enumerate() {
             first.entry(string(v, "path")).or_insert(i);
