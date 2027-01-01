@@ -309,6 +309,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         preset_review.inspect(source, target, Some(digest))?;
     }
     let mut missing = vec![];
+    let mut missing_roots = vec![];
     let mut unsupported = vec![];
     let mut planned = vec![];
     let mut changes = Changes::default();
@@ -342,6 +343,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         }
         if !photo.path.is_absolute() || !photo.path.is_file() || photo.path.is_symlink() {
             missing.push(photo.path.clone());
+            missing_roots.push(photo.root_id);
             continue;
         }
         let revision = stamp(&photo.path)?;
@@ -458,6 +460,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     let mut record = record::prepare(details, &missing)?;
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
+    // Paths can overlap or two roots may refer to the same drive.
+    // Preserve the catalog's actual root IDs instead of inferring by prefix.
+    report["missingRootIds"] = json!(missing_roots);
     report["presetReview"] = preset_review.finish().1;
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
@@ -604,7 +609,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     active.check()?;
     report["written"] = json!(true);
     report["conflicts"] = json!(conflicts);
-    write_json(&archive.join("report.json"), &report, true)?;
+    let report_hash = {
+        let bytes = serde_json::to_vec_pretty(&report)?;
+        atomic(&archive.join("report.json"), &bytes, true)?;
+        (!missing.is_empty()).then(|| hash(&bytes))
+    };
     write_json(
         &archive.join("collections.json"),
         &json!(catalog.groups),
@@ -617,6 +626,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     );
     drop(active);
     record["complete"] = json!(true);
+    if let Some(digest) = report_hash {
+        record["reportSha256"] = json!(digest);
+    }
     write_json(&info, &record, true)?;
     Ok(report)
 }

@@ -17,6 +17,7 @@ mod import_check;
 mod library;
 mod library_index;
 mod local;
+mod missing;
 mod navigation;
 mod panels;
 mod pick_check;
@@ -106,6 +107,7 @@ enum Task {
     Reconnect,
     Reconnected(usize),
     Plan,
+    Missing,
     Copy,
     Save(usize),
     Retouched,
@@ -177,6 +179,7 @@ pub(super) struct Room {
     blocked: bool,
     pictures: pictures::Cache,
     preview_settings: Option<preview::Dialog>,
+    missing_review: Option<missing::Review>,
     preset_review: Option<preset_review::Review>,
     detail: detail::Detail,
     zoom: f32,
@@ -355,6 +358,7 @@ impl Room {
     fn loaded(&mut self, mut info: Value, index: library_index::Index) {
         self.index = index;
         self.stack_browser = None;
+        self.missing_review = None;
         self.root = string(&info, "root").to_owned();
         self.photos = info["photos"]
             .take()
@@ -564,6 +568,7 @@ impl Room {
                         }
                         self.delivery.finished = value;
                     }
+                    Task::Missing => self.missing_review = Some(missing::Review::new(&value, true)),
                     Task::Plan => self.migration.plan = value,
                     Task::Copy => {
                         self.migration = Default::default();

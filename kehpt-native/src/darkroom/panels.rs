@@ -64,6 +64,10 @@ impl Room {
             self.stack_panel(ctx);
             return None;
         }
+        if self.missing_review.is_some() {
+            self.missing_panel(ctx);
+            return None;
+        }
         if self.preset_review.is_some() {
             self.preset_review_panel(ctx);
             return None;

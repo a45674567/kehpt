@@ -8,6 +8,7 @@ mod inspection;
 mod linear;
 mod masks;
 mod migrate;
+mod missing;
 mod presets;
 mod reconnect;
 mod record;
@@ -42,6 +43,8 @@ enum Action {
     Discover,
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
+    /// List unavailable Lightroom originals from the completed local migration report.
+    Missing { folder: PathBuf },
     /// Compare or save a project snapshot. Use --restore to recover a snapshot into a separate folder.
     Archive(archive::Options),
     /// Review picks, ratings and colour labels from an existing Kehpt database.
@@ -119,6 +122,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
+        Action::Missing { folder } => missing::list(&root(&folder)?),
         Action::Archive(opts) => archive::run(opts),
         Action::Decisions(opts) => decisions::run(opts),
         Action::Reconnect(opts) => reconnect::run(opts),

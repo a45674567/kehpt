@@ -15,6 +15,8 @@ mod export_queue;
 mod grading;
 #[path = "portable/inspection.rs"]
 mod inspection;
+#[path = "portable/missing.rs"]
+mod missing;
 #[path = "portable/monochrome.rs"]
 mod monochrome;
 #[path = "portable/negative.rs"]
@@ -331,6 +333,13 @@ fn catalog_with_offline_files(count: usize) {
         .join("report.json");
     let saved: Value = serde_json::from_slice(&fs::read(full).unwrap()).unwrap();
     assert_eq!(&saved["missing"], &report["missing"]);
+    fs::rename(d.join("work.lrcat"), d.join("disconnected")).unwrap();
+    let start = std::time::Instant::now();
+    let list = invoke(d, &["missing", "New"], None, true);
+    eprintln!("Offline review {:?}", start.elapsed());
+    assert_eq!(list["missing"], report["missing"]);
+    assert_eq!(list["missingRootIds"].as_array().unwrap().len(), count);
+    assert_eq!(list["verified"], true);
 }
 
 #[test]
@@ -365,6 +374,7 @@ fn oversized_legacy_project_opens_without_modifying_it_and_refresh_compacts_it()
     let info = d.join("New/.kehpt/project.json");
     let mut legacy: Value = serde_json::from_slice(&fs::read(&info).unwrap()).unwrap();
     legacy.as_object_mut().unwrap().remove("missingCount");
+    legacy.as_object_mut().unwrap().remove("reportSha256");
     legacy.as_object_mut().unwrap().remove("inventory");
     legacy.as_object_mut().unwrap().remove("noInstalled");
     let prefix = "Photos/Family and friends/".repeat(7);

@@ -237,9 +237,17 @@ impl Room {
             ui.add_space(8.);
         } else if missing > 0 && !self.copy_incomplete() && project["catalog"].is_string() {
             ui.strong(crate::canvas::quantity(missing, "unavailable original"));
-            ui.label("Reconnect the source drive to check again.");
+            let review = theme::action(ui, "Review missing originals…", self.ready(), false);
             if theme::action(ui, "Refresh from Lightroom…", self.ready(), false) {
                 self.migration = Migration::existing(project, &self.root, false);
+            }
+            if review {
+                self.start(
+                    ui.ctx(),
+                    Task::Missing,
+                    vec!["missing".into(), self.root.clone()],
+                    None,
+                );
             }
             ui.add_space(8.);
         }

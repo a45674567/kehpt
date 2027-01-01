@@ -5,6 +5,7 @@ use super::*;
 use rusqlite::Connection;
 use std::collections::{BTreeMap, HashMap, HashSet};
 pub struct Photo {
+    pub root_id: i64,
     pub path: PathBuf,
     pub target: PathBuf,
     pub versions: Vec<Value>,
@@ -354,6 +355,7 @@ pub fn load(
         pending.sort_by_key(|(v, _)| v["name"] != "Original");
         let (versions, develop_keys) = pending.into_iter().unzip();
         photos.push(Photo {
+            root_id: *id,
             path: source,
             target,
             versions,

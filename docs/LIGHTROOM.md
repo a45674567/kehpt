@@ -10,7 +10,7 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 
 1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
 2. Keep installed presets selected to take them with you. Choose **Add preset folder…** once for each extra folder. Untick any folder you want to skip. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. Choose [Review presets](#review-preset-compatibility) to look for missing controls before copying. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
-3. Use **Locate** next to any missing photo root, then check again. Choose the equivalent folder on this computer. Files that are still offline are listed and skipped.
+3. Choose [Review missing originals…](#review-missing-originals) to find an offline folder. Use **Locate** next to its root and check again. Kehpt skips files that are still offline.
 4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you need to stop, [resume the copy](#resume-a-lightroom-copy) later.
 5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
 
@@ -55,9 +55,19 @@ These steps apply to both a first copy and a refresh. If you stop during copying
 
 If the catalog, originals, XMP or Greycard files, presets or profiles changed, Kehpt pauses the resume. Restore the original file set and check again. A photo that was offline at the first check can be brought in later with **Refresh from Lightroom**. If you intend to change the file set, or started the copy in an older build without saved checks, open the partial project and [review a fresh import plan](#changes-after-the-move) with **Refresh from Lightroom**. Check missing files carefully before proceeding.
 
+### Review missing originals
+
+In **Library**, choose **Review missing originals…** above **My photos** to see what was unavailable at the last completed Lightroom copy or refresh. The list travels with the project and works without the catalog or source drives. In the migration preview, the same button shows the latest check instead. Neither list watches the drives for changes.
+
+1. Press **Ctrl/Cmd F** and search by filename or folder. Combine words or quote a phrase like `"Day 1" .CR3`. **Copy paths** puts the matching full paths on your clipboard. They can contain private folder names.
+2. Choose a Lightroom root to narrow the list. Two roots can share a path and still represent different drives. Select **Locate folder…** and choose the equivalent top-level folder on this computer. Only the chosen root changes in the form. **Back** or **Esc** leaves the review without changes.
+3. Reconnect the catalog and drives and choose **Check migration**. Review the result before copying or [refreshing](#changes-after-the-move). Choosing a folder alone never starts a copy.
+
+Earlier projects can show saved paths without root details. Run a new check to locate those folders. If the saved report is missing, damaged or larger than 256 MiB, check again with the catalog connected. The command `kehpt project missing PROJECT` reads the same local list. A true `verified` flag means the report matches the checksum in the project. The status of the source files may have changed since then.
+
 ### Changes after the move
 
-If originals were offline at migration, Library shows how many were unavailable at the last check. Reconnect the drive, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Expand **Missing originals** to review the paths. Use **Locate** if the drive name has changed. Choose **Refresh project** only after reviewing the updated list.
+Reconnect the original catalog and source drives, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Use [Review missing originals…](#review-missing-originals) if any files are still offline. Choose **Refresh project** only after reviewing the updated list.
 
 Under **What will change**, review the groups before confirming.
 
@@ -68,7 +78,7 @@ Under **What will change**, review the groups before confirming.
 | **Updates to existing versions** | Lightroom changed a version that still matches its imported state. Kehpt can update it in place. |
 | **New versions on existing photos** | Lightroom added a version, such as a virtual copy, for a photo already in the project. |
 
-The overall size includes already verified originals, the catalog and related files. The preview covers available photos. Check **Missing originals** separately. If you edit a photo after checking, choose **Check migration** again before applying. Kehpt checks the reviewed edits on disk and stops if they have changed. A refresh that stops during copying can leave completed files in place.
+The overall size includes already verified originals, the catalog and related files. The preview covers available photos. Choose **Review missing originals…** to see the files left out. If you edit a photo after checking, choose **Check migration** again before applying. Kehpt checks the reviewed edits on disk and stops if they have changed. A refresh that stops during copying can leave completed files in place.
 
 For a completed copy, the private report in `.kehpt/migration/<catalog signature>/report.json` includes all paths missing at that migration. Large lists stay out of the project file so the folder can reopen quickly. Kehpt can open older version 1 project files up to 256 MiB with large offline lists. Opening leaves them untouched. A successful refresh writes the smaller format.
 

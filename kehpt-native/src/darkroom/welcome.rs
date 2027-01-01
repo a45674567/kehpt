@@ -282,7 +282,7 @@ impl Room {
                     ui.add_space(6.);
                     ui.separator();
                     ui.add_enabled_ui(ready,|ui|{
-                        action=self.migration.configure(ui).or_else(||self.migration.report(ui, &mut self.preset_review));
+                        action=self.migration.configure(ui).or_else(||self.migration.report(ui, &mut self.preset_review, &mut self.missing_review));
                     });
                 });
             });
@@ -407,6 +407,7 @@ impl Migration {
         &self,
         ui: &mut Ui,
         review: &mut Option<preset_review::Review>,
+        missing: &mut Option<missing::Review>,
     ) -> Option<(Task, Vec<String>)> {
         let p = &self.plan;
         if p["plan"].is_string() {
@@ -435,8 +436,15 @@ impl Migration {
                     ui.label(issue);
                 }
             }
+            if let Some(paths) = p["missing"].as_array().filter(|v| !v.is_empty()) {
+                if ui
+                    .button(format!("Review missing originals…   ·   {}", paths.len()))
+                    .clicked()
+                {
+                    *missing = Some(missing::Review::new(p, false));
+                }
+            }
             for (key, title) in [
-                ("missing", "Missing originals"),
                 ("unsupported", "Unsupported files"),
                 ("review", "Edits to review"),
                 ("presetFolders", "Preset folders"),

@@ -13,8 +13,14 @@ pub(super) fn prepare(mut project: Value, missing: &[PathBuf]) -> Result<Value> 
     if missing.len() <= 256 {
         project["missing"] = json!(missing);
     }
+    // Leave space for the report checksum added at completion.
+    let limit = if missing.is_empty() {
+        LIMIT
+    } else {
+        LIMIT - 96
+    };
     ensure!(
-        serde_json::to_vec_pretty(&project)?.len() as u64 <= LIMIT,
+        serde_json::to_vec_pretty(&project)?.len() as u64 <= limit,
         "Project details exceed 16 MiB. Check drive mappings before copying."
     );
     Ok(project)

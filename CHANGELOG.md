@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review missing Lightroom originals](docs/LIGHTROOM.md#review-missing-originals) in Library even after disconnecting the catalog and drives. Search paths, filter by source folder and locate a moved folder before checking the migration again.
+
 - [Recover project previews](docs/LIGHTROOM.md#choose-preview-settings) from the original when a disk thumbnail is damaged. Keep viewing photos when the local cache cannot be written.
 
 - Generate project thumbnails and Fit previews with less temporary memory. While a larger preview loads, [reuse a matching preview](docs/LIGHTROOM.md#choose-preview-settings) so switching to Original or Compare keeps the correct edit on screen.

@@ -68,7 +68,7 @@ cargo test --locked -p kehpt --test portable -- preview_cache::
 cargo test --locked --release -p kehpt --test portable preview_cache::camera_preview_trial -- --ignored --exact --nocapture
 ```
 
-To reproduce the large Lightroom migration check, run the following test. It builds a synthetic 100,000-file catalog with one available photo, migrates it, reopens the folder and compares every missing path with the saved report. This measures catalog handling with offline drives. It does not measure RAW transfer speed.
+To reproduce the large Lightroom migration check, run the following test. It builds a synthetic 100,000-file catalog with one available photo, migrates it, reopens the folder, disconnects the catalog and checks the [offline review](crates/desktop/kehpt/src/project/missing.rs) against every missing path in the report. This measures catalog handling with offline drives. It does not measure RAW transfer speed.
 
 ```sh
 cargo test --locked --release -p kehpt --test portable large_offline_lightroom_catalog -- --ignored --exact --nocapture
