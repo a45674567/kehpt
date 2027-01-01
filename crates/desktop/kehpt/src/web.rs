@@ -605,6 +605,10 @@ pub fn review(
                     {
                         controls[key] = json!([label, 1, default, 99]);
                     }
+                    let calibration = kehpt_render::calibration::CONTROLS.map(|(key, label, _)| {
+                        controls[key] = json!([label, -100, 0]);
+                        key
+                    });
                     let mut grading = vec![];
                     for (field, label) in kehpt_render::grading::controls().zip([
                         "Shadow hue",
@@ -650,6 +654,7 @@ pub fn review(
                         ],
                         ["Sharpening", kehpt_render::sharpen::KEYS],
                         ["Colour grading", grading],
+                        ["Calibration", calibration],
                         [
                             "Vignette",
                             ["vignette", "midpoint", "feather", "roundness", "protect"]

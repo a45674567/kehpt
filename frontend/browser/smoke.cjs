@@ -244,6 +244,7 @@ async function editor(page) {
   await page.click('#gradients summary');
   const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="+47" crs:HueAdjustmentBlue="-24" crs:EnableColorAdjustments="False" crs:EnableDetail="False" crs:Sharpness="80"
+    crs:ShadowTint="-18" crs:BlueHue="-44" crs:BlueSaturation="33" crs:EnableCalibration="False"
     crs:ColorGradeMidtoneHue="225" crs:ColorGradeMidtoneSat="19" crs:ColorGradeBlending="65">
     <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>90, 110</rdf:li>
     <rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF>`;
@@ -303,6 +304,10 @@ async function editor(page) {
   await page.reload();
   await ready();
   assert.equal(await page.locator('#layer option').count(), 4);
+  assert.equal(await page.isChecked('#enable_calibration'), false);
+  assert.equal(await page.inputValue('#calibration_tint'), '-18');
+  assert.equal(await page.inputValue('#calibration_blue_hue'), '-44');
+  assert.equal(await page.inputValue('#calibration_blue_sat'), '33');
   assert.equal(await page.isChecked('#enable_sharpen'), false);
   assert.equal(await page.inputValue('#sharpen'), '80');
   assert.equal(await page.isChecked('#enable_noise'), false);

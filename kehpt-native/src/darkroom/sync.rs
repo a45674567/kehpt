@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 15] = [
+const GROUPS: [&str; 16] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -19,6 +19,7 @@ const GROUPS: [&str; 15] = [
     "Colour grading",
     "Sharpening",
     "Noise reduction",
+    "Calibration",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -44,6 +45,13 @@ fn group(key: &str) -> Option<usize> {
         "enable_sharpen" => 13,
         "enable_noise" => 14,
         "enable_grading" => 12,
+        "enable_calibration" => 15,
+        _ if kehpt_render::calibration::CONTROLS
+            .iter()
+            .any(|c| c.0 == key) =>
+        {
+            15
+        }
         "enable_presence" => 11,
         "enable_vignette" => 7,
         "enable_grain" => 8,
@@ -576,6 +584,7 @@ mod tests {
         for (key, sample) in [
             ("enable_sharpen", "sharpen"),
             ("enable_noise", "noise_luma"),
+            ("enable_calibration", "calibration_tint"),
             ("enable_mixer", "hue_blue"),
             ("enable_grading", "grade_balance"),
             ("enable_bw", "bw_red"),
@@ -597,6 +606,22 @@ mod tests {
     }
 
     #[test]
+    fn sync_primaries_without_changing_the_mixer() {
+        let source = SourceEdit::capture(
+            0,
+            &json!({"settings":{"calibration_red_hue":27,"calibration_blue_sat":32,
+            "enable_calibration":false,"calibration_unknown":23,"hue_red":-40}}),
+            &json!({}),
+        );
+        let mut groups = [false; GROUPS.len()];
+        groups[group("calibration_tint").unwrap()] = true;
+        assert_eq!(
+            source.apply(&json!({"hue_red":20,"calibration_green_sat":14}), groups),
+            json!({"hue_red":20,"calibration_red_hue":27,"calibration_blue_sat":32,"enable_calibration":false})
+        );
+    }
+
+    #[test]
     fn transfer_whole_groups_without_copying_local_treatments() {
         let source = SourceEdit::capture(
             0,
@@ -604,7 +629,7 @@ mod tests {
                 "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
-                "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
+                "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"calibration_tint":12,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
         );
@@ -667,7 +692,7 @@ mod tests {
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
             "noise_color":80,"noise_luma":52,"noise_luma_detail":36,
             "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
-            "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
+            "linear":{"warmth":30},"calibration_tint":12,"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"dehaze":27,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));
         assert_eq!(

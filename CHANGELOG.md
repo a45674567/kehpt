@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Adjust shadow tint and RGB primaries](docs/LIGHTROOM.md#adjust-colour-calibration) in Develop. Kehpt imports all seven Calibration sliders and their switch from Lightroom Classic catalogs, XMP and legacy presets. Sync them independently of the colour mixer.
+
 - [Find Lightroom presets](docs/LIGHTROOM.md#find-a-lightroom-preset) by title, group or filename. The legacy importer now keeps text in names, comments and local corrections out of global adjustments and recovers valid curves when a channel is damaged.
 
 - [Open folders with Lightroom XMP files](docs/LIGHTROOM.md#open-a-folder-with-lightroom-xmp-files) to bring titles, captions, capture times and keyword paths into Library. Embedded previews can no longer replace a photo’s rating. Conflicting decisions appear under **Check imported edits**.

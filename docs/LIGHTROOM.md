@@ -230,6 +230,7 @@ Kehpt reads these switches from Lightroom Classic catalogs, XMP files and legacy
 | Colour adjustments | Colour mixer |
 | Grayscale mix | B&W mix |
 | Split toning | Colour grading |
+| Calibration | Shadow tint and the three primaries |
 
 Each group has its own switch after import. **Presence** also has a switch in Kehpt. Turning off the B&W mix leaves the photo in black and white. Turning off the colour mixer keeps global saturation and vibrance.
 
@@ -346,6 +347,18 @@ Open **Develop → Sharpening** and choose **Inspect at 1:1**. Drag to an edge y
 Double-click a label to reset that slider. Choose **Return to Fit** or press **Z** to see the whole photo. The Fit preview uses fewer pixels, so use 1:1 to judge the full-size export. In [Sync](#sync-develop-settings), **Sharpening** copies all four values together. **Presence** controls Texture, Clarity and Dehaze as a separate group.
 
 Kehpt reads global `Sharpness`, `SharpenRadius`, `SharpenDetail` and `SharpenEdgeMasking` values from Lightroom Classic, Camera Raw XMP and legacy presets. Reapply a preset or [review a catalog refresh](#changes-after-the-move) for existing versions. A partial preset changes only the fields it contains. Kehpt sharpens luminance after Presence and before grain. Compare with a Lightroom export because edge contrast and masking can differ between renderers.
+
+## Adjust colour calibration
+
+Open **Develop → Calibration** to change how red, green and blue combine across the photo. For example, shifting the blue primary toward cyan can change a purple jacket as well as the sky. To limit a change to one hue range, use the [colour mixer](#refine-a-preset-in-develop).
+
+- Move **Shadow tint** left for green or right for magenta. The tint fades out by middle grey.
+- Under each primary, adjust **Hue** and **Saturation**. All seven controls accept whole numbers from −100 to +100. Double-click a label to reset that value.
+- Clear **Use Calibration** to compare with the previous colours. Choose **Calibration** in [Sync](#sync-develop-settings) to transfer these settings independently of the mixer and colour grading.
+
+Kehpt reads global calibration values from Classic catalogs, XMP and legacy presets. If a hue or saturation is invalid, migration skips the supplied adjustments for that primary and reports their names. For existing versions, reapply the preset or [review a catalog refresh](#changes-after-the-move).
+
+Kehpt adjusts the primaries in linearised sRGB before the global exposure and curves. It preserves luminance and reduces colour intensity where a channel would clip. Adobe camera profiles do not transfer. Compare a familiar portrait or colour target with your Lightroom export before syncing a full shoot.
 
 ## Grade shadows, midtones and highlights
 
@@ -642,7 +655,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [Dehaze](#reduce-haze-or-add-mist), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [Dehaze](#reduce-haze-or-add-mist), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, [calibration](#adjust-colour-calibration), colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |

@@ -46,12 +46,16 @@ mod tests {
     #[test]
     fn switches_preserve_old_proof_ids_and_reactivate_the_saved_controls() -> Result<()> {
         let mut legacy = defaults();
+        for (key, _, _) in kehpt_render::calibration::CONTROLS {
+            legacy.as_object_mut().unwrap().remove(key);
+        }
         for p in ALL {
             legacy.as_object_mut().unwrap().remove(p.key);
         }
         assert_eq!(super::super::validate(&legacy)?, defaults());
         assert_eq!(stored(legacy.clone()), stored(defaults()));
         let proof = |v: &Value| recipe::fingerprint(v, Value::Null, Value::Null, &None, None);
+        assert_eq!(proof(&legacy)?, proof(&defaults())?);
         let pixels = |v: &Value| -> Result<_> {
             let mut photo = image::RgbImage::from_fn(64, 48, |x, y| {
                 let c = (x * 31 + y * 17) as u8 % 115;
@@ -66,6 +70,7 @@ mod tests {
             ("saturation_red", json!(-82)),
             ("bw_red", json!(90)),
             ("dehaze", json!(-46)),
+            ("calibration_red_hue", json!(-46)),
             ("grade_global_lum", json!(35)),
             ("noise_luma", json!(100)),
             ("sharpen", json!(110)),

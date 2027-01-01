@@ -123,12 +123,12 @@ fn panel_switches_follow_classic_versions_legacy_presets_and_refresh() {
     let set = |enabled: &str| {
         Connection::open(d.join("work.lrcat")).unwrap().execute(
             "UPDATE Adobe_imageDevelopSettings SET text=?1",
-            [format!("s = {{ EnableDetail={enabled}, Sharpness=85, ColorNoiseReduction=65, EnableToneCurve=false, ParametricLights=30, ToneCurvePV2012Red={{0,0,255,140}} }}")]
+            [format!("s = {{ EnableCalibration={enabled}, GreenHue=46, GreenSaturation=-12, EnableDetail={enabled}, Sharpness=85, ColorNoiseReduction=65, EnableToneCurve=false, ParametricLights=30, ToneCurvePV2012Red={{0,0,255,140}} }}")]
         ).unwrap();
     };
     set("false");
     let template = d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate");
-    let input = "s = { value = { settings = { EnableEffects=false, GrainAmount=60, PostCropVignetteAmount=-30, EnableGrayscaleMix=false, GrayMixerRed=60, ConvertToGrayscale=true, }, }, }";
+    let input = "s = { value = { settings = { EnableCalibration=false, BlueSaturation=33, BlueHue=-44, EnableEffects=false, GrainAmount=60, PostCropVignetteAmount=-30, EnableGrayscaleMix=false, GrayMixerRed=60, ConvertToGrayscale=true, }, }, }";
     fs::write(&template, input).unwrap();
     let old = fs::read(d.join("work.lrcat")).unwrap();
     invoke(
@@ -155,6 +155,7 @@ fn panel_switches_follow_classic_versions_legacy_presets_and_refresh() {
     assert_eq!(
         original["settings"],
         json!({
+            "enable_calibration":false,"calibration_green_hue":46,"calibration_green_sat":-12,
             "enable_noise":false,"enable_sharpen":false,"sharpen":85,"noise_color":65,
             "enable_regions":false,"enable_curves":false,"lights":30,
             "point_curves":{"red":[[0,0],[255,140]]}
@@ -163,6 +164,7 @@ fn panel_switches_follow_classic_versions_legacy_presets_and_refresh() {
     assert_eq!(
         project["presets"][0]["settings"],
         json!({
+            "enable_calibration":false,"calibration_blue_hue":-44,"calibration_blue_sat":33,
             "enable_grain":false,"enable_vignette":false,"grain":60,"vignette":-30,
             "look":"mono","enable_bw":false,"bw_red":60
         })
@@ -203,12 +205,14 @@ fn panel_switches_follow_classic_versions_legacy_presets_and_refresh() {
         .unwrap();
     assert_eq!(local["settings"]["enable_sharpen"], false);
     assert_eq!(local["settings"]["enable_curves"], true);
+    assert_eq!(local["settings"]["enable_calibration"], false);
+    assert_eq!(incoming["settings"]["enable_calibration"], true);
     assert_eq!(incoming["settings"]["enable_noise"], true);
     assert_eq!(incoming["settings"]["enable_curves"], false);
 }
 
 #[test]
-fn disabled_curves_stay_editable_without_marking_proofs_changed() {
+fn disabled_curves_and_calibration_stay_editable_without_marking_proofs_changed() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     fs::create_dir(d.join("photos")).unwrap();
@@ -217,7 +221,7 @@ fn disabled_curves_stay_editable_without_marking_proofs_changed() {
         .save(&photo)
         .unwrap();
     let before = fs::read(&photo).unwrap();
-    let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:EnableToneCurve="False" c:ParametricLights="64"><c:ToneCurvePV2012Red><r:Seq><r:li>0, 0</r:li><r:li>255, 150</r:li></r:Seq></c:ToneCurvePV2012Red></r:Description></r:RDF>"#;
+    let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:EnableCalibration="False" c:RedHue="-27" c:EnableToneCurve="False" c:ParametricLights="64"><c:ToneCurvePV2012Red><r:Seq><r:li>0, 0</r:li><r:li>255, 150</r:li></r:Seq></c:ToneCurvePV2012Red></r:Description></r:RDF>"#;
     fs::write(photo.with_extension("xmp"), xmp).unwrap();
     let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
     let mut row = open();
@@ -241,12 +245,22 @@ fn disabled_curves_stay_editable_without_marking_proofs_changed() {
             true,
         )
     };
+    assert_eq!(row["settings"]["calibration_red_hue"], -27);
+    assert_eq!(row["settings"]["enable_calibration"], false);
+    row["settings"]["calibration_red_hue"] = json!(65);
     row["settings"]["point_curves"]["red"][1][1] = json!(80);
     invoke(d, &["save", "photos"], Some(&row), true);
     row = open();
     assert_eq!(row["settings"]["point_curves"]["red"][1][1], 80);
     assert!(pixels(d, &row, "detail", &[]) == initial);
     assert_eq!(review()["changed"], json!([]));
+    assert_eq!(row["settings"]["calibration_red_hue"], 65);
+    row["settings"]["enable_calibration"] = json!(true);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    row = open();
+    assert!(pixels(d, &row, "detail", &[]) != initial);
+    assert_eq!(review()["changed"].as_array().unwrap().len(), 1);
+    row["settings"]["enable_calibration"] = json!(false);
     row["settings"]["enable_curves"] = json!(true);
     invoke(d, &["save", "photos"], Some(&row), true);
     let restored = open();

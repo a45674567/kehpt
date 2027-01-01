@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod calibration;
 pub mod colour;
 pub mod dehaze;
 pub mod focus;

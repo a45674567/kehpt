@@ -254,7 +254,10 @@ pub(crate) fn translate<'a>(
             .strip_prefix("GrayMixer")
             .filter(|band| crate::edit::BANDS.contains(band))
             .map(|band| crate::edit::colour_key("bw", band));
-        let setting = if let Some(field) = colour.as_deref().or(bw.as_deref()) {
+        let calibration = kehpt_render::calibration::CONTROLS
+            .iter()
+            .find_map(|&(field, _, source)| (source == key).then_some(field));
+        let setting = if let Some(field) = colour.as_deref().or(bw.as_deref()).or(calibration) {
             field
         } else {
             match key {
@@ -386,7 +389,10 @@ fn scalar(setting: &str, key: &str, value: &str) -> Result<Value> {
     {
         ensure!(number.fract() == 0., "Invalid {key}");
     }
-    if setting.starts_with("bw_") || matches!(setting, "texture" | "clarity" | "dehaze") {
+    if setting.starts_with("bw_")
+        || setting.starts_with("calibration_")
+        || matches!(setting, "texture" | "clarity" | "dehaze")
+    {
         ensure!(
             (-100.0..=100.0).contains(&number) && number.fract() == 0.,
             "Invalid {key}"
@@ -415,6 +421,9 @@ fn validate_changes(changes: &Value) -> Result<()> {
 fn family(setting: &str) -> &str {
     match setting {
         s if s.starts_with("grade_") => "grade",
+        "calibration_red_hue" | "calibration_red_sat" => "calibration_red",
+        "calibration_green_hue" | "calibration_green_sat" => "calibration_green",
+        "calibration_blue_hue" | "calibration_blue_sat" => "calibration_blue",
         s if s.starts_with("sharpen") => "sharpen",
         s if s.starts_with("noise_luma") => "noise_luma",
         s if s.starts_with("noise_color") => "noise_color",
@@ -693,6 +702,28 @@ fn noise_families_recover_separately_and_ignore_local_masks() {
                 "LuminanceSmoothing",
                 "Mask"
             ])
+        );
+    }
+}
+
+#[test]
+fn calibration_recovers_each_primary_separately_and_respects_the_panel() {
+    for bad in ["NaN", "2.5", "-101", "101"] {
+        let xml = format!(
+            r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+                c:GreenHue="-15" c:GreenSaturation="{bad}" c:ShadowTint="-100"
+                c:RedHue="100" c:BlueSaturation="38" c:EnableCalibration="False"
+                c:HueAdjustmentGreen="22"/></r:RDF>"#
+        );
+        assert!(parse(&xml).is_err());
+        let partial = read_xmp(&xml, None, Mode::Import).unwrap();
+        assert_eq!(partial["skipped"], json!(["GreenHue", "GreenSaturation"]));
+        assert_eq!(
+            partial["changes"],
+            json!({
+                "calibration_red_hue":100,"calibration_tint":-100,"calibration_blue_sat":38,
+                "enable_calibration":false,"hue_green":22
+            })
         );
     }
 }

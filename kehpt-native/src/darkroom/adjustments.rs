@@ -228,6 +228,7 @@ impl Room {
                 ][..],
             ),
             ("Colour grading", &[][..]),
+            ("Calibration", &[][..]),
             ("Noise reduction", &[][..]),
             (
                 "Sharpening",
@@ -289,6 +290,22 @@ impl Room {
                 }
                 if let Some(panel) = kehpt_render::panels::ALL.iter().find(|p| p.label == title) {
                     panel_switch(ui, &mut settings, panel.key);
+                }
+                if title == "Calibration" {
+                    let controls = kehpt_render::calibration::CONTROLS;
+                    let (key, label, _) = controls[0];
+                    self.adjustment(ui, &mut settings, key, label, -100., 100.);
+                    for (title, pair) in ["Red primary", "Green primary", "Blue primary"]
+                        .into_iter()
+                        .zip(controls[1..].as_chunks::<2>().0)
+                    {
+                        ui.add_space(4.);
+                        ui.separator();
+                        ui.strong(title);
+                        for (name, &(key, _, _)) in ["Hue", "Saturation"].into_iter().zip(pair) {
+                            self.adjustment(ui, &mut settings, key, name, -100., 100.);
+                        }
+                    }
                 }
                 if title == "Noise reduction" {
                     for (key, name, default) in kehpt_render::noise::CONTROLS {
@@ -384,6 +401,11 @@ impl Room {
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_text(match key {
+                        "calibration_tint" => "Move shadows toward green or magenta. Midtones and highlights stay neutral.",
+                        "calibration_red_hue" => "Shift the red primary toward magenta or yellow.",
+                        "calibration_green_hue" => "Shift the green primary toward yellow or cyan.",
+                        "calibration_blue_hue" => "Shift the blue primary toward cyan or magenta.",
+                        _ if key.starts_with("calibration_") => "Adjust this primary across all colours that contain it. Double-click to reset.",
                         "texture" => "Soften or enhance fine detail. Check at 1:1. Double-click to reset.",
                         "clarity" => "Soften or strengthen contrast across larger shapes. Double-click to reset.",
                         "noise_luma" => "Reduce brightness noise in shadows and smooth areas. Check at 1:1.",
@@ -479,7 +501,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0,"enable_noise":false,"enable_regions":false,"enable_grain":false,"enable_grading":false});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0,"calibration_tint":-18,"calibration_green_sat":60,"calibration_blue_hue":-44,"enable_noise":false,"enable_regions":false,"enable_grain":false,"enable_grading":false});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()
@@ -502,6 +524,7 @@ mod tests {
                             for title in [
                                 "Sharpening",
                                 "Noise reduction",
+                                "Calibration",
                                 "Colour grading",
                                 "Curve",
                                 "Colour",

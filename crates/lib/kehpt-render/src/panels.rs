@@ -25,6 +25,7 @@ pub const ALL: &[Panel] = &[
         lightroom: None,
     },
     panel("enable_grading", "Colour grading", "EnableSplitToning"),
+    panel("enable_calibration", "Calibration", "EnableCalibration"),
     panel("enable_noise", "Noise reduction", "EnableDetail"),
     panel("enable_sharpen", "Sharpening", "EnableDetail"),
     panel("enable_vignette", "Vignette", "EnableEffects"),
@@ -49,6 +50,7 @@ pub fn switch_for(field: &str) -> Option<&'static str> {
             "enable_mixer"
         }
         _ if field.starts_with("grade_") => "enable_grading",
+        _ if field.starts_with("calibration_") => "enable_calibration",
         _ if field.starts_with("noise_") => "enable_noise",
         _ if crate::sharpen::KEYS.contains(&field) => "enable_sharpen",
         _ => return None,

@@ -431,7 +431,7 @@ In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 
 
 The Rust editor and batch renderer honour [Lightroom panel switches](docs/LIGHTROOM.md#turn-adjustments-on-or-off). For example, `EnableDetail="False"` preserves the sharpening and noise reduction sliders with both groups off. Use the checkbox in either section to restore just that effect. Check the preview before applying a partial preset to a disabled group.
 
-Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [Dehaze](docs/LIGHTROOM.md#reduce-haze-or-add-mist), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [Dehaze](docs/LIGHTROOM.md#reduce-haze-or-add-mist), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), [calibration](docs/LIGHTROOM.md#adjust-colour-calibration), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh
 kehpt inspect-preset autumn.xmp
@@ -476,6 +476,8 @@ kehpt develop SHOOT Detail --sharpen 45 --sharpen-radius 1.2 --sharpen-detail 30
 ```
 
 ### Adjust individual colours
+
+Adjust [Calibration](docs/LIGHTROOM.md#adjust-colour-calibration) with `--calibration-tint` for shadows and `--calibration-red-hue`, `--calibration-red-sat` and their green and blue counterparts for primaries. Each takes an integer from −100 to +100 and defaults to zero. For example, `kehpt develop shoot summer --calibration-blue-hue -20 --calibration-blue-sat 12` moves the blue primary toward cyan and increases its saturation.
 
 Use **Vibrance** for muted colours. Positive values reduce the effect near warm skin hues and on already vivid colours. **Saturation** adjusts the whole image. To target one range, open **Colour mixer**, pick a swatch and adjust **Hue**, **Saturation** and **Luminance**. Changes blend into neighbouring hues. **Reset selected colour** leaves all other bands alone.
 

@@ -143,6 +143,29 @@ fn presence_only_enters_proof_hash_when_active() -> Result<()> {
 }
 
 #[test]
+fn calibration_ignores_only_hues_of_fully_desaturated_primaries() -> Result<()> {
+    let recipe = |v: &Value| fingerprint(v, Value::Null, Value::Null, &None, None);
+    let mut neutral = defaults();
+    super::omit_inactive(&mut neutral);
+    for (key, _, _) in kehpt_render::calibration::CONTROLS {
+        assert!(neutral.get(key).is_none());
+    }
+    for pair in kehpt_render::calibration::CONTROLS[1..].as_chunks::<2>().0 {
+        let (hue, sat) = (pair[0].0, pair[1].0);
+        let mut base = defaults();
+        base[sat] = json!(-100);
+        let mut altered = base.clone();
+        altered[hue] = json!(45);
+        assert_eq!(recipe(&base)?, recipe(&altered)?);
+        assert_eq!(stored(altered.clone())[hue], 45);
+        base[sat] = json!(-99);
+        altered[sat] = json!(-99);
+        assert_ne!(recipe(&base)?, recipe(&altered)?);
+    }
+    Ok(())
+}
+
+#[test]
 fn grading_ignores_dormant_hues_and_keeps_them_for_reopening() -> Result<()> {
     use kehpt_render::grading::{controls, WHEELS};
     let mut old = defaults();

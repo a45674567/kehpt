@@ -59,6 +59,7 @@ fn optional_keys() -> impl Iterator<Item = String> {
     ]
     .into_iter()
     .map(str::to_owned)
+    .chain(kehpt_render::calibration::CONTROLS.map(|(key, _, _)| key.to_owned()))
     .chain(BANDS.map(|band| colour_key("bw", band)))
     .chain(
         BANDS
@@ -75,8 +76,18 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
         grading::proof(values);
+        // At minimum saturation the primary contributes no chroma. Its
+        // hue remains editable but cannot change what the client saw.
+        for pair in kehpt_render::calibration::CONTROLS[1..].as_chunks::<2>().0 {
+            if values.get(pair[1].0).and_then(Value::as_f64) == Some(-100.) {
+                values.remove(pair[0].0);
+            }
+        }
         detail::omit(values, true);
-        for key in ["texture", "clarity", "dehaze"] {
+        for key in ["texture", "clarity", "dehaze"]
+            .into_iter()
+            .chain(kehpt_render::calibration::CONTROLS.map(|(key, _, _)| key))
+        {
             if values.get(key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(key);
             }
@@ -332,11 +343,20 @@ pub fn render(
         .get("point_curves")
         .map(crate::curves::tables)
         .transpose()?;
+    let calibration = kehpt_render::calibration::Calibration::new(
+        kehpt_render::calibration::CONTROLS.map(|(key, _, _)| number(&v[key]) as i32),
+    );
+    let linear_table: [f64; 256] = std::array::from_fn(|j| linear(j as u8));
     let mut lut = [[0u8; 256]; 3];
     for (i, table) in lut.iter_mut().enumerate() {
         for (j, entry) in table.iter_mut().enumerate() {
-            let l = k * linear(j as u8);
-            let mut b = srgb(l);
+            // With calibration, encode only once after the linear primary
+            // adjustment and exposure. Keep the fast lookup for other edits.
+            let mut b = if calibration.is_some() {
+                j as u8
+            } else {
+                srgb(k * linear_table[j])
+            };
             if let Some(curves) = style {
                 b = curves[i][b as usize]
             }
@@ -362,6 +382,11 @@ pub fn render(
     let convert = |chunk: &mut [u8]| {
         let mut sum = 0u64;
         for p in chunk.as_chunks_mut::<3>().0 {
+            if let Some(calibration) = &calibration {
+                *p = calibration
+                    .apply(p.map(|x| linear_table[x as usize]))
+                    .map(|x| srgb(k * x));
+            }
             *p = std::array::from_fn(|i| lut[i][p[i] as usize]);
             let lum = gray(*p);
             sum += u64::from(lum);
@@ -371,7 +396,7 @@ pub fn render(
         }
         sum
     };
-    let sum: u64 = if bw.is_some() {
+    let sum: u64 = if bw.is_some() || calibration.is_some() {
         im.as_mut().par_chunks_mut(3 * 4096).map(convert).sum()
     } else {
         convert(im.as_mut())
@@ -515,6 +540,27 @@ pub struct Controls {
     /// Remove haze or add mist (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub dehaze: i32,
+    /// Shadow tint from green to magenta (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_tint: i32,
+    /// Red primary hue (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_red_hue: i32,
+    /// Red primary saturation (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_red_sat: i32,
+    /// Green primary hue (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_green_hue: i32,
+    /// Green primary saturation (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_green_sat: i32,
+    /// Blue primary hue (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_blue_hue: i32,
+    /// Blue primary saturation (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub calibration_blue_sat: i32,
     /// Reduce luminance noise (0 to 100)
     #[arg(long, default_value_t = 0)]
     pub noise_luma: i32,

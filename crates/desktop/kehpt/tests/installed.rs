@@ -2137,6 +2137,7 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     let t = tmp.path();
     let pkg = fixture(t);
     let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Dehaze="-19" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"
+        c:ShadowTint="+18" c:RedHue="-27" c:RedSaturation="15" c:GreenHue="46" c:GreenSaturation="-22" c:BlueHue="-44" c:BlueSaturation="+33"
         c:LuminanceSmoothing="70" c:LuminanceNoiseReductionDetail="26" c:LuminanceNoiseReductionContrast="11"
         c:ColorNoiseReduction="64" c:ColorNoiseReductionDetail="43" c:ColorNoiseReductionSmoothness="68"/></r:RDF>"#;
     fs::write(t.join("detail.xmp"), xml).unwrap();
@@ -2145,6 +2146,8 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     assert_eq!(
         preset["changes"],
         json!({"texture":-65,"clarity":42,"dehaze":-19,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4,
+        "calibration_tint":18,"calibration_red_hue":-27,"calibration_red_sat":15,
+        "calibration_green_hue":46,"calibration_green_sat":-22,"calibration_blue_hue":-44,"calibration_blue_sat":33,
         "noise_luma":70,"noise_luma_detail":26,"noise_luma_contrast":11,
         "noise_color":64,"noise_color_detail":43,"noise_color_smoothness":68})
     );
@@ -2177,8 +2180,15 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         assert_eq!(frame["defaults"][key], default);
         frame["settings"][key] = preset["changes"][key].clone();
     }
+    let reduced = server.post("/edit/1/download", &frame);
+    assert!(reduced != sharp);
+    for (key, _, _) in kehpt_render::calibration::CONTROLS {
+        assert!(html.contains(&format!(r#"id="{key}" type="range" min="-100" max="100""#)));
+        assert_eq!(frame["defaults"][key], 0);
+        frame["settings"][key] = preset["changes"][key].clone();
+    }
     let enhanced = server.post("/edit/1/download", &frame);
-    assert!(enhanced != sharp);
+    assert!(enhanced != reduced);
     server.post("/edit/1/save", &frame);
     assert_eq!(server.state()["settings"], frame["settings"]);
     pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
@@ -2191,6 +2201,20 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         "-65",
         "--clarity",
         "42",
+        "--calibration-tint",
+        "18",
+        "--calibration-red-hue",
+        "-27",
+        "--calibration-red-sat",
+        "15",
+        "--calibration-green-hue",
+        "46",
+        "--calibration-green-sat",
+        "-22",
+        "--calibration-blue-hue",
+        "-44",
+        "--calibration-blue-sat",
+        "33",
         "--dehaze",
         "-19",
         "--sharpen",
