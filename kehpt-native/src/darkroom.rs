@@ -156,6 +156,7 @@ pub(super) struct Room {
     zoom: f32,
     before: bool,
     clipping: bool,
+    sensitivity: kehpt_render::focus::Sensitivity,
     pins: pins::Pins,
     cell: f32,
     left: bool,

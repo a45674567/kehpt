@@ -124,6 +124,10 @@ impl Room {
         }
         if self.clipping_available() && consume(Key::J) {
             self.clipping = !self.clipping;
+            self.detail.peaking = false;
+        }
+        if consume(Key::K) {
+            self.toggle_peaking();
         }
         if self.module == Module::Develop && consume(Key::O) {
             self.local.toggle_overlay();
@@ -568,6 +572,9 @@ impl Room {
                         .width(54.)
                         .selected_text(current)
                         .show_ui(ui, |ui| {
+                            if matches!(self.view, View::Loupe | View::Compare) {
+                                ui.set_min_width(if self.detail.peaking { 212. } else { 134. });
+                            }
                             for zoom in ["Fit", "1:1", "2×"] {
                                 if zoom == "1:1" && self.view == View::Survey {
                                     continue;
@@ -579,9 +586,14 @@ impl Room {
                                     }
                                 }
                             }
+                            if matches!(self.view, View::Loupe | View::Compare) {
+                                ui.separator();
+                                self.peaking_control(ui);
+                                self.peaking_sensitivity(ui);
+                            }
                         })
                         .response
-                        .on_hover_text("Zoom · Z for actual pixels");
+                        .on_hover_text("Zoom · Z for actual pixels · K for focus peaking");
                 }
                 if ui.available_width() > 150. {
                     ui.add_space(8.);
@@ -638,6 +650,38 @@ mod tests {
         }
         assert!(room.pending.is_empty() && room.changes.is_empty());
         assert_eq!(room.photos[0], photo);
+    }
+
+    #[test]
+    fn peaking_enters_actual_pixels_and_switches_cleanly_with_clipping() {
+        let ctx = Context::default();
+        let mut room = Room {
+            module: Module::Develop,
+            view: View::Loupe,
+            visible: vec![0],
+            photos: vec![json!({"settings":{}})],
+            ..Default::default()
+        };
+        for (k, detail, peaking, clipping) in [
+            (Key::J, false, false, true),
+            (Key::K, true, true, false),
+            (Key::J, true, false, true),
+            (Key::K, true, true, false),
+            (Key::K, true, false, false),
+            (Key::K, true, true, false),
+            (Key::Z, false, false, false),
+        ] {
+            let input = egui::RawInput {
+                events: vec![key(k, egui::Modifiers::NONE)],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| room.shortcuts(ctx));
+            assert_eq!(
+                (room.detail.enabled, room.detail.peaking, room.clipping),
+                (detail, peaking, clipping)
+            );
+        }
+        assert!(room.pending.is_empty() && room.changes.is_empty());
     }
 
     #[test]

@@ -176,11 +176,16 @@ impl Room {
         let enabled = self.clipping_available();
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                ui.toggle_value(&mut self.clipping, "Clipping  J")
+                if ui
+                    .toggle_value(&mut self.clipping, "Clipping  J")
                     .on_hover_text(concat!(
                         "Blue marks a channel at 0. Red marks one at 255. Pink means both.\n",
                         "Fit is approximate. Check at 1:1 before exporting."
-                    ));
+                    ))
+                    .clicked()
+                {
+                    self.detail.peaking = false;
+                }
             });
             if self.pins_available() {
                 ui.toggle_value(&mut self.pins.enabled, "RGB pins  I")

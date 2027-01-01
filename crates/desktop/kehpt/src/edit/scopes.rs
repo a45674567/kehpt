@@ -2,6 +2,7 @@
 //! into the measurement, a saved recipe, or a full-size render.
 use anyhow::{ensure, Result};
 use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder, Rgb, RgbImage};
+use kehpt_render::focus::{self, y709};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -31,9 +32,6 @@ pub struct Options {
 
 const COLORS: [[u8; 3]; 3] = [[255, 100, 105], [95, 236, 155], [100, 164, 255]];
 const LIGHT: [u8; 3] = [228, 240, 248];
-fn y709([r, g, b]: [u8; 3]) -> f32 {
-    0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b)
-}
 fn chroma(p: [u8; 3]) -> (u32, u32) {
     let y = y709(p);
     let cb = (f32::from(p[2]) - y) / 1.8556;
@@ -135,10 +133,12 @@ fn edge(rgb: &RgbImage, x: u32, y: u32) -> bool {
     if x == 0 || y == 0 || x + 1 == rgb.width() || y + 1 == rgb.height() {
         return false;
     }
-    let l = |x, y| y709(rgb[(x, y)].0);
-    let gx = l(x + 1, y) - l(x - 1, y);
-    let gy = l(x, y + 1) - l(x, y - 1);
-    gx * gx + gy * gy >= 48. * 48.
+    focus::Sensitivity::High.edge(
+        rgb[(x - 1, y)].0,
+        rgb[(x + 1, y)].0,
+        rgb[(x, y - 1)].0,
+        rgb[(x, y + 1)].0,
+    )
 }
 
 impl Options {
@@ -207,7 +207,7 @@ impl Options {
                     _ => p.0,
                 };
             } else if source.as_ref().is_some_and(|frame| edge(frame, x, y)) {
-                p.0 = [34, 255, 130];
+                p.0 = focus::INK;
             }
         }
         let graph = draw(self.plot, &bins, &density);

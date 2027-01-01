@@ -152,7 +152,13 @@ Double-click the area you want to check in **Loupe**, or press **Z** to start at
 
 Press **C** for **Compare**. In **1:1**, drag either photo to inspect the same relative position on both frames. Each frame keeps its own resolution, so a face may look larger on a higher-resolution camera. Use the arrow keys to keep checking that area through a burst. In Cull, choose **Pin as reference** to keep that frame on the left. Kehpt selects the next available frame on the right and skips the reference as you step through the others.
 
-The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders.
+Press **K** or choose **Focus peaking** from the zoom menu in **Loupe** or **Compare**. Kehpt switches to **1:1** and marks strong edges in green on each photo. Pan across the subject and press **K** again to check the same area without the marks. Peaking pauses while you view the original or draw on the photo. Choosing **Clipping** switches off peaking and vice versa.
+
+Adjust **Sensitivity** beneath the navigator or in the zoom menu. Choose **Low** for busy textures and grain, **Mid** for everyday use or **High** for subtle detail in soft light. Both frames use the same setting throughout the session.
+
+Use the green edges as a guide. Noise, grain and sharpening can all trigger them. A face in soft light can be sharp even if very few edges light up. The marks never change ratings, RGB readings, proofs or exports.
+
+The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders unless [RGB pins](#compare-rgb-readings) are measuring the active photo.
 
 ## Sync Develop settings
 

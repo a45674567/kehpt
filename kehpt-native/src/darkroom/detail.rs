@@ -2,6 +2,7 @@
 //! visible version. Only the visible tiles cross into the texture cache.
 use super::*;
 use egui::{pos2, vec2, Pos2, Rect, Sense, TextureHandle, Vec2};
+use kehpt_render::focus::{self, Sensitivity};
 use std::{
     fs::File,
     io::{self, Read, SeekFrom},
@@ -31,33 +32,74 @@ fn dimensions(file: &mut File) -> io::Result<Size> {
     Ok([w, h])
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+enum Marks {
+    #[default]
+    Off,
+    Clipping,
+    Focus(Sensitivity),
+}
+
 fn tile(
     file: &mut File,
     [w, h]: Size,
     (x, y): Origin,
-    clipping: bool,
+    marks: Marks,
 ) -> io::Result<egui::ColorImage> {
     let cols = (w - x).min(TILE);
     let rows = (h - y).min(TILE);
-    let mut bytes = vec![0; (cols * rows * 3) as usize];
-    for (i, line) in bytes.chunks_exact_mut(cols as usize * 3).enumerate() {
-        let offset = (u64::from(y) + i as u64) * u64::from(w) + u64::from(x);
+    // Read through internal tile boundaries for the four-neighbour edge
+    // test. Never read past the photograph or synthesize an outside colour.
+    let margin = u32::from(matches!(marks, Marks::Focus(_)));
+    let left = x.saturating_sub(margin);
+    let top = y.saturating_sub(margin);
+    let stride = (x + cols + margin).min(w) - left;
+    let height = (y + rows + margin).min(h) - top;
+    let mut bytes = vec![0; (stride * height * 3) as usize];
+    for (i, line) in bytes.chunks_exact_mut(stride as usize * 3).enumerate() {
+        let offset = (u64::from(top) + i as u64) * u64::from(w) + u64::from(left);
         file.seek(SeekFrom::Start(12 + offset * 3))?;
         file.read_exact(line)?;
     }
-    if clipping {
+    let size = [cols as usize, rows as usize];
+    if let Marks::Focus(sensitivity) = marks {
+        let src = bytes.as_chunks::<3>().0;
+        let mut image = egui::ColorImage::new(size, Color32::BLACK);
+        for dy in 0..rows {
+            let py = y + dy;
+            let start = ((py - top) * stride + x - left) as usize;
+            for dx in 0..cols {
+                let px = x + dx;
+                let i = start + dx as usize;
+                let [r, g, b] = if px > 0
+                    && px + 1 < w
+                    && py > 0
+                    && py + 1 < h
+                    && sensitivity.edge(
+                        src[i - 1],
+                        src[i + 1],
+                        src[i - stride as usize],
+                        src[i + stride as usize],
+                    ) {
+                    focus::INK
+                } else {
+                    src[i]
+                };
+                image[(dx as usize, dy as usize)] = Color32::from_rgb(r, g, b);
+            }
+        }
+        return Ok(image);
+    }
+    if marks == Marks::Clipping {
         scopes::mark(&mut bytes);
     }
-    Ok(egui::ColorImage::from_rgb(
-        [cols as usize, rows as usize],
-        &bytes,
-    ))
+    Ok(egui::ColorImage::from_rgb(size, &bytes))
 }
 
 type Readings = Vec<(Origin, [u8; 3])>;
 
 enum Request {
-    Tiles(bool, Vec<Origin>),
+    Tiles(Marks, Vec<Origin>),
     Samples(Vec<Origin>),
 }
 
@@ -85,7 +127,7 @@ fn samples(file: &mut File, [w, h]: Size, points: Vec<Origin>) -> io::Result<Rea
 enum Event {
     Ready(Size),
     Samples(Readings),
-    Tiles(bool, Vec<(Origin, TextureHandle)>),
+    Tiles(Marks, Vec<(Origin, TextureHandle)>),
     Error(String),
 }
 type Key = (usize, String, Option<usize>);
@@ -113,7 +155,7 @@ struct Pane {
     error: Option<String>,
     tiles: Tiles,
     reading: bool,
-    clipping: bool,
+    marks: Marks,
 }
 
 fn worker(
@@ -174,7 +216,7 @@ fn serve(
     }
     ctx.request_repaint();
     while let Ok(request) = requests.recv() {
-        let (clipping, batch) = match request {
+        let (marks, batch) = match request {
             Request::Tiles(marked, batch) => (marked, batch),
             Request::Samples(points) => {
                 if send
@@ -189,13 +231,13 @@ fn serve(
         };
         let mut tiles = Vec::new();
         for origin in batch {
-            let image = tile(&mut frame, size, origin, clipping)?;
+            let image = tile(&mut frame, size, origin, marks)?;
             tiles.push((
                 origin,
                 ctx.load_texture("Photo detail", image, egui::TextureOptions::NEAREST),
             ));
         }
-        if send.send(Event::Tiles(clipping, tiles)).is_err() {
+        if send.send(Event::Tiles(marks, tiles)).is_err() {
             break;
         }
         ctx.request_repaint();
@@ -218,6 +260,10 @@ impl Pane {
                 wake.request_repaint();
             }
         });
+        Self::connect(key, send, events)
+    }
+
+    fn connect(key: Key, send: Sender<Request>, events: Receiver<Event>) -> Self {
         Self {
             key,
             send,
@@ -228,15 +274,15 @@ impl Pane {
             error: None,
             tiles: BTreeMap::new(),
             reading: false,
-            clipping: false,
+            marks: Marks::Off,
         }
     }
-    fn poll(&mut self, clipping: bool) {
+    fn poll(&mut self, marks: Marks) {
         // Toggling warnings only rereads visible tiles. The unmarked render
         // stays in the anonymous file, including when a request is in flight.
-        if clipping != self.clipping {
+        if marks != self.marks {
             self.tiles.clear();
-            self.clipping = clipping;
+            self.marks = marks;
         }
         loop {
             match self.events.try_recv() {
@@ -246,7 +292,7 @@ impl Pane {
                     self.sampling = false;
                 }
                 Ok(Event::Tiles(marked, batch)) => {
-                    if marked == clipping {
+                    if marked == marks {
                         self.tiles.extend(batch);
                     }
                     self.reading = false;
@@ -288,10 +334,7 @@ impl Pane {
             return true;
         }
         if !self.reading {
-            self.reading = self
-                .send
-                .send(Request::Tiles(self.clipping, missing))
-                .is_ok();
+            self.reading = self.send.send(Request::Tiles(self.marks, missing)).is_ok();
         }
         false
     }
@@ -300,11 +343,12 @@ impl Pane {
 #[derive(Default)]
 pub(super) struct Detail {
     pub(super) enabled: bool,
+    pub(super) peaking: bool,
     centre: Option<Vec2>,
     panes: [Option<Pane>; 2],
     // Keep only the visible textures while the same photo is adjusted.
     // The superseded worker and its full frame can be released immediately.
-    previous: Option<(usize, Size, Tiles, bool)>,
+    previous: Option<(usize, Size, Tiles, Marks)>,
     window: Option<Rect>,
 }
 
@@ -371,6 +415,95 @@ impl Detail {
 }
 
 impl Room {
+    pub(super) fn peaking_control(&mut self, ui: &mut Ui) {
+        let enabled = self.can_peak();
+        let title = if self.peaking_on() && !enabled {
+            "Peaking paused"
+        } else {
+            "Focus peaking  K"
+        };
+        let response = ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(title).selected(self.peaking_on()),
+            )
+            .on_hover_text(
+                "Highlight strong edges in green at 1:1. Noise and sharpening can also light up.",
+            )
+            .on_disabled_hover_text(
+                "Return to the edited photo and close the on-photo tool to inspect focus.",
+            );
+        if response.clicked() {
+            self.toggle_peaking();
+        }
+    }
+
+    pub(super) fn peaking_sensitivity(&mut self, ui: &mut Ui) {
+        if !self.peaking_on() || !self.can_peak() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            ui.spacing_mut().button_padding.x = 5.;
+            ui.weak("Sensitivity");
+            for (level, name, tip) in [
+                (
+                    Sensitivity::Low,
+                    "Low",
+                    "Only the strongest edges, for busy or grainy photos",
+                ),
+                (Sensitivity::Medium, "Mid", "Show clear edges"),
+                (
+                    Sensitivity::High,
+                    "High",
+                    "Include subtle edges, for low-contrast subjects",
+                ),
+            ] {
+                ui.selectable_value(&mut self.sensitivity, level, name)
+                    .on_hover_text(tip);
+            }
+        });
+    }
+
+    fn peaking_on(&self) -> bool {
+        self.detail.enabled && self.detail.peaking
+    }
+
+    fn can_peak(&self) -> bool {
+        !self.visible.is_empty()
+            && !self.before
+            && (self.module != Module::Develop
+                || self.view == View::Compare
+                || !self.local.drawing(self.active))
+    }
+
+    pub(super) fn toggle_peaking(&mut self) {
+        if !self.can_peak() {
+            return;
+        }
+        if self.view != View::Compare {
+            self.view = View::Loupe;
+        }
+        if !self.detail.enabled {
+            self.zoom = 1.;
+            self.detail.toggle(None);
+        }
+        self.detail.peaking = !self.detail.peaking;
+        if self.detail.peaking {
+            self.clipping = false;
+        }
+    }
+
+    fn detail_marks(&self) -> Marks {
+        if self.peaking_on() && self.can_peak() {
+            Marks::Focus(self.sensitivity)
+        } else if self.clipping && self.clipping_available() {
+            Marks::Clipping
+        } else {
+            Marks::Off
+        }
+    }
+
     // In 1:1 the normal detail view owns the frame. In Fit, start a full
     // render only while the inspector actually needs readings. Superseded
     // requests are dropped with their pane and cannot reach the new edit.
@@ -378,6 +511,7 @@ impl Room {
         let row = &self.photos[self.active];
         let settings = &row["settings"];
         let key = (self.active, settings.to_string(), None);
+        let marks = self.detail_marks();
         let slot = &mut self.detail.panes[0];
         if slot.as_ref().is_none_or(|p| p.key != key) {
             if self.detail.enabled {
@@ -395,7 +529,7 @@ impl Room {
             *slot = Some(Pane::new(ctx, key, &self.root, data));
         }
         let p = slot.as_mut().unwrap();
-        p.poll(self.clipping);
+        p.poll(marks);
         if !self.detail.enabled {
             p.tiles.clear();
         }
@@ -434,15 +568,15 @@ impl Room {
         } else {
             None
         };
-        let clipping = self.clipping && self.clipping_available();
+        let marks = self.detail_marks();
         let pinning = self.pinning();
         let key = (i, settings.to_string(), overlay);
         let ppp = ui.ctx().pixels_per_point();
         let centre = self.detail.centre.unwrap_or(Vec2::splat(0.5));
-        let waiting = |previous: &Option<(usize, Size, Tiles, bool)>, label: &str| {
+        let waiting = |previous: &Option<(usize, Size, Tiles, Marks)>, label: &str| {
             if let Some((_, size, tiles, _)) = previous
                 .as_ref()
-                .filter(|(id, _, _, marked)| pane == 0 && *id == i && *marked == clipping)
+                .filter(|(id, _, _, marked)| pane == 0 && *id == i && *marked == marks)
             {
                 let frame = layout(view, *size, ppp, centre);
                 for (origin, texture) in tiles {
@@ -493,7 +627,7 @@ impl Room {
                 } else if let Some(old) =
                     old.filter(|p| p.key.0 == i && p.key.2.is_none() && !p.tiles.is_empty())
                 {
-                    self.detail.previous = old.size.map(|size| (i, size, old.tiles, old.clipping));
+                    self.detail.previous = old.size.map(|size| (i, size, old.tiles, old.marks));
                 }
                 if self.detail.previous.is_none() {
                     self.detail.window = None;
@@ -511,7 +645,7 @@ impl Room {
             *slot = Some(Pane::new(ui.ctx(), key, &self.root, data));
         }
         let p = slot.as_mut().unwrap();
-        p.poll(clipping);
+        p.poll(marks);
         if let Some(err) = &p.error {
             ui.scope_builder(egui::UiBuilder::new().max_rect(view.shrink(16.)), |ui| {
                 ui.vertical_centered(|ui| {
@@ -607,14 +741,18 @@ mod tests {
         assert!(samples(&mut f, [3, 2], vec![(3, 0)]).is_err());
         let (tx, requests) = mpsc::channel();
         let (send, events) = mpsc::channel();
-        tx.send(Request::Tiles(true, vec![(0, 0)])).unwrap();
+        tx.send(Request::Tiles(Marks::Clipping, vec![(0, 0)]))
+            .unwrap();
         tx.send(Request::Samples(vec![(2, 1), (0, 0), (1, 1)]))
             .unwrap();
         tx.send(Request::Samples(vec![(1, 0)])).unwrap();
         drop(tx);
         serve(&Context::default(), f, requests, &send).unwrap();
         assert!(matches!(events.recv().unwrap(), Event::Ready([3, 2])));
-        assert!(matches!(events.recv().unwrap(), Event::Tiles(true, _)));
+        assert!(matches!(
+            events.recv().unwrap(),
+            Event::Tiles(Marks::Clipping, _)
+        ));
         let Event::Samples(readings) = events.recv().unwrap() else {
             panic!()
         };
@@ -633,6 +771,146 @@ mod tests {
     }
 
     #[test]
+    fn peaking_joins_across_all_four_tiles_and_respects_real_edges() {
+        let mut f = tempfile::tempfile().unwrap();
+        let size = [TILE + 3, TILE + 2];
+        f.write_all(b"KHP1").unwrap();
+        for v in size {
+            f.write_all(&v.to_le_bytes()).unwrap();
+        }
+        let grey = |x, y| if (x < TILE) == (y < TILE) { 30 } else { 210 };
+        let mut bytes = Vec::new();
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                bytes.extend([grey(x, y); 3]);
+            }
+        }
+        f.write_all(&bytes).unwrap();
+        assert_eq!(dimensions(&mut f).unwrap(), size);
+        for y in [0, TILE] {
+            for x in [0, TILE] {
+                let image = tile(&mut f, size, (x, y), Marks::Focus(Sensitivity::Medium)).unwrap();
+                for dy in 0..image.height() {
+                    for dx in 0..image.width() {
+                        let (px, py) = (x + dx as u32, y + dy as u32);
+                        let interior = px > 0 && py > 0 && px + 1 < size[0] && py + 1 < size[1];
+                        let edge = [TILE - 1, TILE].contains(&px) || [TILE - 1, TILE].contains(&py);
+                        let expected = if interior && edge {
+                            Color32::from_rgb(34, 255, 130)
+                        } else {
+                            Color32::from_gray(grey(px, py))
+                        };
+                        assert_eq!(image[(dx, dy)], expected, "pixel {px},{py}");
+                    }
+                }
+            }
+        }
+        let corner = (TILE, TILE);
+        assert_eq!(
+            samples(&mut f, size, vec![corner]).unwrap(),
+            [(corner, [30; 3])]
+        );
+        assert_eq!(
+            tile(&mut f, size, corner, Marks::Off).unwrap()[(0, 0)],
+            Color32::from_gray(30)
+        );
+    }
+
+    #[test]
+    fn peaking_switches_both_compare_panes_and_ignores_late_tiles() {
+        for (width, mode, contrast) in [
+            (480., egui::Theme::Light, true),
+            (1280., egui::Theme::Dark, false),
+        ] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            ctx.set_theme(mode);
+            theme::appearance(&ctx, contrast);
+            let mut room = Room {
+                module: Module::Cull,
+                view: View::Compare,
+                visible: vec![0, 1],
+                photos: vec![
+                    json!({"path":"a.jpg","settings":{}}),
+                    json!({"path":"b.jpg","settings":{}}),
+                ],
+                ..Default::default()
+            };
+            let saved = room.photos.clone();
+            room.detail.toggle(None);
+            let peers: Vec<_> = (0..2)
+                .map(|i| {
+                    let (send, requests) = mpsc::channel();
+                    let (tx, events) = mpsc::channel();
+                    room.detail.panes[i] =
+                        Some(Pane::connect((i, "{}".into(), None), send, events));
+                    tx.send(Event::Ready([32, 32])).unwrap();
+                    (tx, requests)
+                })
+                .collect();
+            let frame = |room: &mut Room, toggle| {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 410.))),
+                    ..Default::default()
+                };
+                if toggle {
+                    input.events.push(egui::Event::Key {
+                        key: egui::Key::K,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let _ = ctx.run(input, |ctx| {
+                    room.shortcuts(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        room.peaking_control(ui);
+                        room.peaking_sensitivity(ui);
+                        room.canvas(ui);
+                    });
+                });
+            };
+            frame(&mut room, true);
+            assert!(room.view == View::Compare);
+            for (_, rx) in &peers {
+                assert!(matches!(
+                    rx.try_recv(),
+                    Ok(Request::Tiles(Marks::Focus(Sensitivity::Medium), _))
+                ));
+            }
+            let late_response = |level| {
+                for (tx, _) in &peers {
+                    let image = egui::ColorImage::new([32, 32], Color32::GREEN);
+                    let handle = ctx.load_texture("late", image, egui::TextureOptions::NEAREST);
+                    tx.send(Event::Tiles(Marks::Focus(level), vec![((0, 0), handle)]))
+                        .unwrap();
+                }
+            };
+            room.sensitivity = Sensitivity::Low;
+            for (toggle, old, new) in [
+                (false, Sensitivity::Medium, Marks::Focus(Sensitivity::Low)),
+                (true, Sensitivity::Low, Marks::Off),
+            ] {
+                frame(&mut room, toggle);
+                late_response(old);
+                frame(&mut room, false);
+                for (_, rx) in &peers {
+                    assert!(matches!(rx.try_recv(), Ok(Request::Tiles(mode, _)) if mode == new));
+                }
+                assert!(room
+                    .detail
+                    .panes
+                    .iter()
+                    .flatten()
+                    .all(|pane| pane.tiles.is_empty()));
+            }
+            assert_eq!(saved, room.photos);
+            assert!(room.pending.is_empty() && room.changes.is_empty());
+        }
+    }
+
+    #[test]
     fn read_only_the_partial_tile_at_an_odd_edge() {
         let mut f = tempfile::tempfile().unwrap();
         f.write_all(b"KHP1").unwrap();
@@ -645,14 +923,14 @@ mod tests {
         bytes[end - 3..].copy_from_slice(&[11, 95, 151]);
         f.write_all(&bytes).unwrap();
         let size = dimensions(&mut f).unwrap();
-        let corner = tile(&mut f, size, (512, 512), false).unwrap();
+        let corner = tile(&mut f, size, (512, 512), Marks::Off).unwrap();
         assert_eq!(corner.size, [3, 1]);
         assert_eq!(corner[(2, 0)], Color32::from_rgb(11, 95, 151));
-        let marked = tile(&mut f, size, (512, 512), true).unwrap();
+        let marked = tile(&mut f, size, (512, 512), Marks::Clipping).unwrap();
         assert_eq!(marked[(0, 0)], Color32::from_rgb(29, 111, 255));
         assert_eq!(marked[(2, 0)], corner[(2, 0)]);
         assert_eq!(
-            tile(&mut f, size, (512, 512), false).unwrap()[(0, 0)],
+            tile(&mut f, size, (512, 512), Marks::Off).unwrap()[(0, 0)],
             Color32::BLACK
         );
         f.write_all(&[0]).unwrap();

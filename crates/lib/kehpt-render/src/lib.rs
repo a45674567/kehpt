@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod colour;
+pub mod focus;
 pub mod framing;
 pub mod grading;
 pub mod lightcraft;

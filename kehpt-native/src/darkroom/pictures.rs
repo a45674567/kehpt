@@ -559,7 +559,11 @@ impl Room {
         ) {
             self.detail.navigator(ui, target);
         }
-        ui.weak("1:1   ·   Drag above to move");
+        ui.horizontal_wrapped(|ui| {
+            ui.weak("1:1");
+            self.peaking_control(ui);
+        });
+        self.peaking_sensitivity(ui);
     }
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
         let pinning = self.pinning();
