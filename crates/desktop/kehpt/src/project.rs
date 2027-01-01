@@ -66,6 +66,8 @@ enum Action {
     Deliver(deliver::Options),
     /// List or discard local checkpoints for this project's JPEG batches.
     ExportQueue(deliver::queue::Options),
+    /// Inspect a project's private delivery history or identify a JPEG.
+    Deliveries(deliver::history::Options),
     /// Read a photo version on stdin and write a new JPEG.
     Export { folder: PathBuf, output: PathBuf },
     /// Stream uncompressed display pixels to the desktop's private scratch file.
@@ -128,10 +130,9 @@ pub fn run(options: Options) -> Result<Value> {
         }
         Action::Deliver(options) => deliver::run(options),
         Action::ExportQueue(options) => deliver::queue::run(options),
+        Action::Deliveries(options) => deliver::history::run(options),
         Action::Export { folder, output } => {
-            let bytes = render_version(&root(&folder)?, &input()?, None, None, None)?;
-            atomic(&destination(&output)?, &bytes, false)?;
-            Ok(json!({"output":output,"bytes":bytes.len()}))
+            deliver::history::single(&root(&folder)?, &output, input()?)
         }
     }
 }

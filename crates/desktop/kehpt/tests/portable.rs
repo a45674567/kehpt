@@ -3,6 +3,8 @@
 mod colour_range;
 #[path = "portable/crop.rs"]
 mod crop;
+#[path = "portable/delivery_history.rs"]
+mod delivery_history;
 #[path = "portable/endpoints.rs"]
 mod endpoints;
 #[path = "portable/export_queue.rs"]

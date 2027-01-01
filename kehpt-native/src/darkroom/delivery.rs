@@ -1,3 +1,4 @@
+mod history;
 mod queue;
 use super::*;
 
@@ -20,6 +21,7 @@ impl Mode {
 pub(super) struct Delivery {
     mode: Mode,
     queue: queue::Queue,
+    history: history::History,
     picks: bool,
     output: String,
     title: String,
@@ -331,6 +333,10 @@ impl Room {
         let ready = self.ready();
         ui.spacing_mut().button_padding = egui::vec2(7., 5.);
         ui.spacing_mut().item_spacing = egui::vec2(4., 5.);
+        if self.delivery.history.open() {
+            self.history_panel(ui, ready);
+            return;
+        }
         ui.add_enabled_ui(ready, |ui| self.delivery.controls(ui));
         match self.delivery.mode {
             Mode::Single => {
@@ -357,7 +363,17 @@ impl Room {
             }
             _ => self.batch_panel(ui, ready),
         }
+        if let Some(detail) = self.delivery.finished["history_warning"].as_str() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "Export complete. Kehpt could not save the history record.",
+            )
+            .on_hover_text(detail);
+        }
         ui.separator();
+        if theme::action(ui, "Delivery history…", ready, false) {
+            self.fetch_history(ui.ctx(), None);
+        }
         if theme::action(ui, "Classic delivery…", ready, false) {
             self.tools_page = Some(2)
         }

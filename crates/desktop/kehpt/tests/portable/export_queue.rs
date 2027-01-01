@@ -66,6 +66,12 @@ fn interrupt(d: &Path, args: &[&str], selected: &Value) -> Value {
     assert!(!child.wait().unwrap().success(), "{log}");
     assert!(log.contains("Stopped before publishing"), "{log}");
     assert!(!d.join("Selects").exists());
+    let history = invoke(d, &["deliveries", "photos"], None, true);
+    assert!(history["deliveries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|v| v["output"] != "Selects"));
     let saved = queue(d);
     assert_eq!(saved.as_array().unwrap().len(), 1);
     assert_eq!(saved[0]["plan"], check["plan"]);
@@ -392,6 +398,35 @@ fn paused_returns_recheck_private_receipt_moves_and_mixed_edits_in_client_order(
     fs::rename(&path, &moved).unwrap();
     let result = write_batch(d, &resume, None, &plan, true);
     assert_eq!(result["reused"], saved["cached"]);
+    let history = |r: &Value| {
+        invoke(
+            d,
+            &[
+                "deliveries",
+                "photos",
+                "--id",
+                r["history_id"].as_str().unwrap(),
+            ],
+            None,
+            true,
+        )["delivery"]
+            .clone()
+    };
+    let earlier = history(&issued);
+    let final_set = history(&result);
+    assert_eq!(earlier["kind"], "proof");
+    assert_eq!(final_set["kind"], "returns");
+    assert_eq!(earlier["gallery"], final_set["gallery"]);
+    for (i, j) in [3, 1, 0, 2].into_iter().enumerate() {
+        let delivered = &final_set["entries"][i];
+        let proof = &earlier["entries"][j];
+        assert_eq!(delivered["proof"], proof["file"]);
+        assert_eq!(delivered["edit"], plan["saved_versions"][i]["edit"]);
+        assert_eq!(delivered["source"], proof["source"]);
+        for field in ["recipe", "revision", "sha256"] {
+            assert_eq!(delivered[field] == proof[field], i != 0, "{field} at {i}");
+        }
+    }
     assert_eq!(queue(d), json!([]));
     assert_eq!(fs::read(&receipt).unwrap(), original);
     let bytes = |folder: &str, file: &str| fs::read(d.join(folder).join(file)).unwrap();

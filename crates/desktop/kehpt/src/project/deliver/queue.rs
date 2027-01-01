@@ -40,7 +40,7 @@ fn location(dir: &Path, plan: &str) -> Result<PathBuf> {
     within(&path, &path.join(format!("{plan}.sqlite")))
 }
 
-fn valid(plan: &str) -> bool {
+pub(super) fn valid(plan: &str) -> bool {
     plan.len() == 64
         && plan
             .bytes()

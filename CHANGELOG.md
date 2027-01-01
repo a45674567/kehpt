@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Find an exported JPEG](docs/LIGHTROOM.md#find-an-exported-jpeg) by its contents in **Deliver → Delivery history**. See the source version, proof number and edit choice even if the file was renamed. The history stays in the project.
+
 - [Resume a client delivery](docs/LIGHTROOM.md#resume-a-client-delivery) with the original favourites in client order. Review which photos use the proofed or current edit before finishing the export.
 
 - [Resume a proof gallery](docs/LIGHTROOM.md#resume-a-proof-gallery) from **Deliver → Proof → Saved batches**. Check the client title and photo order before finishing. The client’s saved list now keeps their selection order after a page reload.

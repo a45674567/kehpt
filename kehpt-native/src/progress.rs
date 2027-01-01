@@ -142,6 +142,8 @@ impl Progress {
                 "Discarding saved batch"
             }
             ("project", "export-queue") => "Reading saved batches",
+            ("project", "deliveries") if args.iter().any(|arg| arg == "--jpeg") => "Matching JPEG",
+            ("project", "deliveries") => "Reading delivery history",
             ("import", _) if check => "Checking import",
             ("import", _) => "Importing photos",
             ("verify-import", _) => "Verifying import",

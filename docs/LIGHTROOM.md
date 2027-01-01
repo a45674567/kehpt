@@ -398,6 +398,18 @@ Choose **Deliver** in the same window. **Single** saves the active version. For 
 4. In **Returns**, load the client's list and choose a new destination. Check the delivery. **Show client favourites** lets you inspect the exact versions in the grid without changing any ratings. This selection is available for the current session.
 5. If any favourites changed, choose **Compare changed edits…** to [compare the two edits](#compare-changed-favourites). You can also export all current edits directly. A changed original, missing version, rejection or unrecognised return blocks the export. Recheck after further edits. The final JPEGs follow the order of the returned list.
 
+### Find an exported JPEG
+
+Open **Deliver → Delivery history…** in the project you exported from. Choose **Find JPEG…** and select a delivered file. Kehpt compares the file contents with the JPEGs recorded in this project. Renaming or moving the file keeps the match. Re-saving it, resizing it or changing its embedded metadata can break the match.
+
+Choose **View files** and select a filename to see the original path, version name and edit choice at export. For client returns, you can see the proof number and whether the export used the proofed edit, a newer edit or an unchanged version. If several exports produced identical JPEGs, Kehpt shows all matches. Use **Show all** to browse deliveries by date without a copy of the JPEG.
+
+New native single JPEGs, batches, galleries and returned favourites get a private record in `.kehpt/deliveries` after successful publication. Keep that folder with the project. Share only the output files or finished gallery folder. **File and edit identifiers** shows the version ID, the recorded revision when available, and fingerprints for the adjustments, original and JPEG. These can identify a particular edit. Restoring it still requires the original and saved adjustments.
+
+History starts with exports made in this version. Earlier deliveries and classic exports are outside its scope. If history cannot be written, Kehpt warns you and keeps the finished export. A forced quit immediately after publication may also leave an export without a record.
+
+From the command line, use `kehpt project deliveries PROJECT` to list deliveries, `kehpt project deliveries PROJECT --id ID` to inspect one or `kehpt project deliveries PROJECT --jpeg FILE` to find exact matches.
+
 ### Resume a JPEG batch
 
 1. In **Deliver → Batch**, turn on **Allow resume** before checking the delivery. Leave enough space on this computer for a second copy of the JPEGs. Kehpt saves completed photos under `~/.kehpt/export-queue`, separate from the destination.

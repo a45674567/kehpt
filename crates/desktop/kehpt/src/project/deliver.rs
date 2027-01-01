@@ -1,5 +1,6 @@
 //! Portable delivery reads saved versions. Only a gallery-local identifier and
 //! numbered filenames cross the boundary between a client and the project.
+pub(super) mod history;
 pub(super) mod queue;
 mod relocate;
 use super::*;
@@ -328,8 +329,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "The original changed since proofing: {name}"
         );
         let mut entry = json!({"path":name,"id":row["id"],"recipe":recipe,"source":source,"revision":row["revision"],"stamp":row["stamp"]});
-        if gallery.is_some() {
+        if let Some(list) = &client {
             entry["proof_recipe"] = requested["recipe"].clone();
+            entry["proof_file"] = json!(list.favourites[i]);
+            entry["proof_revision"] = requested["revision"].clone();
         }
         let mut render = &row["settings"];
         if changed {
@@ -391,13 +394,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                         let mut version = json!({"path":row["path"], "name":row["name"]});
                         if let Some(list) = &client {
                             version["proof"] = json!(list.favourites[i]);
-                            version["edit"] = json!(if proofed.binary_search(&i).is_ok() {
-                                "proofed"
-                            } else if records[i]["proof_recipe"] == records[i]["recipe"] {
-                                "unchanged"
-                            } else {
-                                "current"
-                            });
+                            version["edit"] = json!(history::edit(
+                                &records[i],
+                                proofed.binary_search(&i).is_ok()
+                            ));
                         }
                         version
                     })
@@ -416,7 +416,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         "The reviewed delivery changed. Check it again."
     );
     let cache = if resumable {
-        let returned = client.map(|client| ReturnBatch { client, proofed });
+        let returned = client.map(|client| ReturnBatch {
+            client,
+            proofed: proofed.clone(),
+        });
         Some(queue::Batch::begin(
             &dir,
             &plan,
@@ -435,6 +438,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         .tempdir_in(parent)?;
     let mut entries = Vec::with_capacity(count);
     let mut issued = BTreeMap::new();
+    let mut history = Vec::with_capacity(count);
     let mut bytes = 0;
     for (i, ((v, render), record)) in versions.into_iter().zip(&records).enumerate() {
         checkpoint(&stop)?;
@@ -473,6 +477,13 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         ensure!(digest(&target)? == sha, "JPEG verification failed");
         bytes += data.len() as u64;
         entries.push(json!({"file":name,"id":id,"sha256":sha}));
+        history.push(history::entry(
+            v,
+            record,
+            &name,
+            &sha,
+            proofed.binary_search(&i).is_ok(),
+        ));
         issued.insert(name, record);
         transfer::progress(stage_name, id, count, bytes);
     }
@@ -513,6 +524,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         report["reused"] = json!(reused);
         report["cleanup_pending"] = json!(batch.discard().is_err());
     }
+    let kind = if report["proof_title"].is_string() {
+        "proof"
+    } else if report["gallery"].is_string() {
+        "returns"
+    } else {
+        "batch"
+    };
+    history::record(&dir, &out, kind, &mut report, history);
     report["written"] = json!(true);
     report["bytes"] = json!(bytes);
     Ok(report)

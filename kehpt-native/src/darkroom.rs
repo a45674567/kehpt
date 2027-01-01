@@ -93,6 +93,7 @@ enum Task {
     Copy,
     Save(usize),
     ExportQueue,
+    Deliveries,
     CheckBatch(u64),
     Deliver,
     Export,
@@ -496,12 +497,16 @@ impl Room {
                         self.message = "Presets saved in this project".into();
                     }
                     Task::ExportQueue => self.receive_queue(value),
+                    Task::Deliveries => self.receive_history(value),
                     Task::CheckBatch(generation) => self.delivery.checked(generation, value),
                     Task::Deliver => {
                         self.message = format!("{} JPEGs verified", value["count"]);
                         self.delivery.finished = value;
                     }
-                    Task::Export => self.message = format!("Saved {}", string(&value, "output")),
+                    Task::Export => {
+                        self.message = format!("Saved {}", string(&value, "output"));
+                        self.delivery.finished = value;
+                    }
                     Task::Plan => self.migration.plan = value,
                     Task::Copy => {
                         self.migration = Default::default();
