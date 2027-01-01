@@ -12,6 +12,68 @@ fn delivery_path(parent: &str, name: &str) -> Option<String> {
     Some(Path::new(parent).join(name).display().to_string())
 }
 
+#[derive(Default)]
+pub(super) struct GyroTiming {
+    offset_ms: u32,
+    drift_ms: i32,
+    auto_sync: bool,
+    auto_drift: bool,
+}
+
+impl GyroTiming {
+    fn reset(&mut self) {
+        // Keep the preferred timing mode, never reuse a previous clip’s alignment.
+        *self = Self {
+            auto_sync: self.auto_sync,
+            ..Default::default()
+        };
+    }
+
+    fn controls(&mut self, ui: &mut Ui) {
+        crate::theme::check(ui, &mut self.auto_sync, "Match timing from clip movement");
+        if self.auto_sync {
+            note(ui, "The logger must start up to two seconds before the clip. Unclear matches stop the export.");
+            crate::theme::check(ui, &mut self.auto_drift, "Match clock drift");
+            if self.auto_drift {
+                note(
+                    ui,
+                    "Needs at least 12 seconds and distinct roll at the start, middle and end.",
+                );
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("First frame after log start");
+                ui.add(egui::DragValue::new(&mut self.offset_ms).suffix(" ms"));
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Drift by last frame");
+                ui.add(
+                    egui::DragValue::new(&mut self.drift_ms)
+                        .range(-1000..=1000)
+                        .suffix(" ms"),
+                );
+            });
+            note(ui, "Leave at zero for matching clocks. Enter a positive value if the logger gains time, negative if it loses time.");
+        }
+    }
+
+    fn args(&self) -> Vec<String> {
+        if self.auto_sync {
+            let mut args = vec!["--gyro-auto-sync".into()];
+            if self.auto_drift {
+                args.push("--gyro-auto-drift".into());
+            }
+            args
+        } else {
+            let mut args = vec!["--gyro-offset-ms".into(), self.offset_ms.to_string()];
+            if self.drift_ms != 0 {
+                args.extend(["--gyro-drift-ms".into(), self.drift_ms.to_string()]);
+            }
+            args
+        }
+    }
+}
+
 impl Workspace {
     fn order_controls(&mut self, ui: &mut Ui, shoot: &str) {
         ui.collapsing("Print and digital requests", |ui| {
@@ -48,7 +110,7 @@ impl Workspace {
     pub(super) fn select_clip(&mut self, path: &Path) {
         self.video_file = path.display().to_string();
         self.gyro_file.clear();
-        self.gyro_offset_ms = 0;
+        self.gyro_timing.reset();
         self.strip.invalidate();
     }
     pub(super) fn choose_clip(&mut self) {
@@ -144,26 +206,12 @@ impl Workspace {
                             .pick_file()
                         {
                             self.gyro_file = p.display().to_string();
-                            self.gyro_offset_ms = 0;
+                            self.gyro_timing.reset();
                         }
                     }
                     if !self.gyro_file.is_empty() {
                         ui.label(&self.gyro_file);
-                        crate::theme::check(
-                            ui,
-                            &mut self.gyro_auto_sync,
-                            "Match timing from clip movement",
-                        );
-                        if self.gyro_auto_sync {
-                            note(ui, "The logger must start up to two seconds before the clip. Unclear matches stop the export.");
-                        } else {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("First frame after log start");
-                                ui.add(
-                                    egui::DragValue::new(&mut self.gyro_offset_ms).suffix(" ms"),
-                                );
-                            });
-                        }
+                        self.gyro_timing.controls(ui);
                     }
                 }
             }
@@ -185,15 +233,16 @@ impl Workspace {
                 let options = self.video_grade.args();
                 let mut args = vec!["video", &source, &output];
                 args.extend(options.iter().map(String::as_str));
-                let offset = self.gyro_offset_ms.to_string();
+                let timing;
                 let log = self.gyro_file.clone();
                 match self.motion {
                     Motion::Off => (),
                     Motion::Image => args.push("--stabilize"),
-                    Motion::Roll if self.gyro_auto_sync => {
-                        args.extend(["--gyro", &log, "--gyro-auto-sync"])
+                    Motion::Roll => {
+                        args.extend(["--gyro", &log]);
+                        timing = self.gyro_timing.args();
+                        args.extend(timing.iter().map(String::as_str));
                     }
-                    Motion::Roll => args.extend(["--gyro", &log, "--gyro-offset-ms", &offset]),
                 }
                 self.launch(&args, false);
             }
@@ -423,6 +472,61 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switching_gyro_modes_never_mixes_clocks_or_reuses_clip_timing() {
+        let mut timing = GyroTiming {
+            offset_ms: 150,
+            drift_ms: -45,
+            auto_sync: false,
+            auto_drift: true,
+        };
+        assert_eq!(
+            timing.args(),
+            ["--gyro-offset-ms", "150", "--gyro-drift-ms", "-45"]
+        );
+        timing.auto_sync = true;
+        assert_eq!(timing.args(), ["--gyro-auto-sync", "--gyro-auto-drift"]);
+        timing.reset();
+        assert_eq!(timing.args(), ["--gyro-auto-sync"]);
+        timing.auto_sync = false;
+        assert_eq!(timing.args(), ["--gyro-offset-ms", "0"]);
+    }
+
+    #[test]
+    fn gyro_controls_fit_both_timing_modes() {
+        for (width, light) in [(300., true), (680., false)] {
+            let ctx = egui::Context::default();
+            theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            theme::appearance(&ctx, light);
+            let mut timing = GyroTiming {
+                auto_drift: true,
+                ..Default::default()
+            };
+            for auto in [true, false] {
+                timing.auto_sync = auto;
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 480.),
+                    )),
+                    ..Default::default()
+                };
+                let out = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let area = ui.available_rect_before_wrap();
+                        timing.controls(ui);
+                        assert!(ui.min_rect().right() <= area.right() + 1.);
+                        assert!(ui.min_rect().bottom() <= area.bottom());
+                    });
+                });
+                assert!(!out.shapes.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn delivery_requires_a_child_folder() {
         for name in ["", "..", "a/b", "a\\b", "C:foo", ".photos"] {

@@ -42,6 +42,12 @@ pub struct Video {
     /// Match roll in the first frames to the first two seconds of possible log offsets
     #[arg(long, requires = "gyro", conflicts_with = "gyro_offset_ms")]
     gyro_auto_sync: bool,
+    /// Match the beginning, middle and end to compensate for linear clock drift
+    #[arg(long, requires = "gyro_auto_sync")]
+    gyro_auto_drift: bool,
+    /// Change in log offset by the last frame, in ms (positive if logger runs fast)
+    #[arg(long, requires = "gyro", conflicts_with = "gyro_auto_sync", allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-1000..=1000))]
+    gyro_drift_ms: Option<i32>,
     #[command(flatten)]
     grade: lut::LutArgs,
 }
@@ -277,16 +283,7 @@ pub fn export(args: &Video) -> Result<Value> {
     let roll = args
         .gyro
         .as_ref()
-        .map(|path| {
-            gyro::Plan::prepare(
-                path,
-                args.gyro_offset_ms.unwrap_or_default(),
-                args.gyro_auto_sync,
-                &src,
-                &input,
-                stage.path(),
-            )
-        })
+        .map(|path| gyro::Plan::prepare(path, args, &src, &input, stage.path()))
         .transpose()?;
     if let Some(plan) = &roll {
         filters.push(plan.filter.as_str());
@@ -396,6 +393,9 @@ pub fn export(args: &Video) -> Result<Value> {
     let mut result = json!({"rendered":1,"manifest":path});
     if args.gyro_auto_sync {
         result["matched_gyro_offset_ms"] = manifest["gyro"]["offset_ms"].clone();
+    }
+    if args.gyro_auto_drift {
+        result["matched_gyro_drift_ms"] = manifest["gyro"]["drift_ms"].clone();
     }
     Ok(result)
 }

@@ -889,3 +889,116 @@ fn film_range_pads_a_short_recording_to_the_frame_clock() {
         assert!((duration - 1.25).abs() < 0.001, "{stream}");
     }
 }
+
+#[test]
+#[ignore = "requires FFmpeg with libx264, AAC, rotate and sendcmd, plus FFprobe"]
+fn synced_roll_matches_drifting_clocks_and_preserves_variable_rate_video() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let source = "chart.mp4";
+    // Three non-repeating angular components. Keep the last frame at 16 s.
+    let graph = "rotate=0.014*sin(14*t+0.15*t*t)+0.008*sin(24*t+0.31*t*t)+0.005*sin(47*t+sin(3*t)),crop=320:240,select='not(eq(mod(n,5),1))'";
+    ffmpeg(
+        t,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=400x320:rate=30",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "16.02",
+            "-vf",
+            graph,
+            "-fps_mode",
+            "passthrough",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            source,
+        ],
+    );
+    let original = fs::read(t.join(source)).unwrap();
+    let export = |dest: &str, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kehpt"))
+            .current_dir(t)
+            .args(["video", source, dest, "--gyro", "chart.gcsv"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let before = frame_difference(t, source, 385);
+    for drift in [-60, 60] {
+        let scale = 1. + f64::from(drift) / 16000.;
+        let mut log = String::from(
+            "GYROFLOW IMU LOG\nversion,1.3\norientation,XYZ\ntscale,0.001\ngscale,1\nt,gx,gy,gz\n",
+        );
+        for ms in (0..=17000).step_by(2) {
+            let x = (f64::from(ms) - 200.) / (1000. * scale);
+            let rate = (0.014 * (14. + 0.30 * x) * (14. * x + 0.15 * x * x).cos()
+                + 0.008 * (24. + 0.62 * x) * (24. * x + 0.31 * x * x).cos()
+                + 0.005 * (47. + 3. * (3. * x).cos()) * (47. * x + (3. * x).sin()).cos())
+                / scale;
+            log.push_str(&format!("{ms},0,0,{rate}\n"));
+        }
+        fs::write(t.join("chart.gcsv"), &log).unwrap();
+        let mut errors = Vec::new();
+        for (name, opts) in [
+            ("fixed", vec!["--gyro-offset-ms", "200"]),
+            (
+                "manual",
+                vec![
+                    "--gyro-offset-ms",
+                    "200",
+                    "--gyro-drift-ms",
+                    if drift < 0 { "-60" } else { "60" },
+                ],
+            ),
+            ("auto", vec!["--gyro-auto-sync", "--gyro-auto-drift"]),
+        ] {
+            let dest = format!("{name}-{drift}");
+            let out = export(&dest, &opts);
+            assert!(
+                out.status.success(),
+                "{dest} {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let m: serde_json::Value =
+                serde_json::from_slice(&fs::read(t.join(&dest).join("manifest.json")).unwrap())
+                    .unwrap();
+            assert_eq!(m["video"]["audio"], true);
+            let gyro = &m["gyro"];
+            if name == "auto" {
+                let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+                assert_eq!(result["matched_gyro_drift_ms"], gyro["drift_ms"]);
+                assert_eq!(gyro["window_correlations"].as_array().unwrap().len(), 3);
+                assert!(gyro["offset_ms"].as_u64().unwrap().abs_diff(200) <= 3);
+                assert!((gyro["drift_ms"].as_i64().unwrap() - i64::from(drift)).abs() <= 4);
+                println!("matched {gyro}");
+            } else {
+                assert_eq!(gyro["drift_ms"], if name == "fixed" { 0 } else { drift });
+            }
+            errors.push(frame_difference(t, &format!("{dest}/video.mp4"), 385));
+        }
+        println!("drift {drift} ms, input {before:.3}, fixed/manual/matched {errors:.3?}");
+        assert!(errors[1] < errors[0] * 0.72 && errors[2] < errors[0] * 0.72);
+        assert!(errors[2] < before * 0.7);
+        assert_eq!(fs::read_to_string(t.join("chart.gcsv")).unwrap(), log);
+    }
+    for args in [
+        &["--gyro-drift-ms", "81"][..],
+        &["--gyro-auto-drift"],
+        &["--gyro-auto-sync", "--gyro-drift-ms", "-10"],
+        &["--gyro-offset-ms", "1000", "--gyro-drift-ms", "10"],
+    ] {
+        assert!(!export("invalid", args).status.success());
+        assert!(!t.join("invalid").exists());
+    }
+    assert_eq!(fs::read(t.join(source)).unwrap(), original);
+}

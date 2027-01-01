@@ -1,5 +1,6 @@
 //! Short-clip roll correction for aligned Gyroflow GCSV sidecars.
 //! No external strings enter the FFmpeg filter graph or command file.
+mod drift;
 mod sync;
 use super::{ffprobe, FORMATS};
 use anyhow::{ensure, Context, Result};
@@ -210,6 +211,33 @@ fn timestamps(path: &Path) -> Result<Vec<f64>> {
     Ok(times)
 }
 
+// Map actual video presentation times to the logger clock. Positive drift
+// means the logger has counted more elapsed time by the last frame.
+struct Clock {
+    origin: f64,
+    scale: f64,
+}
+
+impl Clock {
+    fn new(offset_ms: u32, drift_ms: i32, end: f64) -> Result<Self> {
+        ensure!(
+            end.is_finite()
+                && end > 0.
+                && drift_ms.unsigned_abs() <= 1000
+                && f64::from(drift_ms.abs()) <= 5. * end + 1e-6,
+            "Check gyro timing. Drift cannot exceed 5 ms per second or 1,000 ms in total."
+        );
+        Ok(Self {
+            origin: f64::from(offset_ms) * 0.001,
+            scale: 1. + f64::from(drift_ms) * 0.001 / end,
+        })
+    }
+
+    fn at(&self, t: f64) -> f64 {
+        self.origin + self.scale * t
+    }
+}
+
 pub(super) struct Plan {
     pub filter: String,
     pub report: Value,
@@ -219,8 +247,7 @@ pub(super) struct Plan {
 impl Plan {
     pub fn prepare(
         path: &Path,
-        offset_ms: u32,
-        auto_sync: bool,
+        args: &super::Video,
         video: &Path,
         info: &Value,
         stage: &Path,
@@ -240,16 +267,29 @@ impl Plan {
         let hash = format!("{:x}", Sha256::digest(&bytes));
         let track = Track::parse(std::str::from_utf8(&bytes)?)?;
         let times = timestamps(video)?;
-        let (offset_ms, correlation) = if auto_sync {
+        let end = *times.last().unwrap();
+        let (offset_ms, drift_ms, correlation) = if args.gyro_auto_drift {
+            let (offset, drift, scores) = drift::estimate(&track, video, &times)?;
+            (offset, drift, Some(scores))
+        } else if args.gyro_auto_sync {
             let (offset, score) = sync::estimate(&track, video, &times)?;
-            (offset, Some(score))
+            (offset, 0, Some(vec![score]))
         } else {
-            (offset_ms, None)
+            (
+                args.gyro_offset_ms.unwrap_or_default(),
+                args.gyro_drift_ms.unwrap_or_default(),
+                None,
+            )
         };
+        let clock = Clock::new(offset_ms, drift_ms, end)?;
+        ensure!(
+            clock.at(end) <= track.angles.last().unwrap().0 + 1e-6,
+            "Gyro log does not cover the last frame. Check the offset and drift."
+        );
         let mut file = BufWriter::new(File::create_new(stage.join("roll.cmd"))?);
         let mut peak = 0.0_f64;
         for (i, &t) in times.iter().enumerate() {
-            let angle = track.correction(t - times[0] + f64::from(offset_ms) * 0.001)?;
+            let angle = track.correction(clock.at(t))?;
             ensure!(
                 angle.is_finite() && angle.abs() <= 0.25,
                 "Excessive roll. Check gyro units and timing."
@@ -288,7 +328,9 @@ impl Plan {
             filter,
             times,
             report: json!({"source_sha256":hash,"orientation":track.orientation,"offset_ms":offset_ms,
-            "sync_correlation":correlation,"axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
+            "drift_ms":drift_ms,"drift_ppm":f64::from(drift_ms)*1000./end,
+            "sync_correlation":correlation.as_ref().map(|scores| scores.iter().copied().fold(1.,f64::min)),
+            "window_correlations":correlation,"axis":"roll","peak_degrees":peak.to_degrees(),"crop_width":cw,"crop_height":ch,"samples":track.angles.len()}),
         })
     }
     pub fn verify(&self, log: &Path, output: &Path) -> Result<()> {

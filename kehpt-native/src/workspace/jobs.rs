@@ -164,6 +164,9 @@ fn summary(v: &serde_json::Value) -> Result<String, String> {
             "\nGyro timing matched   ·   First frame {ms} ms after log start"
         ));
     }
+    if let Some(drift) = v["matched_gyro_drift_ms"].as_i64() {
+        text.push_str(&format!("\nLogger drift by last frame   ·   {drift:+} ms"));
+    }
     if let Some(subtotal) = v["quote"].as_str() {
         text.push_str(&format!("Unpaid quote · {subtotal} subtotal"));
     }
@@ -399,6 +402,17 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn matched_clock_shows_signed_drift_only_when_measured() {
+        let mut result = serde_json::json!({"rendered":1,"matched_gyro_offset_ms":120});
+        let plain = summary(&result).unwrap();
+        assert!(plain.contains("120 ms") && !plain.contains("drift"));
+        for drift in [-12, 0, 15] {
+            result["matched_gyro_drift_ms"] = serde_json::json!(drift);
+            assert!(summary(&result).unwrap().contains(&format!("{drift:+} ms")));
+        }
+    }
+
     #[test]
     fn style_results_compare_baselines_and_identify_the_worst_pair() {
         let report = serde_json::json!({"pairs":2,"improved_pairs":1,"original_mean":2.5,"global_mean":2.7,"style_mean":2.1,"adaptive":true,"entries":[{"pair":1,"style_mean":4.0},{"pair":2,"style_mean":0.2}]});

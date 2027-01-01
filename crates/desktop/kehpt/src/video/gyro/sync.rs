@@ -1,12 +1,12 @@
-//! Estimate one constant clock offset. Only the first 181 frames are sampled.
+//! Estimate a constant offset within each requested measurement window.
 //! Ambiguous matches must be resolved by the operator, never by guessing.
-use super::{Track, FORMATS};
+use super::{Clock, Track, FORMATS};
 use anyhow::{ensure, Context, Result};
 use std::path::Path;
 
 const SIDE: usize = 128;
 const FRAME: usize = SIDE * SIDE;
-const UNCERTAIN:&str="Cannot match the gyro log confidently. Check the clip and axes, then set the first frame time manually.";
+pub(super) const UNCERTAIN:&str="Cannot match the gyro log confidently. Check the clip and axes, then set the first frame time manually.";
 
 // Linearised brightness constancy. Fit translation in x and y and one
 // clockwise rotation jointly, so panning alone is not interpreted as roll.
@@ -54,57 +54,104 @@ fn rotation(a: &[u8; FRAME], b: &[u8; FRAME]) -> Option<f64> {
     (roll.abs() < 0.10).then_some(roll)
 }
 
-fn match_clock(track: &Track, observations: &[(f64, f64, f64)], end: f64) -> Result<(u32, f64)> {
-    let n = observations.len() as f64;
-    ensure!(n >= 24., "{UNCERTAIN}");
-    let centre = observations.iter().map(|p| p.2).sum::<f64>() / n;
-    let variance = observations
-        .iter()
-        .map(|p| (p.2 - centre).powi(2))
-        .sum::<f64>();
-    ensure!(variance / n > 1e-6, "{UNCERTAIN}");
-    let available = track.angles.last().unwrap().0 - end;
-    ensure!(
-        available >= -0.000001,
-        "Gyro log ends before the last frame."
-    );
-    let limit = ((available * 1000. + 0.001).floor() as u32).min(2000);
-    let mut scores = vec![];
-    for ms in 0..=limit {
-        let offset = f64::from(ms) / 1000.;
+pub(super) struct Motion {
+    samples: Vec<(f64, f64, f64)>,
+    centre: f64,
+    variance: f64,
+}
+
+impl Motion {
+    pub(super) fn new(samples: Vec<(f64, f64, f64)>) -> Result<Self> {
+        let n = samples.len() as f64;
+        ensure!(n >= 24., "{UNCERTAIN}");
+        let centre = samples.iter().map(|p| p.2).sum::<f64>() / n;
+        let variance = samples.iter().map(|p| (p.2 - centre).powi(2)).sum::<f64>();
+        ensure!(variance / n > 1e-6, "{UNCERTAIN}");
+        Ok(Self {
+            samples,
+            centre,
+            variance,
+        })
+    }
+
+    pub(super) fn span(&self) -> (f64, f64) {
+        (self.samples[0].0, self.samples.last().unwrap().1)
+    }
+
+    pub(super) fn score(&self, track: &Track, clock: &Clock) -> Option<f64> {
         let mut sum = 0.;
         let mut sum2 = 0.;
         let mut cross = 0.;
-        for &(from, to, roll) in observations {
-            let predicted = track.sample(to + offset) - track.sample(from + offset);
+        for &(from, to, roll) in &self.samples {
+            let predicted = track.sample(clock.at(to)) - track.sample(clock.at(from));
             sum += predicted;
             sum2 += predicted * predicted;
-            cross += (roll - centre) * predicted;
+            cross += (roll - self.centre) * predicted;
         }
-        let energy = sum2 - sum * sum / n;
+        let energy = sum2 - sum * sum / self.samples.len() as f64;
         // Reject coincidental waves of substantially different amplitudes.
-        if energy > 0.16 * variance && energy < 6.25 * variance {
-            scores.push((ms, (cross / (energy * variance).sqrt()).clamp(-1., 1.)));
-        }
+        (energy > 0.16 * self.variance && energy < 6.25 * self.variance)
+            .then(|| (cross / (energy * self.variance).sqrt()).clamp(-1., 1.))
     }
-    let &(ms, score) = scores
-        .iter()
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .context(UNCERTAIN)?;
-    ensure!(
-        score >= 0.85
-            && !scores
-                .iter()
-                .any(|&(other, c)| other.abs_diff(ms) >= 50 && score - c < 0.10),
-        "{UNCERTAIN}"
-    );
-    Ok((ms, score))
+
+    pub(super) fn best(
+        &self,
+        track: &Track,
+        range: std::ops::RangeInclusive<i32>,
+    ) -> Result<(i32, f64)> {
+        let scores: Vec<_> = range
+            .filter_map(|ms| {
+                let clock = Clock {
+                    origin: f64::from(ms) / 1000.,
+                    scale: 1.,
+                };
+                self.score(track, &clock).map(|score| (ms, score))
+            })
+            .collect();
+        let &(ms, score) = scores
+            .iter()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .context(UNCERTAIN)?;
+        ensure!(
+            score >= 0.85
+                && !scores
+                    .iter()
+                    .any(|&(other, c)| other.abs_diff(ms) >= 50 && score - c < 0.10),
+            "{UNCERTAIN}"
+        );
+        Ok((ms, score))
+    }
 }
 
 pub(super) fn estimate(track: &Track, video: &Path, times: &[f64]) -> Result<(u32, f64)> {
     let count = times.len().min(181);
     ensure!(count>=25 && times[count-1]>=1.0,"Automatic gyro timing needs at least 25 frames and one second of movement. Set timing manually.");
-    let filter = "crop=min(iw\\,ih):min(iw\\,ih),scale=128:128:flags=area";
+    let available = track.angles.last().unwrap().0 - times.last().unwrap();
+    ensure!(
+        available >= -0.000001,
+        "Gyro log ends before the last frame."
+    );
+    let limit = ((available * 1000. + 0.001).floor() as i32).min(2000);
+    let observations = measure(video, times, &[(0, count)])?;
+    let (ms, score) = observations[0].best(track, 0..=limit)?;
+    Ok((ms as u32, score))
+}
+
+pub(super) fn measure(
+    video: &Path,
+    times: &[f64],
+    ranges: &[(usize, usize)],
+) -> Result<Vec<Motion>> {
+    // Select by decoded frame index, before scaling, to retain the exact
+    // correspondence with FFprobe timestamps even for variable-rate input.
+    let count: usize = ranges.iter().map(|r| r.1).sum();
+    let select = ranges
+        .iter()
+        .map(|&(start, len)| format!("between(n,{start},{})", start + len - 1))
+        .collect::<Vec<_>>()
+        .join("+");
+    let filter =
+        format!("select='{select}',crop=min(iw\\,ih):min(iw\\,ih),scale=128:128:flags=area");
     let data = crate::bounded::output(
         crate::video::ffmpeg()?
             .args([
@@ -128,7 +175,7 @@ pub(super) fn estimate(track: &Track, video: &Path, times: &[f64]) -> Result<(u3
                 "-frames:v",
                 &count.to_string(),
                 "-vf",
-                filter,
+                &filter,
                 "-fps_mode:v",
                 "passthrough",
                 "-pix_fmt",
@@ -145,14 +192,20 @@ pub(super) fn estimate(track: &Track, video: &Path, times: &[f64]) -> Result<(u3
         data.len() == count * FRAME,
         "Missing video frames for gyro timing"
     );
-    let frames = data.as_chunks::<FRAME>().0;
-    let observations: Vec<_> = frames
-        .windows(2)
-        .zip(times.windows(2))
-        .filter_map(|(f, t)| rotation(&f[0], &f[1]).map(|r| (t[0], t[1], r)))
-        .collect();
-    ensure!(observations.len() * 4 >= (count - 1) * 3, "{UNCERTAIN}");
-    match_clock(track, &observations, *times.last().unwrap())
+    let mut frames = data.as_chunks::<FRAME>().0;
+    let mut traces = Vec::new();
+    for &(start, len) in ranges {
+        let (window, rest) = frames.split_at(len);
+        frames = rest;
+        let observations: Vec<_> = window
+            .windows(2)
+            .zip(times[start..start + len].windows(2))
+            .filter_map(|(f, t)| rotation(&f[0], &f[1]).map(|r| (t[0], t[1], r)))
+            .collect();
+        ensure!(observations.len() * 4 >= (len - 1) * 3, "{UNCERTAIN}");
+        traces.push(Motion::new(observations)?);
+    }
+    Ok(traces)
 }
 
 #[cfg(test)]
@@ -177,7 +230,7 @@ mod tests {
                 (t, t + 0.04, track.sample(t + 0.04) - track.sample(t))
             })
             .collect();
-        assert!(match_clock(&track, &trace, 2.).is_err());
-        assert!(match_clock(&track, &[(0., 0.04, 0.); 50], 2.).is_err());
+        assert!(Motion::new(trace).unwrap().best(&track, 0..=2000).is_err());
+        assert!(Motion::new(vec![(0., 0.04, 0.); 50]).is_err());
     }
 }

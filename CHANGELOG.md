@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Correct steady clock drift in Gyro roll](NATIVE.md#gyro-roll-on-main). Enter the measured change in timing or match roll at three points in a clip. Unclear matches stop before delivery.
 - [Check saved picks in Cull](docs/LIGHTROOM.md#check-saved-picks). Compare a fresh ranking with saved decisions, inspect missed keepers and see how much Second Look adds without changing the project.
 - [Follow client favourites after a rename](docs/LIGHTROOM.md#return-favourites-after-a-rename). Review verified file locations before export. Duplicate matches and stranded edits block delivery.
 - [Compare changed client favourites](docs/LIGHTROOM.md#compare-changed-favourites) and export any mix of verified proof settings and current edits. Project edits stay intact.

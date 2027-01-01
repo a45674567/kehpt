@@ -577,16 +577,18 @@ The new folder contains `video.mp4` and a manifest with the source and output ch
 For a short SDR clip with a matching [Gyroflow GCSV log](https://github.com/gyroflow/gyroflow-docs/blob/main/docs/logging/gcsv.md), choose **Deliver → Video → Gyro roll**. Select the clip before choosing the log. Choose one timing method.
 
 - **Match timing from clip movement** searches for a single offset between 0 and 2,000 ms. The logger must start at or before the clip. Use footage with distinctive roll near the beginning. The first 181 frames must contain at least one second of video and at least 25 frames. Low contrast, steady shots, repeating motion and moving subjects can make a match unreliable. If the match is unclear, export stops. Switch off matching to set timing yourself.
-- **Manual timing** is the default. Set **First frame after log start** to the elapsed milliseconds between the first sensor reading and the first video frame. Use zero for simultaneous starts. For a logger that started an eighth of a second early, enter 125.
+- **Match clock drift** is an extra option under automatic timing. Use it when a correction looks right at the start but slips later. It compares movement at the beginning, middle and end to estimate a steady difference between the camera and sensor clocks. The first and last frames must span at least 12 seconds. Use footage with distinctive roll in all three sections. An unclear match or inconsistent timing stops the export. Split clips with a timing jump or use a verified manual setting.
+- **Manual timing** is the default. Set **First frame after log start** to the elapsed milliseconds between the first sensor reading and the first video frame. Use zero for simultaneous starts. For a logger that started an eighth of a second early, enter 125. Leave **Drift by last frame** at zero unless you know how much the clocks diverge. If the offset grows from 125 ms to 165 ms, enter 40. If it falls to 85 ms, enter −40.
 
 ```sh
 kehpt video Take.mov AutoReview --gyro Take.gcsv --gyro-auto-sync
-kehpt video Take.mov ManualReview --gyro Take.gcsv --gyro-offset-ms 125
+kehpt video Take.mov DriftReview --gyro Take.gcsv --gyro-auto-sync --gyro-auto-drift
+kehpt video Take.mov ManualReview --gyro Take.gcsv --gyro-offset-ms 125 --gyro-drift-ms -40
 ```
 
 This experiment uses the orientation and scale fields in GCSV 1.0–1.3 to smooth brief roll movements. It applies one fixed crop across the clip. It needs FFmpeg 6.1 or later with sendcmd and rotate. Use a square-pixel clip that starts on the first video frame, without a display rotation tag. Keep the log under 32 MiB and one million samples, with at most 50 ms between samples. The log must cover all 3–12,000 frames. The timing check uses FFprobe and can time out on large files.
 
-Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and watch the whole review copy. Automatic matching cannot correct clock drift. Pitch and yaw, horizon lock, lens calibration and rolling-shutter correction remain open.
+Check that the logger was rigidly mounted and the axes and offset are correct. A wrong offset can make movement worse. Kehpt checks frame times, records the log checksum and crop in the manifest and leaves the log out of the review folder. Choose **Image motion** instead for clips without a synced log. Check the reported offset and drift and watch the whole review copy. The drift limit is 5 ms per second and 1,000 ms in total. Kehpt uses actual frame timestamps, including variable-rate video. The manifest records the drift in milliseconds and parts per million, each matched section’s correlation and the lowest correlation. This experimental correction assumes a constant difference in clock rates. Pitch and yaw, horizon lock, lens calibration and rolling-shutter correction remain open.
 
 ## Move a shoot or reconnect a drive
 

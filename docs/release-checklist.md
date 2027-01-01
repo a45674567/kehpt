@@ -181,6 +181,23 @@ Automatic timing compares roll measured on 128 × 128 centre crops with integrat
 
 The Linux engine matched the 125 ms offset on both charts. A separate trial used two generated photos in 180-frame clips, 1,280 × 720 and 720 × 1,280 at 30000/1001 fps. Sum three sines at 2.13, 3.81 and 8.2 Hz with respective amplitudes 0.021, 0.011 and 0.006 radians. Add a steady 0.001 rad/s roll. Write a 200 Hz log with orientation `YZx` and the negated angular velocity on sensor X, starting 200 ms early. The match recovered 200 ms on both. All four automatic MP4s matched the corresponding manually timed outputs byte for byte. A deliberately unrelated translation clip stopped without creating a delivery folder. Setting the offset manually to 300 ms increased measured jitter on both photographic examples. Test real sensor noise, drift and moving subjects before relying on this mode.
 
+#### Linear clock drift
+
+Run `cargo test --locked -p kehpt --test video synced_roll -- --ignored --nocapture` with FFmpeg and FFprobe. The drift test generates a 30 fps chart with three varying roll frequencies, drops one frame in five and keeps 385 frames spanning 16 seconds. A 500 Hz log starts 200 ms before the first frame. Compare a fixed offset, a manually supplied change in offset and an automatic match. Check that the log and source are unchanged, all timestamps agree to within 1 ms, audio remains present and invalid settings produce no destination.
+
+The optional matcher samples up to 121 frames in each of three separate windows near the start, middle and end. Each motion match must pass the same correlation and ambiguity checks as single-offset matching. The middle offset must agree with the line between the outer matches to within 10 ms. After fitting both endpoints, all three correlations must be at least 0.85 and the fitted offsets must stay within 10 ms of the independent matches. The allowed rate difference is at most 5,000 parts per million, capped at 1,000 ms total drift.
+
+On Linux with FFmpeg 7.1.5, the matcher recovered the 200 ms start and both changes exactly. The table shows the mean absolute change between successive greyscale centre crops. Lower values indicate less movement on this chart.
+
+| Log drift | Uncorrected | Fixed offset | Manual drift | Matched drift |
+| --- | ---: | ---: | ---: | ---: |
+| −60 ms | 1.188 | 1.014 | 0.425 | 0.425 |
+| +60 ms | 1.188 | 1.006 | 0.427 | 0.427 |
+
+A separate Linux trial used a public Apollo 11 photograph (AS11-40-5903) animated with the same roll function, 640 × 480 square pixels and all 481 frames retained. The match recovered 200 ms at the start and +16 ms of drift. The input clip and log hashes were unchanged. Adding an 80 ms offset jump to the middle section of that log stopped delivery without publishing a folder. A separate chart run with synchronised clock rates reported zero drift.
+
+Repeat with real sensor timestamps and handheld camera footage. Check for timing jumps between the sampled windows, subjects moving independently of the camera and digital stabilisation already applied by the camera.
+
 ### Full-resolution rendering
 
 The Rust installer suite culls and develops landscape and portrait JPEGs at 48 megapixels, with LightCraft vibrance, shadows, highlights, vignette and grain enabled. It compares original bytes, dimensions, channel order and edge darkening. Both orientations run serially. Each render uses a fresh process with an empty PATH. No Python interpreter or renderer helper is required.
