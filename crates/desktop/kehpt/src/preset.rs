@@ -146,6 +146,31 @@ pub(crate) fn translate<'a>(
         skipped.insert(note);
     }
     let mut changes = json!({});
+    let mut malformed_switches = BTreeSet::new();
+    // An unchecked Lightroom panel can still carry all its slider values.
+    // Preserve the values and import its switch for each Kehpt subgroup.
+    // Missing switches in a partial preset leave the current state alone.
+    for panel in kehpt_render::panels::ALL {
+        let Some(name) = panel.lightroom else {
+            continue;
+        };
+        let Some(&raw) = fields.get(name) else {
+            continue;
+        };
+        changes[panel.key] = match raw {
+            "true" | "True" | "1" => Value::Bool(true),
+            "false" | "False" | "0" => Value::Bool(false),
+            _ if mode == Mode::Import => {
+                skipped.insert(name);
+                malformed_switches.insert(panel.key);
+                continue;
+            }
+            _ => bail!("Invalid {name}"),
+        };
+    }
+    for name in kehpt_render::panels::ALL.iter().filter_map(|p| p.lightroom) {
+        fields.remove(name);
+    }
     // A full, active legacy split tone blends the two colours across
     // the frame. A partial preset must leave unlisted controls alone.
     let legacy_split = !fields.keys().any(|key| key.starts_with("ColorGrade"))
@@ -320,6 +345,18 @@ pub(crate) fn translate<'a>(
             return Err(err);
         }
         recover(&mut changes, sources, &mut skipped)?;
+    }
+    // An unreadable switch cannot supply a usable setting by itself.
+    // Keep any recovered sliders dormant, leaving unrelated groups alone.
+    for key in malformed_switches {
+        if changes
+            .as_object()
+            .unwrap()
+            .keys()
+            .any(|field| kehpt_render::panels::switch_for(field) == Some(key))
+        {
+            changes[key] = Value::Bool(false);
+        }
     }
     ensure!(
         frame.is_some() || changes != json!({}),
@@ -663,4 +700,47 @@ fn noise_families_recover_separately_and_ignore_local_masks() {
             ])
         );
     }
+}
+
+#[test]
+fn global_panel_switches_ignore_nested_settings_and_preserve_values() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:EnableDetail="False" c:Sharpness="89" c:ColorNoiseReduction="50"
+        c:EnableToneCurve="0" c:ParametricShadows="20" c:EnableSplitToning="True"
+        c:EnableGrayscaleMix="false" c:EnableColorAdjustments="1">
+        <c:EnableEffects>false</c:EnableEffects>
+        <c:Mask><r:Description c:EnableDetail="True" c:Sharpness="120"/></c:Mask>
+    </r:Description></r:RDF>"#
+    );
+    let parsed = parse(&xml).unwrap();
+    assert_eq!(parsed["skipped"], json!(["Mask"]));
+    assert_eq!(
+        parsed["changes"],
+        json!({
+            "enable_sharpen":false,"enable_noise":false,"sharpen":89,"noise_color":50,
+            "enable_curves":false,"enable_regions":false,"curve_shadows":20,
+            "enable_grading":true,"enable_bw":false,"enable_mixer":true,
+            "enable_vignette":false,"enable_grain":false
+        })
+    );
+    assert!(translate(
+        "",
+        BTreeMap::from([("EnableDetail", "unknown")]),
+        BTreeMap::new(),
+        None,
+        Mode::Import
+    )
+    .is_err());
+    let bad = xml.replace("False", "unknown");
+    assert!(parse(&bad).is_err());
+    let recovered = read_xmp(&bad, None, Mode::Import).unwrap();
+    assert_eq!(recovered["skipped"], json!(["EnableDetail", "Mask"]));
+    assert_eq!(recovered["changes"], parsed["changes"]);
+    let invalid = xml.replace("89", "180");
+    assert!(parse(&invalid).is_err());
+    let partial = read_xmp(&invalid, None, Mode::Import).unwrap();
+    assert_eq!(partial["changes"]["enable_sharpen"], false);
+    assert!(partial["changes"].get("sharpen").is_none());
+    assert_eq!(partial["skipped"], json!(["Mask", "Sharpness"]));
 }

@@ -114,3 +114,148 @@ fn a_refresh_that_loses_a_channel_preserves_the_last_good_conversion_once() {
     );
     assert_eq!(check()["conflicts"], 0);
 }
+
+#[test]
+fn panel_switches_follow_classic_versions_legacy_presets_and_refresh() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    seed(d);
+    let set = |enabled: &str| {
+        Connection::open(d.join("work.lrcat")).unwrap().execute(
+            "UPDATE Adobe_imageDevelopSettings SET text=?1",
+            [format!("s = {{ EnableDetail={enabled}, Sharpness=85, ColorNoiseReduction=65, EnableToneCurve=false, ParametricLights=30, ToneCurvePV2012Red={{0,0,255,140}} }}")]
+        ).unwrap();
+    };
+    set("false");
+    let template = d.join("Lightroom Settings/Develop Presets/Weddings/Sun.lrtemplate");
+    let input = "s = { value = { settings = { EnableEffects=false, GrainAmount=60, PostCropVignetteAmount=-30, EnableGrayscaleMix=false, GrayMixerRed=60, ConvertToGrayscale=true, }, }, }";
+    fs::write(&template, input).unwrap();
+    let old = fs::read(d.join("work.lrcat")).unwrap();
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--root",
+            "10=photos",
+            "--write",
+        ],
+        None,
+        true,
+    );
+    let project = invoke(d, &["open", "New"], None, true);
+    let original = project["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "Original")
+        .unwrap();
+    assert_eq!(original["skipped"], json!([]));
+    assert_eq!(
+        original["settings"],
+        json!({
+            "enable_noise":false,"enable_sharpen":false,"sharpen":85,"noise_color":65,
+            "enable_regions":false,"enable_curves":false,"lights":30,
+            "point_curves":{"red":[[0,0],[255,140]]}
+        })
+    );
+    assert_eq!(
+        project["presets"][0]["settings"],
+        json!({
+            "enable_grain":false,"enable_vignette":false,"grain":60,"vignette":-30,
+            "look":"mono","enable_bw":false,"bw_red":60
+        })
+    );
+    assert_eq!(old, fs::read(d.join("work.lrcat")).unwrap());
+    assert_eq!(input, fs::read_to_string(&template).unwrap());
+    let mut edited = original.clone();
+    edited["settings"]["enable_curves"] = json!(true);
+    invoke(d, &["save", "New"], Some(&edited), true);
+    set("true");
+    let plan = invoke(
+        d,
+        &["migrate", "work.lrcat", "New", "--refresh"],
+        None,
+        true,
+    );
+    assert_eq!(plan["conflicts"], 1);
+    invoke(
+        d,
+        &[
+            "migrate",
+            "work.lrcat",
+            "New",
+            "--refresh",
+            "--write",
+            "--expect",
+            plan["plan"].as_str().unwrap(),
+        ],
+        None,
+        true,
+    );
+    let updated = invoke(d, &["open", "New"], None, true);
+    let versions = updated["photos"].as_array().unwrap();
+    let local = versions.iter().find(|r| r["name"] == "Original").unwrap();
+    let incoming = versions
+        .iter()
+        .find(|r| r["name"] == "Lightroom · Original")
+        .unwrap();
+    assert_eq!(local["settings"]["enable_sharpen"], false);
+    assert_eq!(local["settings"]["enable_curves"], true);
+    assert_eq!(incoming["settings"]["enable_noise"], true);
+    assert_eq!(incoming["settings"]["enable_curves"], false);
+}
+
+#[test]
+fn disabled_curves_stay_editable_without_marking_proofs_changed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let photo = d.join("photos/test.tif");
+    image::RgbImage::from_fn(160, 90, |x, _| image::Rgb([x as u8, 85, 63]))
+        .save(&photo)
+        .unwrap();
+    let before = fs::read(&photo).unwrap();
+    let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:EnableToneCurve="False" c:ParametricLights="64"><c:ToneCurvePV2012Red><r:Seq><r:li>0, 0</r:li><r:li>255, 150</r:li></r:Seq></c:ToneCurvePV2012Red></r:Description></r:RDF>"#;
+    fs::write(photo.with_extension("xmp"), xmp).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    assert_eq!(row["settings"]["enable_curves"], false);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    row = open();
+    let initial = pixels(d, &row, "detail", &[]);
+    let args = ["deliver", "photos", "Gallery", "--all", "--proof", "Studio"];
+    let plan = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &plan, true);
+    fs::write(
+        d.join("return.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = || {
+        invoke(
+            d,
+            &["deliver", "photos", "Final", "--favourites", "return.json"],
+            None,
+            true,
+        )
+    };
+    row["settings"]["point_curves"]["red"][1][1] = json!(80);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    row = open();
+    assert_eq!(row["settings"]["point_curves"]["red"][1][1], 80);
+    assert!(pixels(d, &row, "detail", &[]) == initial);
+    assert_eq!(review()["changed"], json!([]));
+    row["settings"]["enable_curves"] = json!(true);
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let restored = open();
+    assert_eq!(restored["settings"]["enable_regions"], false);
+    assert!(pixels(d, &restored, "detail", &[]) != initial);
+    assert_eq!(review()["changed"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        fs::read(photo.with_extension("xmp")).unwrap(),
+        xmp.as_bytes()
+    );
+    assert!(fs::read(photo).unwrap() == before);
+}

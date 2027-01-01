@@ -37,7 +37,16 @@ fn group(key: &str) -> Option<usize> {
         _ if kehpt_render::sharpen::KEYS.contains(&key) => 13,
         _ if kehpt_render::noise::CONTROLS.iter().any(|c| c.0 == key) => 14,
         _ if kehpt_render::grading::controls().any(|field| field.key == key) => 12,
-        "point_curves" => 6,
+        "point_curves" | "enable_curves" => 6,
+        "enable_mixer" => 5,
+        "enable_bw" => 10,
+        "enable_regions" => 9,
+        "enable_sharpen" => 13,
+        "enable_noise" => 14,
+        "enable_grading" => 12,
+        "enable_presence" => 11,
+        "enable_vignette" => 7,
+        "enable_grain" => 8,
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => 7,
         "grain" | "grain_size" | "roughness" => 8,
         _ => match key.split_once('_')? {
@@ -555,6 +564,35 @@ mod tests {
                 json!({"path":"Hidden.raw","settings":{}}),
             ],
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn switches_follow_their_group_and_legacy_sources_reenable_controls() {
+        let mut defaults = json!({});
+        for panel in kehpt_render::panels::ALL {
+            defaults[panel.key] = json!(true);
+        }
+        for (key, sample) in [
+            ("enable_sharpen", "sharpen"),
+            ("enable_noise", "noise_luma"),
+            ("enable_mixer", "hue_blue"),
+            ("enable_grading", "grade_balance"),
+            ("enable_bw", "bw_red"),
+            ("enable_regions", "lights"),
+            ("enable_curves", "point_curves"),
+            ("enable_presence", "texture"),
+            ("enable_vignette", "midpoint"),
+            ("enable_grain", "grain_size"),
+        ] {
+            let source = SourceEdit::capture(0, &json!({"settings":{(key):false}}), &defaults);
+            let mut groups = [false; GROUPS.len()];
+            groups[group(sample).unwrap()] = true;
+            assert_eq!(source.edited(), groups);
+            let next = source.apply(&json!({"exposure":1}), groups);
+            assert_eq!(next, json!({"exposure":1,(key):false}));
+            let legacy = SourceEdit::capture(0, &json!({"settings":{}}), &defaults);
+            assert_eq!(legacy.apply(&next, groups), json!({"exposure":1}));
         }
     }
 

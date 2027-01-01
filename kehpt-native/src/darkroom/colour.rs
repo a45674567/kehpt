@@ -139,6 +139,7 @@ impl Room {
     pub(super) fn colour_controls(&mut self, ui: &mut Ui, settings: &mut Value) {
         ui.separator();
         CollapsingHeader::new(RichText::new("Colour mixer").strong()).show(ui, |ui| {
+            adjustments::panel_switch(ui, settings, "enable_mixer");
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 let width = ((ui.available_width() - 14.) / 8.).floor();
@@ -202,6 +203,15 @@ impl Panel {
                 }
             }
         });
+        adjustments::panel_switch(
+            ui,
+            settings,
+            if self.regions {
+                "enable_regions"
+            } else {
+                "enable_curves"
+            },
+        );
         if self.regions {
             regions::show(ui, settings);
             return;

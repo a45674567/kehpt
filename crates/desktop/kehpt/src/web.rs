@@ -625,6 +625,10 @@ pub fn review(
                         controls[field.key] = json!([label, field.min, field.default, field.max]);
                         grading.push(field.key);
                     }
+                    let switches: std::collections::BTreeMap<_, _> = kehpt_render::panels::ALL
+                        .iter()
+                        .map(|p| (p.label, p.key))
+                        .collect();
                     let groups = json!([
                         ["Tone curve", ["highlights", "shadows", "whites", "blacks"]],
                         [
@@ -668,7 +672,7 @@ pub fn review(
                         "edit.html",
                         &include_str!("../../../../kehpt/ui/templates/edit.html")
                             .replace("groups.items()", "groups"),
-                        json!({"session_tools":true,"bands":edit::BANDS,"mix":edit::MIX,"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
+                        json!({"session_tools":true,"switches":switches,"bands":edit::BANDS,"mix":edit::MIX,"state":state,"groups":groups,"controls":controls,"filename":file_name(&p)?,"image_id":id,"installed":true}),
                     )?);
                 }
                 if data["stamp"] != token || data["digest"] != hash {

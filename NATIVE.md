@@ -429,6 +429,8 @@ LibRaw supplies linear, white-balanced 16-bit camera RGB with automatic brighten
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
 
+The Rust editor and batch renderer honour [Lightroom panel switches](docs/LIGHTROOM.md#turn-adjustments-on-or-off). For example, `EnableDetail="False"` preserves the sharpening and noise reduction sliders with both groups off. Use the checkbox in either section to restore just that effect. Check the preview before applying a partial preset to a disabled group.
+
 Kehpt approximates global exposure, contrast, saturation, vibrance, [Texture and Clarity](docs/LIGHTROOM.md#adjust-texture-and-clarity), [Dehaze](docs/LIGHTROOM.md#reduce-haze-or-add-mist), [noise reduction](docs/LIGHTROOM.md#reduce-noise), [sharpening](docs/LIGHTROOM.md#sharpen-edges), colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), [four tone curve regions and their boundaries](docs/LIGHTROOM.md#adjust-tone-curve-regions), master and channel point curves, [colour grading](docs/LIGHTROOM.md#grade-shadows-midtones-and-highlights), post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh

@@ -1,6 +1,7 @@
 mod detail;
 mod endpoints;
 mod grading;
+mod panels;
 mod recipe;
 pub mod scopes;
 pub mod snapshots;
@@ -69,6 +70,7 @@ fn optional_keys() -> impl Iterator<Item = String> {
 // Preserve proof hashes issued before Presence and the B&W mix.
 // The stored edit keeps its mix when switching to colour.
 pub(crate) fn omit_inactive(settings: &mut Value) {
+    panels::effective(settings);
     endpoints::omit_neutral(settings);
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
@@ -90,6 +92,11 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
 // Keep neutral edits readable by versions that predate the colour mixer and endpoints.
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
+        for panel in kehpt_render::panels::ALL {
+            if object.get(panel.key) == Some(&Value::Bool(true)) {
+                object.remove(panel.key);
+            }
+        }
         grading::omit_defaults(object);
         detail::omit(object, false);
         for (key, default) in SPLITS
@@ -114,6 +121,9 @@ pub fn defaults() -> Value {
         json!({"look":"neutral","exposure":0.0,"contrast":1.0,"saturation":1.0,"soften":0.0});
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
+    }
+    for panel in kehpt_render::panels::ALL {
+        v[panel.key] = Value::Bool(true);
     }
     detail::defaults(&mut v);
     for control in kehpt_render::grading::controls() {
@@ -152,6 +162,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .context("Invalid adjustments")?
         .remove("point_curves");
     let mut optional = serde_json::Map::new();
+    panels::validate(&mut v, &mut optional)?;
     grading::validate(&mut v, &mut optional)?;
     detail::validate(&mut v, &mut optional)?;
     for key in optional_keys() {
@@ -313,7 +324,8 @@ pub fn render(
     v: &Value,
     style: Option<&[Vec<u8>]>,
 ) -> Result<(usize, [u8; 256])> {
-    let v = validate(v)?;
+    let mut v = validate(v)?;
+    panels::effective(&mut v);
     let k = 2f64.powf(number(&v["exposure"]));
     let look = text(&v["look"]);
     let points = v

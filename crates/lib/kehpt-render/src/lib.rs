@@ -7,6 +7,7 @@ pub mod framing;
 pub mod grading;
 pub mod lightcraft;
 pub mod noise;
+pub mod panels;
 pub mod playback;
 pub mod points;
 pub mod presence;

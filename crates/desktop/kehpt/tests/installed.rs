@@ -800,7 +800,7 @@ fn xmp_editor_and_batch_agree_and_preserve_sources() {
     let source = pkg.path().join("shoot/portrait.jpg");
     let original = fs::read(&source).unwrap();
     let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/">
-    <rdf:Description crs:Exposure2012="+0.31" crs:Saturation="+20" crs:CameraProfile="Camera Standard" crs:GrainAmount="18"/></rdf:RDF>"#;
+    <rdf:Description crs:Exposure2012="+0.31" crs:Saturation="+20" crs:CameraProfile="Camera Standard" crs:EnableEffects="False" crs:GrainAmount="18"/></rdf:RDF>"#;
     fs::write(pkg.path().join("look.xmp"), xmp).unwrap();
     pkg.run(&["cull", "shoot", "--no-export"]);
     let server = pkg.start(&["review", "shoot"]);
@@ -809,8 +809,13 @@ fn xmp_editor_and_batch_agree_and_preserve_sources() {
     assert_eq!(parsed["skipped"], json!(["CameraProfile"]));
     assert_eq!(
         parsed["changes"],
-        json!({"exposure":0.31,"saturation":1.2,"grain":18})
+        json!({"exposure":0.31,"saturation":1.2,"grain":18,"enable_grain":false,"enable_vignette":false})
     );
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    for panel in kehpt_render::panels::ALL {
+        let control = format!(r#"type="checkbox" data-switch id="{}""#, panel.key);
+        assert_eq!(html.matches(&control).count(), 1, "{}", panel.key);
+    }
     let mut state = server.state();
     for (name, value) in parsed["changes"].as_object().unwrap() {
         state["settings"][name] = value.clone();
@@ -824,6 +829,14 @@ fn xmp_editor_and_batch_agree_and_preserve_sources() {
     assert_eq!(manifest["preset_sha256"], parsed["sha256"]);
     assert!(fs::read(pkg.path().join("renders/photo-000001.jpg")).unwrap() == jpeg);
     assert_eq!(server.state()["settings"]["exposure"], 0.);
+    server.post("/edit/1/save", &state);
+    let mut restored = server.state();
+    assert_eq!(restored["settings"]["enable_grain"], false);
+    assert_eq!(restored["settings"]["grain"], 18);
+    restored["settings"]["enable_grain"] = json!(true);
+    assert!(server.post("/edit/1/download", &restored) != jpeg);
+    restored["settings"]["grain"] = json!(0);
+    assert!(server.post("/edit/1/download", &restored) == jpeg);
     assert!(fs::read(source).unwrap() == original);
 }
 

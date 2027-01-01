@@ -196,6 +196,25 @@ Use the green edges as a guide. Noise, grain and sharpening can all trigger them
 
 The first view renders the entire photo with the same processing as full-size delivery, before JPEG compression. **Updating detail** marks a previous crop while new settings render. Wait for the indicator to clear before judging sharpness. Inspecting pixels saves no edit. The desktop uses temporary storage of about 3 MB per megapixel for each open detail view, in addition to working memory. Leaving **1:1** releases those temporary renders unless [RGB pins](#compare-rgb-readings) are measuring the active photo.
 
+## Turn adjustments on or off
+
+In **Develop**, clear the **Use** checkbox in a section to compare the photo without that adjustment. The sliders keep their values. Check the box again to restore the effect. For example, under **Effects** you can turn off film grain and keep the vignette. Under **Light → Curve**, switch between the point and region controls to try each separately.
+
+Kehpt reads these switches from Lightroom Classic catalogs, XMP files and legacy presets.
+
+| Lightroom switch | Kehpt controls |
+| --- | --- |
+| Tone curve | Point curves and curve regions |
+| Detail | Noise reduction and sharpening |
+| Effects | Vignette and film grain |
+| Colour adjustments | Colour mixer |
+| Grayscale mix | B&W mix |
+| Split toning | Colour grading |
+
+Each group has its own switch after import. **Presence** also has a switch in Kehpt. Turning off the B&W mix leaves the photo in black and white. Turning off the colour mixer keeps global saturation and vibrance.
+
+[Sync](#sync-develop-settings) copies the switch with the selected group. A preset that omits a switch leaves its current state alone. Disabled settings stay in the saved version. They have no effect on previews or exports, and changing only their values leaves [proof comparisons](#compare-changed-favourites) unchanged.
+
 ## Sync Develop settings
 
 To carry one edit through a burst, open the finished version in **Develop** and choose **Sync…** beside **Edit**. Check individual versions or choose **Picks** or **All visible**. These choices use the entire filtered list, including results beyond the screen. Kehpt excludes the source version, rejected photos and read-only classic edits.

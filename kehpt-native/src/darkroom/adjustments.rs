@@ -2,7 +2,53 @@
 use super::*;
 use egui::{vec2, Align, Button, Layout};
 use icons::Icon;
-fn fold(ui: &mut Ui, title: &str, nested: bool, body: impl FnOnce(&mut Ui)) {
+
+fn section_state(title: &str, v: &Value) -> &'static str {
+    let off = |k: &str| v[k] == false;
+    let pair = |a: &str, b: &str| match (off(a), off(b)) {
+        (false, false) => "",
+        (true, true) => "Off",
+        _ => "1 off",
+    };
+    match title {
+        "Light" if off("enable_curves") && off("enable_regions") => "Curves off",
+        "Light" if off("enable_curves") => "Points off",
+        "Light" if off("enable_regions") => "Regions off",
+        "Curve" => pair("enable_curves", "enable_regions"),
+        "Colour" if v["look"] != "mono" && off("enable_mixer") => "Mixer off",
+        "Effects" => pair("enable_vignette", "enable_grain"),
+        _ => kehpt_render::panels::ALL
+            .iter()
+            .find(|p| p.label == title && off(p.key))
+            .map_or("", |_| "Off"),
+    }
+}
+
+// Call inside the group scope so its switch stays interactive and only
+// the following controls in this section become inactive.
+pub(super) fn panel_switch(ui: &mut Ui, settings: &mut Value, key: &str) {
+    let panel = kehpt_render::panels::ALL
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap();
+    let mut enabled = settings[key].as_bool().unwrap_or(true);
+    if ui
+        .checkbox(&mut enabled, format!("Use {}", panel.label))
+        .on_hover_text("Turn off to compare without these adjustments. Your settings stay saved.")
+        .changed()
+    {
+        if enabled {
+            settings.as_object_mut().unwrap().remove(key);
+        } else {
+            settings[key] = json!(false);
+        }
+    }
+    if !enabled {
+        ui.disable();
+    }
+}
+
+fn fold(ui: &mut Ui, title: &str, nested: bool, status: &str, body: impl FnOnce(&mut Ui)) {
     let id = ui.make_persistent_id(("develop", title));
     let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
         ui.ctx(),
@@ -66,6 +112,15 @@ fn fold(ui: &mut Ui, title: &str, nested: bool, body: impl FnOnce(&mut Ui)) {
         theme::bold(if nested { 13. } else { 14. }),
         theme::paper(ui),
     );
+    if !status.is_empty() {
+        p.text(
+            r.right_center() - vec2(if nested { 24. } else { 4. }, 0.),
+            egui::Align2::RIGHT_CENTER,
+            status,
+            theme::bold(12.),
+            theme::sub(ui),
+        );
+    }
     state.show_body_unindented(ui, body);
 }
 impl Room {
@@ -198,15 +253,22 @@ impl Room {
             ),
         ] {
             if title == "Colour" && settings["look"] == "mono" {
-                fold(ui, "B&W mix", false, |ui| {
-                    colour::monochrome(ui, &mut settings)
-                });
-                fold(ui, "Colour", false, |ui| {
+                fold(
+                    ui,
+                    "B&W mix",
+                    false,
+                    section_state("B&W mix", &settings),
+                    |ui| {
+                        panel_switch(ui, &mut settings, "enable_bw");
+                        colour::monochrome(ui, &mut settings)
+                    },
+                );
+                fold(ui, "Colour", false, "", |ui| {
                     self.balance_panel(ui, &mut settings)
                 });
                 continue;
             }
-            fold(ui, title, false, |ui| {
+            fold(ui, title, false, section_state(title, &settings), |ui| {
                 if title == "Colour" {
                     self.balance_panel(ui, &mut settings);
                 }
@@ -224,6 +286,9 @@ impl Room {
                         self.toggle_actual_pixels();
                     }
                     ui.add_space(4.);
+                }
+                if let Some(panel) = kehpt_render::panels::ALL.iter().find(|p| p.label == title) {
+                    panel_switch(ui, &mut settings, panel.key);
                 }
                 if title == "Noise reduction" {
                     for (key, name, default) in kehpt_render::noise::CONTROLS {
@@ -245,12 +310,27 @@ impl Room {
                         );
                     }
                 }
-                for &(key, name, low, high) in controls {
-                    self.adjustment(ui, &mut settings, key, name, low, high);
+                if title == "Effects" {
+                    for group in ["enable_vignette", "enable_grain"] {
+                        ui.scope(|ui| {
+                            panel_switch(ui, &mut settings, group);
+                            for &(key, name, low, high) in controls {
+                                if kehpt_render::panels::switch_for(key) == Some(group) {
+                                    self.adjustment(ui, &mut settings, key, name, low, high);
+                                }
+                            }
+                        });
+                    }
+                } else {
+                    for &(key, name, low, high) in controls {
+                        self.adjustment(ui, &mut settings, key, name, low, high);
+                    }
                 }
                 if title == "Light" {
                     ui.add_space(4.);
-                    fold(ui, "Curve", true, |ui| self.colour.curve(ui, &mut settings));
+                    fold(ui, "Curve", true, section_state("Curve", &settings), |ui| {
+                        self.colour.curve(ui, &mut settings)
+                    });
                 }
                 if title == "Colour" {
                     self.colour_controls(ui, &mut settings);
@@ -399,7 +479,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"dehaze":-38,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0,"enable_noise":false,"enable_regions":false,"enable_grain":false,"enable_grading":false});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()
@@ -419,7 +499,13 @@ mod tests {
                     let output = ctx.run(input, |ctx| {
                         egui::CentralPanel::default().show(ctx, |ui| {
                             let available = ui.available_width();
-                            for title in ["Sharpening", "Noise reduction"] {
+                            for title in [
+                                "Sharpening",
+                                "Noise reduction",
+                                "Colour grading",
+                                "Curve",
+                                "Colour",
+                            ] {
                                 let id = ui.make_persistent_id(("develop", title));
                                 let mut fold =
                                 egui::collapsing_header::CollapsingState::load_with_default_open(

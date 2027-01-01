@@ -149,6 +149,7 @@ input[type=range]:disabled{cursor:default}
 @media(max-height:32rem) and (max-width:44rem){section{position:static;height:76dvh}}
 @media(prefers-contrast:more){.card,.options,nav [aria-current],.tools button[aria-pressed=true]{border:1px solid currentColor}}
 @media(prefers-reduced-motion:reduce){ #status[data-busy=true]::before{animation:none}}
+[data-panel][inert]{opacity:.55}
 </style>
 </head>
 <body>
@@ -250,6 +251,10 @@ input[type=range]:disabled{cursor:default}
 {% for group,keys in groups.items() %}
 <details {% if group == 'Tone curve' %}open{% endif %} {{ 'hidden' if not installed }}>
 <summary>{{ group }}<small></small></summary>
+{% if session_tools and switches[group] %}
+<label class="row">Use {{ group }}<input type="checkbox" data-switch id="{{ switches[group] }}"></label>
+<div data-panel>
+{% endif %}
 {% if group == 'Tone curve' %}<canvas id="curve" width="512" height="260" aria-label="Applied tone curve"></canvas>{% endif %}
 {% for key in keys %}
 <label>
@@ -257,6 +262,7 @@ input[type=range]:disabled{cursor:default}
 <input aria-label="{{ controls[key][0] }}" id="{{ key }}" type="range" min="{{ controls[key][1] }}" max="{{ controls[key][3] if session_tools and controls[key]|length > 3 else 100 }}" step="{{ controls[key][4] if session_tools and controls[key]|length > 4 else 1 }}">
 </label>
 {% endfor %}
+{% if session_tools and switches[group] %}</div>{% endif %}
 </details>
 {% endfor %}
 
@@ -278,6 +284,8 @@ input[type=range]:disabled{cursor:default}
 </details>
 <details id="bw-mix" hidden open>
 <summary>B&amp;W mix<small></small></summary>
+<label class="row">Use B&amp;W mix<input type="checkbox" data-switch id="enable_bw"></label>
+<div data-panel>
 <p>Lighten or darken the original colours.</p>
 {% for band in bands %}
 <label>
@@ -286,9 +294,12 @@ input[type=range]:disabled{cursor:default}
 </label>
 {% endfor %}
 <button type="button" id="reset-bw">Reset mix</button>
+</div>
 </details>
 <details id="mixer">
 <summary>Colour mixer<small></small></summary>
+<label class="row">Use Colour mixer<input type="checkbox" data-switch id="enable_mixer"></label>
+<div data-panel>
 <div id="swatches" role="group" aria-label="Select colour range">
 {% for band in bands %}
 <button type="button" data-band="{{ band }}" title="{{ band }}" aria-label="{{ band }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"></button>
@@ -306,6 +317,7 @@ input[type=range]:disabled{cursor:default}
 </div>
 {% endfor %}
 <button type="button" id="reset-colour">Reset selected colour</button>
+</div>
 </details>
 {% if session_tools %}
 <details id="snapshots">
@@ -388,12 +400,15 @@ Select subject automatically</button>
 {% if session_tools %}
 <details id="curves">
 <summary>Point curves<small id="curve-count"></small></summary>
+<label class="row">Use Point curves<input type="checkbox" data-switch id="enable_curves"></label>
+<div data-panel>
 <label class="row">Channel<select id="channel"><option value="rgb">RGB</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option></select></label>
 <canvas width="544" height="544" id="point-graph" aria-label="Point curve graph. Use the point controls below to adjust values."></canvas>
 <p>Click to add a point. Drag to adjust, or use the values below.</p>
 <div class="row"><button id="prev-point" aria-label="Previous point" title="Previous Point">←</button><span id="point-index"></span><button id="next-point" aria-label="Next point" title="Next Point">→</button></div>
 <div class="row"><label>Input<input type="number" id="point-x" min="0" max="255"></label><label>Output<input type="number" id="point-y" min="0" max="255"></label></div>
 <div class="row"><button id="add-point">Add point</button><button id="remove-point">Remove</button><button id="reset-channel">Reset channel</button></div>
+</div>
 </details>
 {% endif %}
 </div>
@@ -405,7 +420,7 @@ Select subject automatically</button>
 const state={{ state|tojson }};
 const el=id=>document.getElementById(id);
 const controls=Object.keys(state.defaults);
-const values=()=>({...Object.fromEntries(controls.map(k=>[k,k==='look'?el(k).value:Number(el(k).value)])),...(Object.keys(points).length?{point_curves:points}:{})});
+const values=()=>({...Object.fromEntries(controls.map(k=>[k,el(k).type==='checkbox'?el(k).checked:k==='look'?el(k).value:Number(el(k).value)])),...(Object.keys(points).length?{point_curves:points}:{})});
 let spots=state.spots||[],background=state.backdrop||null,showMask=false,picking=false;
 const samePoints=(a,b)=>JSON.stringify(a||{})===JSON.stringify(b||{});
 const dirty=()=>state.changed || JSON.stringify(gradients)!==JSON.stringify(state.gradients||[]) || JSON.stringify(background)!==JSON.stringify(state.backdrop||null) || !samePoints(points,state.settings.point_curves)|| JSON.stringify(spots)!==JSON.stringify(state.spots||[]) || controls.some(k=>state.settings[k]!==values()[k]);
@@ -874,7 +889,7 @@ if(el('curves')){
     const dot=(n,r)=>{ctx.beginPath();ctx.arc(...n,r,0,2*Math.PI);ctx.fill();ctx.stroke()};
     ctx.fillStyle=colour('--surface');nodes.forEach((n,i)=>{if(i!==index)dot(n,3)});
     ctx.fillStyle=colour('--text');dot(nodes[index],5);
-    el('curve-count').textContent=Object.keys(points).map(k=>k.toUpperCase()).join(' · ');
+    el('curve-count').textContent=!el('enable_curves').checked?'Off':Object.keys(points).map(k=>k.toUpperCase()).join(' · ');
     el('point-index').textContent=(index+1)+' / '+nodes.length;
     x.min=index?nodes[index-1][0]+1:0;
     x.max=index<nodes.length-1?nodes[index+1][0]-1:255;
@@ -946,7 +961,7 @@ function message(text,error=false){
 }
 if(el('mixer')){
   el('reset-bw').onclick=()=>{
-    for(const input of el('bw-mix').querySelectorAll('input'))input.value=0;
+    for(const input of el('bw-mix').querySelectorAll('input[type=range]'))input.value=0;
     comparing=false;schedule(0);remember();
   };
   const tabs=el('swatches').querySelectorAll('button');
@@ -1002,7 +1017,7 @@ function refresh(){
     el('bw-mix').hidden=!mono;
     el('mixer').hidden=mono;
     for(const key of ['saturation','vibrance'])el(key).closest('label').hidden=mono;
-    el('reset-bw').disabled=busy||!Array.from(el('bw-mix').querySelectorAll('input')).some(input=>Number(input.value)!==0);
+    el('reset-bw').disabled=busy||!Array.from(el('bw-mix').querySelectorAll('input[type=range]')).some(input=>Number(input.value)!==0);
     el('reset-colour').disabled=busy||!Array.from(document.querySelectorAll('[data-range]:not([hidden]) input')).some(input=>Number(input.value)!==0);
   }
   el('save').disabled=busy||waiting||!ready||!dirty()||comparing||loadingOriginal;
@@ -1016,7 +1031,9 @@ function refresh(){
   el('before').disabled=busy||pair;
   for(const k of controls){
     el(k).disabled=busy;
-    if(k!=='look'){
+    if(el(k).type==='checkbox'){
+      el(k).closest('details').querySelector('[data-panel]').inert=!el(k).checked;
+    }else if(k!=='look'){
       const n=Number(el(k).value);
       document.querySelector('output[for="'+k+'"]').textContent=k==='exposure' ? (n>0?'+':'')+n.toFixed(2)+' EV' : el(k).step==='1' ? n : k==='soften' ? Math.round(n*100)+'%' : n.toFixed(2);
     }
@@ -1029,8 +1046,8 @@ function refresh(){
   }
 
   for(const section of document.querySelectorAll('details:not(#snapshots):not(#gradients):not(#repairs):not(#curves):not(#backdrop)')){
-    const edited=[...section.querySelectorAll('input')].some(input=>Number(input.value)!==state.defaults[input.id]);
-    section.querySelector('small').textContent=edited?'Edited':'';
+    const edited=[...section.querySelectorAll('input[type=range]')].some(input=>Number(input.value)!==state.defaults[input.id]);
+    section.querySelector('small').textContent=section.querySelector('[data-switch]:not(:checked)')?'Off':edited?'Edited':'';
   }
   el('before').setAttribute('aria-pressed',String(comparing));
   el('before').textContent=comparing?'Show Edits':'Show Original';
@@ -1171,7 +1188,10 @@ function schedule(delay=130){
 function apply(settings){
   points=settings.point_curves||{};
   stopRepair();
-  for(const k of controls)el(k).value=settings[k];
+  for(const k of controls){
+    if(el(k).type==='checkbox')el(k).checked=settings[k]??true;
+    else el(k).value=settings[k];
+  }
   comparing=false;schedule(0);
 }
 const splitKeys=['shadow_split','midtone_split','highlight_split'];
