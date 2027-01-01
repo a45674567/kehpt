@@ -38,7 +38,7 @@ Open a folder, compare frames, pick the keepers and develop them in one window. 
   </tr>
   <tr>
     <td><strong>Inspect</strong> · Zoom to 1:1 to check focus and detail before committing to a frame.</td>
-    <td><strong>Develop</strong> · Press <kbd>D</kbd> to edit and <kbd>R</kbd> to <a href="docs/LIGHTROOM.md#crop-a-photo">crop</a>. Apply presets and refine masks.</td>
+    <td><strong>Develop</strong> · Press <kbd>D</kbd> to edit and <kbd>R</kbd> to <a href="docs/LIGHTROOM.md#crop-a-photo">crop, rotate and straighten</a>. Apply presets and refine masks.</td>
   </tr>
 </table>
 

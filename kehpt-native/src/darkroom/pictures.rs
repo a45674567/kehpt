@@ -2,13 +2,14 @@ mod grid;
 use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
 use grid::{Aspects, GridLayout};
+use kehpt_render::framing::Rotation;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Placement {
     Grid,
     Comparison,
-    Crop,
+    Crop(Rotation),
     ActiveStrip,
     Loupe(bool),
 }
@@ -17,7 +18,7 @@ impl Placement {
         match self {
             Self::Grid => 300,
             Self::Comparison => 800,
-            Self::ActiveStrip | Self::Loupe(_) | Self::Crop => 1600,
+            Self::ActiveStrip | Self::Loupe(_) | Self::Crop(_) => 1600,
         }
     }
 }
@@ -201,7 +202,7 @@ impl Cache {
         let edge = placement.edge();
         let detail = matches!(
             placement,
-            Placement::Loupe(_) | Placement::Comparison | Placement::Crop
+            Placement::Loupe(_) | Placement::Comparison | Placement::Crop(_)
         );
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
         let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
@@ -233,7 +234,7 @@ impl Cache {
         };
         let image = image.or_else(|| {
             // Never show a previous recipe under a new comparison label.
-            if matches!(placement, Placement::Comparison | Placement::Crop) {
+            if matches!(placement, Placement::Comparison | Placement::Crop(_)) {
                 return None;
             }
             self.order
@@ -245,16 +246,25 @@ impl Cache {
                 .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
         });
         if let Some(texture) = image {
-            let size = texture.size_vec2();
+            let mut size = texture.size_vec2();
+            if let Placement::Crop(rotation) = placement {
+                if rotation.swaps_axes() {
+                    size = vec2(size.y, size.x);
+                }
+            }
             let fit = (rect.width() / size.x).min(rect.height() / size.y);
             let target = Rect::from_center_size(rect.center(), size * fit);
             displayed = Some(target);
-            paint.image(
-                texture.id(),
-                target,
-                Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-                Color32::WHITE,
-            );
+            if let Placement::Crop(rotation) = placement {
+                crop::paint(&paint, texture.id(), target, rotation);
+            } else {
+                paint.image(
+                    texture.id(),
+                    target,
+                    Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                    Color32::WHITE,
+                );
+            }
             if let Some(hist) = warnings {
                 if let Some(layer) = self.warnings.get(ui.ctx(), &texture, &hist) {
                     paint.image(
@@ -298,11 +308,21 @@ impl Cache {
         root: &str,
         row: &Value,
         area: Rect,
+        rotation: Rotation,
     ) -> Option<Rect> {
         if root.is_empty() {
             return None;
         }
-        self.image(ui, root, 0, row, area, Placement::Crop, false, None)
+        self.image(
+            ui,
+            root,
+            0,
+            row,
+            area,
+            Placement::Crop(rotation),
+            false,
+            None,
+        )
     }
     pub(super) fn comparison_preview(
         &mut self,

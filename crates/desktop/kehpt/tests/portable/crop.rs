@@ -142,3 +142,130 @@ fn portable_crop_follows_full_frame_edits_and_changes_the_proof_recipe() {
     assert_eq!(pixels(d, &current, "detail", &[]), full);
     assert_eq!(fs::read(path).unwrap(), source);
 }
+
+fn frame(d: &Path, row: &Value, args: &[&str]) -> image::RgbImage {
+    let bytes = pixels(d, row, "detail", args);
+    let size = |i| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
+    image::RgbImage::from_raw(size(4), size(8), bytes[12..].to_vec()).unwrap()
+}
+
+#[test]
+fn quarter_turns_move_local_edits_exactly_and_are_version_specific() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let path = d.join("photos/odd.tif");
+    image::RgbImage::from_fn(157, 83, |x, y| image::Rgb([x as u8, y as u8, 90]))
+        .save(&path)
+        .unwrap();
+    let original = fs::read(&path).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    for bad in [
+        json!([4, 0]),
+        json!([0, 4501]),
+        json!([0, -4501]),
+        json!([1.5, 0]),
+        json!([1, 0, 0]),
+        json!(null),
+    ] {
+        row["settings"]["rotation"] = bad;
+        invoke(d, &["save", "photos"], Some(&row), false);
+    }
+    row["settings"] = json!({"gradients":[{"shape":"linear","start":[0.1,0.3],"end":[0.4,0.65],"invert":false,"feather":90,"exposure":1.0,"saturation":0}],
+        "spots":[{"mode":"clone","x":0.36,"y":0.5,"source_x":0.9,"source_y":0.5,"radius":0.06,"opacity":1.0}]});
+    let base = frame(d, &row, &[]);
+    let overlay = frame(d, &row, &["--overlay", "0"]);
+    for (turn, expected) in [
+        (1, image::imageops::rotate90(&base)),
+        (2, image::imageops::rotate180(&base)),
+        (3, image::imageops::rotate270(&base)),
+    ] {
+        row["settings"]["rotation"] = json!([turn, 0]);
+        assert_eq!(frame(d, &row, &[]), expected);
+    }
+    row["settings"]["rotation"] = json!([1, 0]);
+    row["settings"]["crop"] = json!([0., 0., 0.5, 1.]);
+    assert_eq!(
+        frame(d, &row, &["--overlay", "0"]),
+        image::imageops::crop_imm(&image::imageops::rotate90(&overlay), 0, 0, 42, 157).to_image()
+    );
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let mut saved = open();
+    let args = [
+        "deliver", "photos", "Gallery", "--all", "--proof", "Rotation",
+    ];
+    let plan = invoke(d, &args, None, true);
+    let gallery = write_batch(d, &args, None, &plan, true);
+    assert_eq!(
+        image::image_dimensions(d.join("Gallery/photo-000001.jpg")).unwrap(),
+        (42, 157)
+    );
+    fs::write(
+        d.join("client.json"),
+        json!({"gallery_id":gallery["gallery"],"favourites":["photo-000001.jpg"]}).to_string(),
+    )
+    .unwrap();
+    let review = ["deliver", "photos", "Final", "--favourites", "client.json"];
+    assert_eq!(invoke(d, &review, None, true)["changed"], json!([]));
+    saved["settings"]["rotation"] = json!([1, 250]);
+    invoke(d, &["save", "photos"], Some(&saved), true);
+    assert_eq!(open()["settings"], saved["settings"]);
+    assert_eq!(
+        invoke(d, &review, None, true)["changed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(original, fs::read(&path).unwrap());
+}
+
+#[test]
+fn straighten_sloped_horizon_without_empty_borders_and_match_export() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let path = d.join("photos/level.tif");
+    let slope = 8f64.to_radians().tan();
+    image::RgbImage::from_fn(601, 401, |x, y| {
+        let light = f64::from(y) - 200. >= (f64::from(x) - 300.) * slope;
+        image::Rgb([if light { 220u8 } else { 40 }; 3])
+    })
+    .save(&path)
+    .unwrap();
+    let mut row = invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    row["settings"]["rotation"] = json!([0, -800]);
+    let level = frame(d, &row, &[]);
+    let check = |im: &image::RgbImage| {
+        for x in 0..im.width() {
+            assert!(
+                im[(x, 0)][0].abs_diff(40) < 4 && im[(x, im.height() - 1)][0].abs_diff(220) < 4
+            );
+        }
+        let mid = im.height() / 2;
+        for x in 0..im.width() {
+            assert!(
+                im[(x, mid - 3)][0] < 65 && im[(x, mid + 3)][0] > 195,
+                "x {x}"
+            );
+        }
+    };
+    assert_eq!(level.dimensions(), (501, 334));
+    // The Fit cache is a resized JPEG. Only the full-size chart has
+    // hard bounds on intensities along the high-contrast horizon.
+    assert!(level.pixels().all(|p| (40..=220).contains(&p[0])));
+    check(&level);
+    check(&frame(d, &row, &["--edge", "300"]));
+    invoke(d, &["export", "photos", "level.jpg"], Some(&row), true);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 93)
+        .encode(
+            level.as_raw(),
+            level.width(),
+            level.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
+    assert_eq!(jpeg, fs::read(d.join("level.jpg")).unwrap());
+}

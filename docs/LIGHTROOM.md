@@ -121,11 +121,13 @@ Use **Presets → Import presets** in Develop for individual XMP or legacy `.lrt
 
 ## Crop a photo
 
-Press **R** on an editable version or open **Develop → Crop** beside Profile. The editor shows the full photo with the current adjustments and shades the area outside the frame.
+Press **R** on an editable version or open **Develop → Crop** beside Profile. The editor shows your adjustments and shades the area outside the frame.
 
-1. Choose **Free** to resize each side independently, **Original** for the photo’s proportions or a fixed ratio. **Swap sides** switches between portrait and landscape.
-2. Drag a handle to resize. Drag inside the frame or use the arrow keys to move it. Hold Shift for larger steps. The **−** and **+** buttons resize around the centre. The percentages show the width and height retained.
-3. Choose **Apply crop** to save one edit. **Cancel** or Escape leaves the version untouched. To remove a saved crop, open **Edit crop**, choose **Reset**, then **Apply crop**.
+1. Turn a sideways photo with **90° left** or **90° right**. The frame turns with the photo.
+2. Select **Draw line** and drag along a horizon or a vertical edge in either direction. Kehpt levels the edge and trims empty corners while preserving the photo’s proportions. Fine-tune the angle with **Straighten** or type a value between −45° and +45°. Positive values turn clockwise. **Zero angle** keeps the quarter turns.
+3. Choose **Free** to resize each side independently, **Original** for the photo’s proportions or a fixed ratio. **Swap sides** switches between portrait and landscape.
+4. Drag a handle to resize. Drag inside the frame or use the arrow keys to move it. Hold Shift for larger steps. The **−** and **+** buttons resize around the centre. The percentages estimate the width and height retained after straightening and cropping.
+5. Choose **Apply crop** to save the framing as one edit. **Cancel** discards the draft. Escape exits **Draw line** first if active, then cancels the crop. To clear all framing, open **Edit crop**, choose **Reset**, then **Apply crop**.
 
 Cropping leaves the original file intact. Kehpt applies masks, repairs and global effects to the full photo first, so a clone can use an area outside the crop. Framing follows the version through history, snapshots, previews, exports and proof review. Shared presets, Copy and Sync leave each destination’s framing alone. Check tight crops at **1:1** because Fit uses a reduced preview.
 

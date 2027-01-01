@@ -156,6 +156,7 @@ struct Recipe {
     global: Value,
     linear: Option<linear::Linear>,
     crop: Option<crop::Crop>,
+    rotation: kehpt_render::framing::Rotation,
     spots: Vec<retouch::Spot>,
     masks: Vec<gradient::Gradient>,
 }
@@ -163,6 +164,9 @@ impl Recipe {
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
+        if self.rotation != Default::default() {
+            self.global["rotation"] = json!([self.rotation.turns, self.rotation.angle]);
+        }
         if let Some(crop) = self.crop {
             self.global["crop"] = crop.edges();
         }
@@ -181,7 +185,10 @@ impl Recipe {
 fn settings(v: &Value) -> Result<Recipe> {
     let mut base = edit::defaults();
     for (k, value) in v.as_object().context("Expected adjustments")? {
-        if !matches!(k.as_str(), "gradients" | "spots" | "linear" | "crop") {
+        if !matches!(
+            k.as_str(),
+            "gradients" | "spots" | "linear" | "crop" | "rotation"
+        ) {
             base[k] = value.clone()
         }
     }
@@ -189,6 +196,7 @@ fn settings(v: &Value) -> Result<Recipe> {
         global: edit::validate(&base)?,
         linear: linear::Linear::read(v)?,
         crop: crop::Crop::read(v)?,
+        rotation: crop::rotation(v)?,
         spots: retouch::read(v)?,
         masks: gradient::portable(v)?,
     })
@@ -286,10 +294,7 @@ fn render_pixels(
     if edge.is_none() {
         check()?;
     }
-    Ok(match recipe.crop {
-        Some(crop) => crop.apply(image),
-        None => image,
-    })
+    Ok(crop::finish(image, recipe.crop, recipe.rotation))
 }
 fn initial() -> Value {
     json!({"id":"master","name":"Original","star":0,"flag":0,"label":"","settings":{},"keywords":[],"collections":[]})

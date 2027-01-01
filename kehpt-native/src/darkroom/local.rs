@@ -712,6 +712,9 @@ impl Local {
     }
     fn gesture(&mut self, ui: &Ui, rect: Rect, rsp: &Response, s: &Value) -> bool {
         let visible = ui.clip_rect().intersect(rect);
+        let map = crop::rotation(s).mapping(f64::from(rect.width() / rect.height()));
+        let source = |p| map.source(point(rect, p)).map(|n| n.clamp(0., 1.));
+        let marker = |p| position(rect, map.display(p));
         let pointer = rsp.interact_pointer_pos();
         let active = self.tool != Tool::Idle;
         if active && (rsp.drag_started() || rsp.clicked()) {
@@ -719,16 +722,16 @@ impl Local {
             self.path.clear();
             self.note.clear();
             if let Some(p) = origin.filter(|p| visible.contains(*p)) {
-                self.push(point(rect, p));
+                self.push(source(p));
             }
         }
         if !self.path.is_empty() {
             if let Some(p) = pointer {
-                self.push(point(rect, visible.clamp(p)));
+                self.push(source(visible.clamp(p)));
             }
         }
         let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
-        let short = rect.width().min(rect.height());
+        let short = rect.width().min(rect.height()) / map.fit() as f32;
         let cursor = rsp.hover_pos().filter(|p| visible.contains(*p));
         let ring = |p: Pos2, r: f32, col: Color32| {
             painter.circle_stroke(p, r, Stroke::new(3_f32, Color32::BLACK));
@@ -746,7 +749,7 @@ impl Local {
         }
         if self.brush() && !self.path.is_empty() {
             let width = (short * f32::from(self.radius) / 500.).max(1.);
-            let line: Vec<_> = self.path.iter().map(|&p| position(rect, p)).collect();
+            let line: Vec<_> = self.path.iter().map(|&p| marker(p)).collect();
             let colour = if self.tool == Tool::Erase {
                 Color32::from_rgb(80, 190, 255)
             } else {
@@ -773,7 +776,7 @@ impl Local {
                 ))
             };
             if let Some((a, b, r)) = marks {
-                let line = [position(rect, a), position(rect, b)];
+                let line = [marker(a), marker(b)];
                 let radius = (r * short).max(5.);
                 painter.line_segment(line, Stroke::new(2.5_f32, Color32::BLACK));
                 painter.line_segment(line, Stroke::new(1_f32, Color32::WHITE));
@@ -816,7 +819,10 @@ impl Room {
                     .circle_stroke(pos, 7., Stroke::new(1_f32, Color32::WHITE));
                 if rsp.clicked() && self.ready() {
                     self.local.sample(false);
-                    let [x, y] = point(rect, pos);
+                    let [x, y] = crop::rotation(s)
+                        .mapping(f64::from(rect.width() / rect.height()))
+                        .source(point(rect, pos))
+                        .map(|n| n.clamp(0., 1.));
                     self.start(
                         ui.ctx(),
                         Task::Neutral(self.active, s.clone()),
@@ -882,6 +888,56 @@ mod tests {
         remove(&mut s, "spots", 0);
         assert_eq!(s, json!({}));
     }
+    #[test]
+    fn dragging_on_a_turned_crop_places_repair_in_original_coordinates() {
+        let ctx = Context::default();
+        let mut room = Room {
+            photos: vec![json!({"settings":{"crop":[0.25,0.0,0.75,1.0],"rotation":[1,0]}})],
+            visible: vec![0],
+            ..Default::default()
+        };
+        room.local.tab = Tab::Repair;
+        room.local.start(Tool::Fix);
+        let visible = Rect::from_min_max(pos2(100., 100.), pos2(300., 400.));
+        let a = pos2(150., 175.);
+        let b = pos2(250., 325.);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(a)],
+            vec![button(a, true)],
+            vec![egui::Event::PointerMoved(b)],
+            vec![button(b, false)],
+        ] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let rsp = ui.interact(
+                            visible,
+                            ui.id().with("photo"),
+                            egui::Sense::click_and_drag(),
+                        );
+                        room.on_photo(ui, visible, &rsp);
+                    });
+                },
+            );
+        }
+        let spot = &room.photos[0]["settings"]["spots"][0];
+        assert_eq!(spot["x"], 0.25);
+        assert_eq!(spot["y"], 0.625);
+        assert_eq!(spot["source_x"], 0.75);
+        assert_eq!(spot["source_y"], 0.375);
+        assert_eq!(room.changes.len(), 1);
+    }
+
     #[test]
     fn draws_in_image_space_and_brush_respects_inversion() {
         let rect = Rect::from_min_max(pos2(100., 120.), pos2(500., 320.));

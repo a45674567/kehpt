@@ -131,7 +131,7 @@ impl Room {
                     }
                 });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let cropped = settings["crop"].is_array();
+                let cropped = settings["crop"].is_array() || settings["rotation"].is_array();
                 if ui
                     .add_enabled(
                         self.ready(),

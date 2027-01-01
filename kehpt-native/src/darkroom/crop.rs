@@ -1,7 +1,11 @@
 //! A crop is a draft until Apply. The preview and all local edits refer to
 //! the uncropped version, regardless of how often framing is changed.
+mod straighten;
 use super::*;
 use egui::{pos2, vec2, CursorIcon, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use kehpt_render::framing::Rotation;
+pub(super) use straighten::paint;
+use straighten::Straighten;
 
 const FULL: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
 const RATIOS: [(&str, f32); 7] = [
@@ -13,6 +17,13 @@ const RATIOS: [(&str, f32); 7] = [
     ("4:3", 4. / 3.),
     ("16:9", 16. / 9.),
 ];
+pub(super) fn rotation(settings: &Value) -> Rotation {
+    serde_json::from_value::<(u8, i16)>(settings["rotation"].clone())
+        .ok()
+        .and_then(|(turns, angle)| Rotation::checked(turns, angle))
+        .unwrap_or_default()
+}
+
 fn read(settings: &Value) -> Rect {
     match serde_json::from_value::<[f32; 4]>(settings["crop"].clone()) {
         Ok([l, t, r, b]) => Rect::from_min_max(pos2(l, t), pos2(r, b)),
@@ -157,8 +168,9 @@ pub(super) struct Editor {
     ratio: usize,
     flip: bool,
     drag: Option<Drag>,
-    ready: bool,
+    aspect: Option<f64>,
     preview: pictures::Cache,
+    level: Straighten,
 }
 impl Editor {
     fn ratio(&self, photo: Rect) -> Option<f32> {
@@ -193,31 +205,54 @@ impl Editor {
         let factor = scale.max(0.01 / s.min_elem()).min(1. / s.max_elem());
         self.frame = centered(self.frame.center(), s * factor);
     }
+    fn turn_frame(&mut self, dir: i8) {
+        let r = self.frame;
+        self.frame = if dir > 0 {
+            Rect::from_min_max(
+                pos2(1. - r.bottom(), r.left()),
+                pos2(1. - r.top(), r.right()),
+            )
+        } else {
+            Rect::from_min_max(
+                pos2(r.top(), 1. - r.right()),
+                pos2(r.bottom(), 1. - r.left()),
+            )
+        };
+        if self.ratio > 2 {
+            self.flip = !self.flip;
+        }
+        self.drag = None;
+    }
     fn overlay(&mut self, ui: &mut Ui, photo: Rect) {
         let rsp = ui.interact(
             photo.expand(10.),
             ui.id().with("crop-drag"),
             egui::Sense::drag(),
         );
-        if rsp.drag_started() {
-            self.drag = ui
-                .input(|i| i.pointer.press_origin())
-                .and_then(|p| Drag::new(p, photo, self.frame));
-        }
-        if let Some(drag) = self.drag {
-            let current = rsp.interact_pointer_pos();
-            if let Some(p) = ui.input(|i| Drag::position(&i.events, current)) {
-                self.frame = drag.update((p - drag.start) / photo.size(), self.ratio(photo));
-            }
-            ui.ctx().set_cursor_icon(drag.cursor());
-        } else if let Some(hit) = rsp
-            .hover_pos()
-            .and_then(|p| Drag::new(p, photo, self.frame))
-        {
-            ui.ctx().set_cursor_icon(hit.cursor());
-        }
-        if rsp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+        if self.level.active() {
             self.drag = None;
+            self.level.draw(ui, photo, &rsp);
+        } else {
+            if rsp.drag_started() {
+                self.drag = ui
+                    .input(|i| i.pointer.press_origin())
+                    .and_then(|p| Drag::new(p, photo, self.frame));
+            }
+            if let Some(drag) = self.drag {
+                let current = rsp.interact_pointer_pos();
+                if let Some(p) = ui.input(|i| Drag::position(&i.events, current)) {
+                    self.frame = drag.update((p - drag.start) / photo.size(), self.ratio(photo));
+                }
+                ui.ctx().set_cursor_icon(drag.cursor());
+            } else if let Some(hit) = rsp
+                .hover_pos()
+                .and_then(|p| Drag::new(p, photo, self.frame))
+            {
+                ui.ctx().set_cursor_icon(hit.cursor());
+            }
+            if rsp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                self.drag = None;
+            }
         }
         let r = displayed(photo, self.frame);
         let p = ui.painter();
@@ -260,6 +295,10 @@ impl Editor {
         let mut fit = None;
         let mut apply = false;
         let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        if cancel && self.level.active() {
+            self.level.stop();
+            cancel = false;
+        }
         egui::TopBottomPanel::top("crop-actions")
             .frame(
                 egui::Frame::new()
@@ -269,11 +308,12 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("Crop");
-                    if !self.ready {
+                    if self.aspect.is_none() {
                         ui.disable();
                     }
                     if ui.button("Reset").clicked() {
                         self.frame = FULL;
+                        self.level = Straighten::default();
                         self.ratio = 0;
                         self.flip = false;
                     }
@@ -297,6 +337,12 @@ impl Editor {
                         changed = true;
                     }
                 });
+                ui.add_enabled_ui(self.aspect.is_some(), |ui| {
+                    let dir = self.level.controls(ui);
+                    if dir != 0 {
+                        self.turn_frame(dir);
+                    }
+                });
             });
         egui::TopBottomPanel::bottom("crop-footer")
             .frame(
@@ -307,8 +353,8 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     cancel |= ui.button("Cancel").clicked();
-                    apply = theme::action(ui, "Apply crop", self.ready, true);
-                    if !self.ready {
+                    apply = theme::action(ui, "Apply crop", self.aspect.is_some(), true);
+                    if self.aspect.is_none() {
                         ui.disable();
                     }
                     ui.separator();
@@ -318,12 +364,18 @@ impl Editor {
                     if ui.button("+").on_hover_text("Enlarge frame").clicked() {
                         self.resize(1. / 0.9);
                     }
-                    ui.label(format!(
-                        "{:.1}% × {:.1}%",
-                        self.frame.width() * 100.,
-                        self.frame.height() * 100.
-                    ));
-                    ui.label("Drag the handles to resize. Drag inside or use arrow keys to move.");
+                    if let Some(aspect) = self.aspect {
+                        let scale = 100. * self.level.rotation.mapping(aspect).fit();
+                        ui.label(format!(
+                            "{:.1}% × {:.1}%",
+                            f64::from(self.frame.width()) * scale,
+                            f64::from(self.frame.height()) * scale
+                        ))
+                        .on_hover_text(
+                            "Width and height retained after straightening and cropping",
+                        );
+                    }
+                    ui.label(self.level.hint());
                 });
             });
         egui::CentralPanel::default()
@@ -334,13 +386,16 @@ impl Editor {
             )
             .show(ctx, |ui| {
                 let area = ui.available_rect_before_wrap();
-                if let Some(photo) =
-                    self.preview
-                        .crop_preview(ui, string(&self.row, "root"), &self.row, area)
-                {
+                if let Some(photo) = self.preview.crop_preview(
+                    ui,
+                    string(&self.row, "root"),
+                    &self.row,
+                    area,
+                    self.level.rotation,
+                ) {
                     fit = Some(photo);
-                    if !self.ready {
-                        self.ready = true;
+                    let aspect = f64::from(photo.width() / photo.height());
+                    if self.aspect.replace(aspect).is_none() {
                         ctx.request_repaint();
                     }
                     if changed {
@@ -357,7 +412,7 @@ impl Editor {
                         (Key::ArrowLeft, vec2(-1., 0.)),
                         (Key::ArrowRight, vec2(1., 0.)),
                     ] {
-                        if ui.input(|i| i.key_pressed(key)) {
+                        if !ui.ctx().wants_keyboard_input() && ui.input(|i| i.key_pressed(key)) {
                             self.frame = shift(self.frame, direction * step);
                         }
                     }
@@ -390,6 +445,7 @@ impl Room {
             return;
         };
         map.remove("crop");
+        map.remove("rotation");
         self.crop = Some(Editor {
             index: i,
             row: json!({"path":v["path"],"source":v["source"],"root":self.root,"settings":settings}),
@@ -397,8 +453,9 @@ impl Room {
             ratio: 0,
             flip: false,
             drag: None,
-            ready: false,
+            aspect: None,
             preview: Default::default(),
+            level: Straighten::new(rotation(&v["settings"])),
         });
     }
     pub(super) fn crop_panel(&mut self, ctx: &Context) {
@@ -407,27 +464,34 @@ impl Room {
         };
         let editor = self.crop.take().unwrap();
         if result && editor.index == self.active && self.ready() {
-            self.apply_crop(editor.frame);
+            self.apply_crop(editor.frame, editor.level.rotation);
         }
     }
-    fn apply_crop(&mut self, frame: Rect) {
+    fn apply_crop(&mut self, frame: Rect, transform: Rotation) {
         let mut settings = self.photos[self.active]["settings"].clone();
-        if read(&settings) == frame {
+        if read(&settings) == frame && rotation(&settings) == transform {
             return;
         }
-        let rounded = |v: f32| (f64::from(v.clamp(0., 1.)) * 1e6).round() / 1e6;
-        let mut edges = [frame.left(), frame.top(), frame.right(), frame.bottom()].map(rounded);
-        // Quantising each edge independently can undershoot the 1% floor.
-        for i in 0..2 {
-            if edges[i + 2] - edges[i] < 0.01 - 1e-9 {
-                edges[i] = edges[i].min(0.99);
-                edges[i + 2] = rounded((edges[i] + 0.01) as f32);
+        if read(&settings) != frame {
+            let rounded = |v: f32| (f64::from(v.clamp(0., 1.)) * 1e6).round() / 1e6;
+            let mut edges = [frame.left(), frame.top(), frame.right(), frame.bottom()].map(rounded);
+            // Quantising each edge independently can undershoot the 1% floor.
+            for i in 0..2 {
+                if edges[i + 2] - edges[i] < 0.01 - 1e-9 {
+                    edges[i] = edges[i].min(0.99);
+                    edges[i + 2] = rounded((edges[i] + 0.01) as f32);
+                }
+            }
+            if edges == [0., 0., 1., 1.] {
+                settings.as_object_mut().unwrap().remove("crop");
+            } else {
+                settings["crop"] = json!(edges);
             }
         }
-        if edges == [0., 0., 1., 1.] {
-            settings.as_object_mut().unwrap().remove("crop");
+        if transform == Rotation::default() {
+            settings.as_object_mut().unwrap().remove("rotation");
         } else {
-            settings["crop"] = json!(edges);
+            settings["rotation"] = json!([transform.turns, transform.angle]);
         }
         self.last_change = None;
         self.adjust(settings);
@@ -506,15 +570,65 @@ mod tests {
             assert!((extent.x / extent.y - ratio).abs() < 1e-5);
         }
         let old = room.photos.clone();
-        room.apply_crop(editor.frame);
+        room.apply_crop(editor.frame, editor.level.rotation);
         assert_eq!(room.changes.len(), 1);
         assert!(room.photos[0]["settings"] != old[0]["settings"]);
         assert!(room.module == Module::Develop && room.view == View::Loupe);
         room.undo(false);
         assert_eq!(old, room.photos);
-        room.apply_crop(FULL);
+        room.apply_crop(FULL, Rotation::default());
         assert_eq!(room.photos[0]["settings"], json!({"exposure":0.5}));
         assert_eq!(room.photos[1], old[1]);
+    }
+
+    #[test]
+    fn turn_and_level_together_reopen_reset_and_undo_as_one_edit() {
+        let mut r = room();
+        let old = r.photos.clone();
+        r.begin_crop();
+        let mut editor = r.crop.take().unwrap();
+        let transform = Rotation {
+            turns: 1,
+            angle: -318,
+        };
+        editor.level.rotation = transform;
+        editor.turn_frame(1);
+        r.apply_crop(editor.frame, editor.level.rotation);
+        assert_eq!(
+            r.photos[0]["settings"]["crop"],
+            json!([0.0, 0.25, 1.0, 0.75])
+        );
+        assert_eq!(r.photos[0]["settings"]["rotation"], json!([1, -318]));
+        assert_eq!(r.changes.len(), 1);
+        r.pending.clear();
+        r.begin_crop();
+        let reopened = r.crop.take().unwrap();
+        assert_eq!(reopened.level.rotation, transform);
+        assert_eq!(reopened.frame, editor.frame);
+        assert_eq!(reopened.row["settings"], json!({"exposure":0.5}));
+        r.apply_crop(reopened.frame, transform);
+        assert_eq!(r.changes.len(), 1);
+        r.undo(false);
+        assert_eq!(r.photos, old);
+        r.apply_crop(FULL, transform);
+        r.apply_crop(FULL, Rotation::default());
+        assert_eq!(r.photos[0]["settings"], json!({"exposure":0.5}));
+    }
+
+    #[test]
+    fn angle_only_preserves_precise_imported_crop_edges() {
+        let mut r = room();
+        let edges = json!([0.1023456789, 0.0, 0.87123456789, 1.0]);
+        r.photos[0]["settings"]["crop"] = edges.clone();
+        let frame = read(&r.photos[0]["settings"]);
+        r.apply_crop(
+            frame,
+            Rotation {
+                turns: 0,
+                angle: 234,
+            },
+        );
+        assert_eq!(r.photos[0]["settings"]["crop"], edges);
     }
 
     #[test]
