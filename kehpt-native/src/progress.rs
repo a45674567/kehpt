@@ -68,6 +68,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
             ),
+            "capture-times" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop after the current photo and keep the previous order",
+            ),
             "locate-catalog" => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop before saving a new catalog location",
@@ -155,6 +159,7 @@ impl Progress {
                 "Copying Lightroom project"
             }
             ("project", "migrate") => "Reading Lightroom catalog",
+            ("project", "capture-times") => "Reading capture times",
             ("project", "locate-catalog") => "Verifying Lightroom catalog",
             ("project", "missing") => "Reading missing originals",
             ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
@@ -242,6 +247,7 @@ impl Progress {
                     | "decisions"
                     | "retouch-source"
                     | "archive"
+                    | "capture-times"
                     | "locate-catalog"
             )
         {
@@ -281,6 +287,7 @@ impl Progress {
                     | "library"
                     | "library-scan"
                     | "migration"
+                    | "capture-times"
                     | "locate-catalog"
                     | "delivery"
                     | "reopen"

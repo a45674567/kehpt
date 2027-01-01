@@ -287,6 +287,7 @@ impl Room {
                         ui.close_menu();
                     }
                     if self.reviewing() {
+                        self.sort_menu(ui,false);
                         self.label_menu(ui);
                     }
                     ui.separator();

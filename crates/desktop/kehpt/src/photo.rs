@@ -505,6 +505,8 @@ pub fn read_exif(path: &Path, places: bool) -> Value {
         (Tag::Model, "camera"),
         (Tag::LensModel, "lens"),
         (Tag::DateTimeOriginal, "date"),
+        (Tag::SubSecTimeOriginal, "subsecond"),
+        (Tag::OffsetTimeOriginal, "offset"),
     ] {
         if let Some(f) = field(tag) {
             out[key] = json!(f.display_value().to_string().trim_matches('"').trim());

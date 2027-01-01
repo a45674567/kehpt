@@ -100,6 +100,10 @@ impl Index {
         }
     }
 
+    pub(super) fn stars(&self, i: usize) -> i64 {
+        self.entries.get(i).map_or(0, |e| e.stars)
+    }
+
     pub(super) fn replace(&mut self, i: usize, row: &Value) {
         if let Some(entry) = self.entries.get_mut(i) {
             *entry = Entry::new(row);
@@ -213,6 +217,10 @@ impl Room {
                     }),
             );
         }
+        self.order.prepare(&self.photos);
+        if self.custom_order() {
+            visible.sort_unstable_by(|&a, &b| self.order.compare(&self.index, a, b));
+        }
         self.visible = visible;
         if self.visible_position(self.active).is_err() {
             self.select(self.visible.first().copied().unwrap_or_default());
@@ -223,29 +231,37 @@ impl Room {
     }
 
     // Undo can restore a filtered version that is no longer active.
-    // Update just that entry, preserving project order and scroll position.
+    // Find its old position before changing the indexed rating.
     pub(super) fn refilter_decision(&mut self, i: usize) {
         self.index.extend(&self.photos);
+        let previous = self.visible_position(i).ok();
+        let moved = self.rating_order() && self.index.stars(i) != val(&self.photos[i], "star");
         self.index.replace(i, &self.photos[i]);
         let entry = &self.index.entries[i];
-        if entry.matches(
+        let matches = entry.matches(
             &self.source,
             self.filters,
             &terms(&self.query.to_lowercase()),
-        ) && self.in_source(i, entry)
-        {
+        ) && self.in_source(i, entry);
+        if matches && previous.is_some() && !moved {
+            return;
+        }
+        if let Some(pos) = previous {
+            self.visible.remove(pos);
+            self.pictures.invalidate_grid();
+        }
+        if matches {
             if let Err(pos) = self.visible_position(i) {
                 self.visible.insert(pos, i);
                 self.pictures.invalidate_grid();
+                if self.active == i {
+                    self.grid_scroll = true;
+                    self.scroll = true;
+                }
             }
             return;
         }
-        if let Ok(pos) = self.visible_position(i) {
-            self.visible.remove(pos);
-            self.pictures.invalidate_grid();
-            if self.active != i {
-                return;
-            }
+        if let Some(pos) = previous.filter(|_| self.active == i) {
             // Stay at this place in the review queue, including at the last frame.
             let next = self
                 .visible

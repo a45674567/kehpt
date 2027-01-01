@@ -60,6 +60,9 @@ impl Room {
     pub(super) fn visible_position(&self, i: usize) -> Result<usize, usize> {
         if matches!(self.source, Source::Stack(_)) {
             find(&self.photos, &self.visible, i)
+        } else if self.custom_order() {
+            self.visible
+                .binary_search_by(|&j| self.order.compare(&self.index, j, i))
         } else {
             self.visible.binary_search(&i)
         }

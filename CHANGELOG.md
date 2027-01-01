@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Sort Library and Cull](docs/LIGHTROOM.md#sort-photos) by capture time, filename or star rating. Mix cameras on one timeline, reverse the order or return to the original project sequence. Stacks and bursts keep their own order.
+
 - [Filter Library and Cull](docs/LIGHTROOM.md#filter-by-rating-flag-and-colour-label) by precise star ratings, flags and colour labels. Combine filters with a search, show unrated versions or hide rejects. Use the main menu to set or clear a colour label.
 
 - [Reconnect a moved or renamed Lightroom catalog](docs/LIGHTROOM.md#locate-a-moved-lightroom-catalog) while photo drives are offline. Review both paths and save the verified location before resuming a copy or refreshing.

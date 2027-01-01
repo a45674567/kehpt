@@ -206,6 +206,8 @@ impl Room {
 
     pub(super) fn photo_grid(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
+            let wide = ui.available_width() >= 470.;
+            let show_sort = self.sort_available();
             let title = match &self.source {
                 Source::All => "All photos",
                 Source::Picked => "Picks",
@@ -226,7 +228,10 @@ impl Room {
             };
             ui.add_space(6.);
             ui.allocate_ui_with_layout(
-                vec2((ui.available_width() - 156.).max(10.), 32.),
+                vec2(
+                    (ui.available_width() - if show_sort && wide { 320. } else { 165. }).max(10.),
+                    32.,
+                ),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.add(
@@ -248,7 +253,12 @@ impl Room {
                 } else {
                     format!("{n} photos")
                 };
-                ui.label(RichText::new(count).color(theme::sub(ui)).size(12.));
+                if show_sort {
+                    self.sort_menu(ui, true);
+                }
+                if wide || !show_sort {
+                    ui.label(RichText::new(count).color(theme::sub(ui)).size(12.));
+                }
             });
         });
         let width = ui.available_width();

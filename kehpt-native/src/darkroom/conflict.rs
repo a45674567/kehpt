@@ -32,6 +32,12 @@ impl Room {
         let regroup = ["stack", "position"]
             .iter()
             .any(|&k| previous[k] != result["disk"][k]);
+        if ["path", "stamp", "time"]
+            .iter()
+            .any(|&k| previous[k] != result["disk"][k])
+        {
+            self.order.invalidate(index);
+        }
         self.photos[index] = result["disk"].take();
         if regroup {
             self.index.stacks = stacks::Index::new(&self.photos);

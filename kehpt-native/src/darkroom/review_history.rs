@@ -126,6 +126,8 @@ impl Room {
             return;
         }
         let i = self.active;
+        // A rating can move the active photo before auto-advance runs.
+        let advance = self.auto.then(|| self.step_target(1)).flatten();
         let row = &mut self.photos[i];
         if row[key] != value {
             self.review_history
@@ -134,8 +136,8 @@ impl Room {
             self.dirty();
             self.refilter_decision(i);
         }
-        if self.auto && self.active == i {
-            self.step(1)
+        if let Some(next) = advance.filter(|_| self.active == i) {
+            self.select(next);
         }
     }
 

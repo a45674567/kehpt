@@ -20,6 +20,7 @@ mod library_index;
 mod local;
 mod missing;
 mod navigation;
+mod ordering;
 mod panels;
 mod pick_check;
 mod pictures;
@@ -111,6 +112,7 @@ enum Task {
     Plan,
     Missing,
     LocateCatalog,
+    CaptureTimes,
     Copy,
     Save(usize),
     Retouched,
@@ -149,6 +151,7 @@ pub(super) struct Room {
     job: Option<Job>,
     photos: Vec<Value>,
     index: library_index::Index,
+    order: ordering::Order,
     info: Value,
     discovered: Value,
     recent: Vec<String>,
@@ -254,10 +257,12 @@ fn call(
         if let Some(row) = data {
             // An anonymous input file lets Progress drain stderr concurrently
             // even for a selection larger than a pipe buffer.
-            if args
-                .get(1)
-                .is_some_and(|sub| matches!(sub.as_str(), "deliver" | "mask" | "decisions"))
-            {
+            if args.get(1).is_some_and(|sub| {
+                matches!(
+                    sub.as_str(),
+                    "deliver" | "mask" | "decisions" | "capture-times"
+                )
+            }) {
                 let mut refs = tempfile::tempfile()?;
                 serde_json::to_writer(&mut refs, row)?;
                 refs.rewind()?;
@@ -362,6 +367,7 @@ impl Room {
     }
     fn loaded(&mut self, mut info: Value, index: library_index::Index) {
         self.index = index;
+        self.order = Default::default();
         self.stack_browser = None;
         self.missing_review = None;
         self.root = string(&info, "root").to_owned();
@@ -579,6 +585,7 @@ impl Room {
                     }
                     Task::Missing => self.missing_review = Some(missing::Review::new(&value, true)),
                     Task::LocateCatalog => self.catalog_checked(value),
+                    Task::CaptureTimes => self.receive_times(value),
                     Task::Plan => self.migration.plan = value,
                     Task::Copy => {
                         self.migration = Default::default();
@@ -668,19 +675,17 @@ impl Room {
             vec![reference, self.active]
         }
     }
+    fn step_target(&self, delta: isize) -> Option<usize> {
+        let pos = self.visible_position(self.active).ok()?;
+        let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
+        if self.is_reference(self.visible[next]) {
+            next = next.checked_add_signed(delta)?;
+        }
+        self.visible.get(next).copied()
+    }
     fn step(&mut self, delta: isize) {
-        if let Ok(pos) = self.visible_position(self.active) {
-            let mut next = pos.saturating_add_signed(delta).min(self.visible.len() - 1);
-            if self.is_reference(self.visible[next]) {
-                let Some(candidate) = next
-                    .checked_add_signed(delta)
-                    .filter(|&n| n < self.visible.len())
-                else {
-                    return;
-                };
-                next = candidate;
-            }
-            self.select(self.visible[next]);
+        if let Some(i) = self.step_target(delta) {
+            self.select(i);
         }
     }
     fn dirty(&mut self) {

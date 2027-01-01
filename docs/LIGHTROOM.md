@@ -214,6 +214,19 @@ The right-hand tools open **Presets** (overlapping circles), **Develop** (slider
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).
 
+### Sort photos
+
+In Library or Cull, click **Project order** above the grid or open **☰ → Sort photos**. The grid, filmstrip and arrow keys follow the same order. Your selection stays on the same version when you sort. Stacks and bursts keep their own sequence. Return to the queue to resume your chosen order.
+
+- **Capture time** puts the earliest frame first. Kehpt uses the date saved with each version, including Lightroom and XMP dates. For missing or invalid dates it reads camera metadata on demand. You can stop the scan and keep the previous order. Undated frames stay last in either direction.
+- **Filename** compares names across folders, ignoring case and reading numbers in sequence. For example, frame2 comes before frame10.
+- **Rating** starts with the highest rating. Changing a rating moves that version immediately. Auto-advance follows the next candidate from before your change.
+- Choose **Reverse order** to switch direction or **Project order** to return to the initial sequence.
+
+Dates with an offset are compared in UTC. Other dates use the camera clock as recorded. When cameras use different clock settings or only some record a time zone, the order may differ from the actual sequence. Kehpt never substitutes the date a file was copied.
+
+Sorting leaves originals and sidecars unchanged. Kehpt remembers the order and camera dates until you reopen the project. Choose **Read times again** under **Capture time** after reconnecting a drive or adding a retouch.
+
 ### Filter by rating, flag and colour label
 
 Click the funnel beside search or press **Ctrl/Cmd L**. To find the photos you still need to rate, choose **Unrated** and **Unflagged**. Select a folder or collection to narrow the results further.

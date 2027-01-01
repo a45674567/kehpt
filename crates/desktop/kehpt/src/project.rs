@@ -1,5 +1,6 @@
 //! A project is a folder. No catalogue, cull or renderer is required to list it.
 mod archive;
+mod capture;
 mod classic;
 pub(crate) mod crop;
 mod decisions;
@@ -44,6 +45,8 @@ enum Action {
     Discover,
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
+    /// Resolve project times and missing camera dates for the requested versions.
+    CaptureTimes { folder: PathBuf },
     /// List unavailable Lightroom originals from the completed local migration report.
     Missing { folder: PathBuf },
     /// Verify a moved Lightroom catalog. Save its location only after reviewing the match.
@@ -125,6 +128,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
+        Action::CaptureTimes { folder } => capture::run(&root(&folder)?),
         Action::Missing { folder } => missing::list(&root(&folder)?),
         Action::LocateCatalog(opts) => locate_catalog::run(opts),
         Action::Archive(opts) => archive::run(opts),
