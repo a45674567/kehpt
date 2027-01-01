@@ -12,20 +12,21 @@ enum Placement {
     Variation,
     Crop(Rotation, Distortion),
     ActiveStrip,
-    Loupe(bool),
+    Loupe { clipping: bool, developing: bool },
 }
 impl Placement {
     fn edge(self) -> u32 {
         match self {
             Self::Grid(edge) => edge,
             Self::Comparison => 800,
-            Self::ActiveStrip | Self::Loupe(_) | Self::Variation | Self::Crop(..) => 1600,
+            Self::ActiveStrip | Self::Loupe { .. } | Self::Variation | Self::Crop(..) => 1600,
         }
     }
 }
 
 type ImageKey = (usize, u32, String, Option<local::Overlay>);
-type Tile = Result<(TextureHandle, std::sync::Arc<scopes::Histogram>), String>;
+type Preview = (TextureHandle, std::sync::Arc<scopes::Histogram>);
+type Tile = Result<Preview, String>;
 
 fn fit_frame(bytes: &[u8], edge: u32) -> Result<([usize; 2], &[u8]), String> {
     if bytes.len() < 12 || &bytes[..4] != b"KHP1" {
@@ -123,12 +124,8 @@ impl Cache {
         edge: u32,
         before: bool,
         overlay: Option<local::Overlay>,
-    ) -> Option<&Tile> {
-        let settings = if before {
-            json!({})
-        } else {
-            row["settings"].clone()
-        };
+    ) -> (ImageKey, Option<&Tile>) {
+        let settings = if before { &json!({}) } else { &row["settings"] };
         let key = (i, edge, settings.to_string(), overlay);
         let previous_len = self.order.len();
         self.live.retain(|r| match r.rx.try_recv() {
@@ -163,7 +160,8 @@ impl Cache {
                 }
                 self.order.push_back(key.clone());
             }
-            return self.ready.get(&key);
+            let tile = self.ready.get(&key);
+            return (key, tile);
         }
         if self.live.len() < if edge > 400 { 3 } else { 2 }
             // A drag may change settings every frame. Let the in-flight
@@ -226,7 +224,51 @@ impl Cache {
             });
         }
         ctx.request_repaint_after(Duration::from_millis(50));
-        None
+        (key, None)
+    }
+
+    fn matching_preview(
+        &self,
+        i: usize,
+        settings: &str,
+        overlay: Option<local::Overlay>,
+    ) -> Option<&Preview> {
+        self.order
+            .iter()
+            .filter(|k| k.0 == i && k.2 == settings && k.3 == overlay)
+            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
+            .max_by_key(|(edge, _)| *edge)
+            .map(|(_, preview)| preview)
+    }
+
+    fn placeholder(&self, key: &ImageKey, placement: Placement) -> Option<TextureHandle> {
+        if let Some((texture, _)) = self.matching_preview(key.0, &key.2, key.3) {
+            return Some(texture.clone());
+        }
+        // Hold the previous adjustment during Develop slider updates only.
+        // A comparison, original or mask must never borrow another recipe.
+        if !matches!(
+            placement,
+            Placement::Loupe {
+                developing: true,
+                ..
+            }
+        ) || key.3.is_some()
+            || key.2 == "{}"
+        {
+            return None;
+        }
+        self.order
+            .iter()
+            .rev()
+            .filter(|k| k.0 == key.0 && k.1 == key.1 && k.2 != "{}" && k.3.is_none())
+            .find_map(|k| {
+                self.ready
+                    .get(k)?
+                    .as_ref()
+                    .ok()
+                    .map(|(texture, _)| texture.clone())
+            })
     }
     #[allow(clippy::too_many_arguments)]
     fn image(
@@ -244,19 +286,22 @@ impl Cache {
         let edge = placement.edge();
         let detail = matches!(
             placement,
-            Placement::Loupe(_)
+            Placement::Loupe { .. }
                 | Placement::Comparison
                 | Placement::Variation
                 | Placement::Crop(..)
         );
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
-        let tile = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
+        let (key, tile) = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let tile_ready = tile.is_some();
         let mut loading = !tile_ready;
         let mut warnings = None;
         let image = match tile {
             Some(Ok((texture, histogram))) => {
-                if placement == Placement::Loupe(true) && overlay.is_none() && !original {
+                if matches!(placement, Placement::Loupe { clipping: true, .. })
+                    && overlay.is_none()
+                    && !original
+                {
                     warnings = Some(histogram.clone());
                 }
                 Some(texture.clone())
@@ -277,24 +322,7 @@ impl Cache {
             }
             None => None,
         };
-        let image = image.or_else(|| {
-            // Never show a previous recipe under a new comparison label.
-            if matches!(
-                placement,
-                Placement::Comparison | Placement::Variation | Placement::Crop(..)
-            ) {
-                return None;
-            }
-            self.order
-                .iter()
-                .rev()
-                .find(|k| {
-                    k.0 == i
-                        && k.3 == overlay
-                        && (k.1 == edge || !matches!(placement, Placement::Grid(_)) || k.1 <= 400)
-                })
-                .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
-        });
+        let image = image.or_else(|| self.placeholder(&key, placement));
         if let Some(texture) = image {
             let mut size = texture.size_vec2();
             if let Placement::Crop(rotation, _) = placement {
@@ -458,12 +486,8 @@ impl Cache {
             prefs.selector(ui)
         };
         let tile = self
-            .order
-            .iter()
-            .filter(|k| k.0 == i && k.2 == current && k.3.is_none())
-            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
-            .max_by_key(|(edge, _)| *edge)
-            .map(|(_, (_, hist))| hist.as_ref());
+            .matching_preview(i, &current, None)
+            .map(|(_, hist)| hist.clone());
         let tile = if let Some((root, index)) = mask.filter(|_| self.reader.control(ui)) {
             // Keep the controls below the scope still during a slider drag.
             let reading = ui
@@ -481,7 +505,7 @@ impl Cache {
             };
             Some(reading)
         } else {
-            tile
+            tile.as_deref()
         };
         if mode == scopes::Mode::Histogram {
             scopes::Histogram::draw(ui, tile, prefs.channel);
@@ -877,7 +901,12 @@ impl Room {
                     if variation {
                         Placement::Variation
                     } else {
-                        Placement::Loupe(self.clipping && self.clipping_available())
+                        Placement::Loupe {
+                            clipping: self.clipping && self.clipping_available(),
+                            developing: self.module == Module::Develop
+                                && self.view == View::Loupe
+                                && !before,
+                        }
                     },
                     before,
                     overlay,
@@ -994,7 +1023,7 @@ mod tests {
         let ctx = Context::default();
         for i in 0..2 {
             room.pictures.ready.insert(
-                (i, Placement::Loupe(false).edge(), "{}".into(), None),
+                (i, Placement::ActiveStrip.edge(), "{}".into(), None),
                 Err("fixture".into()),
             );
         }
@@ -1075,10 +1104,16 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
             cache.live.push(Render { key: key(i), rx });
-            assert!(cache.fetch(&ctx, "", i, &row, 1600, false, None).is_some());
+            assert!(cache
+                .fetch(&ctx, "", i, &row, 1600, false, None)
+                .1
+                .is_some());
         }
         assert_eq!(cache.usage(), (3, total));
-        assert!(cache.fetch(&ctx, "", 0, &row, 1600, false, None).is_some());
+        assert!(cache
+            .fetch(&ctx, "", 0, &row, 1600, false, None)
+            .1
+            .is_some());
         let remaining = total - costs[1];
         cache.trim_to(remaining, 6, 180);
         assert_eq!(cache.usage(), (2, remaining));
@@ -1089,6 +1124,102 @@ mod tests {
         cache.clear_previews();
         assert_eq!(cache.usage(), (0, 0));
         assert!(cache.order.is_empty());
+    }
+
+    #[test]
+    fn loading_original_and_edit_views_use_the_largest_matching_success() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let row = json!({"settings":{"exposure":1}});
+        let edited = row["settings"].to_string();
+        let mut add = |i, edge, settings: &str| {
+            let key = (i, edge, settings.to_string(), None);
+            let data = egui::ColorImage::new([1, 1], Color32::WHITE);
+            let tex = ctx.load_texture("fixture", data, egui::TextureOptions::LINEAR);
+            let id = tex.id();
+            let hist = scopes::Histogram::measure(&[255; 3], None);
+            cache.order.push_back(key.clone());
+            cache
+                .ready
+                .insert(key, Ok((tex, std::sync::Arc::new(hist))));
+            id
+        };
+        let original = add(0, 300, "{}");
+        let adjusted = add(0, 800, &edited);
+        add(0, 112, &edited);
+        add(1, 1600, &edited);
+        let broken = (0, 1024, edited.clone(), None);
+        cache.order.push_back(broken.clone());
+        cache.ready.insert(broken, Err("thumbnail failed".into()));
+
+        // Hold a render open so neither request can complete during the test.
+        let (_tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            key: (0, 1600, edited, None),
+            rx,
+        });
+        for (before, id) in [(true, original), (false, adjusted), (true, original)] {
+            let (key, ready) = cache.fetch(&ctx, "", 0, &row, 1600, before, None);
+            assert!(ready.is_none());
+            for view in [
+                Placement::Grid(300),
+                Placement::Comparison,
+                Placement::Variation,
+                Placement::Loupe {
+                    clipping: false,
+                    developing: false,
+                },
+            ] {
+                assert_eq!(cache.placeholder(&key, view).unwrap().id(), id);
+            }
+        }
+        assert_eq!(cache.live.len(), 1);
+    }
+
+    #[test]
+    fn previous_adjustments_stay_out_of_comparisons_originals_and_overlays() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let key = (0, 1600, json!({"exposure":1}).to_string(), None);
+        let data = egui::ColorImage::new([1, 1], Color32::WHITE);
+        let tex = ctx.load_texture("fixture", data, egui::TextureOptions::LINEAR);
+        let hist = scopes::Histogram::measure(&[255; 3], None);
+        cache.order.push_back(key.clone());
+        cache
+            .ready
+            .insert(key, Ok((tex, std::sync::Arc::new(hist))));
+        let new = (0, 1600, json!({"exposure":2}).to_string(), None);
+        let edit = Placement::Loupe {
+            clipping: false,
+            developing: true,
+        };
+        assert!(cache.placeholder(&new, edit).is_some());
+        for view in [
+            Placement::ActiveStrip,
+            Placement::Grid(300),
+            Placement::Comparison,
+            Placement::Variation,
+            Placement::Loupe {
+                clipping: false,
+                developing: false,
+            },
+        ] {
+            assert!(cache.placeholder(&new, view).is_none());
+        }
+        assert!(cache
+            .placeholder(&(0, 1600, "{}".to_owned(), None), edit)
+            .is_none());
+        let mut room = Room {
+            module: Module::Develop,
+            photos: vec![json!({"settings":{"gradients":[{}]}})],
+            visible: vec![0],
+            ..Default::default()
+        };
+        room.display_mask(0);
+        let overlay = room.local.inspection(&room.photos[0]["settings"]).unwrap();
+        assert!(cache
+            .placeholder(&(0, 1600, new.2, Some(overlay)), edit)
+            .is_none());
     }
 
     #[test]
@@ -1107,10 +1238,15 @@ mod tests {
                 "",
                 2,
                 &row,
-                Placement::Loupe(false).edge(),
+                Placement::Loupe {
+                    clipping: false,
+                    developing: true
+                }
+                .edge(),
                 false,
                 None
             )
+            .1
             .is_none());
         assert_eq!(cache.live.len(), 1);
         assert_eq!(cache.live[0].key.2, "{}");

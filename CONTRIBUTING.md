@@ -52,6 +52,14 @@ To measure keyboard response as previews arrive, run the grid test. It simulates
 cargo test --locked -p kehpt-desktop --bin kehpt-desktop large_grid_profile -- --ignored --nocapture
 ```
 
+To time the RGB preview resize step, compare the project filter against the reference Lanczos3 path. The test checks every output pixel and reports median microseconds over five runs per implementation. It alternates execution order for 24 MP landscape and portrait patterns at 300 and 1,600 pixels. Run it on an idle system. This excludes decoding, cloning the input, JPEG encoding, disk access and display. For the separate [preview cache checks](docs/release-checklist.md#desktop-and-browser-checks-on-main), run the regular tests first.
+
+```sh
+cargo test --locked -p kehpt --bin kehpt -- photo::preview::
+cargo test --locked -p kehpt-desktop -- pictures::tests::
+cargo test --locked --release -p kehpt --bin kehpt photo::preview::tests::preview_profile -- --exact --ignored --nocapture
+```
+
 To reproduce the large Lightroom migration check, run the following test. It builds a synthetic 100,000-file catalog with one available photo, migrates it, reopens the folder and compares every missing path with the saved report. This measures catalog handling with offline drives. It does not measure RAW transfer speed.
 
 ```sh

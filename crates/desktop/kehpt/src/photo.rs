@@ -1,5 +1,6 @@
 mod camera;
 pub use camera::CameraProfile;
+mod preview;
 mod raw_exif;
 mod x3f;
 use crate::storage::*;
@@ -418,19 +419,35 @@ pub fn jpeg(im: &RgbImage, q: u8) -> Result<Vec<u8>> {
     JpegEncoder::new_with_quality(&mut data, q).encode_image(im)?;
     Ok(data)
 }
-pub fn resize(im: RgbImage, size: u32) -> RgbImage {
-    if im.width().max(im.height()) <= size {
-        return im;
+fn reduced_size(im: &RgbImage, edge: u32) -> Option<(u32, u32)> {
+    let longest = im.width().max(im.height());
+    if longest <= edge {
+        return None;
     }
-    let scale = size as f64 / im.width().max(im.height()) as f64;
-    imageops::resize(
-        &im,
-        (im.width() as f64 * scale).round().max(1.) as u32,
-        (im.height() as f64 * scale).round().max(1.) as u32,
-        FilterType::Lanczos3,
-    )
+    let scale = edge as f64 / longest as f64;
+    let scaled = |n: u32| (n as f64 * scale).round().max(1.) as u32;
+    Some((scaled(im.width()), scaled(im.height())))
+}
+pub fn resize(im: RgbImage, size: u32) -> RgbImage {
+    let Some((w, h)) = reduced_size(&im, size) else {
+        return im;
+    };
+    imageops::resize(&im, w, h, FilterType::Lanczos3)
+}
+
+pub fn project_thumbnail(path: &Path, cache: &Path, edge: u32) -> Result<PathBuf> {
+    cached_thumbnail(path, cache, edge, None, preview::resize)
 }
 pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Result<PathBuf> {
+    cached_thumbnail(path, cache, edge, hash, resize)
+}
+fn cached_thumbnail(
+    path: &Path,
+    cache: &Path,
+    edge: u32,
+    hash: Option<&str>,
+    reduce: fn(RgbImage, u32) -> RgbImage,
+) -> Result<PathBuf> {
     let (len, mtime) = stamp(path)?;
     ensure!(!cache.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(cache)?;
@@ -443,7 +460,7 @@ pub fn thumbnail(path: &Path, cache: &Path, edge: u32, hash: Option<&str>) -> Re
     );
     let dest = within(cache, &cache.join(format!("{key}.jpg")))?;
     if !dest.is_file() {
-        let bytes = jpeg(&resize(decode(path)?, edge), 85)?;
+        let bytes = jpeg(&reduce(decode(path)?, edge), 85)?;
         ensure!(
             stamp(path)? == (len, mtime),
             "Original changed during preview"
