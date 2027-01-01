@@ -3,7 +3,7 @@
 use super::*;
 use egui::{vec2, Button};
 
-const GROUPS: [&str; 14] = [
+const GROUPS: [&str; 15] = [
     "Profile",
     "Exposure",
     "Tone",
@@ -18,6 +18,7 @@ const GROUPS: [&str; 14] = [
     "Presence",
     "Colour grading",
     "Sharpening",
+    "Noise reduction",
 ];
 type Groups = [bool; GROUPS.len()];
 
@@ -34,6 +35,7 @@ fn group(key: &str) -> Option<usize> {
         "saturation" | "vibrance" => 4,
         "texture" | "clarity" => 11,
         _ if kehpt_render::sharpen::KEYS.contains(&key) => 13,
+        _ if kehpt_render::noise::CONTROLS.iter().any(|c| c.0 == key) => 14,
         _ if kehpt_render::grading::controls().any(|field| field.key == key) => 12,
         "point_curves" => 6,
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => 7,
@@ -561,6 +563,7 @@ mod tests {
         let source = SourceEdit::capture(
             0,
             &json!({"settings":{
+                "noise_color":80,"noise_luma":52,"noise_luma_detail":36,"noise_unknown":16,
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future","sharpen":82,"sharpen_radius":1.4,
                 "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,"linear":{"warmth":30},
                 "grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"grade_unknown":20,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
@@ -593,6 +596,15 @@ mod tests {
             ),
             json!({"sharpen":82,"sharpen_radius":1.4,"texture":18,"clarity":-5})
         );
+        let mut noise_only = [false; GROUPS.len()];
+        noise_only[14] = true;
+        assert_eq!(
+            source.apply(
+                &json!({"noise_color_detail":20,"noise_luma_contrast":90,"sharpen":92}),
+                noise_only
+            ),
+            json!({"noise_color":80,"noise_luma":52,"noise_luma_detail":36,"sharpen":92})
+        );
         let mut grade_only = [false; GROUPS.len()];
         grade_only[12] = true;
         assert_eq!(
@@ -615,6 +627,7 @@ mod tests {
         assert_eq!(
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
+            "noise_color":80,"noise_luma":52,"noise_luma_detail":36,
             "sharpen":82,"sharpen_radius":1.4,"point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"darks":-17,"curve_shadows":20,"shadow_split":12,
             "linear":{"warmth":30},"grade_global_hue":24,"grade_global_sat":15,"grade_balance":-40,"texture":32,"hue_red":4,"bw_red":-27,"saturation":0.9,"grain":2,"vignette":-15})
         );

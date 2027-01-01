@@ -2123,13 +2123,17 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
     let pkg = fixture(t);
-    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"/></r:RDF>"#;
+    let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><r:Description c:Texture="-65" c:Clarity2012="+42" c:Sharpness="117" c:SharpenRadius="1.7" c:SharpenDetail="70" c:SharpenEdgeMasking="4"
+        c:LuminanceSmoothing="70" c:LuminanceNoiseReductionDetail="26" c:LuminanceNoiseReductionContrast="11"
+        c:ColorNoiseReduction="64" c:ColorNoiseReductionDetail="43" c:ColorNoiseReductionSmoothness="68"/></r:RDF>"#;
     fs::write(t.join("detail.xmp"), xml).unwrap();
     let preset = pkg.run(&["inspect-preset", "detail.xmp"]);
     assert_eq!(preset["skipped"], json!([]));
     assert_eq!(
         preset["changes"],
-        json!({"texture":-65,"clarity":42,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4})
+        json!({"texture":-65,"clarity":42,"sharpen":117,"sharpen_radius":1.7,"sharpen_detail":70,"sharpen_masking":4,
+        "noise_luma":70,"noise_luma_detail":26,"noise_luma_contrast":11,
+        "noise_color":64,"noise_color_detail":43,"noise_color_smoothness":68})
     );
     pkg.run(&["cull", "shoot", "--no-export"]);
     let server = pkg.start(&["review", "shoot"]);
@@ -2148,8 +2152,15 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
     for key in kehpt_render::sharpen::KEYS {
         frame["settings"][key] = preset["changes"][key].clone();
     }
+    let sharp = server.post("/edit/1/download", &frame);
+    assert!(sharp != presence);
+    for (key, _, default) in kehpt_render::noise::CONTROLS {
+        assert!(html.contains(&format!(r#"id="{key}" type="range" min="0" max="100""#)));
+        assert_eq!(frame["defaults"][key], default);
+        frame["settings"][key] = preset["changes"][key].clone();
+    }
     let enhanced = server.post("/edit/1/download", &frame);
-    assert!(enhanced != presence);
+    assert!(enhanced != sharp);
     server.post("/edit/1/save", &frame);
     assert_eq!(server.state()["settings"], frame["settings"]);
     pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
@@ -2170,6 +2181,18 @@ fn presence_matches_across_editor_cli_proof_and_preset() {
         "70",
         "--sharpen-masking",
         "4",
+        "--noise-luma",
+        "70",
+        "--noise-luma-detail",
+        "26",
+        "--noise-luma-contrast",
+        "11",
+        "--noise-color",
+        "64",
+        "--noise-color-detail",
+        "43",
+        "--noise-color-smoothness",
+        "68",
     ]);
     for name in ["proof", "preset", "manual"] {
         assert!(

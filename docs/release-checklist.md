@@ -136,6 +136,14 @@ For style transfer, use each of the ten auto-exposure renders as input and its W
 
 An independent synthetic reference used the 27 COCO photos in the [search trial](#offline-library-trials). Generate a lossless TIFF from each JPEG using ImageMagick with `-colorspace sRGB -sigmoidal-contrast 4x45% -modulate 100,90,100 -channel B -evaluate multiply 0.94 +channel -strip -depth 8 -compress lzw`. Sort by source row, number from zero and split by the remainder after division by three. Train on 18 pairs and evaluate on the other nine, rotating the held-out group. Mean CIEDE2000 was 5.01 before learning, 1.14 with global curves and 1.11 with adaptive curves. All 27 adaptive results improved over the original. Only 14 improved over the global curves. This measures a single fixed colour transform. A photographer's edits could vary substantially across scenes.
 
+#### Noise reduction checks
+
+Run `cargo test --locked -p kehpt-render noise::` and `cargo test --locked -p kehpt --bin kehpt edit::detail::`. Check catalog, preset, 1:1, proof and export agreement with `cargo test --locked -p kehpt --test portable --test installed -- presence --test-threads=1`.
+
+A Linux trial used seven public Apollo 11 JPEGs at a 1,280-pixel long edge (AS11-40-5875, 5878, 5902, 5903, 5927, 5931 and 5948). Decode to 8-bit RGB. For each photo start with a 32-bit unsigned state of 90421. For every channel in raster order update the state with `state = state * 1664525 + 1013904223` modulo 2³². Add `((state >> 16) % 33) - 16` to the sample and clamp to 0–255. Run `kehpt_render::noise::apply` with `[70, 50, 10, 80, 50, 50]`. Compare with the decoded originals before any JPEG re-encoding.
+
+All seven improved. Across 11,230,720 pixels, pooled RGB PSNR rose from 29.10 to 33.63 dB. This measures added uniform noise. Check high-ISO RAW shadows, skin and fabric at 1:1 against independent reference edits before drawing conclusions about sensor noise or Lightroom rendering.
+
 #### Subject edge checks
 
 Run `cargo test --release --locked -p kehpt --bin kehpt fine_strands_on_patterned -- --nocapture`. The test measures mean absolute opacity error near a synthetic wavy boundary with diagonal strands. It compares **Refine edges** with and without **Patterned background** at widths of 512, 1,024, 2,048 and 4,096 pixels. Opacity ranges from 0 to 1.

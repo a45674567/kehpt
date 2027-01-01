@@ -1,8 +1,8 @@
+mod detail;
 mod endpoints;
 mod grading;
 mod recipe;
 pub mod scopes;
-mod sharpening;
 pub mod snapshots;
 use crate::{
     faces,
@@ -72,7 +72,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
     let mono = settings["look"] == "mono";
     if let Some(values) = settings.as_object_mut() {
         grading::proof(values);
-        sharpening::omit(values, true);
+        detail::omit(values, true);
         for key in ["texture", "clarity"] {
             if values.get(key).and_then(Value::as_f64) == Some(0.) {
                 values.remove(key);
@@ -90,7 +90,7 @@ pub(crate) fn omit_inactive(settings: &mut Value) {
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
         grading::omit_defaults(object);
-        sharpening::omit(object, false);
+        detail::omit(object, false);
         for (key, default) in SPLITS
             .into_iter()
             .zip(kehpt_render::lightcraft::DEFAULT_SPLITS)
@@ -114,7 +114,7 @@ pub fn defaults() -> Value {
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
     }
-    sharpening::defaults(&mut v);
+    detail::defaults(&mut v);
     for control in kehpt_render::grading::controls() {
         v[control.key] = json!(control.default);
     }
@@ -152,7 +152,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .remove("point_curves");
     let mut optional = serde_json::Map::new();
     grading::validate(&mut v, &mut optional)?;
-    sharpening::validate(&mut v, &mut optional)?;
+    detail::validate(&mut v, &mut optional)?;
     for key in optional_keys() {
         let value = v.as_object_mut().unwrap().remove(&key).unwrap_or(json!(0));
         ensure!(
@@ -386,6 +386,7 @@ pub fn render(
         }
     }
     let width = im.width() as usize;
+    detail::reduce_noise(im.as_mut(), width, &v);
     kehpt_render::presence::apply(
         im.as_mut(),
         width,
@@ -497,6 +498,24 @@ pub struct Controls {
     /// Adjust broader local contrast (−100 to 100)
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub clarity: i32,
+    /// Reduce luminance noise (0 to 100)
+    #[arg(long, default_value_t = 0)]
+    pub noise_luma: i32,
+    /// Preserve fine luminance detail (0 to 100)
+    #[arg(long, default_value_t = 50)]
+    pub noise_luma_detail: i32,
+    /// Preserve local contrast during smoothing (0 to 100)
+    #[arg(long, default_value_t = 0)]
+    pub noise_luma_contrast: i32,
+    /// Reduce colour noise (0 to 100)
+    #[arg(long, default_value_t = 0)]
+    pub noise_color: i32,
+    /// Preserve fine colour edges (0 to 100)
+    #[arg(long, default_value_t = 50)]
+    pub noise_color_detail: i32,
+    /// Reduce wider colour blotches (0 to 100)
+    #[arg(long, default_value_t = 50)]
+    pub noise_color_smoothness: i32,
     /// Sharpen fine edges (0 to 150)
     #[arg(long, default_value_t = 0)]
     pub sharpen: i32,

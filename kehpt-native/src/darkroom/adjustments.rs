@@ -172,6 +172,7 @@ impl Room {
                 ][..],
             ),
             ("Colour grading", &[][..]),
+            ("Noise reduction", &[][..]),
             (
                 "Sharpening",
                 &[
@@ -208,7 +209,7 @@ impl Room {
                 if title == "Colour" {
                     self.balance_panel(ui, &mut settings);
                 }
-                if title == "Sharpening" {
+                if matches!(title, "Sharpening" | "Noise reduction") {
                     let label = if self.detail.enabled {
                         "Return to Fit"
                     } else {
@@ -222,6 +223,26 @@ impl Room {
                         self.toggle_actual_pixels();
                     }
                     ui.add_space(4.);
+                }
+                if title == "Noise reduction" {
+                    for (key, name, default) in kehpt_render::noise::CONTROLS {
+                        if key == "noise_color" {
+                            ui.add_space(4.);
+                            if settings["look"] == "mono" {
+                                ui.weak("Colour settings are saved for colour photos.");
+                                break;
+                            }
+                            ui.separator();
+                        }
+                        Self::slider(
+                            ui,
+                            &mut settings,
+                            key,
+                            name,
+                            0.0..=100.0,
+                            f64::from(default),
+                        );
+                    }
                 }
                 for &(key, name, low, high) in controls {
                     self.adjustment(ui, &mut settings, key, name, low, high);
@@ -284,6 +305,12 @@ impl Room {
                     .on_hover_text(match key {
                         "texture" => "Soften or enhance fine detail. Check at 1:1. Double-click to reset.",
                         "clarity" => "Soften or strengthen contrast across larger shapes. Double-click to reset.",
+                        "noise_luma" => "Reduce brightness noise in shadows and smooth areas. Check at 1:1.",
+                        "noise_luma_detail" => "Raise to preserve small textures. Lower to smooth more grain.",
+                        "noise_luma_contrast" => "Keep local contrast as you increase Luminance.",
+                        "noise_color" => "Reduce coloured speckles while protecting brightness detail.",
+                        "noise_color_detail" => "Raise to preserve fine colour boundaries.",
+                        "noise_color_smoothness" => "Raise to smooth wider patches of colour noise.",
                         "sharpen" => "Strengthen edges. Zero turns sharpening off without resetting the other controls.",
                         "sharpen_radius" => "Use a small radius for fine detail and a larger one for broader edges.",
                         "sharpen_detail" => "Bring out fine texture. High values can also emphasise noise.",
@@ -370,7 +397,7 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23,"texture":-100,"clarity":100,"sharpen":115,"sharpen_radius":1.6,"sharpen_masking":69,"sharpen_detail":54,"noise_luma":98,"noise_color":85,"noise_color_smoothness":0});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()
@@ -390,13 +417,15 @@ mod tests {
                     let output = ctx.run(input, |ctx| {
                         egui::CentralPanel::default().show(ctx, |ui| {
                             let available = ui.available_width();
-                            let id = ui.make_persistent_id(("develop", "Sharpening"));
-                            let mut fold =
+                            for title in ["Sharpening", "Noise reduction"] {
+                                let id = ui.make_persistent_id(("develop", title));
+                                let mut fold =
                                 egui::collapsing_header::CollapsingState::load_with_default_open(
                                     ctx, id, true,
                                 );
-                            fold.set_open(true);
-                            fold.store(ctx);
+                                fold.set_open(true);
+                                fold.store(ctx);
+                            }
                             room.adjustments(ui);
                             let used = ui.min_rect().width();
                             assert!(used <= available + 1., "Used {used} of {available}");

@@ -580,6 +580,9 @@ pub fn review(
                     for (k, name, low, default) in edit::CONTROLS {
                         controls[k] = json!([name, low, default])
                     }
+                    for (key, name, default) in kehpt_render::noise::CONTROLS {
+                        controls[key] = json!([name, 0, default]);
+                    }
                     controls["sharpen"] = json!(["Amount", 0, 0, 150]);
                     controls["sharpen_radius"] = json!(["Radius (px)", 0.5, 1, 3, 0.1]);
                     controls["sharpen_detail"] = json!(["Detail", 0, 25]);
@@ -636,6 +639,10 @@ pub fn review(
                             ]
                         ],
                         ["Presence", ["texture", "clarity"]],
+                        [
+                            "Noise reduction",
+                            kehpt_render::noise::CONTROLS.map(|(key, _, _)| key)
+                        ],
                         ["Sharpening", kehpt_render::sharpen::KEYS],
                         ["Colour grading", grading],
                         [

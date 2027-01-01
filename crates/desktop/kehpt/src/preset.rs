@@ -255,6 +255,12 @@ pub(crate) fn translate<'a>(
                 "ColorGradeGlobalLum" => "grade_global_lum",
                 "SplitToningBalance" => "grade_balance",
                 "ColorGradeBlending" => "grade_blending",
+                "LuminanceSmoothing" => "noise_luma",
+                "LuminanceNoiseReductionDetail" => "noise_luma_detail",
+                "LuminanceNoiseReductionContrast" => "noise_luma_contrast",
+                "ColorNoiseReduction" => "noise_color",
+                "ColorNoiseReductionDetail" => "noise_color_detail",
+                "ColorNoiseReductionSmoothness" => "noise_color_smoothness",
                 "Sharpness" => "sharpen",
                 "SharpenRadius" => "sharpen_radius",
                 "SharpenDetail" => "sharpen_detail",
@@ -342,6 +348,7 @@ fn scalar(setting: &str, key: &str, value: &str) -> Result<Value> {
         .with_context(|| format!("Invalid {key}"))?;
     ensure!(number.is_finite(), "Invalid {key}");
     if setting.starts_with("grade_")
+        || setting.starts_with("noise_")
         || matches!(setting, "sharpen" | "sharpen_detail" | "sharpen_masking")
     {
         ensure!(number.fract() == 0., "Invalid {key}");
@@ -376,6 +383,8 @@ fn family(setting: &str) -> &str {
     match setting {
         s if s.starts_with("grade_") => "grade",
         s if s.starts_with("sharpen") => "sharpen",
+        s if s.starts_with("noise_luma") => "noise_luma",
+        s if s.starts_with("noise_color") => "noise_color",
         s if s.starts_with("bw_") => "look",
         "vignette" | "midpoint" | "feather" | "roundness" | "protect" => "vignette",
         "grain" | "grain_size" | "roughness" => "grain",
@@ -610,5 +619,39 @@ fn sharpening_preserves_partial_presets_and_ignores_mask_values() {
     }
     for bad in ["-1", "151", "30.5"] {
         assert!(parse(&xml.replace("150", bad)).is_err());
+    }
+}
+
+#[test]
+fn noise_families_recover_separately_and_ignore_local_masks() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:LuminanceSmoothing="36" c:LuminanceNoiseReductionDetail="22"
+        c:ColorNoiseReduction="17"><c:ColorNoiseReductionSmoothness>0</c:ColorNoiseReductionSmoothness>
+        <c:Mask><r:Description c:ColorNoiseReductionDetail="80"/></c:Mask>
+        </r:Description></r:RDF>"#
+    );
+    let result = parse(&xml).unwrap();
+    assert_eq!(
+        result["changes"],
+        json!({"noise_luma":36,"noise_luma_detail":22,"noise_color":17,"noise_color_smoothness":0})
+    );
+    assert_eq!(result["skipped"], json!(["Mask"]));
+    for bad in ["-1", "101", "12.2", "NaN"] {
+        let invalid = xml.replace("Detail=\"22", &format!("Detail=\"{bad}"));
+        assert!(parse(&invalid).is_err());
+        let partial = read_xmp(&invalid, None, Mode::Import).unwrap();
+        assert_eq!(
+            partial["changes"],
+            json!({"noise_color":17,"noise_color_smoothness":0})
+        );
+        assert_eq!(
+            partial["skipped"],
+            json!([
+                "LuminanceNoiseReductionDetail",
+                "LuminanceSmoothing",
+                "Mask"
+            ])
+        );
     }
 }

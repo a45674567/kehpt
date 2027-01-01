@@ -266,6 +266,25 @@ Kehpt reads global `Texture`, `Clarity2012` and legacy `Clarity` values from Lig
 
 Kehpt uses its own local contrast filter on rendered RGB pixels. The effect depends on image resolution, so Fit can differ from a full-size export. Check the result against a Lightroom reference before applying a preset across a shoot.
 
+## Reduce noise
+
+Open **Develop → Noise reduction** and choose **Inspect at 1:1**. Look at a smooth shadow, then pan to fine texture such as hair or fabric. Wait for **Updating detail** to clear. The Fit preview uses fewer pixels and can hide grain.
+
+| What you see | What to adjust |
+| --- | --- |
+| Grain in an even tone | Raise **Luminance** gradually. Try 25 first. |
+| Soft hair or fabric | Raise **Fine detail**. Lower it if you still see too much grain. |
+| Shapes look flat | Raise **Contrast** to protect local transitions. |
+| Coloured speckles in shadows | Raise **Colour** until the speckles fade. |
+| Thin coloured lines lose definition | Raise **Colour detail**. |
+| Wider patches of colour noise | Raise **Smoothness** to sample a wider area. |
+
+All six sliders accept whole numbers from 0 to 100. Set **Luminance** or **Colour** to zero to turn off that correction while keeping its other settings. Black-and-white versions remember colour settings for when you switch back. Double-click a label to reset one value. Choose **Noise reduction** in [Sync](#sync-develop-settings) to copy all six settings independently of sharpening.
+
+Kehpt reads global `LuminanceSmoothing`, `LuminanceNoiseReductionDetail`, `LuminanceNoiseReductionContrast`, `ColorNoiseReduction`, `ColorNoiseReductionDetail` and `ColorNoiseReductionSmoothness` from Classic catalogs, XMP and legacy presets. During migration an invalid value skips its group of three while preserving the other group. [Refresh the catalog](#changes-after-the-move) or reapply a preset to pick up newly supported adjustments.
+
+Both amounts default to zero. Kehpt filters rendered RGB pixels before Presence and Sharpening. This runs locally without a model download. Lightroom uses a different algorithm, so compare at 1:1 before syncing a shoot. Lightroom AI Denoise results require a rendered source such as the enhanced DNG.
+
 ## Sharpen edges
 
 Open **Develop → Sharpening** and choose **Inspect at 1:1**. Drag to an edge you want crisp, such as an eyelash. Check a second area with little texture, such as sky. Wait for **Updating detail** to clear after each change.
@@ -576,7 +595,7 @@ For scripted delivery, run `kehpt project deliver PROJECT OUTPUT` to check picks
 | Input | Behavior in this preview |
 | --- | --- |
 | Lightroom Classic SQLite catalogs | Reads known tables for folder paths, ratings, flags, labels, virtual copies, keywords, collection membership, stacks and available captions. Catalog schemas vary. Cloud-only libraries need local originals and a Classic catalog. |
-| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [sharpening](#sharpen-edges), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
+| Camera Raw XMP and develop settings | Approximates supported exposure, contrast, saturation, vibrance, [Texture and Clarity](#adjust-texture-and-clarity), [noise reduction](#reduce-noise), [sharpening](#sharpen-edges), tonal adjustments, colour mixer, curves, monochrome, [colour grading and split toning](#grade-shadows-midtones-and-highlights), vignette, grain and [supported photo framing](#check-imported-framing). Unsupported settings are reported where detected. Kehpt uses its own rendering pipeline. |
 | Profiles and local adjustments | Profile files from selected preset roots are archived. Adobe profile rendering, masks, healing, perspective corrections, AI data, smart collections, smart previews and Lightroom undo history are not recreated. Keep Lightroom and its supporting files for those. |
 | Companion files | Preserves stem and full-name XMP, full-name `.gcd` and `.gcd.other` beside the original or inside `.greycard`. Greycard files are preserved as bytes. Use Greycard to interpret them. |
 | Other media | Some media can be copied without being viewable. The native grid shows supported photos. RAW decoding depends on camera support and LibRaw. |
