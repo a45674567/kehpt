@@ -224,7 +224,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         let previous = record::read(&info)?;
         ensure!(
             previous["format"] == "kehpt.project/1" && previous["catalog"] == json!(path),
-            "Choose the same catalog and project"
+            "Choose the same catalog and project. If the catalog moved, open the project and choose Locate catalog first."
         );
         ensure!(
             opt.refresh || previous["complete"] == false,

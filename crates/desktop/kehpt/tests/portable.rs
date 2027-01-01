@@ -15,6 +15,8 @@ mod export_queue;
 mod grading;
 #[path = "portable/inspection.rs"]
 mod inspection;
+#[path = "portable/locate_catalog.rs"]
+mod locate_catalog;
 #[path = "portable/missing.rs"]
 mod missing;
 #[path = "portable/monochrome.rs"]
@@ -390,6 +392,11 @@ fn oversized_legacy_project_opens_without_modifying_it_and_refresh_compacts_it()
     assert_eq!(project["project"]["missingCount"], 90_000);
     assert_eq!(project["photos"].as_array().unwrap().len(), 2);
     assert!(project["project"].get("missing").is_none());
+    assert_eq!(fs::read(&info).unwrap(), data);
+    // This fixture has no matching full report. Relinking must not compact
+    // the only remaining copy of the inline missing paths.
+    fs::copy(d.join("work.lrcat"), d.join("moved.lrcat")).unwrap();
+    invoke(d, &["locate-catalog", "New", "moved.lrcat"], None, false);
     assert_eq!(fs::read(&info).unwrap(), data);
     drop(data);
     invoke(

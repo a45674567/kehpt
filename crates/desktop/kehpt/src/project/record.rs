@@ -4,7 +4,7 @@ use super::*;
 use serde::{de::SeqAccess, Deserialize};
 use std::io::BufReader;
 
-const LIMIT: u64 = 16 << 20;
+pub(super) const LIMIT: u64 = 16 << 20;
 const LEGACY_LIMIT: u64 = 256 << 20;
 
 pub(super) fn prepare(mut project: Value, missing: &[PathBuf]) -> Result<Value> {

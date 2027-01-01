@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Reconnect a moved or renamed Lightroom catalog](docs/LIGHTROOM.md#locate-a-moved-lightroom-catalog) while photo drives are offline. Review both paths and save the verified location before resuming a copy or refreshing.
+
 - [Review missing Lightroom originals](docs/LIGHTROOM.md#review-missing-originals) in Library even after disconnecting the catalog and drives. Search paths, filter by source folder and locate a moved folder before checking the migration again.
 
 - [Recover project previews](docs/LIGHTROOM.md#choose-preview-settings) from the original when a disk thumbnail is damaged. Keep viewing photos when the local cache cannot be written.

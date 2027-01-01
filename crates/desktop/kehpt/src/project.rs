@@ -6,6 +6,7 @@ mod decisions;
 mod deliver;
 mod inspection;
 mod linear;
+mod locate_catalog;
 mod masks;
 mod migrate;
 mod missing;
@@ -45,6 +46,8 @@ enum Action {
     Open { folder: PathBuf },
     /// List unavailable Lightroom originals from the completed local migration report.
     Missing { folder: PathBuf },
+    /// Verify a moved Lightroom catalog. Save its location only after reviewing the match.
+    LocateCatalog(locate_catalog::Options),
     /// Compare or save a project snapshot. Use --restore to recover a snapshot into a separate folder.
     Archive(archive::Options),
     /// Review picks, ratings and colour labels from an existing Kehpt database.
@@ -123,6 +126,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
         Action::Missing { folder } => missing::list(&root(&folder)?),
+        Action::LocateCatalog(opts) => locate_catalog::run(opts),
         Action::Archive(opts) => archive::run(opts),
         Action::Decisions(opts) => decisions::run(opts),
         Action::Reconnect(opts) => reconnect::run(opts),

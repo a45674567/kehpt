@@ -46,7 +46,7 @@ Kehpt imports independent adjustments from a readable catalog, XMP file or legac
 
 These steps apply to both a first copy and a refresh. If you stop during copying, Kehpt switches to **Resume Lightroom copy** once it has saved a checkpoint. The selected drives and presets stay in the form. Stopping during the initial check leaves the original form in place.
 
-1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
+1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. If the catalog moved, [locate it](#locate-a-moved-lightroom-catalog) first. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
 2. Use the same preset choices. In projects created with this build, **Resume copy…** lists previously selected custom folders on this computer. Tick each folder to include it again. Use **Add preset folder…** for a new location or a folder missing from the list. Choose **Check migration**. If a photo drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
 3. Review [What will change](#changes-after-the-move). You can see which originals still need copying, which versions need updating and where Kehpt will keep both edits. If you changed a rating or adjustment after checking, repeat **Check migration**.
 4. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
@@ -54,6 +54,19 @@ These steps apply to both a first copy and a refresh. If you stop during copying
 **If a destination drive disconnects**, reconnect the original drive before resuming. Kehpt checks the identity of the project checkpoint between writes. A different folder at the same path can’t take over the running copy. Keep the Lightroom library and originals until you have verified the completed project.
 
 If the catalog, originals, XMP or Greycard files, presets or profiles changed, Kehpt pauses the resume. Restore the original file set and check again. A photo that was offline at the first check can be brought in later with **Refresh from Lightroom**. If you intend to change the file set, or started the copy in an older build without saved checks, open the partial project and [review a fresh import plan](#changes-after-the-move) with **Refresh from Lightroom**. Check missing files carefully before proceeding.
+
+### Locate a moved Lightroom catalog
+
+Use this when you have moved or renamed an unchanged Lightroom Classic catalog. You can reconnect the catalog while your photo drives are offline. To move the Kehpt project itself, just open its new folder.
+
+1. Close Lightroom. Open the Kehpt project and choose **☰ → Refresh from Lightroom…**. For a paused copy, choose **Resume copy…** instead.
+2. Choose **Locate catalog…** and select the moved `.lrcat` file outside the project. If it has a companion `.lrcat-wal` file, keep the pair together. Kehpt checks both against the last migration without opening the database or searching for photos.
+3. Review the previous and verified locations. **Cancel** or **Esc** keeps the old one. **Save location** verifies the match again and updates the project link. The catalog, migration report, photos and edits stay untouched.
+4. When the drives are available, choose **Check migration**. Review any new preset locations before resuming or refreshing. Saving the location never starts a copy.
+
+A matching filename alone is insufficient. If Lightroom changed the catalog after the last copy, Kehpt cannot verify a new location. Use the original location for a normal refresh, or migrate the changed catalog into a separate project. Keep your backups intact. For an older project with more than 16 MiB of migration details, saving a location compacts the list of missing originals only if the complete list survives in the saved report.
+
+From the command line, run `kehpt project locate-catalog PROJECT MOVED.lrcat` and review the returned paths. Repeat the command with `--write --expect PLAN` using the returned `plan` value. A change to the selected path, catalog contents or project record invalidates the check.
 
 ### Review missing originals
 
@@ -67,7 +80,7 @@ Earlier projects can show saved paths without root details. Run a new check to l
 
 ### Changes after the move
 
-Reconnect the original catalog and source drives, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Use [Review missing originals…](#review-missing-originals) if any files are still offline. Choose **Refresh project** only after reviewing the updated list.
+Reconnect the catalog and source drives, choose **Refresh from Lightroom…** above **My photos** or in the main menu, then **Check migration**. If the catalog moved, [locate it](#locate-a-moved-lightroom-catalog) first. Use [Review missing originals…](#review-missing-originals) if any files are still offline. Choose **Refresh project** only after reviewing the updated list.
 
 Under **What will change**, review the groups before confirming.
 

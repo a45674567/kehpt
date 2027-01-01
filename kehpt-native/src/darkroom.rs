@@ -108,6 +108,7 @@ enum Task {
     Reconnected(usize),
     Plan,
     Missing,
+    LocateCatalog,
     Copy,
     Save(usize),
     Retouched,
@@ -130,6 +131,7 @@ struct Migration {
     map: BTreeMap<String, String>,
     preset_folders: BTreeMap<String, bool>,
     plan: Value,
+    catalog_review: Value,
     resume: bool,
     refresh: bool,
     no_installed: bool,
@@ -426,6 +428,9 @@ impl Room {
             let job = self.job.take().unwrap();
             match outcome {
                 Err(e) => {
+                    if matches!(job.kind, Task::LocateCatalog) {
+                        self.migration.catalog_review = Value::Null;
+                    }
                     if matches!(job.kind, Task::Plan | Task::Copy) {
                         let saved = matches!(job.kind, Task::Copy) && job.progress.has_checkpoint();
                         self.migration.interrupted(saved);
@@ -569,6 +574,7 @@ impl Room {
                         self.delivery.finished = value;
                     }
                     Task::Missing => self.missing_review = Some(missing::Review::new(&value, true)),
+                    Task::LocateCatalog => self.catalog_checked(value),
                     Task::Plan => self.migration.plan = value,
                     Task::Copy => {
                         self.migration = Default::default();

@@ -69,7 +69,11 @@ pub(super) fn list(dir: &Path) -> Result<Value> {
     drop(bytes);
     ensure!(
         report.written
-            && project["catalog"] == report.catalog
+            && project
+                .get("reportCatalog")
+                .unwrap_or(&project["catalog"])
+                .as_str()
+                == Some(report.catalog.as_str())
             && report.missing.len() as u64 == count,
         INVALID
     );

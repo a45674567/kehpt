@@ -68,6 +68,10 @@ impl Cancel {
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file. Completed matches are kept.",
             ),
+            "locate-catalog" => (
+                "KEHPT_IMPORT_CANCEL",
+                "Stop before saving a new catalog location",
+            ),
             "migration" if check => (
                 "KEHPT_IMPORT_CANCEL",
                 "Stop after the current file without changing the project",
@@ -151,6 +155,8 @@ impl Progress {
                 "Copying Lightroom project"
             }
             ("project", "migrate") => "Reading Lightroom catalog",
+            ("project", "locate-catalog") => "Verifying Lightroom catalog",
+            ("project", "missing") => "Reading missing originals",
             ("project", "deliver") if args.iter().any(|a| a == "--write") => "Preparing delivery",
             ("project", "deliver") => "Checking delivery",
             ("project", "neutral") => "Sampling white balance",
@@ -231,7 +237,12 @@ impl Progress {
         } else if command == "project"
             && matches!(
                 sub,
-                "reconnect" | "restore" | "decisions" | "retouch-source" | "archive"
+                "reconnect"
+                    | "restore"
+                    | "decisions"
+                    | "retouch-source"
+                    | "archive"
+                    | "locate-catalog"
             )
         {
             sub
@@ -270,6 +281,7 @@ impl Progress {
                     | "library"
                     | "library-scan"
                     | "migration"
+                    | "locate-catalog"
                     | "delivery"
                     | "reopen"
                     | "suggestions"
@@ -551,6 +563,22 @@ mod tests {
             let token = progress.cancel.as_ref().unwrap().lock().unwrap();
             assert_eq!(token.variable, "KEHPT_IMPORT_CANCEL");
             assert_eq!(token.help.contains("without changing"), check);
+            args.push("--write".into());
+        }
+    }
+
+    #[test]
+    fn catalog_checks_can_be_stopped_before_saving() {
+        let mut args = vec![
+            "project".into(),
+            "locate-catalog".into(),
+            "folder".into(),
+            "private.lrcat".into(),
+        ];
+        for _ in 0..2 {
+            let progress = Progress::new(&args);
+            assert!(progress.mounted && progress.cancel.is_some());
+            assert_eq!(progress.title, "Verifying Lightroom catalog");
             args.push("--write".into());
         }
     }

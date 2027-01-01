@@ -37,37 +37,46 @@ impl Photo {
         }
     }
 }
-fn files(path: &Path) -> Result<Vec<(PathBuf, &'static str, String)>> {
+pub(super) fn files<T>(
+    path: &Path,
+    mut fingerprint: impl FnMut(&Path) -> Result<T>,
+) -> Result<Vec<(PathBuf, &'static str, T)>> {
     let suffix = |s: &str| {
         let mut p = path.as_os_str().to_owned();
         p.push(s);
         PathBuf::from(p)
     };
     for s in [".lock", "-journal"] {
+        let marker = suffix(s);
         ensure!(
-            !suffix(s).try_exists()?,
+            !marker.is_symlink() && !marker.try_exists()?,
             "Close Lightroom and finish catalog recovery before copying"
         );
     }
     let mut files = vec![];
     for s in ["", "-wal"] {
         let p = suffix(s);
+        ensure!(!p.is_symlink(), "Choose the original catalog and WAL");
         if s.is_empty() || p.try_exists()? {
-            ensure!(p.is_file() && !p.is_symlink(), "Invalid catalog or WAL");
-            let h = digest(&p)?;
+            ensure!(p.is_file(), "Invalid catalog or WAL");
+            let h = fingerprint(&p)?;
             files.push((p, s, h));
         }
     }
     Ok(files)
 }
 pub fn signature(path: &Path) -> Result<String> {
-    Ok(hash(
-        files(path)?
+    Ok(combined(&files(path, digest)?))
+}
+
+pub(super) fn combined(inputs: &[(PathBuf, &str, String)]) -> String {
+    hash(
+        inputs
             .iter()
             .map(|f| f.2.as_str())
             .collect::<String>()
             .as_bytes(),
-    ))
+    )
 }
 fn read(db: &Connection, name: &str, columns: &str, required: bool) -> Result<Vec<Value>> {
     let cols = rows(db, "SELECT name FROM pragma_table_info(?)", [name])?;
@@ -166,14 +175,8 @@ pub fn load(
     );
     check_stop()?;
     let snapshot = tempfile::tempdir()?;
-    let originals = files(path)?;
-    let signature = hash(
-        originals
-            .iter()
-            .map(|f| f.2.as_str())
-            .collect::<String>()
-            .as_bytes(),
-    );
+    let originals = files(path, digest)?;
+    let signature = combined(&originals);
     for (p, s, h) in originals {
         copy_verified(&p, &snapshot.path().join(format!("catalog.lrcat{s}")), &h)?;
     }

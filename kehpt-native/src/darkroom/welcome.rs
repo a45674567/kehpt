@@ -1,3 +1,4 @@
+mod locate_catalog;
 mod refresh;
 use super::*;
 impl Migration {
@@ -267,6 +268,12 @@ impl Room {
                     ui.set_width(width-18.);
                     ui.spacing_mut().item_spacing.y=4.;
                     ui.spacing_mut().button_padding=egui::vec2(10.,5.);
+                    if self.migration.catalog_review.is_object() {
+                        ui.add_enabled_ui(ready, |ui| {
+                            action = self.migration.confirm_catalog(ui);
+                        });
+                        return;
+                    }
                     ui.horizontal(|ui|{
                         if ui.add_enabled(ready,egui::Button::new("Back")).clicked(){self.migration=Default::default();}
                         ui.heading(if self.migration.refresh {
@@ -282,7 +289,8 @@ impl Room {
                     ui.add_space(6.);
                     ui.separator();
                     ui.add_enabled_ui(ready,|ui|{
-                        action=self.migration.configure(ui).or_else(||self.migration.report(ui, &mut self.preset_review, &mut self.missing_review));
+                        let can_locate = self.migration.can_locate(&self.root, &self.info["project"]);
+                        action=self.migration.configure(ui, can_locate).or_else(||self.migration.report(ui, &mut self.preset_review, &mut self.missing_review));
                     });
                 });
             });
@@ -293,10 +301,15 @@ impl Room {
     }
 }
 impl Migration {
-    fn configure(&mut self, ui: &mut Ui) -> Option<(Task, Vec<String>)> {
+    fn configure(&mut self, ui: &mut Ui, can_locate: bool) -> Option<(Task, Vec<String>)> {
         let before = self.args(false);
         section(ui, "Catalog");
         ui.label(&self.path);
+        if can_locate {
+            if let Some(action) = self.locate_catalog(ui) {
+                return Some(action);
+            }
+        }
         if !self.refresh {
             if ui
                 .checkbox(&mut self.resume, "Resume an interrupted migration")
