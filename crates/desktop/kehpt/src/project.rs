@@ -56,6 +56,8 @@ enum Action {
     Suggest(suggest::Options),
     /// Sample a grey patch in the full-resolution original (x and y from 0 to 1).
     Neutral { folder: PathBuf, x: f32, y: f32 },
+    /// Sample repaired sRGB for a colour mask (x and y from 0 to 1).
+    Colour { folder: PathBuf, x: f64, y: f64 },
     /// Create a portable subject mask from a photo version on standard input.
     Mask(masks::Options),
     /// Read one native photo version from standard input.
@@ -95,6 +97,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Presets { folder, files } => presets::install(&root(&folder)?, files),
         Action::Suggest(opts) => suggest::run(opts),
         Action::Neutral { folder, x, y } => linear::sample(&root(&folder)?, &input()?, x, y),
+        Action::Colour { folder, x, y } => masks::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save(options) => save::run(options, input()?),
         Action::Detail {
@@ -161,6 +164,24 @@ struct Recipe {
     masks: Vec<gradient::Gradient>,
 }
 impl Recipe {
+    // All local masks and the colour picker see the same source. Scene
+    // exposure is consumed here once when linear development is active.
+    fn repaired(&mut self, path: &Path, edge: Option<u32>) -> Result<image::RgbImage> {
+        let mut image = if let Some(linear) = &self.linear {
+            let ev = number(&self.global["exposure"]) as f32;
+            self.global["exposure"] = json!(0.);
+            linear.render(path, ev, edge)?
+        } else if let Some(n) = edge {
+            let cache = home()?.join("darkroom");
+            let cached = photo::thumbnail(path, &cache, n, None)?;
+            image::open(cached)?.into_rgb8()
+        } else {
+            photo::decode(path)?
+        };
+        retouch::apply(&mut image, &self.spots);
+        Ok(image)
+    }
+
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
@@ -261,18 +282,7 @@ fn render_pixels(
         overlay.is_none_or(|i| i < recipe.masks.len()),
         "Choose a mask to preview"
     );
-    let mut image = if let Some(linear) = &recipe.linear {
-        let ev = number(&recipe.global["exposure"]) as f32;
-        recipe.global["exposure"] = json!(0.);
-        linear.render(&path, ev, edge)?
-    } else if let Some(n) = edge {
-        let cache = home()?.join("darkroom");
-        let cached = photo::thumbnail(&path, &cache, n, None)?;
-        image::open(cached)?.into_rgb8()
-    } else {
-        photo::decode(&path)?
-    };
-    retouch::apply(&mut image, &recipe.spots);
+    let mut image = recipe.repaired(&path, edge)?;
     // Inspect coverage on the same repaired image used for subject selection.
     let coverage = overlay
         .map(|i| -> Result<_> {

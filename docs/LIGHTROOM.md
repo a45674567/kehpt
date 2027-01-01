@@ -271,6 +271,7 @@ In **Develop**, choose **Masks**. For a two-point tool, drag directly on the pho
 | --- | --- |
 | Linear | Drag from the area you want to adjust toward the area to leave unchanged. |
 | Radial | Drag from the centre to the edge of a circle. |
+| Colour range | Click a colour on the photograph. Add more samples to include other shades. |
 | Luminance | Select by brightness. Drag the handles on the grey scale or enter the two endpoints. |
 | Brush | Click for one dab or drag a stroke. Radius is a percentage of the short image edge. |
 | Subject | Drag from the subject to a nearby background colour. Check the overlay and try Fine edges, Patterned background or Solid background. |
@@ -280,6 +281,16 @@ Choose an existing mask in the list. Use **Paint** or **Erase** for corrections.
 In **Repair**, select **Heal** to blend colours at the edge or **Clone** to copy the sample. Drag from the blemish to a clean sample. Select a saved repair to change its size, opacity or position. Undo reverses a whole stroke or repair. Each version holds up to 96 repairs.
 
 Kehpt saves local edits with the photo version. Preview, full-size JPEG, batch and proof exports apply repairs first, then masks, then global adjustments. Check subject edges at export size because the preview uses fewer pixels. Recheck favourites after changing a mask or repair.
+
+### Select a colour range
+
+To adjust the red flowers in a portrait, choose **Develop → Masks → Colour range**, then click a petal. The pink overlay shows the selection. Choose **+ Sample** and click a shaded petal to include that colour too. Press **O** to hide the overlay and adjust Saturation or Exposure.
+
+- Use up to five colours per mask. Click a numbered swatch to replace it, or **×** to remove it when several are present. Hover over a swatch to read the saved RGB values.
+- **Tolerance** sets how closely a pixel must match its nearest swatch for full coverage. Increase it to include similar shades. **Colour fade** softens the transition beyond the tolerance. Both controls use distance in CIELAB (ΔE76), which includes lightness. Zero for both controls selects exact RGB matches.
+- **Paint** can add another area and **Erase** can remove one. To keep a similar colour elsewhere in the photo unchanged, start with a brush or subject mask around the flowers instead. Enable **Limit by colour** and click a petal. Add **Limit by luminance** to restrict the effect further. Both limits apply after painting and inversion.
+
+The picker reads a 3 × 3 patch at full resolution and chooses a pixel close to its average. It samples after linear development and repairs, before masks and creative adjustments. A monochrome version can still select flowers by their original colour. The project saves the swatches, so later changes to white balance or repairs may require resampling. Check the result at **1:1** before delivery.
 
 ### Select a luminance range
 

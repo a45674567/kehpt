@@ -78,6 +78,7 @@ enum Task {
     Discover,
     Suggest,
     Neutral(usize, Value),
+    Colour(usize, local::ColourTarget, Value),
     Mask(usize, Option<usize>, Value),
     Setup,
     Open,
@@ -397,6 +398,9 @@ impl Room {
                 }
                 Ok((value, index)) => match job.kind {
                     Task::Suggest => self.receive_suggestions(value),
+                    Task::Colour(i, target, previous) => {
+                        self.receive_colour(i, target, previous, value)
+                    }
                     Task::Neutral(i, previous) => self.receive_balance(i, previous, value),
                     Task::Mask(i, refine, previous) => {
                         self.receive_mask(i, refine, previous, value)

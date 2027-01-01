@@ -1,31 +1,14 @@
 //! Compare learned RGB curves to held-out, aligned reference photos.
 //! CIEDE2000 (ISO/CIE 11664-6), unit parametric factors, sRGB D65.
 use super::Profile;
-use crate::{edit, photo};
+use crate::{
+    edit,
+    photo::{self, lab},
+};
 use anyhow::{ensure, Context, Result};
 use image::RgbImage;
 use serde_json::{json, Value};
-use std::{
-    path::{Path, PathBuf},
-    sync::LazyLock,
-};
-
-fn lab(rgb: [u8; 3]) -> [f64; 3] {
-    static LINEAR: LazyLock<[f64; 256]> =
-        LazyLock::new(|| std::array::from_fn(|i| edit::linear(i as u8)));
-    let [r, g, b] = rgb.map(|v| LINEAR[v as usize]);
-    let f = |v: f64| {
-        if v > 216. / 24389. {
-            v.cbrt()
-        } else {
-            v * (841. / 108.) + 4. / 29.
-        }
-    };
-    let x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
-    let y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
-    let z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
-    [116. * y - 16., 500. * (x - y), 200. * (y - z)]
-}
+use std::path::{Path, PathBuf};
 
 fn delta([l1, a1, b1]: [f64; 3], [l2, a2, b2]: [f64; 3]) -> f64 {
     let chroma_ratio = |c: f64| {

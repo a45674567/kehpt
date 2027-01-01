@@ -1,4 +1,6 @@
 //! Portable projects must work without an Adobe installation, a cull, or a database.
+#[path = "portable/colour_range.rs"]
+mod colour_range;
 #[path = "portable/crop.rs"]
 mod crop;
 #[path = "portable/endpoints.rs"]

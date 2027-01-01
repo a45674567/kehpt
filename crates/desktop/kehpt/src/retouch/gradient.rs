@@ -1,5 +1,6 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
+mod colour;
 use super::subject::{Guide, MatteEdges, Selection, Solid};
 use crate::matte::Matte;
 use anyhow::{ensure, Result};
@@ -16,6 +17,7 @@ enum Shape {
     Radial,
     Brush,
     Luminance,
+    Colour,
     Subject,
     Matte,
 }
@@ -118,6 +120,8 @@ pub struct Gradient {
     shape: Shape,
     #[serde(skip_serializing_if = "Option::is_none")]
     luminance: Option<Luminance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    colour: Option<colour::Range>,
     #[serde(skip_serializing_if = "Option::is_none")]
     matte: Option<Matte>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -237,6 +241,12 @@ fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
                 "Invalid brush stroke or mask limit exceeded"
             );
         }
+        if let Some(range) = &g.colour {
+            ensure!(
+                portable && range.valid(),
+                "Choose one to five distinct colours and values between 0 and 100 in Develop."
+            );
+        }
         if let Some(range) = g.luminance {
             ensure!(
                 portable && range.low < range.high && range.high <= 100 && range.fade <= 100,
@@ -244,6 +254,7 @@ fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
             );
         }
         let valid = match (g.shape, g.start, g.end) {
+            (Shape::Colour, None, None) => g.colour.is_some(),
             (Shape::Luminance, None, None) => g.luminance.is_some(),
             (Shape::Matte, None, None) if portable => g.asset.as_ref().is_some_and(|id| {
                 id.len() == 64
@@ -291,11 +302,18 @@ enum Subject<'a> {
     Matte(GrayImage, [f32; 2], Option<MatteEdges<'a>>),
 }
 
+/// Shared by all active masks. Memory is bounded by one render strip.
+struct Samples {
+    light: Vec<f32>,
+    lab: Vec<[f32; 3]>,
+}
+
 struct Mask<'a> {
     subject: Option<Subject<'a>>,
     segments: Vec<Segment>,
     shape: Shape,
     luminance: Option<Luminance>,
+    colour: Option<colour::Selection>,
     origin: [f32; 2],
     delta: [f32; 2],
     norm: f32,
@@ -354,6 +372,7 @@ impl<'a> Mask<'a> {
             subject,
             shape: g.shape,
             luminance: g.luminance,
+            colour: g.colour.as_ref().map(colour::Selection::new),
             segments: Segment::compile(&g.strokes, w, h),
             origin,
             delta,
@@ -371,14 +390,14 @@ impl<'a> Mask<'a> {
         let t = match self.shape {
             Shape::Linear => 1. - (x * self.delta[0] + y * self.delta[1]) * self.norm,
             Shape::Radial => 1. - ((x * x + y * y) * self.norm).sqrt(),
-            Shape::Brush | Shape::Subject | Shape::Matte | Shape::Luminance => 0.,
+            Shape::Brush | Shape::Subject | Shape::Matte | Shape::Luminance | Shape::Colour => 0.,
         };
         smooth(t * self.width)
     }
-    fn scanline(&self, offset: usize, y: f32, pixels: &[[u8; 3]], light: &[f32]) -> Vec<f32> {
+    fn scanline(&self, offset: usize, y: f32, pixels: &[[u8; 3]], samples: &Samples) -> Vec<f32> {
         if self.segments.is_empty()
             && self.subject.is_none()
-            && !matches!(self.shape, Shape::Luminance)
+            && !matches!(self.shape, Shape::Luminance | Shape::Colour)
         {
             return Vec::new();
         }
@@ -387,7 +406,10 @@ impl<'a> Mask<'a> {
             .enumerate()
             .map(|(x, p)| {
                 if let (Shape::Luminance, Some(range)) = (self.shape, self.luminance) {
-                    return range.weight(light[x]);
+                    return range.weight(samples.light[x]);
+                }
+                if let (Shape::Colour, Some(range)) = (self.shape, &self.colour) {
+                    return range.weight(samples.lab[x]);
                 }
                 let x = (offset + x) as f32 + 0.5;
                 match &self.subject {
@@ -418,7 +440,7 @@ impl<'a> Mask<'a> {
         }
         line
     }
-    fn weight(&self, offset: usize, x: usize, y: f32, line: &[f32], light: &[f32]) -> f32 {
+    fn weight(&self, offset: usize, x: usize, y: f32, line: &[f32], samples: &Samples) -> f32 {
         let weight = line
             .get(x)
             .copied()
@@ -426,9 +448,13 @@ impl<'a> Mask<'a> {
         let oriented = if self.invert { 1. - weight } else { weight };
         // A standalone range can be extended with paint. On other layers
         // the range limits the final selection, including paint and inversion.
-        match (self.shape, self.luminance) {
+        let limited = match (self.shape, self.luminance) {
             (Shape::Luminance, _) | (_, None) => oriented,
-            (_, Some(range)) => oriented * range.weight(light[x]),
+            (_, Some(range)) => oriented * range.weight(samples.light[x]),
+        };
+        match (self.shape, &self.colour) {
+            (Shape::Colour, _) | (_, None) => limited,
+            (_, Some(range)) => limited * range.weight(samples.lab[x]),
         }
     }
 }
@@ -443,6 +469,7 @@ pub fn coverage(mut rgb: RgbImage, layer: &Gradient) -> Result<GrayImage> {
     base.invert = false;
     // Project refinement carries the live tonal limit to the new matte.
     base.luminance = None;
+    base.colour = None;
     apply(&mut rgb, &[base], Some(0))?;
     Ok(GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
         image::Luma([rgb[(x, y)][0]])
@@ -481,6 +508,10 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
         .iter()
         .enumerate()
         .any(|(i, mask)| mask.luminance.is_some() && inspect.is_none_or(|target| i == target));
+    let needs_colour = masks
+        .iter()
+        .enumerate()
+        .any(|(i, mask)| mask.colour.is_some() && inspect.is_none_or(|target| i == target));
     let decode = &*LINEAR;
     let encode = &*SRGB;
     photo
@@ -498,22 +529,29 @@ pub fn apply(photo: &mut RgbImage, gradients: &[Gradient], inspect: Option<usize
                 } else {
                     Vec::new()
                 };
+                let lab = if needs_colour {
+                    strip.iter().copied().map(colour::convert).collect()
+                } else {
+                    Vec::new()
+                };
+                let samples = Samples { light, lab };
                 let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
                     Some(m) if inspect.is_none_or(|index| index == i) => {
-                        m.scanline(offset, y, strip, &light)
+                        m.scanline(offset, y, strip, &samples)
                     }
                     _ => Vec::new(),
                 });
                 for (x, p) in strip.iter_mut().enumerate() {
                     if let Some(i) = inspect {
                         p.fill(
-                            (masks[i].weight(offset, x, y, &lines[i], &light) * 255.).round() as u8,
+                            (masks[i].weight(offset, x, y, &lines[i], &samples) * 255.).round()
+                                as u8,
                         );
                         continue;
                     }
                     let mut rgb = p.map(|b| decode[b as usize]);
                     for (m, line) in masks.iter().zip(&lines) {
-                        let a = m.weight(offset, x, y, line, &light) * m.opacity;
+                        let a = m.weight(offset, x, y, line, &samples) * m.opacity;
                         if a == 0. {
                             continue;
                         }

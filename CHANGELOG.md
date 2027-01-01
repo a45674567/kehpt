@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Sample up to five colours](docs/LIGHTROOM.md#select-a-colour-range) in Develop. Create a colour mask, narrow an existing mask or combine colour and luminance limits. Each version saves its own swatches.
+
 - [Select shadows, midtones or highlights](docs/LIGHTROOM.md#select-a-luminance-range) in Develop. Drag the endpoints to fine-tune the selection, soften the transition or limit another mask to the same tones.
 
 - [Review exact copies](docs/LIGHTROOM.md#review-exact-copies) across folders in Cull. Survey matching originals side by side and keep each file’s edits and ratings separate. The built-in scorer now shares measurements when the originals and decoded previews match.

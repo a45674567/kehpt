@@ -1,6 +1,7 @@
 //! Local edits use oriented coordinates. One complete gesture becomes one
 //! undo step. Cursor paths and the inspection overlay never enter a sidecar.
 mod luminance;
+mod swatches;
 use super::*;
 use egui::{pos2, Pos2, Rect, Response, Stroke};
 type Point = [f64; 2];
@@ -12,6 +13,12 @@ enum Tab {
     Masks,
     Repair,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ColourTarget {
+    New,
+    Add(usize),
+    Replace(usize, usize),
+}
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tool {
     #[default]
@@ -22,6 +29,7 @@ enum Tool {
     Erase,
     Fix,
     Sample,
+    Colour(ColourTarget),
 }
 
 pub(super) struct Local {
@@ -77,6 +85,7 @@ fn mask_name(layer: &Value, n: usize) -> String {
         "matte" => "Automatic",
         "radial" => "Radial",
         "luminance" => "Luminance",
+        "colour" => "Colour range",
         "linear" => "Linear",
         "subject" => "Subject",
         _ => "Brush",
@@ -127,7 +136,7 @@ impl Local {
         (self.tab == Tab::Masks
             && self.overlay
             && self.mask < items(s, "gradients").len()
-            && !matches!(self.tool, Tool::New(_)))
+            && !matches!(self.tool, Tool::New(_) | Tool::Colour(_)))
         .then_some(self.mask)
     }
     pub(super) fn toggle_overlay(&mut self) {
@@ -136,7 +145,7 @@ impl Local {
         }
     }
     pub(super) fn sampling(&self) -> bool {
-        self.tool == Tool::Sample
+        matches!(self.tool, Tool::Sample | Tool::Colour(_))
     }
     pub(super) fn sample(&mut self, enabled: bool) {
         self.start(if enabled { Tool::Sample } else { Tool::Idle });
@@ -153,6 +162,7 @@ impl Local {
             Tool::Erase => "Paint over the part to remove.",
             Tool::Position => "Drag to replace both points.",
             Tool::Fix => "Drag from the blemish to a clean sample.",
+            Tool::Colour(_) => "Click the colour you want to select. Esc cancels.",
             Tool::Sample => "Click a midtone grey on the photo. Esc cancels.",
             Tool::Idle => "",
         }
@@ -413,6 +423,24 @@ impl Room {
     fn mask_panel(&mut self, ui: &mut Ui, s: &mut Value) {
         let n = items(s, "gradients").len();
         self.local.mask = self.local.mask.min(n.saturating_sub(1));
+        if matches!(self.local.tool, Tool::Colour(_)) {
+            ui.label(self.local.hint());
+            ui.weak(
+                "Samples use full resolution after repairs, before masks and creative adjustments.",
+            );
+            if ui.button("Cancel").clicked() {
+                self.local.start(Tool::Idle);
+            }
+            return;
+        }
+        if self
+            .job
+            .as_ref()
+            .is_some_and(|j| matches!(j.kind, Task::Colour(..)))
+        {
+            ui.weak("Finishing the previous sample…");
+            return;
+        }
         ui.collapsing("Automatic masks", |ui| self.auto_masks(ui, s));
         section(ui, "New mask");
         ui.add_enabled_ui(n < 8, |ui| {
@@ -435,9 +463,16 @@ impl Room {
                 {
                     self.new_luminance(s);
                 }
+                if ui
+                    .button("Colour range")
+                    .on_hover_text("Sample a colour on the photo")
+                    .clicked()
+                {
+                    self.local.start(Tool::Colour(ColourTarget::New));
+                }
             });
         });
-        if matches!(self.local.tool, Tool::New(_)) {
+        if matches!(self.local.tool, Tool::New(_) | Tool::Colour(_)) {
             ui.label(self.local.hint());
             if self.local.brush() {
                 self.local.brush_size(ui);
@@ -449,9 +484,7 @@ impl Room {
         }
         if items(s, "gradients").is_empty() {
             self.local.start(Tool::Idle);
-            ui.weak(
-                "Drag on the photo to draw a mask, or choose Luminance to select by brightness.",
-            );
+            ui.weak("Draw on the photo or select a range of brightness or colour.");
             return;
         }
         let index = self.local.mask;
@@ -513,6 +546,7 @@ impl Room {
                 self.local.brush_size(ui);
             }
         }
+        self.local.swatch_panel(ui, mask);
         if luminance::panel(ui, mask) {
             self.local.overlay = true;
             self.last_change = None;
@@ -566,8 +600,9 @@ impl Room {
             ("feather", "Feather", 1., 100.),
             ("opacity", "Opacity", 0., 100.),
         ] {
+            let range_mask = matches!(shape.as_str(), "luminance" | "colour");
             if key == "feather"
-                && shape == "luminance"
+                && range_mask
                 && items(mask, "strokes").is_empty()
                 && !self.local.brush()
             {
@@ -579,7 +614,7 @@ impl Room {
                 "feather" => 55.,
                 _ => 0.,
             };
-            let title = if shape == "luminance" && key == "feather" {
+            let title = if range_mask && key == "feather" {
                 "Brush feather"
             } else {
                 title
@@ -856,16 +891,21 @@ impl Room {
                 ui.painter()
                     .circle_stroke(pos, 7., Stroke::new(1_f32, Color32::WHITE));
                 if rsp.clicked() && self.ready() {
-                    self.local.sample(false);
+                    let (task, command) = if let Tool::Colour(target) = self.local.tool {
+                        (Task::Colour(self.active, target, s.clone()), "colour")
+                    } else {
+                        self.local.sample(false);
+                        (Task::Neutral(self.active, s.clone()), "neutral")
+                    };
                     let [x, y] = crop::rotation(s)
                         .mapping(f64::from(rect.width() / rect.height()))
                         .source(point(rect, pos))
                         .map(|n| n.clamp(0., 1.));
                     self.start(
                         ui.ctx(),
-                        Task::Neutral(self.active, s.clone()),
+                        task,
                         vec![
-                            "neutral".into(),
+                            command.into(),
                             self.root.clone(),
                             x.to_string(),
                             y.to_string(),

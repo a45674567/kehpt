@@ -45,6 +45,54 @@ pub(super) fn load(dir: &Path, layers: &mut [gradient::Gradient]) -> Result<()> 
     Ok(())
 }
 
+/// Pick a real pixel close to the local mean, favouring the centre in a
+/// tie. A 3x3 patch reduces sensitivity to isolated hot pixels without
+/// synthesising a new colour when the picker straddles a sharp edge.
+fn swatch(image: &image::RgbImage, x: f64, y: f64) -> [u8; 3] {
+    let index = |fraction: f64, size: u32| ((fraction * f64::from(size)) as u32).min(size - 1);
+    let (x, y) = (index(x, image.width()), index(y, image.height()));
+    let mut pixels = vec![image[(x, y)].0];
+    for j in y.saturating_sub(1)..=(y + 1).min(image.height() - 1) {
+        for i in x.saturating_sub(1)..=(x + 1).min(image.width() - 1) {
+            if (i, j) != (x, y) {
+                pixels.push(image[(i, j)].0);
+            }
+        }
+    }
+    let n = pixels.len() as i32;
+    let totals: [i32; 3] = std::array::from_fn(|c| pixels.iter().map(|p| i32::from(p[c])).sum());
+    pixels
+        .into_iter()
+        .min_by_key(|p| {
+            (0..3)
+                .map(|c| (n * i32::from(p[c]) - totals[c]).pow(2))
+                .sum::<i32>()
+        })
+        .unwrap()
+}
+
+pub(super) fn sample(dir: &Path, row: &Value, x: f64, y: f64) -> Result<Value> {
+    ensure!(
+        [x, y].iter().all(|n| (0.0..=1.0).contains(n)),
+        "Choose a colour on the photo"
+    );
+    let path = original(dir, row)?;
+    let before = stamp(&path)?;
+    ensure!(
+        row["legacy"] != true && row["stamp"] == json!(before),
+        "Reopen this photo before sampling a colour."
+    );
+    transfer::progress("Sampling colour", 0, 1, 0);
+    let image = settings(&row["settings"])?.repaired(&path, None)?;
+    ensure!(image.width() > 0 && image.height() > 0, "Empty photograph");
+    let rgb = swatch(&image, x, y);
+    ensure!(
+        (row["source"].is_null() || row["source"] == digest(&path)?) && before == stamp(&path)?,
+        "Original changed. Reopen the project."
+    );
+    Ok(json!({"rgb":rgb}))
+}
+
 pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
     let dir = root(&opt.folder)?;
     let path = original(&dir, &row)?;
@@ -125,6 +173,7 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
             "name",
             "invert",
             "luminance",
+            "colour",
             "feather",
             "exposure",
             "saturation",

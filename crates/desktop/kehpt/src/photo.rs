@@ -17,6 +17,24 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Convert display sRGB to CIELAB under D65 for colour comparisons.
+pub(crate) fn lab(rgb: [u8; 3]) -> [f64; 3] {
+    static LINEAR: std::sync::LazyLock<[f64; 256]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(|i| crate::edit::linear(i as u8)));
+    let [r, g, b] = rgb.map(|v| LINEAR[v as usize]);
+    let f = |v: f64| {
+        if v > 216. / 24389. {
+            v.cbrt()
+        } else {
+            v * (841. / 108.) + 4. / 29.
+        }
+    };
+    let x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+    let y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
+    let z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+    [116. * y - 16., 500. * (x - y), 200. * (y - z)]
+}
+
 pub fn ext(p: &Path) -> String {
     p.extension()
         .unwrap_or_default()
