@@ -159,6 +159,9 @@ impl Progress {
                 "Copying Lightroom project"
             }
             ("project", "migrate") => "Reading Lightroom catalog",
+            ("project", "capture-times") if args.iter().any(|a| a == "--cameras") => {
+                "Reading camera models"
+            }
             ("project", "capture-times") => "Reading capture times",
             ("project", "locate-catalog") => "Verifying Lightroom catalog",
             ("project", "missing") => "Reading missing originals",

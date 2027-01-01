@@ -72,7 +72,9 @@ impl Room {
             self.preset_review_panel(ctx);
             return None;
         }
-        if self.preview_settings.is_none()
+        let aligning = self.order.aligning();
+        if !aligning
+            && self.preview_settings.is_none()
             && !self.migration.open
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma))
         {
@@ -82,10 +84,10 @@ impl Room {
             self.preview_panel(ctx);
             return None;
         }
-        if self.hidden && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if !aligning && self.hidden && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.hidden = false;
         }
-        if self.ready() && !self.migration.open {
+        if !aligning && self.ready() && !self.migration.open {
             if let Some(path) =
                 ctx.input(|i| i.raw.dropped_files.first().and_then(|d| d.path.clone()))
             {
@@ -105,7 +107,7 @@ impl Room {
             }
         }
         let loading = matches!(self.job.as_ref().map(|j| &j.kind), Some(Task::Open));
-        if !loading {
+        if !aligning && !loading {
             self.shortcuts(ctx)
         }
         let setup = self.migration.open || self.root.is_empty() || loading;
@@ -236,6 +238,10 @@ impl Room {
                         .inner_margin(if self.view == View::Grid { 8 } else { 18 }),
                 )
                 .show(ctx, |ui| self.canvas(ui));
+        }
+        if aligning {
+            self.clock_panel(ctx);
+            return None;
         }
         if self.ready() {
             self.tools_page.take()

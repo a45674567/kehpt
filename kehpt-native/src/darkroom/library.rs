@@ -651,6 +651,10 @@ impl Room {
                         ui.label(time).on_hover_text("Camera dates with a time zone are shown in UTC. Other dates use the camera clock.");
                     }
                 }
+                if let Some(time) = self.order.aligned(i) {
+                    ui.weak("Aligned time · this session");
+                    ui.label(time);
+                }
                 if let Some(words) = v["keywords"].as_array().filter(|v| !v.is_empty()) {
                     section(ui, "Keywords");
                     for w in words {

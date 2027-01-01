@@ -113,6 +113,7 @@ enum Task {
     Missing,
     LocateCatalog,
     CaptureTimes,
+    CameraModels(usize, Option<usize>),
     Copy,
     Save(usize),
     Retouched,
@@ -586,6 +587,9 @@ impl Room {
                     Task::Missing => self.missing_review = Some(missing::Review::new(&value, true)),
                     Task::LocateCatalog => self.catalog_checked(value),
                     Task::CaptureTimes => self.receive_times(value),
+                    Task::CameraModels(target, reference) => {
+                        self.receive_models(value, target, reference)
+                    }
                     Task::Plan => self.migration.plan = value,
                     Task::Copy => {
                         self.migration = Default::default();

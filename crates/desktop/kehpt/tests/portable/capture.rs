@@ -77,3 +77,37 @@ fn cancelling_a_scan_returns_no_partial_times_or_paths() {
         out.stdout.is_empty() && err.contains("\"stopped\":true") && !err.contains("private.jpg")
     );
 }
+
+#[test]
+fn models_are_optional_and_never_override_project_dates_or_read_stale_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    seed(dir);
+    let file = dir.join("photos/Day 1/a.JPG");
+    let jpeg = fs::read(&file).unwrap();
+    let app = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x10\x01\x02\0\x09\0\0\0\x1a\0\0\0\0\0\0\0Camera A\0";
+    let mut bytes = vec![255, 216, 255, 225];
+    bytes.extend(((app.len() + 2) as u16).to_be_bytes());
+    bytes.extend(app);
+    bytes.extend(&jpeg[2..]);
+    fs::write(&file, &bytes).unwrap();
+    let photos = invoke(dir, &["open", "photos"], None, true);
+    let v = &photos["photos"][0];
+    let data = json!([
+        [v["path"], v["stamp"], "2026-03-01T00:00:01Z"],
+        [v["path"], v["stamp"], "2026-03-01T00:00:02Z"]
+    ]);
+    let fast = invoke(dir, &["capture-times", "photos"], Some(&data), true);
+    assert_eq!(fast["originals"], 0);
+    assert!(fast.get("cameras").is_none());
+    let args = ["capture-times", "photos", "--cameras"];
+    let full = invoke(dir, &args, Some(&data), true);
+    assert_eq!(full["times"], fast["times"]);
+    assert_eq!(full["originals"], 1);
+    assert_eq!(full["cameras"], json!(["Camera A", "Camera A"]));
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    fs::write(&file, jpeg).unwrap();
+    let stale = invoke(dir, &args, Some(&data), true);
+    assert_eq!(stale["cameras"], json!([null, null]));
+    assert_eq!(stale["times"], fast["times"]);
+}

@@ -29,16 +29,34 @@ fn normalized(raw: &str) -> Option<String> {
 type Stamp = (u64, i64);
 type Request = (String, Stamp, Option<String>);
 
-fn camera(dir: &Path, name: &str, expected: Stamp) -> Option<String> {
+#[derive(Default)]
+struct Header {
+    model: Option<String>,
+    time: Option<String>,
+}
+
+fn camera(dir: &Path, name: &str, expected: Stamp) -> Option<Header> {
     let path = within(dir, &dir.join(name)).ok()?;
     if !photo::photo(&path) || !path.is_file() || stamp(&path).ok()? != expected {
         return None;
     }
     let exif = photo::exif(&path);
-    let mut date = exif["date"].as_str()?.to_owned();
     if stamp(&path).ok()? != expected {
         return None;
     }
+    let model = exif["camera"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control))
+        .map(str::to_owned);
+    Some(Header {
+        model,
+        time: camera_time(&exif),
+    })
+}
+
+fn camera_time(exif: &Value) -> Option<String> {
+    let mut date = exif["date"].as_str()?.to_owned();
     if let Some(part) = exif["subsecond"]
         .as_str()
         .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
@@ -54,27 +72,46 @@ fn camera(dir: &Path, name: &str, expected: Stamp) -> Option<String> {
     normalized(&date)
 }
 
-pub(super) fn run(dir: &Path) -> Result<Value> {
+pub(super) fn run(dir: &Path, cameras: bool) -> Result<Value> {
     let requests: Vec<Request> = serde_json::from_reader(std::io::stdin().take(128 << 20))?;
     let stop = transfer::stop_token();
-    let mut scan = Scan::new("Reading capture times", requests.len());
+    let stage = if cameras {
+        "Reading camera models"
+    } else {
+        "Reading capture times"
+    };
+    let mut scan = Scan::new(stage, requests.len());
     let mut originals = HashMap::new();
     let mut times = Vec::with_capacity(requests.len());
+    let mut models = Vec::new();
+    let check = || {
+        if stop() {
+            return Err(transfer::stopped("Scan stopped. Photo order is unchanged."));
+        }
+        Ok(())
+    };
     for (path, stamp, stored) in requests {
         scan.update(times.len(), 0);
-        if stop() {
-            return Err(transfer::stopped(
-                "Capture time scan stopped. Photo order is unchanged.",
-            ));
-        }
-        let time = stored.as_deref().and_then(normalized).or_else(|| {
-            originals
+        check()?;
+        let mut time = stored.as_deref().and_then(normalized);
+        if cameras || time.is_none() {
+            let header = originals
                 .entry((path, stamp))
-                .or_insert_with_key(|(name, stamp)| camera(dir, name, *stamp))
-                .clone()
-        });
+                .or_insert_with_key(|(name, stamp)| camera(dir, name, *stamp).unwrap_or_default());
+            if cameras {
+                models.push(header.model.clone());
+            }
+            if time.is_none() {
+                time.clone_from(&header.time);
+            }
+        }
         times.push(time);
     }
+    check()?;
     scan.update(scan.total, 0);
-    Ok(json!({"times":times, "originals": originals.len()}))
+    let mut result = json!({"times":times,"originals":originals.len()});
+    if cameras {
+        result["cameras"] = json!(models);
+    }
+    Ok(result)
 }

@@ -1,6 +1,7 @@
 //! Sort only view indices. Save queues, histories and preview caches use project indices.
 use super::*;
 use std::cmp::Ordering;
+mod clocks;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Sort {
@@ -27,6 +28,7 @@ pub(super) struct Order {
     sort: Sort,
     reverse: bool,
     times: Option<Vec<Option<String>>>,
+    clocks: clocks::Clocks,
     // Avoid natural string comparisons on every search keystroke.
     ranks: Vec<usize>,
 }
@@ -67,6 +69,7 @@ impl Order {
     }
 
     pub(super) fn invalidate(&mut self, i: usize) {
+        self.clocks.invalidate(i);
         if let Some(time) = self.times.as_mut().and_then(|v| v.get_mut(i)) {
             *time = None;
         }
@@ -84,6 +87,7 @@ impl Order {
                         .iter()
                         .all(|&k| v[k] == photos[i][k])
                 });
+                self.clocks.append(i, same);
                 times.push(same.and_then(|j| times[j].clone()));
             }
         }
@@ -102,7 +106,7 @@ impl Order {
             });
         } else {
             indices.sort_unstable_by(|&a, &b| {
-                match (self.time(a), self.time(b)) {
+                match (self.timeline(a), self.timeline(b)) {
                     (Some(x), Some(y)) => self.direction(x.cmp(y)),
                     (Some(_), None) => Ordering::Less,
                     (None, Some(_)) => Ordering::Greater,
@@ -152,7 +156,7 @@ impl Room {
         self.order.ranks.clear();
         self.filter();
     }
-    fn scan_times(&mut self, ctx: &Context) {
+    fn scan_times(&mut self, ctx: &Context, cameras: bool) {
         if !self.ready() {
             return;
         }
@@ -161,12 +165,14 @@ impl Room {
             .iter()
             .map(|v| json!([v["path"], v["stamp"], v["time"].as_str()]))
             .collect();
-        self.start(
-            ctx,
-            Task::CaptureTimes,
-            vec!["capture-times".into(), self.root.clone()],
-            Some(Value::Array(data)),
-        );
+        let mut args = vec!["capture-times".into(), self.root.clone()];
+        let task = if cameras {
+            args.push("--cameras".into());
+            Task::CameraModels(self.active, self.reference)
+        } else {
+            Task::CaptureTimes
+        };
+        self.start(ctx, task, args, Some(Value::Array(data)));
     }
     pub(super) fn receive_times(&mut self, mut result: Value) {
         let Ok(times) = serde_json::from_value::<Vec<Option<String>>>(result["times"].take())
@@ -184,6 +190,7 @@ impl Room {
             "Found capture times for {found} of {} versions",
             times.len()
         );
+        self.order.clocks.refresh(&times);
         self.order.times = Some(times);
         self.set_order(Sort::Capture, reverse);
     }
@@ -199,7 +206,10 @@ impl Room {
         } else {
             "Sort photos".into()
         };
-        let scanning = matches!(self.job.as_ref().map(|j| &j.kind), Some(Task::CaptureTimes));
+        let scanning = matches!(
+            self.job.as_ref().map(|j| &j.kind),
+            Some(Task::CaptureTimes | Task::CameraModels(..))
+        );
         ui.add_enabled_ui(!scanning, |ui| {
             ui.menu_button(title, |ui| self.sort_choices(ui))
                 .response
@@ -225,7 +235,7 @@ impl Room {
             }
             if response.clicked() {
                 if scan {
-                    self.scan_times(ui.ctx());
+                    self.scan_times(ui.ctx(), false);
                 } else if sort != key {
                     self.set_order(key, false);
                 }
@@ -238,12 +248,15 @@ impl Room {
             self.set_order(sort, reverse);
             ui.close_menu();
         }
+        if sort == Sort::Capture {
+            self.clock_choices(ui);
+        }
         if sort == Sort::Capture
             && ui
                 .add_enabled(self.ready(), egui::Button::new("Read times again"))
                 .clicked()
         {
-            self.scan_times(ui.ctx());
+            self.scan_times(ui.ctx(), false);
             ui.close_menu();
         }
     }

@@ -227,6 +227,18 @@ Dates with an offset are compared in UTC. Other dates use the camera clock as re
 
 Sorting leaves originals and sidecars unchanged. Kehpt remembers the order and camera dates until you reopen the project. Choose **Read times again** under **Capture time** after reconnecting a drive or adding a retouch.
 
+### Align camera clocks
+
+Use this when two cameras recorded the same event at different times. For example, if the second camera ran 3.375 seconds fast, enter **-3.375** to move its frames earlier. You can also measure the difference from two photos.
+
+1. In Library or Cull, choose **Capture time** in the sort menu. Pick a frame from the correctly set camera and press **Shift+C** to pin it. Select the same moment from the other camera. A flash firing or a clap gives a clear reference.
+2. Press **G** for the grid and open **Capture time → Align camera clocks…**. Kehpt reads camera models from available originals on the first request. You can stop the scan. If you know the offset, skip pinning and open this tool with a dated photo selected.
+3. Check the two previews and choose which photos to adjust. **Folder** includes the files directly in that folder and excludes subfolders. **Camera model** includes every body reporting the same model across the project. Use separate folders for two identical cameras. **One original** includes the versions of just that file.
+4. Click **Match reference** or enter signed seconds, up to 48 hours in either direction. A positive offset moves photos later. The preview shows the new time. If the group includes the pinned reference, choose a narrower group or cancel and use **Shift+U** to unpin it.
+5. Check the number of versions affected, including any hidden by filters. **Apply offset** replaces the previous correction for each dated version in that group. Undated files stay at the end. **Cancel** or **Esc** leaves the current order intact.
+
+To remove a correction, use **Zero** and **Apply offset** for its group. **Capture time → Reset all offsets** removes every correction. Reopening the project also clears them. The photo inspector shows both the recorded date and the aligned time. Only the viewing order changes. Camera files, Lightroom catalogs, sidecars, export metadata, and existing burst groups keep their original data. A fixed offset cannot compensate for clocks drifting further apart over the course of a shoot.
+
 ### Filter by rating, flag and colour label
 
 Click the funnel beside search or press **Ctrl/Cmd L**. To find the photos you still need to rate, choose **Unrated** and **Unflagged**. Select a folder or collection to narrow the results further.

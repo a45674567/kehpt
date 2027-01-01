@@ -46,7 +46,12 @@ enum Action {
     /// Read photo versions directly from a folder.
     Open { folder: PathBuf },
     /// Resolve project times and missing camera dates for the requested versions.
-    CaptureTimes { folder: PathBuf },
+    CaptureTimes {
+        folder: PathBuf,
+        /// Read camera models even for versions which already have dates.
+        #[arg(long)]
+        cameras: bool,
+    },
     /// List unavailable Lightroom originals from the completed local migration report.
     Missing { folder: PathBuf },
     /// Verify a moved Lightroom catalog. Save its location only after reviewing the match.
@@ -128,7 +133,7 @@ pub fn run(options: Options) -> Result<Value> {
     match options.action {
         Action::Discover => presets::discover(),
         Action::Open { folder } => open(&root(&folder)?),
-        Action::CaptureTimes { folder } => capture::run(&root(&folder)?),
+        Action::CaptureTimes { folder, cameras } => capture::run(&root(&folder)?, cameras),
         Action::Missing { folder } => missing::list(&root(&folder)?),
         Action::LocateCatalog(opts) => locate_catalog::run(opts),
         Action::Archive(opts) => archive::run(opts),

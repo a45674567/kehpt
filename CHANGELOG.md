@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Align camera clocks](docs/LIGHTROOM.md#align-camera-clocks) for this session. Match a shared moment across two cameras or enter a signed offset. Preview the change for a folder, camera model or one original without rewriting dates.
+
 - [Sort Library and Cull](docs/LIGHTROOM.md#sort-photos) by capture time, filename or star rating. Mix cameras on one timeline, reverse the order or return to the original project sequence. Stacks and bursts keep their own order.
 
 - [Filter Library and Cull](docs/LIGHTROOM.md#filter-by-rating-flag-and-colour-label) by precise star ratings, flags and colour labels. Combine filters with a search, show unrated versions or hide rejects. Use the main menu to set or clear a colour label.
