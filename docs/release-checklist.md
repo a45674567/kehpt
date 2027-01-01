@@ -42,6 +42,8 @@ Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with
 
 Open Review, Develop, Library and a transcript with the network disconnected. Copy the proof HTML and JPEGs to a separate folder. Open the page directly, save a list of favourites and load it in Deliver. Confirm that the browser makes no external requests.
 
+In [Cull](LIGHTROOM.md#compare-across-bursts), analyse a shoot with two bursts. Filter the shortlist, pin a reference, switch bursts with the bracket keys and check linked 1:1 panning. Click the left pane and rate a candidate. Confirm only the right photo changes. Return to the queue and verify the search, star filter and rating after the switch.
+
 Use a shoot with both orientations and a burst. Verify that cached previews fit the native panel without stretching. Return from Review with Esc and check the active thumbnail and scroll position. In Develop, compare both sides with B, hide the inspector and filmstrip with P and F, and switch between RGB, luma and waveform. Check undo, redo, saving and reloading, then repeat on a narrow viewport with reduced motion. Confirm the three sizes of the inspector remain scrollable.
 
 ## Native application

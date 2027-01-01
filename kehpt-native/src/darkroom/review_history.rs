@@ -65,7 +65,10 @@ impl Room {
     }
 
     pub(super) fn can_decide(&self) -> bool {
-        self.can_mark() && !self.visible.is_empty() && self.photos[self.active]["legacy"] != true
+        self.can_mark()
+            && !self.visible.is_empty()
+            && !self.is_reference(self.active)
+            && self.photos[self.active]["legacy"] != true
     }
 
     pub(super) fn decision(&mut self, key: &'static str, value: Value) {
@@ -168,9 +171,10 @@ impl Room {
         // A filter may have hidden the affected frame, even the last one.
         // Leave unrelated results and the user's search intact.
         let visible = self.visible.binary_search(&i).is_ok();
-        if visible {
+        if visible && !self.is_reference(i) {
             self.select(i);
         }
+        self.ensure_candidate();
         let verb = if redo { "Redid" } else { "Undid" };
         let outside = if visible {
             ""

@@ -18,7 +18,7 @@ pub(super) struct Assisted {
     pub(super) target: u8,
     originals: usize,
     rows: HashMap<usize, Value>,
-    groups: HashMap<i64, usize>,
+    pub(super) bursts: bursts::Index,
     copies: HashMap<u64, usize>,
     copy_count: usize,
     suggested: usize,
@@ -43,8 +43,8 @@ impl Assisted {
     pub(super) fn second(&self, i: usize) -> bool {
         self.rows.get(&i).is_some_and(|v| v["hint"].is_object())
     }
-    pub(super) fn in_group(&self, i: usize, group: i64) -> bool {
-        self.rows.get(&i).is_some_and(|v| v["group"] == group)
+    pub(super) fn group(&self, i: usize) -> Option<i64> {
+        self.rows.get(&i)?["group"].as_i64()
     }
     fn copies_of(&self, i: usize) -> Option<(u64, usize)> {
         let id = self.rows.get(&i)?["copy_set"].as_u64()?;
@@ -100,7 +100,13 @@ impl Assisted {
         }
         None
     }
-    pub(super) fn explain(&self, ui: &mut Ui, i: usize) -> Option<i64> {
+    pub(super) fn explain(
+        &self,
+        ui: &mut Ui,
+        i: usize,
+        source: &Source,
+        pinned: bool,
+    ) -> Option<i64> {
         let v = self.rows.get(&i)?;
         section(ui, "Analysis");
         let label = if v["protected"] == true {
@@ -133,17 +139,23 @@ impl Assisted {
             ui.label("Part of an exposure bracket.");
         }
         let group = v["group"].as_i64()?;
-        let n = *self.groups.get(&group)?;
-        (n > 1 && ui.button(format!("Survey burst  ·  {n}")).clicked()).then_some(group)
+        let n = self.bursts.members(group).len();
+        let action = if pinned { "Compare" } else { "Survey" };
+        (n > 1
+            && source != &Source::Burst(group)
+            && ui.button(format!("{action} burst  ·  {n}")).clicked())
+        .then_some(group)
     }
 }
 impl Room {
     pub(super) fn review_set(&mut self, source: Source) {
-        self.view = if source == Source::Copies(None) {
-            View::Grid
+        if matches!(source, Source::Burst(_)) {
+            self.enter_bursts();
+        } else if source == Source::Copies(None) {
+            self.view = View::Grid;
         } else {
-            View::Survey
-        };
+            self.view = View::Survey;
+        }
         self.source = source;
         self.query.clear();
         self.min_star = 0;
@@ -203,7 +215,6 @@ impl Room {
             first.entry(string(v, "path")).or_insert(i);
         }
         let mut rows = HashMap::new();
-        let mut groups = HashMap::new();
         let mut copies = HashMap::<u64, usize>::new();
         let Some(entries) = result["analysis"].as_array_mut() else {
             self.fault = "Missing analysis results".into();
@@ -213,9 +224,6 @@ impl Room {
         for v in entries {
             if let Some(i) = first.remove(string(v, "path")) {
                 if self.photos[i]["stamp"] == v["stamp"] {
-                    if let Some(g) = v["group"].as_i64() {
-                        *groups.entry(g).or_default() += 1;
-                    }
                     if let Some(id) = v["copy_set"].as_u64() {
                         *copies.entry(id).or_default() += 1;
                     }
@@ -231,7 +239,7 @@ impl Room {
         a.suggested = rows.values().filter(|v| v["suggested"] == true).count();
         a.second = rows.values().filter(|v| v["hint"].is_object()).count();
         a.rows = rows;
-        a.groups = groups;
+        a.bursts = bursts::Index::new(&a.rows);
         copies.retain(|_, n| *n > 1);
         a.copy_count = copies.values().sum();
         a.copies = copies;

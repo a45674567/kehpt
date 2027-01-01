@@ -213,7 +213,10 @@ impl Room {
                 .job
                 .as_ref()
                 .is_some_and(|j| matches!(j.kind, Task::Suggest));
-            ui.add_enabled_ui(!running, |ui| self.assist_controls(ui));
+            ui.add_enabled_ui(!running, |ui| {
+                self.assist_controls(ui);
+                self.burst_controls(ui);
+            });
             if running {
                 ui.label("Rating resumes when analysis ends.");
             }
@@ -568,7 +571,10 @@ impl Room {
             Module::Deliver => self.delivery_panel(ui),
             _ => {
                 if mode == Module::Cull {
-                    if let Some(group) = self.assisted.explain(ui, i) {
+                    if let Some(group) =
+                        self.assisted
+                            .explain(ui, i, &self.source, self.reference.is_some())
+                    {
                         self.review_set(Source::Burst(group));
                         return;
                     }
@@ -598,12 +604,7 @@ impl Room {
                 ui.separator();
                 section(ui, "Culling");
                 ui.checkbox(&mut self.auto, "Advance after rating");
-                if ui.button("Pin as reference").clicked() {
-                    self.pin_reference();
-                }
-                if self.reference.is_some() && ui.button("Clear reference").clicked() {
-                    self.reference = None;
-                }
+                self.reference_controls(ui);
                 ui.weak("P   Pick      X   Reject      U   Clear");
                 ui.weak("1–5   Rate      6–9   Label");
                 if theme::action(ui, "Develop   D", true, true) {

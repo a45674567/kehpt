@@ -428,9 +428,14 @@ impl Room {
         let painter = ui
             .painter()
             .with_clip_rect(ui.clip_rect().intersect(rect.shrink(3.)));
+        let pinned = self.is_reference(i);
         if compact {
             let mut job = egui::text::LayoutJob::simple_singleline(
-                name.to_owned(),
+                if pinned {
+                    format!("REF  ·  {name}")
+                } else {
+                    name.to_owned()
+                },
                 egui::FontId::proportional(10.5),
                 if active { accent(ui) } else { theme::sub(ui) },
             );
@@ -507,6 +512,9 @@ impl Room {
             title.push_str("  ·  ");
             title.push_str(label);
         }
+        if pinned {
+            title.push_str("  ·  Pinned reference");
+        }
         response.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::WidgetType::SelectableLabel,
@@ -523,10 +531,10 @@ impl Room {
                 StrokeKind::Inside,
             );
         }
-        if response.clicked() {
+        if !pinned && response.clicked() {
             self.select(i)
         }
-        if response.double_clicked() {
+        if !pinned && response.double_clicked() {
             self.select(i);
             self.view = View::Loupe;
         }
@@ -747,8 +755,10 @@ impl Room {
                     },
                     if before {
                         "Before"
-                    } else if paired && n == 0 && self.reference == Some(i) {
+                    } else if self.is_reference(i) {
                         "Reference"
+                    } else if paired && self.reference.is_some() {
+                        "Candidate"
                     } else {
                         string(v, "name")
                     }
@@ -775,7 +785,7 @@ impl Room {
                 } else if !actual {
                     self.zoom = if self.zoom > 1. { 1. } else { 2. };
                 }
-            } else if rsp.clicked() {
+            } else if rsp.clicked() && !self.is_reference(i) {
                 self.select(i)
             }
         }
@@ -785,6 +795,55 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clicking_a_reference_outside_the_queue_cannot_redirect_a_rating() {
+        let ctx = Context::default();
+        let mut room = Room {
+            module: Module::Cull,
+            view: View::Compare,
+            photos: vec![
+                json!({"path":"a","settings":{}}),
+                json!({"path":"b","settings":{}}),
+            ],
+            active: 1,
+            visible: vec![1],
+            reference: Some(0),
+            ..Default::default()
+        };
+        for i in 0..2 {
+            room.pictures.ready.insert(
+                (i, Placement::Loupe(false).edge(), "{}".into(), None),
+                Err("fixture".into()),
+            );
+        }
+        let pos = egui::pos2(130., 100.);
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![click(true)],
+            vec![click(false)],
+        ] {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(600., 320.))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| room.canvas(ui));
+            });
+        }
+        assert!(room.pictures.live.is_empty());
+        room.decision("flag", json!(1));
+        assert_eq!(room.active, 1);
+        assert_eq!(room.pending, [1]);
+        assert!(room.photos[0].get("flag").is_none());
+    }
+
     #[test]
     fn fit_pixels_require_a_complete_bounded_frame() {
         let bytes = [

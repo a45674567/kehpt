@@ -4,6 +4,7 @@ mod adjustments;
 mod assisted;
 mod automatic;
 mod balance;
+mod bursts;
 mod colour;
 mod conflict;
 mod crop;
@@ -152,6 +153,7 @@ pub(super) struct Room {
     client: std::collections::HashSet<usize>,
     active: usize,
     reference: Option<usize>,
+    burst_return: Option<bursts::Queue>,
     visible: Vec<usize>,
     source: Source,
     query: String,
@@ -602,10 +604,10 @@ impl Room {
         self.grid_scroll = true;
     }
     fn pin_reference(&mut self) {
-        self.reference = Some(self.active);
-        self.view = View::Compare;
-        if let Ok(pos) = self.visible.binary_search(&self.active) {
-            self.select(self.visible[(pos + 1) % self.visible.len()]);
+        if self.visible.binary_search(&self.active).is_ok() {
+            self.reference = Some(self.active);
+            self.view = View::Compare;
+            self.ensure_candidate();
         }
     }
     fn comparison(&self, pos: usize) -> Vec<usize> {

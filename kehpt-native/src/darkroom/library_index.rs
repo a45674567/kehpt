@@ -115,7 +115,7 @@ impl Room {
                 .is_some_and(|a| a.iter().any(|s| s == name)),
             Source::Suggested => self.assisted.suggested(i),
             Source::SecondLook => self.assisted.second(i),
-            Source::Burst(g) => self.assisted.in_group(i, *g),
+            Source::Burst(g) => self.assisted.group(i) == Some(*g),
             Source::Copies(set) => self.assisted.in_copies(i, *set),
             Source::Client => self.client.contains(&i),
             Source::Review { skipped_only } => {
@@ -143,7 +143,19 @@ impl Room {
         let terms = terms(&query);
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
-        if self.source == Source::All && self.min_star == 0 && terms.is_empty() {
+        if !matches!(self.source, Source::Burst(_)) {
+            self.burst_return = None;
+        }
+        if let Source::Burst(group) = self.source {
+            visible.extend(
+                self.assisted
+                    .bursts
+                    .members(group)
+                    .iter()
+                    .copied()
+                    .filter(|&i| self.index.0[i].matches(&self.source, self.min_star, &terms)),
+            );
+        } else if self.source == Source::All && self.min_star == 0 && terms.is_empty() {
             visible.extend(0..self.photos.len());
         } else {
             visible.extend(self.index.0.iter().enumerate().filter_map(|(i, entry)| {
@@ -155,6 +167,7 @@ impl Room {
         if self.visible.binary_search(&self.active).is_err() {
             self.select(self.visible.first().copied().unwrap_or_default());
         }
+        self.ensure_candidate();
         self.scroll = true;
         self.grid_scroll = true;
     }
@@ -191,6 +204,7 @@ impl Room {
                 .copied()
                 .unwrap_or_default();
             self.select(next);
+            self.ensure_candidate();
         }
     }
 }

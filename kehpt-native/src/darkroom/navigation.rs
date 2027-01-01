@@ -39,7 +39,29 @@ impl Room {
             }
             return true;
         }
-        if !modifiers.matches_logically(egui::Modifiers::NONE) || self.visible.is_empty() {
+        if self.reviewing()
+            && modifiers.matches_exact(egui::Modifiers::SHIFT)
+            && matches!(key, Key::C | Key::U)
+        {
+            if !repeat {
+                if *key == Key::C {
+                    self.pin_reference();
+                } else {
+                    self.clear_reference();
+                }
+            }
+            return true;
+        }
+        if !modifiers.matches_logically(egui::Modifiers::NONE) {
+            return false;
+        }
+        if self.module == Module::Cull && matches!(key, Key::OpenBracket | Key::CloseBracket) {
+            if !repeat {
+                self.browse_burst(if *key == Key::OpenBracket { -1 } else { 1 });
+            }
+            return true;
+        }
+        if self.visible.is_empty() {
             return false;
         }
         match key {
@@ -166,7 +188,8 @@ impl Room {
             self.view = View::Survey
         }
         if consume(Key::C) {
-            self.view = View::Compare
+            self.view = View::Compare;
+            self.ensure_candidate();
         }
         if consume(Key::Backslash) || consume(Key::Y) {
             self.before = !self.before;
@@ -538,6 +561,7 @@ impl Room {
             ] {
                 if button(ui, icon, title, self.view == view, size) {
                     self.view = view;
+                    self.ensure_candidate();
                     self.before = false;
                 }
             }

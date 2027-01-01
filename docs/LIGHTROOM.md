@@ -136,6 +136,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Grid, loupe, compare, survey | G, E, C, N |
 | Actual pixels, return to Fit | Z, Esc |
 | Move between photos | Left and right arrows |
+| Pin or replace a reference, clear it in Library or Cull | Shift+C, Shift+U |
+| Previous or next [burst in Cull](#compare-across-bursts) | `[`, `]` |
 | Move one row in the grid | Up and down arrows |
 | First or last result in the grid | Home or End |
 | Search, then return to the photos with the search applied | Ctrl/Cmd F, then Enter |
@@ -155,7 +157,7 @@ Search checks filenames, folder paths, version names, titles, captions, keywords
 
 When a rating or flag removes a photo from the results, Kehpt selects the next photo in place, or the previous one at the end of the set. Auto advance won’t skip a second photo. Hold an arrow key to move quickly. Press a rating or flag key once per photo. Holding it down won’t mark the next shot.
 
-If you reject a photo by mistake, press **Ctrl/Cmd Z** even if the next photo is already on screen or the last result has disappeared. Kehpt restores the decision on the exact version you marked and selects it if it matches your current filters. Hover over the toolbar arrows to see which photo and version will change. In a narrow window, open the menu for **Undo decision** and **Redo decision**.
+If you reject a photo by mistake, press **Ctrl/Cmd Z** even if the next photo is already on screen or the last result has disappeared. Kehpt restores the decision on the exact version you marked and selects it if it matches your current filters and is not the pinned reference in Compare. Hover over the toolbar arrows to see which photo and version will change. In a narrow window, open the menu for **Undo decision** and **Redo decision**.
 
 Library and Cull share the last 200 decisions until the project reloads. A new decision clears redo. Kehpt saves corrections to the sidecar as usual. If you resolve a save conflict with **Keep both**, the history follows your local copy. Develop keeps a separate adjustment history for each version.
 
@@ -520,10 +522,21 @@ For scripts, run `kehpt project decisions "My Shoot"`. Review `choices` and `ski
 In **Cull**, choose a genre and a target keep rate. The count covers the entire open project, even with a filter active. **Suggest picks** analyses each original once. Existing picks and non-rejected star ratings count toward the target. A rejection stays rejected. If a virtual copy has a decision, the original is protected too. Similar frames compete for a place and exposure brackets can take the result over the target.
 
 - **Suggested picks** shows new recommendations on the first version of each original. Press **P** to keep a frame, **X** to reject it or leave it undecided. The queue is a snapshot so you can revisit your choices.
-- **Second Look** flags close calls and possible focus, exposure or eye problems. Use **Survey burst** when available to check neighbouring frames. Scores describe the original preview. Face checks depend on the local detector.
+- **Second Look** flags close calls and possible focus, exposure or eye problems. Use **Survey burst** or [compare against a pinned photo](#compare-across-bursts) to check neighbouring frames. Scores describe the original preview. Face checks depend on the local detector.
 - Choose **All photographs** to return to every version. Run the analysis again to update the queues after making decisions. Reopening the project clears them.
 
 Analysis uses temporary in-memory tables and a preview cache under your home directory. The built-in detector also caches measurements there so changing the target or genre can reuse previous work. You can stop it without changing flags, ratings, XMP or project sidecars. The same read-only ranking is available as `kehpt project suggest PROJECT --genre wedding --target 20`.
+
+### Compare across bursts
+
+After **Suggest picks**, use **Review bursts** in Cull to see groups of two or more originals. The list follows project order and skips extra versions of the same file. It starts with the selected photo’s burst when available. A single frame outside a burst starts you at the first group.
+
+1. Select a frame you like and press **Shift+C** or choose **Pin as reference**. The reference stays on the left. You can pin a frame from a different folder in the same project.
+2. Choose **Compare burst** in the inspector or **Review bursts** in the sidebar. Without a reference, the burst opens in Survey.
+3. Use **[** and **]** to change bursts and the left and right arrow keys to step through candidates. Press **K** to check focus at the same spot on both photos. In Compare, new ratings, flags and colour labels apply to the candidate. If only the reference matches your filters, rating pauses.
+4. Press **Shift+C** to replace the reference with the current candidate or **Shift+U** to clear it. **Back to queue** restores your previous view, search and star filter. Your original selection returns if it still matches. Any decisions you made stay in place.
+
+Opening a burst temporarily clears the search and minimum rating so you can see the entire group. Choosing another source or running **Suggest picks** again discards the return point.
 
 ### Check imported files in Library
 
