@@ -1263,6 +1263,43 @@ fn evaluate_library_search_on_disconnected_drive_and_reject_invalid_references()
 }
 
 #[test]
+fn endpoint_controls_match_the_preset_saved_proof_and_command_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let pkg = fixture(t);
+    let xml = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Whites2012="-65" crs:Blacks2012="+40"/></rdf:RDF>"#;
+    fs::write(t.join("tone.xmp"), xml).unwrap();
+    let preset = pkg.run(&["inspect-preset", "tone.xmp"]);
+    assert_eq!(preset["changes"], json!({"whites":-65,"blacks":40}));
+    assert_eq!(preset["skipped"], json!([]));
+    pkg.run(&["cull", "shoot", "--no-export"]);
+    let server = pkg.start(&["review", "shoot"]);
+    let html = String::from_utf8(server.get("/edit/1")).unwrap();
+    let mut frame = server.state();
+    let plain = server.post("/edit/1/download", &frame);
+    for key in ["whites", "blacks"] {
+        assert!(html.contains(&format!(r#"id="{key}" type="range" min="-100""#)));
+        assert_eq!(frame["defaults"][key], 0);
+        frame["settings"][key] = preset["changes"][key].clone();
+    }
+    let adjusted = server.post("/edit/1/download", &frame);
+    assert!(plain != adjusted);
+    server.post("/edit/1/save", &frame);
+    assert_eq!(server.state()["settings"], frame["settings"]);
+    pkg.run(&[
+        "develop", "shoot", "manual", "--whites", "-65", "--blacks", "40",
+    ]);
+    pkg.run(&["gallery", "shoot", "proof", "--saved-edits"]);
+    pkg.run(&["develop", "shoot", "preset", "--preset", "tone.xmp"]);
+    for folder in ["manual", "proof", "preset"] {
+        assert!(
+            fs::read(t.join(folder).join("photo-000001.jpg")).unwrap() == adjusted,
+            "{folder}"
+        );
+    }
+}
+
+#[test]
 fn lightcraft_mixer_and_vibrance_roundtrip_in_xmp_and_proof_delivery() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();

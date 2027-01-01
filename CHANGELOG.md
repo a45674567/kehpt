@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Adjust Whites and Blacks in Develop](docs/LIGHTROOM.md#set-whites-and-blacks) and bring both settings across from Lightroom catalogs, XMP and older presets. Find Lights and Darks under **Light → Curve**.
 - [Bring RAW framing into Develop](docs/LIGHTROOM.md#check-imported-framing) from Lightroom Classic or XMP. The bundled decoder reads the original camera orientation and accounts for DNG default crop margins. Refresh keeps a previously converted frame if the decoder can no longer verify it.
 - [Flip a photo horizontally or vertically](docs/LIGHTROOM.md#crop-a-photo) in Develop. Crop frames, repairs and masks follow the photo. JPEG and TIFF imports now support mirrored camera, Lightroom and XMP orientations.
 - [Import Lightroom framing](docs/LIGHTROOM.md#check-imported-framing) on JPEG and TIFF photos. Kehpt accounts for camera orientation, turns virtual copies independently and converts straightened crops that fit inside the image. Review skipped fields before delivery.

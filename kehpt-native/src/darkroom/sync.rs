@@ -22,7 +22,7 @@ fn group(key: &str) -> Option<usize> {
     Some(match key {
         "look" => 0,
         "exposure" => 1,
-        "contrast" | "shadows" | "darks" | "lights" | "highlights" => 2,
+        "contrast" | "shadows" | "darks" | "lights" | "highlights" | "whites" | "blacks" => 2,
         "linear" => 3,
         "saturation" | "vibrance" => 4,
         "point_curves" => 6,
@@ -546,7 +546,7 @@ mod tests {
             0,
             &json!({"settings":{
                 "gradients":[{"mask":"a"}],"spots":[1],"soften":0.8,"custom":"future",
-                "exposure":1.2,"look":"mono","shadows":15,"linear":{"warmth":30},
+                "exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,"linear":{"warmth":30},
                 "hue_red":4,"saturation":0.9,"point_curves":{"red":[]},"grain":2,"vignette":-15
             }}),
             &json!({}),
@@ -560,7 +560,7 @@ mod tests {
         assert_eq!(
             next,
             json!({"gradients":[{"mask":"b"}],"spots":[2],"soften":0.2,
-            "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,
+            "point_curves":{"blue":[]},"exposure":1.2,"look":"mono","shadows":15,"whites":32,"blacks":-21,
             "linear":{"warmth":30},"hue_red":4,"saturation":0.9,"grain":2,"vignette":-15})
         );
         let reset = SourceEdit::capture(0, &json!({"settings":{}}), &json!({}));

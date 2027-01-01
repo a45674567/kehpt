@@ -178,6 +178,18 @@ Use Fit to spot problem areas. Press **Z** to check at **1:1**, then drag to ins
 
 Warnings pause while viewing the original, comparing frames or using on-photo tools. They never appear in saved edits, JPEGs or proofs.
 
+## Set Whites and Blacks
+
+Open **Develop → Light** and press **J** to see where channels clip. Set exposure first, then adjust the ends of the tonal range.
+
+- Raise **Whites** for brighter whites or lower it to soften bright areas. Watch for red warnings in clouds and light fabrics.
+- Lower **Blacks** for deeper blacks or raise it to lift the darkest areas. Watch for blue warnings in dark clothing.
+- Open **Light → Curve** for **Lights** and **Darks** and the editable point curves. Double-click a slider label to reset it.
+
+Kehpt applies Whites and Blacks to the upper and lower halves of each RGB channel. Both taper to zero at the midpoint. They cannot recover detail lost to clipping in the original. Compare coloured lights and skin tones against a reference export.
+
+Lightroom Classic, XMP and legacy presets can supply `Whites2012` and `Blacks2012`. Kehpt keeps the slider values and uses its own tone curve. To transfer them to other versions, select **Tone** in [Sync](#sync-develop-settings). That group also includes Contrast, Highlights, Shadows, Lights and Darks. **Curves** transfers the editable point curves separately.
+
 ## Refine a preset in Develop
 
 ![The point curve open on the same NASA photograph](native-curves.jpg)

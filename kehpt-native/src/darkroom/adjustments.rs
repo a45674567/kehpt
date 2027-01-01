@@ -153,8 +153,8 @@ impl Room {
                     ("contrast", "Contrast", 0., 2.),
                     ("highlights", "Highlights", -100., 100.),
                     ("shadows", "Shadows", -100., 100.),
-                    ("lights", "Lights", -100., 100.),
-                    ("darks", "Darks", -100., 100.),
+                    ("whites", "Whites", -100., 100.),
+                    ("blacks", "Blacks", -100., 100.),
                 ][..],
             ),
             (
@@ -187,7 +187,11 @@ impl Room {
                 }
                 if title == "Light" {
                     ui.add_space(4.);
-                    fold(ui, "Curve", true, |ui| self.colour.curve(ui, &mut settings));
+                    fold(ui, "Curve", true, |ui| {
+                        self.adjustment(ui, &mut settings, "lights", "Lights", -100., 100.);
+                        self.adjustment(ui, &mut settings, "darks", "Darks", -100., 100.);
+                        self.colour.curve(ui, &mut settings);
+                    });
                 }
                 if title == "Colour" {
                     self.colour_controls(ui, &mut settings);
@@ -313,18 +317,34 @@ mod tests {
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
         theme::install(&ctx);
-        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106});
+        let settings = json!({"exposure":0.125,"contrast":1.08,"shadows":16,"highlights":106,"whites":-52,"blacks":23});
         let mut room = Room {
             photos: vec![json!({"settings":settings})],
             ..Default::default()
         };
-        for _ in 0..3 {
-            let _ = ctx.run(Default::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.set_width(260.);
-                    room.adjustments(ui);
-                });
-            });
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(theme);
+            for (width, high) in [(260., true), (340., false)] {
+                theme::appearance(&ctx, high);
+                for _ in 0..3 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(width, 900.),
+                        )),
+                        ..Default::default()
+                    };
+                    let output = ctx.run(input, |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            let available = ui.available_width();
+                            room.adjustments(ui);
+                            let used = ui.min_rect().width();
+                            assert!(used <= available + 1., "Used {used} of {available}");
+                        });
+                    });
+                    assert!(!output.shapes.is_empty());
+                }
+            }
         }
         assert_eq!(room.photos[0]["settings"], settings);
         assert!(room.pending.is_empty());

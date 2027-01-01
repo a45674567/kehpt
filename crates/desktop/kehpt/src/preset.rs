@@ -177,6 +177,8 @@ pub(crate) fn translate<'a>(
             field
         } else {
             match key {
+                "Whites2012" => "whites",
+                "Blacks2012" => "blacks",
                 "Vibrance" => "vibrance",
                 "ToneCurve"
                 | "ToneCurvePV2012"

@@ -405,12 +405,15 @@ LibRaw supplies linear, white-balanced 16-bit camera RGB with automatic brighten
 
 In **Develop**, choose **Import XMP preset**, select a UTF-8 XMP file up to 512 KiB and review the translated values and skipped fields. **Apply to preview** changes just the listed controls. Press **B** to compare, undo if needed and choose **Save edits** to keep the result.
 
-Kehpt approximates global exposure, contrast, saturation, vibrance, colour-mixer adjustments, grayscale, highlights, shadows, parametric tone zones, master and channel point curves, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
+Kehpt approximates global exposure, contrast, saturation, vibrance, colour-mixer adjustments, grayscale, highlights, shadows, [whites and blacks](docs/LIGHTROOM.md#set-whites-and-blacks), parametric tone zones, master and channel point curves, post-crop vignette and grain. It uses its own renderer. Camera profiles, white balance, crop and local masks do not transfer. Out-of-range adjustments can prevent import. Inspect the result on a representative photo before rendering a whole shoot.
 
 ```sh
 kehpt inspect-preset autumn.xmp
 kehpt develop SHOOT Autumn --preset autumn.xmp
+kehpt develop SHOOT Soft --whites -35 --blacks 15
 ```
+
+Use `--whites` and `--blacks` with integer values from −100 to +100. Zero leaves the corresponding end of the curve unchanged.
 
 For batch delivery, `--preset` starts with neutral defaults. Use it on its own without manual settings, automatic exposure, saved edits, a matched frame or a learned style. To refine a preset first, save it on one frame and use `--match-edit` with that frame’s ID instead.
 

@@ -164,6 +164,7 @@ impl Recipe {
     // Keep the existing fingerprint for previously issued galleries. Mask
     // selection and visibility in the inspector never enter the photo recipe.
     fn fingerprint(&mut self) -> Result<String> {
+        edit::endpoints::omit_neutral(&mut self.global);
         if self.rotation != Default::default() {
             self.global["rotation"] = crop::encoded(self.rotation);
         }

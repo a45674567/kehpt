@@ -1,6 +1,8 @@
 //! Portable projects must work without an Adobe installation, a cull, or a database.
 #[path = "portable/crop.rs"]
 mod crop;
+#[path = "portable/endpoints.rs"]
+mod endpoints;
 #[path = "portable/pick_check.rs"]
 mod pick_check;
 #[path = "portable/proof_moves.rs"]

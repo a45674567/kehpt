@@ -1,3 +1,4 @@
+pub(crate) mod endpoints;
 mod recipe;
 pub mod scopes;
 pub mod snapshots;
@@ -40,18 +41,21 @@ pub fn colour_key(component: &str, band: &str) -> String {
     format!("{component}_{band}").to_ascii_lowercase()
 }
 
-fn colour_keys() -> impl Iterator<Item = String> {
-    std::iter::once("vibrance".to_owned()).chain(
-        BANDS
-            .into_iter()
-            .flat_map(|band| MIX.map(|component| colour_key(component, band))),
-    )
+fn optional_keys() -> impl Iterator<Item = String> {
+    ["blacks", "whites", "vibrance"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(
+            BANDS
+                .into_iter()
+                .flat_map(|band| MIX.map(|component| colour_key(component, band))),
+        )
 }
 
-// Keep neutral edits readable by versions that predate the colour mixer.
+// Keep neutral edits readable by versions that predate the colour mixer and endpoints.
 pub fn stored(mut settings: Value) -> Value {
     if let Some(object) = settings.as_object_mut() {
-        for key in colour_keys() {
+        for key in optional_keys() {
             if object.get(&key).and_then(Value::as_f64) == Some(0.) {
                 object.remove(&key);
             }
@@ -66,7 +70,7 @@ pub fn defaults() -> Value {
     for (k, _, _, n) in CONTROLS {
         v[k] = json!(n)
     }
-    for key in colour_keys() {
+    for key in optional_keys() {
         v[key] = json!(0)
     }
     v
@@ -92,8 +96,8 @@ pub fn validate(settings: &Value) -> Result<Value> {
         .as_object_mut()
         .context("Invalid adjustments")?
         .remove("point_curves");
-    let mut colours = serde_json::Map::new();
-    for key in colour_keys() {
+    let mut optional = serde_json::Map::new();
+    for key in optional_keys() {
         let value = v.as_object_mut().unwrap().remove(&key).unwrap_or(json!(0));
         ensure!(
             value
@@ -101,7 +105,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
                 .is_some_and(|n| (-100.0..=100.0).contains(&n) && n.fract() == 0.),
             "Invalid {key}"
         );
-        colours.insert(key, value);
+        optional.insert(key, value);
     }
     let legacy = v.as_object().unwrap().len() == 5;
     for (k, _, min, default) in CONTROLS {
@@ -115,7 +119,7 @@ pub fn validate(settings: &Value) -> Result<Value> {
         );
     }
     ensure!(v.as_object().unwrap().len() == 17, "Unexpected adjustment");
-    v.as_object_mut().unwrap().extend(colours);
+    v.as_object_mut().unwrap().extend(optional);
     if let Some(points) = curves {
         crate::curves::tables(&points)?;
         v["point_curves"] = points;
@@ -295,8 +299,9 @@ pub fn render(
     };
     let controls = CONTROLS.map(|(k, _, _, _)| number(&v[k]) as f32);
     let w = im.width() as usize;
-    let finish = Finish::new(w, im.height() as usize, controls);
-    if [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
+    let mut finish = Finish::new(w, im.height() as usize, controls);
+    let endpoints = endpoints::apply(&mut finish.lut, number(&v["blacks"]), number(&v["whites"]));
+    if endpoints || [0, 1, 2, 3, 4, 9].iter().any(|&i| controls[i] != 0.) {
         for (i, line) in im.as_mut().chunks_exact_mut(w * 3).enumerate() {
             finish.row(i, line);
         }
@@ -363,6 +368,12 @@ pub struct Controls {
     pub lights: i32,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub highlights: i32,
+    /// Brighten or lower the lightest tones (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub whites: i32,
+    /// Lift or deepen the darkest tones (−100 to 100)
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    pub blacks: i32,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     pub vignette: i32,
     #[arg(long, default_value_t = 50, allow_negative_numbers = true)]

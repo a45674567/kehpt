@@ -580,8 +580,20 @@ pub fn review(
                     for (k, name, low, default) in edit::CONTROLS {
                         controls[k] = json!([name, low, default])
                     }
+                    controls["whites"] = json!(["Whites", -100, 0]);
+                    controls["blacks"] = json!(["Blacks", -100, 0]);
                     let groups = json!([
-                        ["Tone curve", ["shadows", "darks", "lights", "highlights"]],
+                        [
+                            "Tone curve",
+                            [
+                                "shadows",
+                                "darks",
+                                "lights",
+                                "highlights",
+                                "whites",
+                                "blacks"
+                            ]
+                        ],
                         [
                             "Vignette",
                             ["vignette", "midpoint", "feather", "roundness", "protect"]
