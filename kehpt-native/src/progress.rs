@@ -170,7 +170,8 @@ impl Progress {
             ("verify", _) => "Verifying originals",
             ("relink-renamed", _) if check => "Finding renamed photos",
             ("relink-renamed", _) => "Reconnecting renamed photos",
-            ("relink", _) | ("library", "relink") if check => "Checking new location",
+            ("library", "relink") if check => "Checking drive",
+            ("relink", _) if check => "Checking new location",
             ("relink", _) | ("library", "relink") => "Reconnecting files",
 
             ("library", "scan") => "Scanning media",
@@ -445,7 +446,14 @@ mod tests {
             args.push("--dry-run".into());
             let checking = Progress::new(&args);
             assert!(checking.mounted && checking.cancel.is_some());
-            assert_eq!(checking.title, "Checking new location");
+            assert_eq!(
+                checking.title,
+                if args[0] == "library" {
+                    "Checking drive"
+                } else {
+                    "Checking new location"
+                }
+            );
         }
     }
 

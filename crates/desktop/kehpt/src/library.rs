@@ -1,4 +1,5 @@
 //! Offline catalog. Asset IDs remain stable across scans, even after disconnects.
+pub(crate) mod drive;
 mod evaluation;
 mod saved;
 mod scan;
@@ -36,7 +37,7 @@ enum Action {
         #[arg(long)]
         semantic: bool,
     },
-    /// Reconnect a deep-indexed drive after its mount point changes.
+    /// Verify and reconnect a deep-indexed drive, including a replacement at the same path.
     Relink {
         name: String,
         folder: PathBuf,

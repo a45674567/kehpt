@@ -108,6 +108,10 @@ impl<'a> Anchor<'a> {
         Ok(Self { path: dir, handle })
     }
 
+    pub(crate) fn directory(&self) -> &fs::File {
+        self.handle.as_file()
+    }
+
     pub(crate) fn current(&self) -> bool {
         !self.path.is_symlink()
             && same_file::Handle::from_path(self.path).is_ok_and(|h| h == self.handle)

@@ -113,6 +113,74 @@ fn check_drive(source: &transfer::Anchor<'_>) -> Result<()> {
     Ok(())
 }
 
+fn scan_digest(
+    path: &Path,
+    size: u64,
+    stop: &impl Fn() -> bool,
+    mut update: impl FnMut(u64) -> Result<()>,
+) -> Result<String> {
+    let (mut bytes, mut reported) = (0u64, 0);
+    let hash = digest_with_progress(fs::File::open(path)?, |n| {
+        bytes += n as u64;
+        if bytes - reported >= 16 * 1024 * 1024 {
+            check_stop(stop)?;
+            update(bytes)?;
+            reported = bytes;
+        }
+        Ok(())
+    })?;
+    ensure!(bytes == size, "File length changed during scan");
+    Ok(hash)
+}
+
+// Catalogues from older versions have no directory identity. Before binding
+// one, look for evidence of continuity among files from the last scan. Only
+// open paths from this walk, never arbitrary paths from the database.
+fn check_first_binding(
+    db: &Connection,
+    drive: i64,
+    src: &Path,
+    paths: &[PathBuf],
+    stop: &impl Fn() -> bool,
+) -> Result<()> {
+    let mut previous =
+        db.prepare("SELECT path,size,mtime,digest FROM assets WHERE drive=? AND present=1")?;
+    let mut rows = previous.query([drive])?;
+    let mut populated = false;
+    while let Some(row) = rows.next()? {
+        if !populated {
+            transfer::progress("Checking previous scan", 0, 0, 0);
+            populated = true;
+        }
+        check_stop(stop)?;
+        let expected = src.join(row.get::<_, String>(0)?);
+        let Ok(index) = paths.binary_search(&expected) else {
+            continue;
+        };
+        let path = &paths[index];
+        let (size, mtime) = stamp(path)?;
+        if size == 0 || size != row.get::<_, u64>(1)? {
+            continue;
+        }
+        if let Some(saved) = row.get::<_, Option<String>>(3)? {
+            let hash = scan_digest(path, size, stop, |bytes| {
+                transfer::progress("Checking previous scan", 0, 0, bytes);
+                Ok(())
+            })?;
+            if saved == hash {
+                return Ok(());
+            }
+        } else if mtime == row.get::<_, i64>(2)? {
+            return Ok(());
+        }
+    }
+    ensure!(
+        !populated,
+        "No files match the previous scan. Check the drive and folder. The last scan is unchanged."
+    );
+    Ok(())
+}
+
 pub(super) fn run(
     db: &mut Connection,
     dir: &Path,
@@ -128,6 +196,19 @@ pub(super) fn run(
     let source = transfer::Anchor::open(src)?;
     // Serialize discovery too, so an older file list cannot replace a newer scan.
     let tx = db.transaction_with_behavior(Immediate)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO drives(name,root) VALUES(?,?)",
+        params![name, utf(src)?],
+    )?;
+    let drive: i64 = tx
+        .query_row(
+            "SELECT id FROM drives WHERE name=? AND root=?",
+            params![name, utf(src)?],
+            |r| r.get(0),
+        )
+        .context("Drive name or path is already in use")?;
+    let identity = drive::fingerprint(&source)?;
+    let known = drive::check_scan(&tx, drive, &identity)?;
     transfer::progress("Finding files", 0, 0, 0);
     let mut paths = Vec::new();
     for entry in walk_files(walkdir::WalkDir::new(src)) {
@@ -141,23 +222,15 @@ pub(super) fn run(
     paths.sort();
     check_stop(stop)?;
     check_drive(&source)?;
-    tx.execute(
-        "INSERT OR IGNORE INTO drives(name,root) VALUES(?,?)",
-        params![name, utf(src)?],
-    )?;
-    let drive: i64 = tx
-        .query_row(
-            "SELECT id FROM drives WHERE name=? AND root=?",
-            params![name, utf(src)?],
-            |r| r.get(0),
-        )
-        .context("Drive name or path is already in use")?;
     // An unmounted volume can leave a perfectly readable, empty mount point.
     if paths.is_empty() {
         ensure!(
             !tx.prepare("SELECT 1 FROM assets WHERE drive=? AND present=1")?.exists([drive])?,
             "No files found at a previously populated location. Check that the original drive is connected and scan again. The last saved catalogue is unchanged."
         );
+    }
+    if !known {
+        check_first_binding(&tx, drive, src, &paths, stop)?;
     }
     // Turning Places off also removes locations for missing files on this drive.
     tx.execute("DELETE FROM asset_details WHERE asset IN (SELECT id FROM assets WHERE drive=?) AND (opted_in<>? OR ?='metadata')",params![drive,places,depth])?;
@@ -188,20 +261,12 @@ pub(super) fn run(
         .unwrap_or_default();
         // A replacement may preserve both size and modification time.
         let hash = if deep {
-            let before = hashed;
-            let mut reported = hashed;
-            let hash = digest_with_progress(fs::File::open(&path)?, |n| {
-                hashed += n as u64;
-                // Keep large videos interruptible without probing the token on every read.
-                if hashed - reported >= 16 * 1024 * 1024 {
-                    check_stop(stop)?;
-                    check_drive(&source)?;
-                    transfer::progress(stage, total, count, hashed);
-                    reported = hashed;
-                }
+            let hash = scan_digest(&path, size, stop, |bytes| {
+                check_drive(&source)?;
+                transfer::progress(stage, total, count, hashed + bytes);
                 Ok(())
             })?;
-            ensure!(hashed - before == size, "File length changed during scan");
+            hashed += size;
             Some(hash)
         } else {
             None
@@ -335,6 +400,9 @@ pub(super) fn run(
     let located:i64=tx.query_row("SELECT count(*) FROM asset_details p JOIN assets a ON a.id=p.asset WHERE a.drive=? AND a.present=1 AND p.place IS NOT NULL",[drive],|r|r.get(0))?;
     check_stop(stop)?;
     transfer::progress("Saving catalogue", total, count, hashed);
+    if total > 0 {
+        drive::remember(&tx, drive, &source, &identity)?;
+    }
     check_drive(&source)?;
     tx.commit()?;
     Ok(

@@ -59,6 +59,7 @@ pub(super) fn folder(ui: &mut Ui, title: &str, path: &mut String) {
         "Save photos to" => "Parent folder for dated shoots",
         "Second copy" => "Backup folder on another drive",
         "Destination" => "Parent folder for this delivery",
+        "Drive location" => "Folder with the original files",
         "New location" => "Where the files live now",
         "Scan location" => "A whole drive or one folder on it",
         "Original location" => "Shoot folder before the move",

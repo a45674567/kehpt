@@ -1,7 +1,7 @@
 //! Verify originals before changing project or catalogue paths. Never use a
 //! stored absolute path to read from a location the user did not select.
 pub mod renamed;
-use crate::{edit, photo, storage::*, transfer};
+use crate::{edit, library::drive as identity, photo, storage::*, transfer};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, Connection, OpenFlags, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
@@ -246,13 +246,16 @@ pub fn drive(
             Ok((r.get(0)?, r.get(1)?))
         })
         .context("Unknown drive")?;
+    let source = transfer::Anchor::open(&folder)?;
+    let current = identity::fingerprint(&source)?;
+    let recorded = identity::recorded(&tx, drive)?;
     ensure!(
-        previous != utf(&folder)?,
+        previous != utf(&folder)? || recorded.as_ref() != Some(&current),
         "Drive already points to that folder"
     );
     ensure!(
-        !tx.prepare("SELECT 1 FROM drives WHERE root=?")?
-            .exists([utf(&folder)?])?,
+        !tx.prepare("SELECT 1 FROM drives WHERE root=? AND id<>?")?
+            .exists(params![utf(&folder)?, drive])?,
         "Folder already belongs to another drive"
     );
     let offline: usize = tx.query_row(
@@ -267,7 +270,9 @@ pub fn drive(
     )?;
     let (plan, token) = verify_plan(
         originals,
-        ("drive", &dir, drive, name, &previous, &folder, offline),
+        (
+            "drive", &dir, drive, name, &previous, &folder, offline, &recorded, &current,
+        ),
         expected,
         |row| {
             let rel = Path::new(text(&row["path"]));
@@ -289,6 +294,7 @@ pub fn drive(
         },
     )?;
     ensure!(!plan.is_empty(), "No indexed files to verify");
+    ensure!(source.current(), "Drive changed. Check the location again.");
     let mut snapshot = None;
     if !dry {
         transfer::progress("Backing up catalogue", 0, 0, 0);
@@ -307,6 +313,9 @@ pub fn drive(
     }
     for file in &plan {
         file.unchanged()?;
+    }
+    if !dry {
+        identity::remember(&tx, drive, &source, &current)?;
     }
     tx.commit()?;
     Ok(

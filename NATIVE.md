@@ -242,7 +242,17 @@ On [main](README.md#build-from-source), choose **Library → Scan Media**. Kehpt
 
 Choose **Stop** and wait for **Stopped** before disconnecting the drive. The last saved scan stays searchable. Restart with **Scan Media**. Kehpt can reuse cached previews, but a deep scan reads the files again. Changes to the offline map take effect only when the scan finishes.
 
-If a previously populated folder now has no visible files, Kehpt keeps its last scan. It also checks that the same folder is still attached before saving. Check the drive and scan location before retrying. If the drive has a new path, use [Reconnect](#move-a-shoot-or-reconnect-a-drive). These checks cannot identify a different, populated drive already mounted at the same path before you start.
+If a previously populated folder now has no visible files, Kehpt keeps its last scan. It also checks that the same folder is still attached before saving. Check the drive and scan location before retrying.
+
+### When a different drive uses the same path
+
+On main, a successful scan of a nonempty folder saves a fingerprint of the folder in the local catalogue. Kehpt leaves the drive untouched. If the operating system reports a different folder at the next scan, Kehpt keeps the previous catalogue searchable and stops before indexing the replacement.
+
+- **Original drive disconnected** — Reattach the original and scan again.
+- **Restored from backup after a deep scan** — Choose [Reconnect → Library drive](#move-a-shoot-or-reconnect-a-drive). Enter the existing catalogue name and the restored folder, even if its path is unchanged. Choose **Check Drive**, review the file count and location, then choose **Reconnect**. Kehpt checks every previously present file by checksum and backs up the catalogue before accepting the copy. Swapping the folder after review requires another check.
+- **Different collection** — Scan it at a different path with a new catalogue name. A quick or metadata scan alone cannot verify a replacement.
+
+When upgrading an older catalogue, the first rescan looks for at least one nonempty file from the last scan at the same relative path. It checks the stored checksum if available, otherwise size and modification time. Check that the correct drive is attached before this first scan. Folder IDs can change on remount or be reused by a filesystem. Keep an independent backup and use a deep scan before moving originals.
 
 ### Check copies before reorganising drives
 
@@ -655,7 +665,7 @@ Check that the logger was rigidly mounted and the axes and offset are correct. A
 
 Keep a separate backup of your originals and hidden project files. Close other sessions before starting. This workflow reconnects a complete tree on the same operating system. To find [renamed photos within a shoot](ROADMAP.md#reconnect-renamed-originals-on-main), use **Find Matches** instead.
 
-On main, **Check New Location** shows progress as Kehpt reads the originals. **Stop** ends the check after the current file and leaves the database unchanged. Review the number of files verified, the recorded location and the new location. For a Library drive, review how many files were already missing at the last scan. **Reconnect** appears after a successful check. Changing the drive name or destination clears the review.
+On main, **Check New Location** for shoots and **Check Drive** for Library drives show progress as Kehpt reads the originals. **Stop** ends the check after the current file and leaves the database unchanged. Review the number of files verified, the recorded location and the new location. For a Library drive, review how many files were already missing at the last scan. **Reconnect** appears after a successful check. Changing the drive name or destination clears the review.
 
 When you reconnect, Kehpt verifies the files again before saving a backup and updating the links. If the locations, verified files or count of missing assets have changed, check the new location again. Keep the drive connected until the backup path appears.
 
@@ -675,7 +685,7 @@ kehpt status NEW_SHOOT
 
 Kehpt verifies each original against its recorded checksum or saved edit digest, rebuilds previews and updates paths together. It keeps photo IDs, manual decisions, edits and proof selections. If the original folder was already moved and a checksum is missing, restore a trusted copy to the original path and verify it there first.
 
-**Library drive.** Run a deep scan before moving the drive. In **Reconnect → Library drive**, enter its existing name and new location, check the location and reconnect it. The original catalogue stays in place. Albums, tags, transcripts, cached previews and saved searches keep their IDs. Files previously marked missing stay missing until a rescan. The operation verifies all files marked present. Repeated deep scans read the full file contents to detect changes even when size and timestamps match.
+**Library drive.** Run a deep scan before moving the drive. In **Reconnect → Library drive**, enter its existing name and the folder that now holds the originals. Choose **Check Drive** and reconnect it. A [restored copy](#when-a-different-drive-uses-the-same-path) can use the original path. The original catalogue stays in place. Albums, tags, transcripts, cached previews and saved searches keep their IDs. Files previously marked missing stay missing until a rescan. The operation verifies all files marked present. Repeated deep scans read the full file contents to detect changes even when size and timestamps match.
 
 ```sh
 kehpt library scan OLD_FOLDER --name Travel --depth deep

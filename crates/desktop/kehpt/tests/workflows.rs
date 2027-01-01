@@ -932,6 +932,160 @@ fn library_empty_mount_preserves_offline_records_until_reconnected() {
 }
 
 #[test]
+fn library_replacement_needs_a_verified_reconnect_even_at_the_same_path() {
+    let tmp = fixture(2);
+    let t = tmp.path();
+    let src = t.join("shoot");
+    let original = t.join("original");
+    let scan = [
+        "library", "scan", "shoot", "--name", "Travel", "--depth", "deep",
+    ];
+    let check = ["library", "relink", "Travel", "shoot", "--dry-run"];
+    run(t, &scan);
+    run(t, &["library", "label", "album", "Print", "1", "2"]);
+    let query = ["library", "find", "--album", "Print"];
+    let before = run(t, &query);
+    assert!(!invoke(t, &check).status.success());
+    fs::rename(&src, &original).unwrap();
+    let restore = || {
+        fs::create_dir(&src).unwrap();
+        for name in ["frame-1.jpg", "frame-2.jpg"] {
+            fs::copy(original.join(name), src.join(name)).unwrap();
+        }
+    };
+    restore();
+    let name = "frame-2.jpg";
+    let changed = src.join(name);
+    let mut data = fs::read(&changed).unwrap();
+    data[9] ^= 1;
+    fs::write(&changed, data).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&changed)
+        .unwrap()
+        .set_modified(original.join(name).metadata().unwrap().modified().unwrap())
+        .unwrap();
+    for depth in ["metadata", "light", "deep"] {
+        let mut attempt = scan;
+        attempt[6] = depth;
+        let refused = invoke(t, &attempt);
+        assert!(!refused.status.success());
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("Reconnect"));
+    }
+    let mismatch = invoke(t, &check);
+    assert!(!mismatch.status.success());
+    assert!(String::from_utf8_lossy(&mismatch.stderr).contains("Content mismatch"));
+    assert_eq!(run(t, &query), before);
+    fs::copy(original.join(name), changed).unwrap();
+    let review = run(t, &check);
+    assert_eq!(review["previous"], review["directory"]);
+    assert_eq!(review["files"], 2);
+    assert!(!invoke(t, &scan).status.success());
+
+    // Identical files in a third folder still require a new review.
+    fs::rename(&src, t.join("checked")).unwrap();
+    restore();
+    let apply = |review: &Value| {
+        invoke(
+            t,
+            &[
+                "library",
+                "relink",
+                "Travel",
+                "shoot",
+                "--expect",
+                review["planToken"].as_str().unwrap(),
+            ],
+        )
+    };
+    let stale = apply(&review);
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("changed since review"));
+    assert_eq!(run(t, &query), before);
+    let next = run(t, &check);
+    assert_ne!(review["planToken"], next["planToken"]);
+    let applied = apply(&next);
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let result: Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert!(Path::new(result["backup"].as_str().unwrap()).is_file());
+    assert_eq!(run(t, &scan)["cached"], 2);
+    let after = run(t, &query);
+    for i in 0..2 {
+        for field in ["id", "preview", "digest"] {
+            assert_eq!(after[i][field], before[i][field]);
+        }
+    }
+    assert_eq!(
+        run(t, &["library", "gather", "Print", "copies"])["copied"],
+        2
+    );
+    assert_eq!(fs::read_dir(src).unwrap().count(), 2);
+}
+
+#[test]
+fn library_quick_scan_does_not_adopt_a_different_drive_or_write_a_marker() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Card", "--depth", "light",
+    ];
+    let src = t.join("shoot");
+    let offline = t.join("unplugged");
+    run(t, &scan);
+    assert_eq!(fs::read_dir(&src).unwrap().count(), 1);
+    fs::rename(&src, &offline).unwrap();
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("new.jpg"), b"unrelated").unwrap();
+    assert!(!invoke(t, &scan).status.success());
+    assert!(!invoke(t, &["library", "relink", "Card", "shoot"])
+        .status
+        .success());
+    assert_eq!(run(t, &["library", "find"])[0]["path"], "frame-1.jpg");
+    fs::rename(&src, t.join("other")).unwrap();
+    fs::rename(offline, src).unwrap();
+    assert_eq!(run(t, &scan)["cached"], 1);
+}
+
+#[test]
+fn library_legacy_scan_checks_originals_before_remembering_a_folder() {
+    let tmp = fixture(1);
+    let t = tmp.path();
+    let scan = [
+        "library", "scan", "shoot", "--name", "Travel", "--depth", "deep",
+    ];
+    run(t, &scan);
+    let store = t.join("store/catalog.sqlite3");
+    let db = Connection::open(&store).unwrap();
+    db.execute_batch("DROP TABLE drive_identity").unwrap();
+    let original = t.join("shoot/frame-1.jpg");
+    let old = fs::read(&original).unwrap();
+    fs::write(&original, vec![0; old.len()]).unwrap();
+    let refused = invoke(t, &scan);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("No files match"));
+    fs::write(&original, old).unwrap();
+    let check = ["library", "relink", "Travel", "shoot", "--dry-run"];
+    assert_eq!(run(t, &check)["files"], 1);
+    assert!(!db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='drive_identity'")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    assert_eq!(run(t, &scan)["files"], 1);
+    assert!(!invoke(t, &check).status.success());
+    db.execute_batch("DROP TABLE drive_identity").unwrap();
+    assert_eq!(
+        run(t, &["library", "relink", "Travel", "shoot"])["relinked"],
+        true
+    );
+    assert_eq!(run(t, &scan)["cached"], 1);
+}
+
+#[test]
 fn library_stop_and_large_file_progress_are_job_scoped() {
     let tmp = fixture(0);
     let t = tmp.path();

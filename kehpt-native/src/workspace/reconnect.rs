@@ -68,9 +68,13 @@ impl Review {
                 );
             }
             ui.separator();
-            note(ui, "Recorded location");
-            ui.add(egui::Label::new(&self.previous).wrap().selectable(true));
-            note(ui, "Reconnect to");
+            if self.drive.is_some() && self.previous == self.directory {
+                note(ui, "Verified copy at the recorded location");
+            } else {
+                note(ui, "Recorded location");
+                ui.add(egui::Label::new(&self.previous).wrap().selectable(true));
+                note(ui, "Reconnect to");
+            }
             ui.add(egui::Label::new(&self.directory).wrap().selectable(true));
         });
         note(ui,"Kehpt will recheck the files and back up the database before updating links. Originals stay in place.");
@@ -89,7 +93,7 @@ impl Workspace {
         if self.recover_drive {
             note(
                 ui,
-                "Use the catalogue name of a drive that had a deep scan before it moved.",
+                "Use the catalogue name from the last deep scan. You can verify a restored copy at the same location.",
             );
             field(
                 ui,
@@ -129,7 +133,12 @@ impl Workspace {
             });
         }
         ui.add_space(8.);
-        folder(ui, "New location", &mut self.new_location);
+        let location = if self.recover_drive {
+            "Drive location"
+        } else {
+            "New location"
+        };
+        folder(ui, location, &mut self.new_location);
         let drive = self.recover_drive.then_some(self.drive.as_str());
         if let Some(request) = review_move(ui, &mut self.move_review, drive, &self.new_location) {
             self.launch(
@@ -154,14 +163,16 @@ fn review_move(
     if let Some(review) = review.as_ref() {
         review.show(ui);
     } else {
-        note(
-            ui,
-            "Check the files at the new location before reconnecting.",
-        );
+        note(ui, "Check the files at this location before reconnecting.");
     }
+    let check_label = if drive.is_some() {
+        "Check Drive"
+    } else {
+        "Check New Location"
+    };
     let valid = !path.trim().is_empty() && drive.is_none_or(|d| !d.trim().is_empty());
     ui.horizontal_wrapped(|ui| {
-        let token = if action(ui, "Check New Location", valid, review.is_none()) {
+        let token = if action(ui, check_label, valid, review.is_none()) {
             None
         } else {
             let checked = review.as_ref()?;
@@ -224,7 +235,17 @@ mod tests {
         result["drive"] = json!("Archive");
         result["offline"] = json!(12);
         result["directory"] = json!(format!("/new/{}", "a".repeat(150)));
-        for (width, dark) in [(355., true), (720., false)] {
+        for (width, dark, same_path) in [
+            (355., true, true),
+            (355., true, false),
+            (720., false, false),
+            (720., false, true),
+        ] {
+            result["previous"] = if same_path {
+                result["directory"].clone()
+            } else {
+                json!("/old")
+            };
             let ctx = egui::Context::default();
             theme::install(&ctx);
             ctx.set_visuals(if dark {
@@ -248,7 +269,7 @@ mod tests {
                             "e.g. Studio archive",
                             false,
                         );
-                        folder(ui, "New location", &mut String::from("/new"));
+                        folder(ui, "Drive location", &mut String::from("/new"));
                         assert!(review_move(ui, review, Some(drive), "/new").is_none());
                         assert!(ui.min_rect().right() <= right + 1.);
                     });
