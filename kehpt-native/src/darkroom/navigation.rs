@@ -161,6 +161,14 @@ impl Room {
             self.clipping = !self.clipping;
             self.detail.peaking = false;
         }
+        if self.module != Module::Deliver && !self.detail.enabled && consume(Key::H) {
+            preview::Preferences::cycle(ctx);
+            self.hidden = false;
+            self.right = true;
+            if ctx.screen_rect().width() < 980. {
+                self.left = false;
+            }
+        }
         if consume(Key::K) {
             self.toggle_peaking();
         }
@@ -339,6 +347,10 @@ impl Room {
                     });
                 });
                 ui.separator();
+                if ui.button("Preview settings…").on_hover_text("Ctrl+, or ⌘,").clicked() {
+                    self.open_preview_settings(&ctx);
+                    ui.close_menu();
+                }
                 egui::widgets::global_theme_preference_buttons(ui);
                 if ui.checkbox(&mut self.high, "High contrast").changed() {
                     theme::appearance(&ctx, self.high)

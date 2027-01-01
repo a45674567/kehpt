@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Set preview memory](docs/LIGHTROOM.md#choose-preview-settings) and clear cached previews without changing any files in a project. Dense contact sheets adapt thumbnail size to the budget. Press **H** in Fit to inspect individual colour channels or luma.
+
 - [Correct barrel and pincushion distortion](docs/LIGHTROOM.md#correct-lens-distortion) in Develop with a live grid. Sync just the correction across photos while keeping individual crops and repairs.
 
 - [Archive a project and restore an earlier snapshot](docs/LIGHTROOM.md#archive-and-restore-a-project). Review changed edits, earlier-only files and transfer size before copying. Interrupted transfers reuse verified files. Earlier snapshots keep their original contents.

@@ -22,6 +22,7 @@ mod panels;
 mod pick_check;
 mod pictures;
 mod pins;
+mod preview;
 mod proof_review;
 mod reconnect;
 mod rejects;
@@ -169,6 +170,7 @@ pub(super) struct Room {
     last_change: Option<Instant>,
     blocked: bool,
     pictures: pictures::Cache,
+    preview_settings: Option<preview::Dialog>,
     detail: detail::Detail,
     zoom: f32,
     before: bool,
@@ -279,6 +281,7 @@ fn call(
 impl Room {
     pub(super) fn new(ctx: &Context) -> Self {
         ctx.set_theme(egui::ThemePreference::Dark);
+        preview::Preferences::load(ctx);
         let recent = recent_file()
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|v| serde_json::from_slice(&v).ok())

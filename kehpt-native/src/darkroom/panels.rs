@@ -60,6 +60,16 @@ impl Room {
             self.reconnect_panel(ctx);
             return None;
         }
+        if self.preview_settings.is_none()
+            && !self.migration.open
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma))
+        {
+            self.open_preview_settings(ctx);
+        }
+        if self.preview_settings.is_some() {
+            self.preview_panel(ctx);
+            return None;
+        }
         if self.hidden && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.hidden = false;
         }

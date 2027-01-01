@@ -27,10 +27,51 @@ pub(super) fn mark(rgb: &mut [u8]) {
     }
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Channel {
+    #[default]
+    Rgb,
+    Red,
+    Green,
+    Blue,
+    Luma,
+}
+impl Channel {
+    pub(super) const ALL: [Self; 5] = [Self::Rgb, Self::Red, Self::Green, Self::Blue, Self::Luma];
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Rgb => "RGB",
+            Self::Red => "Red",
+            Self::Green => "Green",
+            Self::Blue => "Blue",
+            Self::Luma => "Luma",
+        }
+    }
+
+    pub(super) fn next(self) -> Self {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+
+    fn traces(self) -> std::ops::Range<usize> {
+        match self {
+            Self::Rgb => 0..3,
+            _ => self as usize - 1..self as usize,
+        }
+    }
+}
+
+// Rec.709 coefficients on display-encoded RGB, rounded to the nearest byte.
+fn luma([r, g, b]: [u8; 3]) -> u8 {
+    ((2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b) + 5000) / 10000) as u8
+}
+
 pub(super) struct Histogram {
-    bins: [[u32; 128]; 3],
-    low: u32,
-    high: u32,
+    bins: [[u32; 128]; 4],
+    // Index zero counts pixels with any channel at the endpoint, once.
+    low: [u32; 5],
+    high: [u32; 5],
     count: u32,
     mask: Option<Arc<Vec<u8>>>,
 }
@@ -40,17 +81,19 @@ impl Histogram {
         self.mask.is_some()
     }
     pub(super) fn measure(rgb: &[u8], keep: bool) -> Self {
-        let mut bins = [[0; 128]; 3];
-        let mut low = 0;
-        let mut high = 0;
+        let mut bins = [[0; 128]; 4];
+        let mut low = [0; 5];
+        let mut high = [0; 5];
         let mut mask = keep.then(|| Vec::with_capacity(rgb.len() / 3));
         for p in rgb.as_chunks::<3>().0 {
-            for c in 0..3 {
-                bins[c][usize::from(p[c] >> 1)] += 1;
+            for (c, sample) in [p[0], p[1], p[2], luma(*p)].into_iter().enumerate() {
+                bins[c][usize::from(sample >> 1)] += 1;
+                low[c + 1] += u32::from(sample == 0);
+                high[c + 1] += u32::from(sample == 255);
             }
             let code = flag(p);
-            low += u32::from(code & 1);
-            high += u32::from(code >> 1);
+            low[0] += u32::from(code & 1);
+            high[0] += u32::from(code >> 1);
             if let Some(m) = &mut mask {
                 m.push(code)
             }
@@ -60,11 +103,14 @@ impl Histogram {
             low,
             high,
             count: (rgb.len() / 3) as u32,
-            mask: mask.filter(|_| low + high > 0).map(Arc::new),
+            mask: mask.filter(|_| low[0] + high[0] > 0).map(Arc::new),
         }
     }
 
-    pub(super) fn draw(ui: &mut Ui, histogram: Option<&Self>) {
+    pub(super) fn bytes(&self) -> usize {
+        std::mem::size_of::<Self>() + self.mask.as_ref().map_or(0, |mask| mask.capacity())
+    }
+    pub(super) fn draw(ui: &mut Ui, histogram: Option<&Self>, channel: Channel) {
         let (bounds, response) = ui.allocate_exact_size(
             vec2(
                 ui.available_width(),
@@ -82,27 +128,58 @@ impl Histogram {
             egui::Rect::from_x_y_ranges(r.x_range(), ui.clip_rect().y_range()).intersect(r),
         );
         p.rect_filled(r, 0., theme::raised(ui));
+        p.text(
+            bounds.left_top() + vec2(0., 3.),
+            egui::Align2::LEFT_TOP,
+            channel.name(),
+            theme::bold(11.),
+            accent(ui),
+        );
         let Some(hist) = histogram else { return };
         let percent = |n| 100. * n as f64 / f64::from(hist.count.max(1));
+        let index = channel as usize;
+        let low = percent(hist.low[index]);
+        let high = percent(hist.high[index]);
+        p.text(
+            bounds.right_top() + vec2(0., 3.),
+            egui::Align2::RIGHT_TOP,
+            format!("0   {low:.1}%     255   {high:.1}%"),
+            egui::FontId::proportional(11.),
+            theme::sub(ui),
+        );
+        let label = if channel == Channel::Rgb {
+            "RGB · any channel"
+        } else {
+            channel.name()
+        };
         response.on_hover_text(format!(
-            "RGB preview  ·  any channel\nShadows at 0    {:.2}%\nHighlights at 255    {:.2}%\nCheck at 1:1 for full-resolution detail.",
-            percent(hist.low),percent(hist.high)
+            "{label} preview\nShadows at 0    {:.2}%\nHighlights at 255    {:.2}%\nH cycles channels. Clipping warnings always use RGB.",
+            low,high
         ));
-        let curves = hist.bins.map(|bins| {
-            std::array::from_fn::<_, 128, _>(|j| {
-                let left = bins[j.saturating_sub(1)] as f32;
-                let right = bins[(j + 1).min(127)] as f32;
-                (left + 2. * bins[j] as f32 + right).sqrt()
+        let curves = channel
+            .traces()
+            .map(|c| {
+                let bins = &hist.bins[c];
+                std::array::from_fn::<_, 128, _>(|j| {
+                    let left = bins[j.saturating_sub(1)] as f32;
+                    let right = bins[(j + 1).min(127)] as f32;
+                    (left + 2. * bins[j] as f32 + right).sqrt()
+                })
             })
-        });
+            .collect::<Vec<_>>();
         let peak = curves.iter().flatten().copied().fold(1., f32::max);
-        for (samples, colour) in curves.into_iter().zip(CHANNELS) {
+        for (samples, c) in curves.into_iter().zip(channel.traces()) {
+            let colour = if channel == Channel::Luma {
+                accent(ui)
+            } else {
+                CHANNELS[c]
+            };
             let mut mesh = egui::Mesh::default();
             let mut line = Vec::with_capacity(128);
             let bottom = r.bottom() - 10.;
             for (j, n) in samples.into_iter().enumerate() {
                 let x = egui::lerp(r.x_range(), j as f32 / 127.);
-                let pt = pos2(x, bottom - n / peak * (r.height() - 22.));
+                let pt = pos2(x, bottom - n / peak * (r.height() - 30.));
                 line.push(pt);
                 let fill = colour.gamma_multiply(0.21);
                 mesh.colored_vertex(pt, fill);
@@ -209,10 +286,31 @@ impl Room {
 mod tests {
     use super::*;
     #[test]
+    fn single_channel_counts_and_luma_do_not_change_rgb_warnings() {
+        let h = Histogram::measure(
+            &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0],
+            true,
+        );
+        assert_eq!(h.low, [4, 3, 3, 3, 1]);
+        assert_eq!(h.high, [4, 2, 2, 2, 1]);
+        for v in [54, 182, 18, 255, 0] {
+            assert_eq!(h.bins[3][v / 2], 1);
+        }
+        for v in 0..=255 {
+            assert_eq!(luma([v; 3]), v);
+        }
+        assert_eq!(h.bytes(), std::mem::size_of::<Histogram>() + 5);
+        assert_eq!(h.mask.unwrap().as_slice(), &[3, 3, 3, 2, 1]);
+        assert_eq!(Channel::Rgb.traces(), 0..3);
+        assert_eq!(Channel::Blue.traces(), 2..3);
+        assert_eq!(Channel::Luma.traces(), 3..4);
+    }
+
+    #[test]
     fn counts_pixels_once_and_keeps_the_histogram_free_of_warnings() {
         let mut rgb = [0, 0, 5, 10, 255, 255, 255, 0, 8, 1, 254, 3];
         let h = Histogram::measure(&rgb, true);
-        assert_eq!((h.low, h.high, h.count), (2, 2, 4));
+        assert_eq!((h.low[0], h.high[0], h.count), (2, 2, 4));
         assert_eq!(h.mask.unwrap().as_slice(), &[1, 2, 3, 0]);
         assert_eq!(h.bins[0][127], 1);
         assert_eq!(h.bins[1][0], 2);

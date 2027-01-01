@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Placement {
-    Grid,
+    Grid(u32),
     Comparison,
     Crop(Rotation, Distortion),
     ActiveStrip,
@@ -16,7 +16,7 @@ enum Placement {
 impl Placement {
     fn edge(self) -> u32 {
         match self {
-            Self::Grid => 300,
+            Self::Grid(edge) => edge,
             Self::Comparison => 800,
             Self::ActiveStrip | Self::Loupe(_) | Self::Crop(..) => 1600,
         }
@@ -44,6 +44,7 @@ fn fit_frame(bytes: &[u8], edge: u32) -> Result<([usize; 2], &[u8]), String> {
 #[derive(Default)]
 pub(super) struct Cache {
     ready: HashMap<ImageKey, Tile>,
+    retained: usize,
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     tick: Option<Instant>,
@@ -56,23 +57,53 @@ struct Render {
     rx: Receiver<Tile>,
 }
 impl Cache {
-    // Browsing in the loupe should not evict the contact sheet just because
-    // its thumbnails were loaded before the oldest full preview.
-    fn trim_cache(&mut self) {
+    fn tile_bytes(tile: &Tile) -> usize {
+        match tile {
+            Ok((texture, histogram)) => texture.byte_size() + histogram.bytes(),
+            Err(_) => 0,
+        }
+    }
+
+    pub(super) fn usage(&self) -> (usize, usize) {
+        (
+            self.ready.values().filter(|t| t.is_ok()).count(),
+            self.retained,
+        )
+    }
+
+    pub(super) fn clear_previews(&mut self) {
+        self.ready.clear();
+        self.order.clear();
+        self.warnings = Default::default();
+        self.retained = 0;
+    }
+
+    pub(super) fn trim_cache(&mut self, budget: preview::Budget) {
+        self.trim_to(budget.bytes(), budget.large_limit(), 4096);
+    }
+
+    fn trim_to(&mut self, bytes: usize, large_limit: usize, entries: usize) {
+        // Keep space for the filmstrip while scrubbing through full-size previews.
         let mut large = self.order.iter().filter(|k| k.1 > 400).count();
-        if large > 6 {
+        if large > large_limit {
             self.order.retain(|key| {
-                if large > 6 && key.1 > 400 {
+                if large > large_limit && key.1 > 400 {
                     large -= 1;
-                    self.ready.remove(key);
+                    if let Some(tile) = self.ready.remove(key) {
+                        self.retained -= Self::tile_bytes(&tile);
+                    }
                     return false;
                 }
                 true
             });
         }
-        while self.order.len() > 180 {
-            if let Some(key) = self.order.pop_front() {
-                self.ready.remove(&key);
+        // Also bound tiny previews and failed requests, which have little or no pixel data.
+        while self.order.len() > entries || self.retained > bytes {
+            let Some(key) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(tile) = self.ready.remove(&key) {
+                self.retained -= Self::tile_bytes(&tile);
             }
         }
     }
@@ -108,6 +139,7 @@ impl Cache {
                         ctx.request_repaint();
                     }
                 }
+                self.retained += Self::tile_bytes(&image);
                 self.order.push_back(r.key.clone());
                 self.ready.insert(r.key.clone(), image);
                 false
@@ -116,11 +148,14 @@ impl Cache {
             Err(_) => false,
         });
         if self.order.len() > previous_len {
-            self.trim_cache();
+            self.trim_cache(preview::Preferences::get(ctx).budget);
         }
         if self.ready.contains_key(&key) {
             if self.order.back() != Some(&key) {
-                self.order.retain(|k| k != &key);
+                // Grid hits usually visit the oldest entries in order.
+                if let Some(position) = self.order.iter().position(|k| k == &key) {
+                    self.order.remove(position);
+                }
                 self.order.push_back(key.clone());
             }
             return self.ready.get(&key);
@@ -241,7 +276,9 @@ impl Cache {
                 .iter()
                 .rev()
                 .find(|k| {
-                    k.0 == i && k.3 == overlay && (k.1 == edge || placement != Placement::Grid)
+                    k.0 == i
+                        && k.3 == overlay
+                        && (k.1 == edge || !matches!(placement, Placement::Grid(_)) || k.1 <= 400)
                 })
                 .and_then(|k| self.ready.get(k)?.as_ref().ok().map(|(t, _)| t.clone()))
         });
@@ -358,7 +395,7 @@ impl Cache {
                 index,
                 &json!({"path":path}),
                 rect,
-                Placement::Grid,
+                Placement::Grid(300),
                 true,
                 None,
             );
@@ -377,11 +414,12 @@ impl Cache {
             .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?.1.as_ref())))
             .max_by_key(|(edge, _)| *edge)
             .map(|(_, hist)| hist);
-        scopes::Histogram::draw(ui, histogram);
+        scopes::Histogram::draw(ui, histogram, preview::Preferences::get(ui.ctx()).channel);
     }
 }
 impl Room {
-    fn tile(&mut self, ui: &mut Ui, i: usize, size: egui::Vec2, compact: bool) {
+    fn tile(&mut self, ui: &mut Ui, i: usize, size: egui::Vec2, grid_edge: Option<u32>) {
+        let compact = grid_edge.is_none();
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         if i == self.active && self.scroll && compact {
             response.scroll_to_me(Some(egui::Align::Center));
@@ -412,7 +450,7 @@ impl Room {
         let placement = if active && compact && self.view == View::Loupe {
             Placement::ActiveStrip
         } else {
-            Placement::Grid
+            Placement::Grid(grid_edge.unwrap_or(300))
         };
         let target = self
             .pictures
@@ -560,7 +598,7 @@ impl Room {
                 ui.spacing_mut().item_spacing.x = 5.;
                 ui.add_space(first as f32 * stride);
                 for n in first..end.min(self.visible.len()) {
-                    self.tile(ui, self.visible[n], vec2(w, h), true);
+                    self.tile(ui, self.visible[n], vec2(w, h), None);
                 }
             });
         });
@@ -572,7 +610,7 @@ impl Room {
         let placement = if self.view == View::Loupe {
             Placement::ActiveStrip
         } else {
-            Placement::Grid
+            Placement::Grid(300)
         };
         if let Some(target) = self.pictures.image(
             ui,
@@ -868,12 +906,47 @@ mod tests {
             cache.order.push_back(key.clone());
             cache.ready.insert(key, Err("fixture".into()));
         }
-        cache.trim_cache();
+        cache.trim_to(128 << 20, 6, 180);
         assert_eq!(cache.ready.len(), 180);
         assert_eq!(cache.order.len(), 180);
         assert_eq!(cache.order.front().unwrap().0, 1);
         assert_eq!(cache.order[174].0, 177);
         assert!(cache.order.iter().all(|key| cache.ready.contains_key(key)));
+    }
+
+    #[test]
+    fn byte_budget_counts_masks_and_evicts_the_least_recently_viewed_photo() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let key = |i| (i, 1600, "{}".to_owned(), None);
+        let row = json!({"settings":{}});
+        let mut total = 0;
+        for (i, width) in [100, 20, 50].into_iter().enumerate() {
+            let len = width * 10;
+            let data = egui::ColorImage::new([width, 10], Color32::BLACK);
+            let tex = ctx.load_texture("test", data, egui::TextureOptions::LINEAR);
+            let h = scopes::Histogram::measure(&vec![0; len * 3], true);
+            total += 5 * len + std::mem::size_of::<scopes::Histogram>();
+            let (tx, rx) = mpsc::channel();
+            tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
+            cache.live.push(Render { key: key(i), rx });
+            assert!(cache.fetch(&ctx, "", i, &row, 1600, false, None).is_some());
+        }
+        assert_eq!(cache.usage(), (3, total));
+        assert!(cache.fetch(&ctx, "", 0, &row, 1600, false, None).is_some());
+        let remaining = total - (5 * 200 + std::mem::size_of::<scopes::Histogram>());
+        cache.trim_to(remaining, 6, 180);
+        assert_eq!(cache.usage(), (2, remaining));
+        assert_eq!(cache.order, [key(2), key(0)]);
+        assert!(!cache.ready.contains_key(&key(1)));
+        cache.trim_to(remaining, 1, 180);
+        assert_eq!(
+            cache.usage(),
+            (1, 5000 + std::mem::size_of::<scopes::Histogram>())
+        );
+        cache.clear_previews();
+        assert_eq!(cache.usage(), (0, 0));
+        assert!(cache.order.is_empty());
     }
 
     #[test]

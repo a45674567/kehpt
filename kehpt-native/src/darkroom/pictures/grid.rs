@@ -32,6 +32,7 @@ pub(super) struct GridLayout {
     cell: f32,
     rows: Vec<GridRow>,
     changed: Option<usize>,
+    edge: u32,
     anchor: Option<ScrollAnchor>,
     height: f32,
 }
@@ -45,6 +46,25 @@ struct GridRow {
     top: f32,
     height: f32,
 }
+// Bound the visible set using square RGBA images, including room for the
+// next row. Quantise sizes to avoid creating a new disk cache on every resize.
+fn contact_edge(count: usize, budget: preview::Budget, previous: u32) -> u32 {
+    let fits = |edge: u32, n: usize| {
+        let bytes = 4 * (edge as usize).pow(2) + std::mem::size_of::<scopes::Histogram>();
+        n <= budget.bytes() / bytes
+    };
+    let edge = [300, 224, 160, 112, 80]
+        .into_iter()
+        .find(|&e| fits(e, count))
+        .unwrap_or(64);
+    // Avoid alternating sizes as a row scrolls into and out of view.
+    if previous > 0 && previous < edge && !fits(edge, count + count / 8) {
+        previous
+    } else {
+        edge
+    }
+}
+
 impl GridLayout {
     fn row(&self, pos: usize) -> Option<&GridRow> {
         self.rows
@@ -261,11 +281,15 @@ impl Room {
             if let Some(first) = rows.get(start) {
                 ui.add_space(first.top);
             }
+            let budget = preview::Preferences::get(ui.ctx()).budget;
+            let count = visible.iter().map(Vec::len).sum::<usize>();
+            let edge = contact_edge(count, budget, self.pictures.grid.edge);
+            self.pictures.grid.edge = edge;
             ui.skip_ahead_auto_ids(start);
             for row in visible {
                 ui.horizontal(|ui| {
                     for (index, size) in row {
-                        self.tile(ui, index, size, false);
+                        self.tile(ui, index, size, Some(edge));
                     }
                 });
             }
@@ -281,6 +305,25 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dense_grids_fit_the_pixel_budget_without_churning_at_row_boundaries() {
+        use preview::Budget;
+        for budget in [Budget::Low, Budget::Balanced, Budget::High] {
+            let mut previous = 0;
+            for n in 1..=3000 {
+                let edge = contact_edge(n, budget, previous);
+                let cost = 4 * (edge as usize).pow(2) + std::mem::size_of::<scopes::Histogram>();
+                assert!(n * cost <= budget.bytes());
+                if previous > edge {
+                    assert_eq!(contact_edge(n - 1, budget, edge), edge);
+                }
+                previous = edge;
+            }
+            assert_eq!(contact_edge(32, budget, previous), 300);
+        }
+        assert!(contact_edge(400, Budget::Low, 0) < contact_edge(400, Budget::High, 0));
+    }
+
     #[test]
     fn a_partial_update_matches_full_layout_for_filtered_and_late_previews() {
         let mut cache = Cache::default();

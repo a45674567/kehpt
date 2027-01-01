@@ -152,6 +152,8 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | --- | --- |
 | Grid, loupe, compare, survey | G, E, C, N |
 | Actual pixels, return to Fit | Z, Esc |
+| [Preview settings](#choose-preview-settings) | Ctrl/Cmd + comma |
+| Cycle [histogram channels](#check-colour-and-clipping) in Fit | H |
 | Move between photos | Left and right arrows |
 | Pin or replace a reference, clear it in Library or Cull | Shift+C, Shift+U |
 | Previous or next [burst in Cull](#compare-across-bursts) | `[`, `]` |
@@ -290,9 +292,20 @@ Click a destination name to compare its current edit with the proposed result. I
 
 Check the count on **Apply** before saving. **Back** or Escape cancels the review. During saving, **Stop after this version** or Escape leaves completed saves in place. A conflict or write error stops the queue for review. Use **Edit history** on an individual version to recover its previous adjustments.
 
+## Choose preview settings
+
+Open **☰ → Preview settings…** or press **Ctrl+,** on Windows and Linux or **Cmd+,** on Mac. Use Tab and Shift+Tab to move between controls and Space to select. Choose **Save settings** or press **Ctrl/Cmd + Enter** to remember your choices on this computer. Escape cancels.
+
+- Choose **64 MiB** on a memory-constrained computer, **128 MiB** for the default or **256 MiB** when you often return to the same photos. Each view has its own cache. The meter shows the main workspace’s retained preview pixels, histograms and clipping masks. Full-resolution tiles, temporary renders, driver allocations and disk files are separate.
+- When a cache fills, Kehpt drops older previews. Dense grids can use smaller thumbnails to keep visible photos together. This has no effect on full-resolution detail or exports.
+- To release the main workspace’s cached previews, check **Clear workspace previews when saving**. Visible photos reload as needed. Your originals, edits, disk thumbnails and resumable deliveries stay in place.
+- Choose a starting histogram channel. **Defaults** selects RGB and 128 MiB. These choices live in your user folder and stay out of project sidecars.
+
 ## Check colour and clipping
 
-Press **D** to open Develop and **J** to toggle **Clipping**. In Fit, the inspector shows a red, green and blue histogram for the preview. Hover over the graph to see the percentage of pixels reaching each end of the range in any channel. A saturated pixel can count at both ends.
+In Fit, press **H** in Library, Cull or Develop to cycle through **RGB**, **Red**, **Green**, **Blue** and **Luma**. The inspector shows the percentage of preview pixels at 0 and 255. Hover for a more precise reading. RGB counts each pixel once per end even if several channels clip. A saturated pixel can count at both ends. Single channels count only that colour. Luma uses Rec. 709 weights on the displayed RGB values. To remember a channel across restarts, save it in [Preview settings](#choose-preview-settings).
+
+Press **D** to open Develop and **J** to toggle **Clipping**. Warnings check all three RGB channels regardless of the selected histogram.
 
 | Warning | Meaning |
 | --- | --- |
