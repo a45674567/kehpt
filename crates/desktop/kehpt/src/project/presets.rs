@@ -1,4 +1,5 @@
 use super::*;
+use crate::preset::Mode;
 use crop::adobe::{Frame, Source};
 use std::collections::{BTreeMap, BTreeSet};
 pub fn discover() -> Result<Value> {
@@ -65,7 +66,7 @@ pub fn companion(path: &Path) -> Option<PathBuf> {
 fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<Value> {
     ensure!(data.len() <= 512 * 1024, "Adjustment data too large");
     if data.trim_start().starts_with('<') {
-        return crate::preset::parse_for(data, frame);
+        return crate::preset::read_xmp(data, frame, Mode::Import);
     }
     let mut fields = BTreeMap::new();
     let mut curves = BTreeMap::new();
@@ -109,16 +110,28 @@ fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<Value> {
                     | "ToneCurvePV2012Green"
                     | "ToneCurvePV2012Blue"
             ) {
-                let values: Vec<u8> = value
+                let values: Vec<i64> = value
                     .split(',')
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::parse)
                     .collect::<std::result::Result<_, _>>()?;
-                ensure!(values.len().is_multiple_of(2), "Invalid curve");
-                curves.insert(key, json!(values.as_chunks::<2>().0));
+                ensure!(
+                    values.len() <= 512 && values.len().is_multiple_of(2),
+                    "Invalid curve"
+                );
+                ensure!(
+                    !fields.contains_key(key)
+                        && curves
+                            .insert(key, json!(values.as_chunks::<2>().0))
+                            .is_none(),
+                    "Duplicate adjustment {key}"
+                );
             } else {
-                fields.insert(key, "");
+                ensure!(
+                    fields.insert(key, "").is_none(),
+                    "Duplicate adjustment {key}"
+                );
             }
             continue;
         }
@@ -132,11 +145,11 @@ fn translate(data: &str, frame: Option<Frame<'_>>) -> Result<Value> {
             continue;
         }
         ensure!(
-            fields.insert(key, val).is_none(),
+            !curves.contains_key(key) && fields.insert(key, val).is_none(),
             "Duplicate adjustment {key}"
         );
     }
-    crate::preset::translate(data, fields, curves, frame)
+    crate::preset::translate(data, fields, curves, frame, Mode::Import)
 }
 pub fn apply(v: &mut Value, data: &str, frame: Option<Frame<'_>>) {
     if data.trim().is_empty() && frame.is_none() {

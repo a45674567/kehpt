@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review incomplete Lightroom edits](docs/LIGHTROOM.md#check-imported-edits) by version and search for skipped settings. A bad control can now leave independent adjustments intact. Refresh keeps both versions if an incomplete conversion would lose a setting or curve channel.
+
 - [Sharpen edges at 1:1](docs/LIGHTROOM.md#sharpen-edges) in Develop with Amount, Radius, Detail and Masking. Bring in Lightroom sharpening settings, sync them across picks and check the result before delivery. Existing edits keep sharpening off until you enable it or import new settings.
 
 - [Review a moved shoot or Library drive](NATIVE.md#move-a-shoot-or-reconnect-a-drive) before reconnecting. Check progress, stop between files and see both locations. Kehpt asks for another check if the move changes after review.

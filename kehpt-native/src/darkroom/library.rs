@@ -5,6 +5,38 @@ use icons::Icon;
 use panels::surfaces;
 const SOURCE_HEIGHT: f32 = 28.;
 
+pub(super) fn skipped_settings(row: &Value) -> String {
+    row["skipped"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn review_options(ui: &mut Ui, skipped_only: &mut bool, row: Option<&Value>) -> egui::Response {
+    let toggle = ui.checkbox(skipped_only, "Only incomplete edits");
+    ui.weak("Search by setting or version name.");
+    if let Some(row) = row {
+        ui.strong(string(row, "status"));
+        if let Some(items) = row["skipped"].as_array().filter(|items| !items.is_empty()) {
+            let first = items[0].as_str().unwrap_or_default();
+            let count = items.len() - 1;
+            let label = if count == 0 {
+                format!("Skipped {first}")
+            } else {
+                format!("Skipped {first} and {count} more")
+            };
+            ui.add(egui::Label::new(label).truncate())
+                .on_hover_ui(|ui| {
+                    ui.label(skipped_settings(row));
+                });
+        }
+    }
+    toggle
+}
+
 fn unavailable(project: &Value) -> usize {
     project["missingCount"]
         .as_u64()
@@ -132,11 +164,16 @@ impl Room {
         }
         let mut next = self.assisted.queues(ui, &self.source);
         section(ui, "My photos");
+        let mut skipped_only = matches!(self.source, Source::Review { skipped_only: true });
         for (source, icon, title) in [
             (Source::All, Icon::GridPhoto, "All photos"),
             (Source::Picked, Icon::FlagPick, "Picks"),
             (Source::Rejected, Icon::FlagReject, "Rejected"),
-            (Source::Review, Icon::Info, "Check imported edits"),
+            (
+                Source::Review { skipped_only },
+                Icon::Info,
+                "Check imported edits",
+            ),
         ] {
             let count = if source == Source::All {
                 Some(self.photos.len())
@@ -147,6 +184,12 @@ impl Room {
             };
             if source_row(ui, icon, title, self.source == source, count) {
                 next = Some(source);
+            }
+        }
+        if matches!(self.source, Source::Review { .. }) {
+            let row = (!self.visible.is_empty()).then(|| &self.photos[self.active]);
+            if review_options(ui, &mut skipped_only, row).changed() {
+                next = Some(Source::Review { skipped_only });
             }
         }
         if !self.client.is_empty()
@@ -332,14 +375,14 @@ impl Room {
                     ui.add_space(4.);
                     ui.strong(last);
                 }
-                let skipped = &v["skipped"];
-                let hint = if skipped.as_array().is_none_or(Vec::is_empty) {
-                    "Uses Kehpt rendering".into()
+                let skipped = skipped_settings(v);
+                let (title, hint) = if skipped.is_empty() {
+                    (name.to_owned(), "Uses Kehpt rendering".into())
                 } else {
-                    format!("Skipped {skipped}")
+                    (format!("{name}  ·  Partial"), format!("Skipped {skipped}"))
                 };
                 if ui
-                    .selectable_label(false, name)
+                    .selectable_label(false, title)
                     .on_hover_text(hint)
                     .clicked()
                 {
@@ -452,7 +495,8 @@ impl Room {
         if let Some(state) = v["status"].as_str() {
             ui.collapsing(state, |ui| {
                 ui.weak("Lightroom and Kehpt can render this photo differently.");
-                if let Some(a) = v["skipped"].as_array() {
+                if let Some(a) = v["skipped"].as_array().filter(|a| !a.is_empty()) {
+                    ui.strong("Skipped during import");
                     for p in a {
                         ui.label(p.as_str().unwrap_or_default());
                     }
@@ -535,6 +579,49 @@ mod tests {
         assert_eq!(unavailable(&Value::Null), 0);
         assert_eq!(unavailable(&json!({"missing":["a.jpg","b.dng"]})), 2);
         assert_eq!(unavailable(&json!({"missingCount":99_999})), 99_999);
+    }
+
+    #[test]
+    fn incomplete_filter_fits_the_sidebar_and_accepts_keyboard_input() {
+        let row = json!({"status":"Partially converted","skipped":["LongImportedSetting".repeat(10),"Texture"]});
+        for (width, light) in [(196., true), (320., false)] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            if light {
+                ctx.set_visuals(egui::Visuals::light());
+            }
+            theme::appearance(&ctx, !light);
+            let mut checked = false;
+            for press in [false, true] {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(width, 360.),
+                    )),
+                    ..Default::default()
+                };
+                if press {
+                    input.events.push(egui::Event::Key {
+                        key: Key::Space,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    });
+                }
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let available = ui.available_width();
+                        let toggle = review_options(ui, &mut checked, Some(&row));
+                        if !press {
+                            toggle.request_focus();
+                        }
+                        assert!(ui.min_rect().width() <= available + 1.);
+                    });
+                });
+                assert_eq!(checked, press);
+            }
+        }
     }
 
     #[test]

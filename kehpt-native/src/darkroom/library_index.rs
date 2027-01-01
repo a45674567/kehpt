@@ -4,6 +4,7 @@ use super::*;
 
 struct Entry {
     text: String,
+    metadata_len: usize,
     stars: i64,
     flag: i64,
 }
@@ -39,15 +40,34 @@ impl Entry {
         } else {
             text = text.to_lowercase();
         }
+        // Keep import diagnostics searchable only within Check imported edits.
+        // Save the byte boundary after case folding, which can change its length.
+        let metadata_len = text.len();
+        for item in row["status"].as_str().into_iter().chain(
+            row["skipped"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        ) {
+            text.push_str(&item.to_lowercase());
+            text.push('\0');
+        }
         Self {
             text,
+            metadata_len,
             stars: val(row, "star"),
             flag: val(row, "flag"),
         }
     }
 
-    fn matches(&self, min_star: i64, terms: &[&str]) -> bool {
-        self.stars >= min_star && terms.iter().all(|term| self.text.contains(term))
+    fn matches(&self, source: &Source, min_star: i64, terms: &[&str]) -> bool {
+        let text = if matches!(source, Source::Review { .. }) {
+            &self.text
+        } else {
+            &self.text[..self.metadata_len]
+        };
+        self.stars >= min_star && terms.iter().all(|term| text.contains(term))
     }
 }
 
@@ -98,7 +118,18 @@ impl Room {
             Source::Burst(g) => self.assisted.in_group(i, *g),
             Source::Copies(set) => self.assisted.in_copies(i, *set),
             Source::Client => self.client.contains(&i),
-            Source::Review => self.photos[i]["status"].is_string(),
+            Source::Review { skipped_only } => {
+                let row = &self.photos[i];
+                row["status"].is_string()
+                    && (!skipped_only
+                        || matches!(
+                            row["status"].as_str(),
+                            Some("Partially converted" | "Untranslated")
+                        )
+                        || row["skipped"]
+                            .as_array()
+                            .is_some_and(|items| !items.is_empty()))
+            }
             Source::Picked => entry.flag == 1,
             Source::Rejected => entry.flag == -1,
         }
@@ -116,7 +147,8 @@ impl Room {
             visible.extend(0..self.photos.len());
         } else {
             visible.extend(self.index.0.iter().enumerate().filter_map(|(i, entry)| {
-                (entry.matches(self.min_star, &terms) && self.in_source(i, entry)).then_some(i)
+                (entry.matches(&self.source, self.min_star, &terms) && self.in_source(i, entry))
+                    .then_some(i)
             }));
         }
         self.visible = visible;
@@ -133,8 +165,11 @@ impl Room {
         self.index.extend(&self.photos);
         self.index.replace(i, &self.photos[i]);
         let entry = &self.index.0[i];
-        if entry.matches(self.min_star, &terms(&self.query.to_lowercase()))
-            && self.in_source(i, entry)
+        if entry.matches(
+            &self.source,
+            self.min_star,
+            &terms(&self.query.to_lowercase()),
+        ) && self.in_source(i, entry)
         {
             if let Err(pos) = self.visible.binary_search(&i) {
                 self.visible.insert(pos, i);
@@ -197,6 +232,43 @@ mod tests {
         room.query = "harbour".into();
         room.filter();
         assert_eq!(room.visible, [0, 1]);
+    }
+
+    #[test]
+    fn review_can_focus_on_skipped_controls_without_polluting_photo_search() {
+        let mut room = Room {
+            photos: vec![
+                json!({"name":"Original", "star":5, "status":"Approximated", "skipped":[]}),
+                json!({"name":"Film", "star":4, "status":"Partially converted", "skipped":["SharpenRadius","Texture"]}),
+                json!({"name":"İstanbul", "star":3, "status":"Untranslated"}),
+                json!({"name":"Other"}),
+            ],
+            ..Default::default()
+        };
+        room.query = "texture".into();
+        room.filter();
+        assert!(room.visible.is_empty());
+        room.source = Source::Review {
+            skipped_only: false,
+        };
+        room.query.clear();
+        room.filter();
+        assert_eq!(room.visible, [0, 1, 2]);
+        room.source = Source::Review { skipped_only: true };
+        room.filter();
+        assert_eq!(room.visible, [1, 2]);
+        room.query = "film sharpenradius".into();
+        room.filter();
+        assert_eq!(room.visible, [1]);
+        room.min_star = 5;
+        room.filter();
+        assert!(room.visible.is_empty());
+        room.min_star = 0;
+        room.query = "untranslated".into();
+        room.filter();
+        assert_eq!(room.visible, [2]);
+        room.decision("star", json!(5));
+        assert_eq!(room.visible, [2]);
     }
 
     #[test]

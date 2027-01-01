@@ -67,7 +67,9 @@ enum Source {
     All,
     Folder(String),
     Album(String),
-    Review,
+    Review {
+        skipped_only: bool,
+    },
     Picked,
     Rejected,
     Client,

@@ -442,12 +442,7 @@ impl Migration {
                                 for i in range {
                                     let item = &list[i];
                                     let message = if key == "review" {
-                                        format!(
-                                            "{} · {} · {}",
-                                            string(item, "photo"),
-                                            string(item, "status"),
-                                            item["skipped"]
-                                        )
+                                        review_line(item)
                                     } else {
                                         item.as_str().unwrap_or_default().to_owned()
                                     };
@@ -480,6 +475,37 @@ impl Migration {
         }
         None
     }
+}
+
+fn review_line(item: &Value) -> String {
+    let mut line = ["photo", "version", "status"]
+        .map(|k| string(item, k))
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let skipped = library::skipped_settings(item);
+    if !skipped.is_empty() {
+        line.push_str(" · Skipped ");
+        line.push_str(&skipped);
+    }
+    line
+}
+
+#[test]
+fn import_preview_distinguishes_versions_and_hides_empty_diagnostics() {
+    assert_eq!(
+        review_line(
+            &json!({"photo":"a.jpg","version":"Original","status":"Approximated","skipped":[]})
+        ),
+        "a.jpg · Original · Approximated"
+    );
+    assert_eq!(
+        review_line(
+            &json!({"photo":"a.jpg","version":"Film","status":"Partially converted","skipped":["Texture","Clarity"]})
+        ),
+        "a.jpg · Film · Partially converted · Skipped Texture, Clarity"
+    );
 }
 
 #[cfg(test)]

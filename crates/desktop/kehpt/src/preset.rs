@@ -46,18 +46,26 @@ fn read_points(node: roxmltree::Node<'_, '_>) -> Result<Value> {
             .split_once(',')
             .context("Expected an input, output curve pair")?;
         points.push([
-            x.trim().parse::<u8>().context("Invalid curve input")?,
-            y.trim().parse::<u8>().context("Invalid curve output")?,
+            // Validate the channel's range with the rest of its points so
+            // an out-of-range coordinate can be isolated during migration.
+            x.trim().parse::<i64>().context("Invalid curve input")?,
+            y.trim().parse::<i64>().context("Invalid curve output")?,
         ]);
     }
     Ok(json!(points))
 }
 
 pub fn parse(xml: &str) -> Result<Value> {
-    parse_for(xml, None)
+    read_xmp(xml, None, Mode::Strict)
 }
 
-pub(crate) fn parse_for(xml: &str, mut frame: Option<Frame<'_>>) -> Result<Value> {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Mode {
+    Strict,
+    Import,
+}
+
+pub(crate) fn read_xmp(xml: &str, mut frame: Option<Frame<'_>>, mode: Mode) -> Result<Value> {
     ensure!(xml.len() <= LIMIT, "XMP exceeds 512 KiB");
     let doc = roxmltree::Document::parse_with_options(
         xml,
@@ -122,7 +130,7 @@ pub(crate) fn parse_for(xml: &str, mut frame: Option<Frame<'_>>) -> Result<Value
             }
         }
     }
-    translate(xml, fields, curves, frame)
+    translate(xml, fields, curves, frame, mode)
 }
 
 pub(crate) fn translate<'a>(
@@ -130,6 +138,7 @@ pub(crate) fn translate<'a>(
     mut fields: BTreeMap<&'a str, &'a str>,
     mut curves: BTreeMap<&'a str, Value>,
     frame: Option<Frame<'_>>,
+    mode: Mode,
 ) -> Result<Value> {
     let framing = frame.map(|f| f.import(&mut fields)).unwrap_or_default();
     let mut skipped = BTreeSet::new();
@@ -167,6 +176,10 @@ pub(crate) fn translate<'a>(
             "ToneCurvePV2012Blue" => "blue",
             _ => "rgb",
         };
+        if mode == Mode::Import && crate::curves::tables(&json!({(channel):points})).is_err() {
+            skipped.insert(field);
+            continue;
+        }
         changes["point_curves"][channel] = points;
     }
     // Camera Raw sometimes includes both the older and current field.
@@ -209,6 +222,7 @@ pub(crate) fn translate<'a>(
             changes[field] = json!(value);
         }
     }
+    let mut sources = BTreeMap::new();
     for (key, value) in fields {
         let colour = crate::edit::MIX.iter().find_map(|component| {
             let band = key.strip_prefix(component)?.strip_prefix("Adjustment")?;
@@ -274,14 +288,7 @@ pub(crate) fn translate<'a>(
                 "GrainSize" => "grain_size",
                 "GrainFrequency" => "roughness",
                 "AutoGrayscaleMix" if matches!(value, "False" | "false" | "0") => continue,
-                "ConvertToGrayscale" => {
-                    changes["look"] = match value {
-                        "True" | "true" | "1" => json!("mono"),
-                        "False" | "false" | "0" => json!("neutral"),
-                        _ => bail!("Invalid grayscale switch"),
-                    };
-                    continue;
-                }
+                "ConvertToGrayscale" => "look",
                 "Version" | "ProcessVersion" | "PresetType" | "UUID" | "Name" | "HasSettings"
                 | "HasCrop" => continue,
                 _ => {
@@ -290,37 +297,27 @@ pub(crate) fn translate<'a>(
                 }
             }
         };
-        let number = value
-            .parse::<f64>()
-            .with_context(|| format!("Invalid {key}"))?;
-        ensure!(number.is_finite(), "Invalid {key}");
-        if setting.starts_with("grade_")
-            || matches!(setting, "sharpen" | "sharpen_detail" | "sharpen_masking")
-        {
-            ensure!(number.fract() == 0., "Invalid {key}");
-        }
-        if bw.is_some() || matches!(setting, "texture" | "clarity") {
-            ensure!(
-                (-100.0..=100.0).contains(&number) && number.fract() == 0.,
-                "Invalid {key}"
-            );
-        }
-        changes[setting] = match setting {
-            "sharpen_radius" => json!(number),
-            "exposure" => json!((number * 100.).round() / 100.),
-            "contrast" | "saturation" => json!((100. + number.round()) / 100.),
-            _ => json!(number.round() as i64),
+        // The standalone preset command is strict. During migration retain
+        // the source key so a failed control can be reported on its version.
+        let converted = scalar(setting, key, value);
+        changes[setting] = match mode {
+            Mode::Strict => converted?,
+            Mode::Import => {
+                sources.insert(setting.to_owned(), key);
+                converted.unwrap_or(Value::Null)
+            }
         };
+    }
+    if let Err(err) = validate_changes(&changes) {
+        if mode == Mode::Strict {
+            return Err(err);
+        }
+        recover(&mut changes, sources, &mut skipped)?;
     }
     ensure!(
         frame.is_some() || changes != json!({}),
         "No supported global Camera Raw adjustments"
     );
-    let mut settings = crate::edit::defaults();
-    for (k, v) in changes.as_object().unwrap() {
-        settings[k] = v.clone();
-    }
-    crate::edit::validate(&settings)?;
     if let Some(v) = framing.rotation {
         changes["rotation"] = v;
     }
@@ -330,6 +327,133 @@ pub(crate) fn translate<'a>(
     Ok(
         json!({"changes":changes,"skipped":skipped,"sha256":format!("{:x}",Sha256::digest(xml.as_bytes()))}),
     )
+}
+
+fn scalar(setting: &str, key: &str, value: &str) -> Result<Value> {
+    if setting == "look" {
+        return match value {
+            "True" | "true" | "1" => Ok(json!("mono")),
+            "False" | "false" | "0" => Ok(json!("neutral")),
+            _ => bail!("Invalid grayscale switch"),
+        };
+    }
+    let number = value
+        .parse::<f64>()
+        .with_context(|| format!("Invalid {key}"))?;
+    ensure!(number.is_finite(), "Invalid {key}");
+    if setting.starts_with("grade_")
+        || matches!(setting, "sharpen" | "sharpen_detail" | "sharpen_masking")
+    {
+        ensure!(number.fract() == 0., "Invalid {key}");
+    }
+    if setting.starts_with("bw_") || matches!(setting, "texture" | "clarity") {
+        ensure!(
+            (-100.0..=100.0).contains(&number) && number.fract() == 0.,
+            "Invalid {key}"
+        );
+    }
+    Ok(match setting {
+        "sharpen_radius" => json!(number),
+        "exposure" => json!((number * 100.).round() / 100.),
+        "contrast" | "saturation" => json!((100. + number.round()) / 100.),
+        _ => json!(number.round() as i64),
+    })
+}
+
+fn validate_changes(changes: &Value) -> Result<()> {
+    let mut settings = crate::edit::defaults();
+    for (k, v) in changes.as_object().unwrap() {
+        settings[k] = v.clone();
+    }
+    crate::edit::validate(&settings)?;
+    Ok(())
+}
+
+// Never pair, for instance, an imported saturation with a default hue.
+// Only mapped controls reach this fallback, so its cost is bounded by
+// the editor's controls even for a file with thousands of unknown keys.
+fn family(setting: &str) -> &str {
+    match setting {
+        s if s.starts_with("grade_") => "grade",
+        s if s.starts_with("sharpen") => "sharpen",
+        s if s.starts_with("bw_") => "look",
+        "vignette" | "midpoint" | "feather" | "roundness" | "protect" => "vignette",
+        "grain" | "grain_size" | "roughness" => "grain",
+        other => other,
+    }
+}
+
+fn recover<'a>(
+    changes: &mut Value,
+    sources: BTreeMap<String, &'a str>,
+    skipped: &mut BTreeSet<&'a str>,
+) -> Result<()> {
+    let mut groups = BTreeMap::new();
+    for setting in sources.keys() {
+        let group = groups.entry(family(setting)).or_insert_with(|| json!({}));
+        group[setting] = changes[setting].clone();
+    }
+    for (name, group) in groups {
+        if validate_changes(&group).is_err() {
+            let map = changes.as_object_mut().unwrap();
+            for setting in group.as_object().unwrap().keys() {
+                skipped.insert(sources[setting]);
+                map.remove(setting);
+            }
+            if name == "grade" {
+                // Also remove the implicit blend added for legacy split tone.
+                map.remove("grade_blending");
+            }
+        }
+    }
+    validate_changes(changes)
+}
+
+#[test]
+fn recover_independent_import_controls_but_keep_batch_application_strict() {
+    let xml = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description
+        c:Exposure2012="0.75" c:Texture="NaN" c:Clarity2012="15"
+        c:SplitToningShadowHue="480" c:SplitToningShadowSaturation="12"
+        c:SplitToningHighlightHue="42" c:SplitToningHighlightSaturation="18"
+        c:ConvertToGrayscale="sometimes" c:GrayMixerBlue="21">
+        <c:ToneCurvePV2012Red><r:Seq><r:li>25, 0</r:li><r:li>25, 80</r:li></r:Seq></c:ToneCurvePV2012Red>
+        <c:ToneCurvePV2012Blue><r:Seq><r:li>0, 8</r:li><r:li>255, 240</r:li></r:Seq></c:ToneCurvePV2012Blue>
+        </r:Description></r:RDF>"#
+    );
+    assert!(parse(&xml).is_err());
+    let result = read_xmp(&xml, None, Mode::Import).unwrap();
+    assert_eq!(
+        result["changes"],
+        json!({"exposure":0.75,"clarity":15,"point_curves":{"blue":[[0,8],[255,240]]}})
+    );
+    assert_eq!(
+        result["skipped"],
+        json!([
+            "ConvertToGrayscale",
+            "GrayMixerBlue",
+            "SplitToningHighlightHue",
+            "SplitToningHighlightSaturation",
+            "SplitToningShadowHue",
+            "SplitToningShadowSaturation",
+            "Texture",
+            "ToneCurvePV2012Red"
+        ])
+    );
+    let outside = xml.replace("25, 80", "255, 280");
+    assert_eq!(
+        read_xmp(&outside, None, Mode::Import).unwrap()["changes"],
+        result["changes"]
+    );
+    let conflicting = xml.replace(
+        "</r:Description>",
+        "<c:Texture>10</c:Texture></r:Description>",
+    );
+    assert!(read_xmp(&conflicting, None, Mode::Import).is_err());
+    let invalid = format!(
+        r#"<r:RDF xmlns:r="{RDF}" xmlns:c="{CRS}"><r:Description c:Exposure2012="4.5"/></r:RDF>"#
+    );
+    assert!(read_xmp(&invalid, None, Mode::Import).is_err());
 }
 
 #[test]

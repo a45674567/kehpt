@@ -469,7 +469,11 @@ impl Room {
                                 );
                                 icons::paint(ui.painter(), icon, Icon::Search, theme::sub(ui));
                             }
-                            edit.on_hover_text("Search filenames, keywords, albums, labels and captions. Use quotes for an exact phrase.");
+                            edit.on_hover_text(if matches!(self.source, Source::Review { .. }) {
+                                "Search skipped settings, conversion status, versions and photo metadata. Use quotes for an exact phrase."
+                            } else {
+                                "Search filenames, keywords, albums, labels and captions. Use quotes for an exact phrase."
+                            });
                         },
                     );
                 }

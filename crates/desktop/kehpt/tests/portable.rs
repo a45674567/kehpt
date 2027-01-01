@@ -13,6 +13,8 @@ mod export_queue;
 mod grading;
 #[path = "portable/monochrome.rs"]
 mod monochrome;
+#[path = "portable/partial.rs"]
+mod partial;
 #[path = "portable/pick_check.rs"]
 mod pick_check;
 #[path = "portable/presence.rs"]

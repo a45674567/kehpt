@@ -47,6 +47,22 @@ fn working(v: &Value) -> Result<String> {
     }
     Ok(hash(&serde_json::to_vec(&state)?))
 }
+// A decoder missing on a second computer, or a value outside the
+// supported range, can drop settings even when nobody reset them.
+// In that case show both versions, including independent curve channels.
+fn loses_adjustments(previous: &Value, incoming: &Value) -> bool {
+    fn missing(old: &Value, new: &Value) -> bool {
+        old.as_object()
+            .is_some_and(|fields| fields.keys().any(|key| new.get(key).is_none()))
+    }
+    let old = &previous["settings"];
+    let new = &incoming["settings"];
+    matches!(
+        incoming["status"].as_str(),
+        Some("Partially converted" | "Untranslated")
+    ) && (missing(old, new) || missing(&old["point_curves"], &new["point_curves"]))
+}
+
 fn merge(
     doc: &mut Value,
     incoming: &[Value],
@@ -68,16 +84,7 @@ fn merge(
         if previous["imported"] == fingerprint {
             continue;
         }
-        // A missing decoder on a later machine must not erase an
-        // earlier successful framing conversion during a refresh.
-        let lost_frame = (previous["settings"]["crop"].is_array()
-            || previous["settings"]["rotation"].is_array())
-            && v["skipped"].as_array().is_some_and(|fields| {
-                fields
-                    .iter()
-                    .any(|field| field == crop::adobe::RAW_UNVERIFIED)
-            });
-        if !lost_frame
+        if !loses_adjustments(previous, &v)
             && previous["baseline"] == working(previous)?
             && previous.get("history").is_none()
             && previous.get("snapshots").is_none()

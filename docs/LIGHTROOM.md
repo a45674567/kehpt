@@ -16,6 +16,20 @@ The [source build](../README.md#build-from-source) opens a photo folder or a Lig
 
 Use **Open Folder** on the new project from now on. Kehpt can reopen it after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
 
+### Check imported edits
+
+Expand **Edits to review** in the migration preview to see the photo, version and conversion status. After copying, choose **Library → Check imported edits** and turn on **Only incomplete edits**. Select a photo to see its status in the sidebar. Hover over a shortened list or open photo details and expand the status to see every skipped field.
+
+| Status | What to check |
+| --- | --- |
+| **Approximated** | All mapped settings passed validation. Compare the result with a Lightroom export because the renderers differ. |
+| **Partially converted** | Check the skipped fields. Other usable changes remain editable, including verified crops. |
+| **Untranslated** | Kehpt could not translate the adjustments. Check the original version in Lightroom. |
+
+Use **Ctrl/Cmd F** in this view to find a skipped control such as `SharpenRadius`, a version name or a status. Search terms can include a filename and a setting together. The minimum star filter still applies. Leaving this view returns search to photo metadata.
+
+Kehpt imports independent adjustments from a readable catalog, XMP file or legacy preset. If a sharpening radius is invalid, for example, Kehpt skips sharpening as a group and keeps valid exposure and colour edits. It checks point curves by channel. Files with conflicting assignments or malformed structure may remain untranslated. A preset needs at least one usable setting. In Develop, hover over a **Partial** preset to see what was skipped before applying it. Standalone XMP preset inspection and batch application still reject invalid supported values.
+
 ### Resume a Lightroom copy
 
 These steps apply to both a first copy and a refresh. If you stop during copying, Kehpt switches to **Resume Lightroom copy** once it has saved a checkpoint. The selected drives and presets stay in the form. Stopping during the initial check leaves the original form in place.
@@ -48,7 +62,7 @@ For a completed copy, the private report in `.kehpt/migration/<catalog signature
 
 When refreshing, tick the custom preset folders you want Kehpt to check again. Only the folders selected for this copy are remembered for next time. Presets already copied to the project stay available even if you skip their source.
 
-You can also choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
+You can also choose **☰ → Refresh from Lightroom** to read the same closed catalog again. There is no background sync or write-back. New items can be added. When Lightroom changes a version that you have edited, Kehpt keeps your version and creates a separate Lightroom version. Kehpt also keeps both versions if an incomplete conversion would drop an existing adjustment or point curve channel, even if you have made no local edits. Repeating the same refresh does not create another copy. A differing XMP or Greycard companion goes into the migration archive. Replacing a photo with different bytes at the same path stops the copy. Refresh does not propagate deletions. For a photo moved inside the Kehpt project, refresh follows its imported version IDs when the file contents still match. A missing original with an edit file must be reconnected first. If Lightroom and Kehpt disagree about the new location, check both copies before trying again.
 
 ### Reconnect edits after a rename
 

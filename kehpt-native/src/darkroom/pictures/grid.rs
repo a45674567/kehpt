@@ -184,7 +184,10 @@ impl Room {
                 Source::All => "All photos",
                 Source::Picked => "Picks",
                 Source::Rejected => "Rejected",
-                Source::Review => "Check imported edits",
+                Source::Review { skipped_only: true } => "Incomplete edits",
+                Source::Review {
+                    skipped_only: false,
+                } => "Check imported edits",
                 Source::Suggested => "Suggested picks",
                 Source::SecondLook => "Second Look",
                 Source::Client => "Client favourites",
