@@ -28,6 +28,17 @@ If the catalog, originals, XMP or Greycard files, presets or profiles changed, K
 
 If originals were offline at migration, Library shows how many were unavailable at the last check. Reconnect the drive, choose **Refresh from Lightroom…** above **My photos**, then **Check migration**. Expand **Missing originals** to review the paths. Use **Locate** if the drive name has changed. Choose **Refresh project** only after reviewing the updated list.
 
+Under **What will change**, review the groups before confirming.
+
+| Group | What happens on refresh |
+| --- | --- |
+| **Keep both versions** | Kehpt preserves your local version and adds a separate Lightroom copy. Expand the group to compare ratings and see which adjustments or metadata differ. |
+| **New originals** | Photos that are available to copy now, including originals from a reconnected drive. The size here covers those originals alone. Each row shows how many versions come with the photo. |
+| **Updates to existing versions** | Lightroom changed a version that still matches its imported state. Kehpt can update it in place. |
+| **New versions on existing photos** | Lightroom added a version, such as a virtual copy, for a photo already in the project. |
+
+The overall size includes already verified originals, the catalog and related files. The preview covers available photos. Check **Missing originals** separately. If you edit a photo after checking, choose **Check migration** again before applying. Kehpt checks the reviewed edits on disk and stops if they have changed. A refresh that stops during copying can leave completed files in place.
+
 For a completed copy, the private report in `.kehpt/migration/<catalog signature>/report.json` includes all paths missing at that migration. Large lists stay out of the project file so the folder can reopen quickly. Kehpt can open older version 1 project files up to 256 MiB with large offline lists. Opening leaves them untouched. A successful refresh writes the smaller format.
 
 When refreshing, tick the custom preset folders you want Kehpt to check again. Only the folders selected for this copy are remembered for next time. Presets already copied to the project stay available even if you skip their source.

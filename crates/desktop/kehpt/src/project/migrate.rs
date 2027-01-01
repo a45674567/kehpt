@@ -1,5 +1,7 @@
+mod changes;
 mod checkpoint;
 use super::*;
+use changes::{Action as VersionAction, Changes};
 use std::collections::{BTreeSet, HashMap};
 
 #[derive(serde::Serialize)]
@@ -9,6 +11,8 @@ struct Original<'a> {
     location: PathBuf,
     revision: (u64, i64),
     digest: String,
+    edit_state: Option<String>,
+    verified: bool,
     companions: Vec<(PathBuf, String)>,
 }
 
@@ -43,7 +47,11 @@ fn working(v: &Value) -> Result<String> {
     }
     Ok(hash(&serde_json::to_vec(&state)?))
 }
-fn merge(doc: &mut Value, incoming: &[Value]) -> Result<usize> {
+fn merge(
+    doc: &mut Value,
+    incoming: &[Value],
+    mut note: impl FnMut(VersionAction, Option<&Value>, &Value),
+) -> Result<usize> {
     let mut conflicts = 0;
     let versions = doc["versions"].as_array_mut().context("Invalid versions")?;
     for input in incoming {
@@ -52,6 +60,7 @@ fn merge(doc: &mut Value, incoming: &[Value]) -> Result<usize> {
         v["baseline"] = json!(fingerprint);
         v["imported"] = json!(fingerprint);
         let Some(i) = versions.iter().position(|s| s["id"] == v["id"]) else {
+            note(VersionAction::Add, None, &v);
             versions.push(v);
             continue;
         };
@@ -73,12 +82,14 @@ fn merge(doc: &mut Value, incoming: &[Value]) -> Result<usize> {
             && previous.get("history").is_none()
             && previous.get("snapshots").is_none()
         {
+            note(VersionAction::Update, Some(previous), &v);
             versions[i] = v;
         } else {
             versions[i]["imported"] = json!(fingerprint);
             v["id"] = json!(format!("{}-{}", text(&v["id"]), fingerprint));
-            v["name"] = json!(format!("Lightroom · {}", text(&v["name"])));
             if !versions.iter().any(|s| s["id"] == v["id"]) {
+                note(VersionAction::Copy, Some(&versions[i]), &v);
+                v["name"] = json!(format!("Lightroom · {}", text(&v["name"])));
                 versions.push(v);
                 conflicts += 1
             }
@@ -282,6 +293,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut missing = vec![];
     let mut unsupported = vec![];
     let mut planned = vec![];
+    let mut changes = Changes::default();
     let mut verified = 0;
     let mut checked_bytes = 0;
     let mut review = vec![];
@@ -327,6 +339,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             stamp(&photo.path)? == revision,
             "Original changed while checking {name}"
         );
+        let mut available = false;
         if opt.resume || opt.refresh {
             let target = within(&out, &out.join(&location))?;
             if target.try_exists()? {
@@ -335,6 +348,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                     "The copied original differs from the source. Check {name} before continuing."
                 );
                 verified += 1;
+                available = true;
             }
         }
         bytes += revision.0;
@@ -364,13 +378,19 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         for (c, _) in &companion {
             bytes += c.metadata()?.len();
         }
-        planned.push(Original {
+        let mut item = Original {
             photo,
             location,
             revision,
             digest: fingerprint,
             companions: companion,
-        });
+            edit_state: None,
+            verified: available,
+        };
+        if opt.refresh {
+            item.edit_state = changes.preview(&out, &item)?;
+        }
+        planned.push(item);
     }
     check_stop()?;
     drop(catalog.adjustments);
@@ -397,6 +417,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         &catalog.roots,
         &out,
         &planned,
+        &changes,
         &inventory,
         verified,
         &extra,
@@ -421,6 +442,10 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut report = json!({"plan":token,"catalog":path,"root":out,"roots":catalog.roots,"files":planned.len(),"companions":companions,"virtualCopies":version_count-planned.len(),"collections":catalog.groups.len(),"stacks":stacks.len(),"rated":stars,"bytes":bytes,"missing":missing,"unsupported":unsupported,"presets":extra.len(),"presetFolders":presets,"review":review,"written":false});
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
+    if opt.refresh {
+        report["conflicts"] = json!(changes.conflicts());
+        report["changes"] = serde_json::to_value(changes)?;
+    }
     if !opt.write {
         return Ok(report);
     }
@@ -481,6 +506,12 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "Source changed during migration"
         );
         let target = within(&out, &out.join(location))?;
+        if opt.refresh {
+            ensure!(
+                target.try_exists()? == item.verified,
+                "Original location changed. Check the refresh again."
+            );
+        }
         let moved = location != &photo.target;
         let h = item.digest.as_str();
         if moved {
@@ -517,8 +548,15 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             json!({"format":"kehpt.photo/1","source":h,"versions":[]})
         };
         ensure!(doc["source"] == h, "Changed original in destination");
+        if opt.refresh {
+            let live = existed.then(|| changes::revision(&doc)).transpose()?;
+            ensure!(
+                live == item.edit_state,
+                "Project edits changed. Check the refresh again."
+            );
+        }
         let before = doc.clone();
-        conflicts += merge(&mut doc, &photo.versions)?;
+        conflicts += merge(&mut doc, &photo.versions, |_, _, _| {})?;
         if doc != before {
             commit(&out, &sc, &doc, existed.then_some(&before))?;
         }

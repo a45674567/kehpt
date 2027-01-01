@@ -1,3 +1,4 @@
+mod refresh;
 use super::*;
 impl Migration {
     pub(super) fn begin(&mut self, path: PathBuf) {
@@ -395,14 +396,7 @@ impl Migration {
         let p = &self.plan;
         if p["plan"].is_string() {
             ui.separator();
-            let bytes = val(p, "bytes") as f64;
-            let size = if bytes < 1e6 {
-                format!("{:.1} KB", bytes / 1e3)
-            } else if bytes < 1e9 {
-                format!("{:.1} MB", bytes / 1e6)
-            } else {
-                format!("{:.2} GB", bytes / 1e9)
-            };
+            let size = refresh::size(val(p, "bytes"));
             ui.heading(format!(
                 "{} originals   ·   {} virtual copies   ·   {size}",
                 p["files"], p["virtualCopies"]
@@ -414,6 +408,9 @@ impl Migration {
                     val(p, "alreadyVerified"),
                     val(p, "files")
                 ));
+            }
+            if self.refresh && p["changes"].is_object() {
+                refresh::show(ui, &p["changes"]);
             }
             if let Some(issues) = p["resumeIssues"].as_array().filter(|list| !list.is_empty()) {
                 ui.add_space(8.);

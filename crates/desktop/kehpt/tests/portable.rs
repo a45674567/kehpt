@@ -19,6 +19,8 @@ mod pick_check;
 mod presence;
 #[path = "portable/proof_moves.rs"]
 mod proof_moves;
+#[path = "portable/refresh.rs"]
+mod refresh;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{

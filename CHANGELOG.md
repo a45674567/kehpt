@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review Lightroom changes](docs/LIGHTROOM.md#changes-after-the-move) before refreshing a project. See newly available photos, virtual copies, rating changes and edits Kehpt will keep separately. A change to the reviewed sidecars requires another check.
+
 - [Find a moved original](docs/LIGHTROOM.md#after-moving-an-original) when reopening a delivered edit. Review the matched location before saving a copy. Kehpt stops if more than one photo matches.
 
 - [Reopen a delivered edit](docs/LIGHTROOM.md#reopen-a-delivered-edit) as a new version in Develop. Kehpt checks that the saved adjustments reproduce the exact JPEG before saving a copy.
