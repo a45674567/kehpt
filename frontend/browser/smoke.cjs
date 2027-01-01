@@ -251,7 +251,7 @@ async function editor(page) {
   });
   await page.click('#preset-apply');
   await page.click('#mixer summary');
-  await page.click('[data-band="Blue"]');
+  await page.locator('#swatches').getByRole('button', { name: 'Blue', exact: true }).click();
   assert.equal(await page.inputValue('#vibrance'), '47');
   assert.equal(await page.inputValue('#hue_blue'), '-24');
   await page.focus('#luminance_blue');
@@ -262,6 +262,18 @@ async function editor(page) {
   await page.click('#undo');
   assert.equal(await page.inputValue('#hue_blue'), '-24');
   await page.click('#mixer summary');
+  await page.selectOption('#look', 'mono');
+  await ready();
+  assert.ok(await page.isHidden('#mixer'));
+  assert.ok(await page.isVisible('#bw_blue'));
+  await page.press('#bw_blue', 'ArrowLeft');
+  assert.equal(await page.inputValue('#bw_blue'), '-1');
+  await page.click('#reset-bw');
+  assert.equal(await page.inputValue('#bw_blue'), '0');
+  await page.selectOption('#look', 'neutral');
+  await ready();
+  assert.ok(await page.isHidden('#bw-mix'));
+  assert.equal(await page.inputValue('#hue_blue'), '-24');
   await page.click('#curves summary');
   await page.click('#next-point');
   assert.equal(await page.inputValue('#point-y'), '110');
