@@ -94,11 +94,17 @@ struct Timeline {
 
 impl Timeline {
     fn open(path: &Path) -> Result<Self> {
-        let mut data: Project = serde_json::from_value(read_json(path, 8 << 20)?).context(
+        let mut film = Self::parse(path, &read_json(path, 8 << 20)?)?;
+        film.data.clips.sort_by_key(|c| c.track);
+        Ok(film)
+    }
+
+    // Keep the source order when applying edits to the original JSON array.
+    fn parse(path: &Path, source: &Value) -> Result<Self> {
+        let data = Project::deserialize(source).context(
             "Expected a Kehpt photo film. Choose the Bloodshot engine for advanced timelines",
         )?;
         let frames = data.frames()?;
-        data.clips.sort_by_key(|c| c.track);
         let root = absolute(path)?
             .parent()
             .context("Missing project folder")?
@@ -157,8 +163,15 @@ impl Timeline {
         Ok(img.into_rgb8())
     }
 
-    fn report(&self) -> Value {
-        json!({"film":"checked","frames":self.frames,"rate":self.data.rate,"size":self.data.size,"clips":self.data.clips.len(),"checksums":self.hashes.is_some(),"spans":self.data.spans()})
+    fn revision(&self, source: &Value) -> Result<String> {
+        let bytes = serde_json::to_vec(&(source, &self.hashes))?;
+        digest_reader(bytes.as_slice())
+    }
+
+    fn report(&self, source: &Value) -> Result<Value> {
+        Ok(
+            json!({"film":"checked","frames":self.frames,"rate":self.data.rate,"size":self.data.size,"clips":self.data.clips.len(),"checksums":self.hashes.is_some(),"spans":self.data.spans(),"revision":self.revision(source)?}),
+        )
     }
 
     // Stop at every entrance, exit and animated frame, including the final key.
@@ -284,10 +297,7 @@ fn layer(out: &mut RgbImage, src: &RgbImage, c: &Clip, at: u32, [cw, ch]: [u32; 
 pub(super) fn package(path: &Path, out: &Path, approval: crate::oml::Approval) -> Result<Value> {
     // Restrict handover to the layout written by film create. No folder scans,
     // unused media, external audio or timeline execution.
-    ensure!(
-        path.file_name().is_some_and(|n| n == "film.json"),
-        "Choose a native film.json"
-    );
+    ensure!(photo::ext(path) == "json", "Choose a native photo timeline");
     let manifest = path.with_file_name("media.sha256.json");
     for (file, limit) in [(path, 8 << 20), (manifest.as_path(), 1 << 20)] {
         ensure!(
@@ -312,7 +322,7 @@ pub(super) fn package(path: &Path, out: &Path, approval: crate::oml::Approval) -
     );
     verify_media(&film)?;
     crate::oml::film(
-        &film.root,
+        &absolute(path)?,
         out,
         project_hash,
         manifest_hash,
@@ -321,10 +331,98 @@ pub(super) fn package(path: &Path, out: &Path, approval: crate::oml::Approval) -
     )
 }
 
+pub(super) fn report(path: &Path) -> Result<Value> {
+    let source = read_json(path, 8 << 20)?;
+    Timeline::parse(path, &source)?.report(&source)
+}
+
 pub(super) fn check(path: &Path) -> Result<Value> {
-    let film = Timeline::open(path)?;
+    let source = read_json(path, 8 << 20)?;
+    let film = Timeline::parse(path, &source)?;
     verify_media(&film)?;
-    Ok(film.report())
+    film.report(&source)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Changes {
+    revision: String,
+    shots: Vec<Shot>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Shot {
+    shot: usize,
+    at: u32,
+    duration: u32,
+    track: u32,
+}
+
+fn apply_changes(path: &Path, changes: &Path) -> Result<(Timeline, Value, String)> {
+    let mut source = read_json(path, 8 << 20)?;
+    let film = Timeline::parse(path, &source)?;
+    let edits: Changes = serde_json::from_value(read_json(changes, 256 << 10)?)?;
+    ensure!(
+        edits.revision == film.revision(&source)?,
+        "Timeline or checksum list changed. Check the project again"
+    );
+    let clips = &film.data.clips;
+    ensure!(
+        (1..=clips.len()).contains(&edits.shots.len()),
+        "Choose shots to edit"
+    );
+    // Resolve every number against the same chronological snapshot. Moves can
+    // cross one another and two shots can swap tracks in a single revision.
+    let mut order: Vec<_> = (0..clips.len()).collect();
+    order.sort_unstable_by_key(|&i| (clips[i].at, clips[i].duration, clips[i].track));
+    let mut seen = HashSet::new();
+    for edit in edits.shots {
+        ensure!(
+            (1..=clips.len()).contains(&edit.shot) && seen.insert(edit.shot),
+            "Unknown or repeated shot"
+        );
+        let clip = &mut source["clips"][order[edit.shot - 1]];
+        clip["at"] = json!(edit.at);
+        clip["duration"] = json!(edit.duration);
+        clip["track"] = json!(edit.track);
+    }
+    let revised = Timeline::parse(path, &source)?;
+    ensure!(
+        revised.hashes == film.hashes,
+        "Checksum list changed. Check the project again"
+    );
+    Ok((revised, source, edits.revision))
+}
+
+pub(super) fn revise(path: &Path, changes: &Path, output: &Path) -> Result<Value> {
+    let (revised, source, revision) = apply_changes(path, changes)?;
+    let out = destination(output)?;
+    ensure!(
+        out.parent() == Some(revised.root.as_path())
+            && !out.try_exists()?
+            && photo::ext(&out) == "json"
+            && !out
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("media.sha256.json"),
+        "Save a new JSON timeline beside the original"
+    );
+    let bytes = serde_json::to_vec_pretty(&source)?;
+    ensure!(bytes.len() <= 8 << 20, "Revised timeline exceeds 8 MiB");
+    verify_media(&revised)?;
+    ensure!(
+        report(path)?["revision"] == revision,
+        "Timeline or checksum list changed. Check the project again"
+    );
+    let stage = stage(&out, &bytes)?;
+    let mut result = report(stage.path())?;
+    result["film"] = json!("revised");
+    result["project"] = json!(out);
+    cancelled()?;
+    publish_new(stage.into_temp_path(), &out)?;
+    Ok(result)
 }
 
 fn verify_media(film: &Timeline) -> Result<()> {
@@ -384,10 +482,17 @@ pub(super) fn stream(
     mut from: u32,
     end: u32,
     frames: u32,
+    changes: Option<&Path>,
     mut out: impl Write,
 ) -> Result<()> {
     use kehpt_render::playback::{Picture, EDGE};
-    let mut film = Timeline::open(path)?;
+    let mut film = if let Some(changes) = changes {
+        let (mut draft, _, _) = apply_changes(path, changes)?;
+        draft.data.clips.sort_by_key(|c| c.track);
+        draft
+    } else {
+        Timeline::open(path)?
+    };
     ensure!(
         frames == film.frames && from < end && end <= frames,
         "Check the project again before playback"

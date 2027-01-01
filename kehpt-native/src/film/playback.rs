@@ -19,6 +19,7 @@ impl Drop for Worker {
 
 pub(super) struct Player {
     _worker: Worker,
+    _changes: Option<tempfile::TempDir>,
     feed: Feed,
 }
 
@@ -50,21 +51,31 @@ impl Clock {
 }
 
 impl Player {
-    fn start(path: &str, from: u32, end: u32, frames: u32) -> io::Result<Self> {
-        let mut worker = Worker(
-            crate::engine()?
-                .args([
-                    "film",
-                    "stream",
-                    path,
-                    &from.to_string(),
-                    &end.to_string(),
-                    &frames.to_string(),
-                ])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()?,
-        );
+    fn start(film: &Film, from: u32, end: u32) -> io::Result<Self> {
+        let mut cmd = crate::engine()?;
+        let frames = film
+            .draft
+            .as_ref()
+            .map_or(film.frames, |draft| draft.frames());
+        cmd.args([
+            "film",
+            "stream",
+            &film.project,
+            &from.to_string(),
+            &end.to_string(),
+            &frames.to_string(),
+        ]);
+        let changes = film
+            .draft
+            .as_ref()
+            .map(|draft| draft.edits(&film.spans))
+            .filter(|list| !list.is_empty())
+            .map(|shots| film.changes_dir(&shots))
+            .transpose()?;
+        if let Some(dir) = &changes {
+            cmd.arg("--changes").arg(dir.path().join("changes.json"));
+        }
+        let mut worker = Worker(cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
         let mut pipe = worker.0.stdout.take().unwrap();
         let (sender, pictures) = sync_channel(2);
         std::thread::Builder::new()
@@ -83,6 +94,7 @@ impl Player {
             })?;
         Ok(Self {
             _worker: worker,
+            _changes: changes,
             feed: Feed {
                 pictures,
                 until: from,
@@ -179,9 +191,13 @@ impl Film {
             return;
         }
         if let Some(player) = &mut self.player {
+            let frame = self
+                .draft
+                .as_mut()
+                .map_or(&mut self.frame, |draft| &mut draft.cursor);
             match player
                 .feed
-                .tick(ctx, Instant::now(), &mut self.frame, &mut self.preview)
+                .tick(ctx, Instant::now(), frame, &mut self.preview)
             {
                 Ok(true) => (),
                 Ok(false) => self.player = None,
@@ -194,6 +210,9 @@ impl Film {
     }
 
     fn play_range(&self) -> (u32, u32) {
+        if let Some(draft) = &self.draft {
+            return draft.play_range();
+        }
         let (first, last) = self.range.unwrap_or((0, self.frames - 1));
         let from = if (first..last).contains(&self.frame) {
             self.frame
@@ -206,12 +225,14 @@ impl Film {
     pub(super) fn transport(&mut self, ui: &mut egui::Ui) {
         let caption = if self.player.is_some() {
             "Pause"
+        } else if self.draft.is_some() {
+            "Play Draft"
         } else {
             "Play"
         };
         if ui
             .button(caption)
-            .on_hover_text("Preview the selected range without sound (Space)")
+            .on_hover_text("Preview without sound (Space)")
             .clicked()
             || play_shortcut(ui)
         {
@@ -219,11 +240,15 @@ impl Film {
                 self.player = None;
             } else {
                 let (from, end) = self.play_range();
-                match Player::start(&self.project, from, end, self.frames) {
+                match Player::start(self, from, end) {
                     Ok(player) => {
                         self.warning.clear();
                         self.preview = None;
-                        self.frame = from;
+                        if let Some(draft) = &mut self.draft {
+                            draft.cursor = from;
+                        } else {
+                            self.frame = from;
+                        }
                         self.player = Some(player);
                         ui.ctx().request_repaint();
                     }

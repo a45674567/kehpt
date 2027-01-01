@@ -2088,6 +2088,68 @@ fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
     assert_eq!(check["checksums"], true);
     assert_eq!(check["spans"], json!([[0, 12, 0], [8, 20, 1]]));
     assert_eq!(made["spans"], check["spans"]);
+    assert_eq!(made["revision"], check["revision"]);
+    let changes = json!({"revision": check["revision"], "shots": [
+        {"shot":1,"at":14,"duration":6,"track":2},
+        {"shot":2,"at":0,"duration":14,"track":2}
+    ]});
+    fs::write(t.join("changes.json"), changes.to_string()).unwrap();
+    let draft = invoke(
+        t,
+        &[
+            "film",
+            "stream",
+            p,
+            "0",
+            "20",
+            "20",
+            "--changes",
+            "changes.json",
+        ],
+    );
+    assert!(draft.status.success());
+    let revision = "cut/revision.json";
+    let revise = ["film", "revise", p, "changes.json", revision];
+    let saved = run(t, &revise);
+    assert_eq!(saved["film"], "revised");
+    let reopened = invoke(t, &["film", "stream", revision, "0", "20", "20"]);
+    assert!(reopened.status.success());
+    assert!(!draft.stdout.is_empty());
+    assert_eq!(draft.stdout, reopened.stdout);
+    assert_eq!(saved["spans"], json!([[0, 14, 2], [14, 20, 2]]));
+    assert_ne!(saved["revision"], check["revision"]);
+    assert_eq!(
+        run(t, &["film", "check", revision])["revision"],
+        saved["revision"]
+    );
+    let mut expected: Value = serde_json::from_str(&project).unwrap();
+    for (i, edit) in changes["shots"].as_array().unwrap().iter().enumerate() {
+        for key in ["at", "duration", "track"] {
+            expected["clips"][i][key] = edit[key].clone();
+        }
+    }
+    let updated: Value = serde_json::from_slice(&fs::read(t.join(revision)).unwrap()).unwrap();
+    assert_eq!(updated, expected);
+    assert_eq!(fs::read_to_string(t.join(p)).unwrap(), project);
+    assert!(!invoke(t, &revise).status.success());
+    let export = run(t, &["film", "package", revision, "alternate", "--dry-run"]);
+    run(
+        t,
+        &[
+            "film",
+            "package",
+            revision,
+            "alternate",
+            "--expect",
+            export["planToken"].as_str().unwrap(),
+        ],
+    );
+    assert!(t.join("alternate/data/revision.json").is_file());
+    assert!(!t.join("alternate/data/film.json").exists());
+    assert_eq!(
+        run(t, &["film", "check", "alternate/data/revision.json"])["revision"],
+        saved["revision"]
+    );
     fs::write(t.join("cut/private.txt"), "private").unwrap();
     let plan = run(t, &["film", "package", p, "handover", "--dry-run"]);
     assert!(!t.join("handover").exists());
@@ -2132,6 +2194,13 @@ fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
     let original = t.join("cut/media/photo1.png");
     fs::copy(t.join("cut/media/photo2.png"), original).unwrap();
     assert!(!invoke(t, &["film", "check", p]).status.success());
+    assert!(!invoke(
+        t,
+        &["film", "revise", p, "changes.json", "cut/damaged.json"]
+    )
+    .status
+    .success());
+    assert!(!t.join("cut/damaged.json").exists());
     assert!(!invoke(t, &["film", "package", p, "damaged"])
         .status
         .success());
@@ -2140,6 +2209,62 @@ fn film_develops_only_ordered_keepers_and_rejects_changed_media() {
         .status
         .success());
     assert!(!t.join("changed.png").exists());
+}
+
+#[test]
+fn film_revisions_check_the_snapshot_and_resolve_shots_before_reordering() {
+    let tmp = fixture(0);
+    let t = tmp.path();
+    image::RgbImage::new(16, 16).save(t.join("a.png")).unwrap();
+    let timeline = json!({"version":1,"rate":"24","size":[16,16],"media":{"a":"a.png"},
+        "markers":{"intro":1},
+        "clips":[{"id":"late","track":0,"src":"a","at":8,"in":0,"duration":6},
+        {"id":"early","track":1,"src":"a","at":0,"in":0,"duration":12,
+        "transform":{"tx":[{"at":0,"value":0.5},{"at":4,"value":1.0}]}}]});
+    fs::write(t.join("film.json"), timeline.to_string()).unwrap();
+    let original = run(t, &["film", "check", "film.json"]);
+    let edit = json!({"shot":1,"at":3,"duration":12,"track":2});
+    let change = |shots: Value, out: &str| {
+        fs::write(
+            t.join("changes.json"),
+            json!({"revision":original["revision"],"shots":shots}).to_string(),
+        )
+        .unwrap();
+        invoke(t, &["film", "revise", "film.json", "changes.json", out])
+    };
+    for bad in [
+        json!([]),
+        json!([edit, edit]),
+        json!([{"shot":3,"at":0,"duration":3,"track":0}]),
+        json!([{"shot":1,"at":3,"duration":12,"track":0}]),
+        json!([{"shot":1,"at":3,"duration":0,"track":2}]),
+        json!([{"shot":1,"at":86400,"duration":1,"track":2}]),
+        json!([{"shot":1,"at":3,"duration":12,"track":2,"src":"new"}]),
+    ] {
+        assert!(!change(bad, "bad.json").status.success());
+        assert!(!t.join("bad.json").exists());
+    }
+    for out in [
+        "media.sha256.json",
+        "MEDIA.SHA256.JSON",
+        "film.json",
+        "shoot/cut.json",
+        "cut.png",
+    ] {
+        assert!(!change(json!([edit]), out).status.success());
+    }
+    assert!(change(json!([edit]), "cut.json").status.success());
+    let saved: Value = serde_json::from_slice(&fs::read(t.join("cut.json")).unwrap()).unwrap();
+    let mut expected = timeline.clone();
+    expected["clips"][1]["at"] = json!(3);
+    expected["clips"][1]["track"] = json!(2);
+    assert_eq!(saved, expected);
+    expected["clips"][1]["id"] = json!("replacement");
+    expected["clips"][1]["at"] = json!(0);
+    expected["clips"][1]["track"] = json!(1);
+    fs::write(t.join("film.json"), expected.to_string()).unwrap();
+    assert!(!change(json!([edit]), "stale.json").status.success());
+    assert!(!t.join("stale.json").exists());
 }
 
 #[test]

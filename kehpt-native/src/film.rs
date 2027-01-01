@@ -1,5 +1,6 @@
 //! Film controls live alongside single-clip delivery. Never run a project
 //! with the external engine unless the operator explicitly selects it.
+mod editing;
 mod playback;
 use super::{action, choice, egui, label, note, search::Tools, theme, Ui};
 use serde_json::Value;
@@ -39,6 +40,9 @@ pub struct Film {
     frame: u32,
     frames: u32,
     spans: Vec<[u32; 3]>,
+    revision: String,
+    frame_limit: u32,
+    draft: Option<editing::Draft>,
     range: Option<(u32, u32)>,
     player: Option<playback::Player>,
     preview: Option<Preview>,
@@ -62,6 +66,9 @@ impl Default for Film {
             frame: 0,
             frames: 0,
             spans: Vec::new(),
+            revision: String::new(),
+            frame_limit: 0,
+            draft: None,
             range: None,
             player: None,
             preview: None,
@@ -84,6 +91,7 @@ pub fn summary(v: &Value) -> Option<String> {
     }
     let lead = match verb {
         "created" => "Film project saved",
+        "revised" => "Film revision saved",
         "rendered" => "Movie saved",
         _ => "Project checked",
     };
@@ -108,6 +116,9 @@ impl Film {
         self.frame = 0;
         self.frames = 0;
         self.spans.clear();
+        self.revision.clear();
+        self.frame_limit = 0;
+        self.draft = None;
         self.range = None;
         self.audio.clear();
         self.preview = None;
@@ -122,7 +133,15 @@ impl Film {
             return;
         };
         if let Some(path) = data["project"].as_str() {
-            self.open(path.into());
+            if data["film"] == "revised" {
+                let frame = self.draft.as_ref().map_or(0, editing::Draft::start);
+                let audio = std::mem::take(&mut self.audio);
+                self.open(path.into());
+                self.frame = frame;
+                self.audio = audio;
+            } else {
+                self.open(path.into());
+            }
         }
         if data["film"] == "rendered" {
             return;
@@ -133,12 +152,22 @@ impl Film {
             .unwrap_or(0)
             .min(u64::from(u32::MAX)) as u32;
         if previous_length != self.frames
-            || matches!(data["film"].as_str(), Some("checked" | "created"))
+            || matches!(
+                data["film"].as_str(),
+                Some("checked" | "created" | "revised")
+            )
         {
             self.range = None;
             self.spans = serde_json::from_value(data["spans"].clone()).unwrap_or_default();
             self.spans.retain(|&[a, b, _]| a < b && b <= self.frames);
             self.spans.sort_unstable();
+            self.revision = data["revision"].as_str().unwrap_or_default().to_owned();
+            self.frame_limit = data["rate"]
+                .as_str()
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|v| (1..=60).contains(v))
+                .unwrap_or_default()
+                * 3600;
         }
         self.frame = self.frame.min(self.frames.saturating_sub(1));
         self.preview = None;
@@ -248,18 +277,24 @@ impl Film {
         Some(args)
     }
 
-    fn timeline(&mut self, ui: &mut Ui) {
-        if self.spans.is_empty() {
-            return;
-        }
-        label(ui, "Timeline");
+    fn chart(
+        ui: &mut Ui,
+        spans: &[[u32; 3]],
+        frames: u32,
+        frame: &mut u32,
+        mut selection: Option<&mut usize>,
+    ) {
         // Compact real track numbers onto non-overlapping display lanes.
         let mut ends = [0; 4];
-        let mut blocks = Vec::with_capacity(self.spans.len());
-        for &[start, end, track] in &self.spans {
+        let mut blocks = Vec::with_capacity(spans.len());
+        let mut ordered: Vec<_> = spans.iter().copied().enumerate().collect();
+        if selection.is_some() {
+            ordered.sort_unstable_by_key(|pair| pair.1);
+        }
+        for (i, [start, end, track]) in ordered {
             if let Some(lane) = ends.iter().position(|&until| until <= start) {
                 ends[lane] = end;
-                blocks.push((lane, start, end, track));
+                blocks.push((i, lane, start, end, track));
             }
         }
         let rows = ends.iter().filter(|&&t| t > 0).count();
@@ -267,17 +302,30 @@ impl Film {
             egui::vec2(ui.available_width(), rows as f32 * 26.),
             egui::Sense::click_and_drag(),
         );
-        if let Some(pos) = response.interact_pointer_pos() {
-            let at = (pos.x - area.left()) / area.width().max(1.) * self.frames as f32;
-            self.frame = (at as u32).min(self.frames - 1);
+        if let Some(pos) = response
+            .interact_pointer_pos()
+            .filter(|_| selection.is_none())
+        {
+            let at = (pos.x - area.left()) / area.width().max(1.) * frames as f32;
+            *frame = (at as u32).min(frames - 1);
         }
-        let x = |frame: u32| area.left() + area.width() * frame as f32 / self.frames as f32;
+        let x = |frame: u32| area.left() + area.width() * frame as f32 / frames as f32;
         let mut active = vec![];
-        for (i, (lane, start, end, track)) in blocks.into_iter().enumerate() {
+        for (i, lane, start, end, track) in blocks {
             let top = area.top() + lane as f32 * 26.;
             let block =
                 egui::Rect::from_min_max(egui::pos2(x(start), top), egui::pos2(x(end), top + 24.));
-            let selected = (start..end).contains(&self.frame);
+            let selected = if let Some(index) = selection.as_deref_mut() {
+                if response
+                    .interact_pointer_pos()
+                    .is_some_and(|p| block.contains(p))
+                {
+                    *index = i;
+                }
+                *index == i
+            } else {
+                (start..end).contains(frame)
+            };
             if selected {
                 active.push(format!("Shot {} · Track {track}", i + 1));
             }
@@ -305,16 +353,27 @@ impl Film {
                 );
             }
         }
-        let px = x(self.frame);
+        let px = x(*frame);
         ui.painter()
             .vline(px, area.y_range(), (3., ui.visuals().text_color()));
         ui.painter()
             .vline(px, area.y_range(), (1., ui.visuals().panel_fill));
+        if selection.is_some() {
+            return;
+        }
         if active.is_empty() {
             note(ui, "Gap");
         } else {
             note(ui, active.join("   /   "));
         }
+    }
+
+    fn timeline(&mut self, ui: &mut Ui) {
+        if self.spans.is_empty() {
+            return;
+        }
+        label(ui, "Timeline");
+        Self::chart(ui, &self.spans, self.frames, &mut self.frame, None);
         let before = self
             .spans
             .iter()
@@ -328,6 +387,15 @@ impl Film {
             }
             if action(ui, "Next Shot", after.is_some(), false) {
                 self.frame = after.unwrap_or(0);
+            }
+            if !self.advanced
+                && !self.revision.is_empty()
+                && self.frame_limit > 0
+                && ui.button("Edit Shots…").clicked()
+            {
+                self.player = None;
+                self.preview = None;
+                self.draft = Some(editing::Draft::new(&self.spans, self.frame));
             }
         });
     }
@@ -386,6 +454,9 @@ impl Film {
         let mut launch = None;
         if !self.warning.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.warning);
+        }
+        if self.draft.is_some() {
+            return self.edit_controls(ui);
         }
         ui.horizontal_wrapped(|ui| {
             if !self.project.is_empty() && ui.button("New Film").clicked() {
@@ -505,6 +576,9 @@ impl Film {
             } else {
                 let previous = self.frame;
                 self.timeline(ui);
+                if self.draft.is_some() {
+                    return None;
+                }
                 ui.add(egui::Slider::new(&mut self.frame, 0..=self.frames - 1).text("Frame"));
                 if self.frame != previous {
                     self.player = None;

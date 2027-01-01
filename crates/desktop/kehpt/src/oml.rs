@@ -353,7 +353,7 @@ fn mapped_path(
     Ok(target)
 }
 pub(crate) fn film(
-    folder: &Path,
+    project: &Path,
     out: &Path,
     project_hash: String,
     manifest_hash: String,
@@ -375,7 +375,16 @@ pub(crate) fn film(
             .map(|(name, hash)| item(name, "original", hash.clone(), vec![])),
     );
     let dependencies = files.iter().map(|f| f.path.clone()).collect();
-    files.push(item("film.json", "edit", project_hash, dependencies));
+    let folder = project.parent().context("Missing film folder")?;
+    let name = project
+        .file_name()
+        .and_then(|n| n.to_str())
+        .context("Invalid timeline name")?;
+    ensure!(
+        portable(&format!("data/{name}")) && !name.eq_ignore_ascii_case("media.sha256.json"),
+        "Choose a portable timeline name"
+    );
+    files.push(item(name, "edit", project_hash, dependencies));
     let job = Job {
         purpose: "conform".into(),
         files,

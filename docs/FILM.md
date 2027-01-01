@@ -70,9 +70,34 @@ Choose **Play** or press **Space** to watch the photo film from the current fram
 
 The silent preview shows framing, push-ins and dissolves at up to 640 pixels on the long edge. Loading a new photo can slow playback. Choose **Preview Frame** to check the full canvas, or render a short range to hear a recording and judge final timing. Playback uses the built-in photo renderer and requires no external tools. Advanced Bloodshot timelines still use single-frame previews.
 
+### Edit shot timing and tracks
+
+In **Deliver → Film**, create or check a photo film and choose **Edit Shots…**. When several shots overlap, the editor starts with the one on the highest track. Click a block, use **Previous** and **Next**, or enter a shot number to select another.
+
+- **Start** sets the first frame. **Length** sets how many frames the shot lasts. A shot starting at frame 12 with a length of 8 ends on frame 19.
+- **Track** sets the layer order. A higher track covers lower ones. You can swap several shots before saving. Two shots cannot overlap on one track, and at most four can overlap across tracks.
+- Moving a shot carries its effects with it. Shortening a shot can cut off its zoom or fade. Other shots, markers and the recording stay on the original clock. Uncovered gaps appear black.
+- **Play Draft** or **Space** previews the silent cut from the selected shot. **Reset Shot** restores just that shot. **Cancel** discards the draft.
+
+Choose **Save Revision…** and give the new JSON file a unique name beside the original. Both timelines share the same pictures. Kehpt checks the pictures before saving, opens the new cut and clears the export range. Shot numbers stay fixed while editing and follow chronological order again after saving. If the source timeline or checksum list changed, cancel the draft and check the project again.
+
+For the CLI, copy the `revision` value from `kehpt film check ./cut/film.json` into a file named `changes.json`. Each entry uses a one-based shot number from the checked timeline, a zero-based starting frame, a positive duration and a track number.
+
+```json
+{
+  "revision": "REPLACE_WITH_CHECKED_REVISION",
+  "shots": [
+    {"shot": 1, "at": 0, "duration": 48, "track": 0},
+    {"shot": 2, "at": 40, "duration": 48, "track": 1}
+  ]
+}
+```
+
+Run `kehpt film revise ./cut/film.json changes.json ./cut/Revision.json`. The command writes only the new timeline. Keep both versions beside the same media folder.
+
 ## Send an editable film on main
 
-In **Library → Open Media List**, choose **Export Photo Film…** and open the generated `film.json`. Choose a new output folder and select **Preview Export**. Check the list and click **Confirm Export**. Send the entire output folder. The recipient can open `Project.ml` and restore `data/film.json` with all its dependencies.
+In **Library → Open Media List**, choose **Export Photo Film…** and open the generated `film.json` or a saved revision. Choose a new output folder and select **Preview Export**. Check the list and click **Confirm Export**. Send the entire output folder. The recipient can open `Project.ml` and restore `data/film.json` with all its dependencies. For a revision, use its filename instead. The package includes only the chosen timeline.
 
 ```sh
 kehpt film package Cut/film.json Delivery --dry-run

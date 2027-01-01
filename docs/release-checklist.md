@@ -184,6 +184,12 @@ ExifTool inspection of [five public profile files](https://github.com/Beep6581/R
 
 For a first validation case, use the K-r DNG (8172) and a matching profile. Verify as-shot neutral and analog balance, compare the D50 transform and hue/saturation map separately with an independent renderer, then test the dual-illuminant path. Reject unsupported tags that affect rendering and mismatched camera models before output.
 
+### Photo film revisions
+
+Run `cargo test --locked -p kehpt --test workflows -- film`. With FFmpeg and FFprobe available, run `cargo test --locked -p kehpt --test video -- film --ignored` to check recording duration. In **Deliver → Film**, check a two-shot dissolve. Move the shots onto the same track and confirm the conflict names both shots. Resolve it, play the draft and save a new revision. Check that the selected recording remains attached for this session, the range resets and the original timeline still opens. Repeat on a narrow window.
+
+A Linux test used two alternating 32 × 32 RGB PNGs across 1,000 shots of 216 frames each at 60 fps. Reverse their start positions in one revision and swap their track numbers. The draft stream matched the saved cut byte for byte across 216,000 timeline frames. All 1,000 picture runs ended at the expected frame, and the original JSON remained byte-identical. This checks long-timeline ordering and timing with static shots. Real-time playback with full-size photos, mixed-rate footage and sound still needs validation.
+
 ### Camera video checks
 
 Run `cargo test --release --locked --workspace --test video -- --ignored` on Linux with FFmpeg and FFprobe. Use a build with libx264, 10-bit libx265, ProRes, DV, MPEG-2, AAC, MP2, AC-3, bwdif and libvidstab. Generated clips cover a 20-second seek into interlaced H.264 AVCHD, progressive export with audio, 10-bit SDR HEVC and ProRes conversion, and refusal of PQ and HLG tags. Repeat with camera recordings, including long takes and fast motion, before claiming field coverage.

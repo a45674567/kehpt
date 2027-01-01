@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Edit shot timing and tracks](docs/FILM.md#edit-shot-timing-and-tracks) in photo films. Move several shots, check for overlaps and play the draft before saving a separate revision. The original timeline and pictures stay intact.
+
 - [Play a photo film](docs/FILM.md#play-a-selected-range) in Deliver with **Space** or **Play**. Pause on a dissolve or replay just the selected frames. The preview is silent. Render the range to check sound.
 
 - [Inspect alignment before export](docs/studio.md#inspect-alignment-before-export) in Studio. Find possible shifts and weak matches on a fitted HDR, fusion, focus stack or panorama preview. Click a spot to inspect it at full resolution, then return to the same frame pair.

@@ -38,6 +38,12 @@ enum Action {
         #[command(flatten)]
         timing: Timing,
     },
+    /// Save shot timing and track changes as a new photo timeline beside the original.
+    Revise {
+        project: PathBuf,
+        changes: PathBuf,
+        output: PathBuf,
+    },
     /// Apply trusted Bloodshot edit operations to a new sibling project.
     Apply {
         project: PathBuf,
@@ -79,6 +85,8 @@ enum Action {
         from: u32,
         end: u32,
         frames: u32,
+        #[arg(long)]
+        changes: Option<PathBuf>,
     },
     /// Encode a movie. The optional end frame is exclusive.
     Render {
@@ -339,18 +347,19 @@ fn create(args: Create) -> Result<Value> {
         });
         transfer::progress("Developing film stills", i + 1, picks.len(), 0);
     }
-    let frames = project.frames()?;
+    project.frames()?;
     write_json(&job.path().join("film.json"), &json!(project), false)?;
     write_json(&job.path().join("media.sha256.json"), &json!(hashes), false)?;
+    let mut report = render::report(&job.path().join("film.json"))?;
+    report["film"] = json!("created");
+    report["project"] = json!(out.join("film.json"));
     cancelled()?;
     // Reserve the destination exclusively. Publish the timeline last.
     fs::create_dir(&out)?;
     for name in ["media", "media.sha256.json", "film.json"] {
         fs::rename(job.path().join(name), out.join(name))?;
     }
-    Ok(
-        json!({"film":"created","project":out.join("film.json"),"frames":frames,"rate":project.rate,"clips":project.clips.len(),"size":size,"spans":project.spans()}),
-    )
+    Ok(report)
 }
 
 fn target(path: &Path, ext: &str) -> Result<PathBuf> {
@@ -374,6 +383,11 @@ pub fn run(args: Options) -> Result<Value> {
             inputs,
             timing,
         } => bridge::assemble(&project, &inputs, timing),
+        Action::Revise {
+            project,
+            changes,
+            output,
+        } => render::revise(&project, &changes, &output),
         Action::Apply {
             project,
             operations,
@@ -410,10 +424,18 @@ pub fn run(args: Options) -> Result<Value> {
             from,
             end,
             frames,
+            changes,
         } => {
             use std::io::{stdout, IsTerminal};
             ensure!(!stdout().is_terminal(), "Pipe film previews to the desktop");
-            render::stream(&project, from, end, frames, stdout().lock())?;
+            render::stream(
+                &project,
+                from,
+                end,
+                frames,
+                changes.as_deref(),
+                stdout().lock(),
+            )?;
             Ok(Value::Null)
         }
         Action::Render {

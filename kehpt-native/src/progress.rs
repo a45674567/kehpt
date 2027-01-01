@@ -188,6 +188,7 @@ impl Progress {
             ("develop", _) => "Rendering selected photos",
             ("film", "package") if check => "Checking photo film export",
             ("film", "package") => "Exporting photo film",
+            ("film", "revise") => "Saving film revision",
             ("film", "sheet") => "Building contact sheet",
             ("film", "still") => "Preparing frame",
             ("film", "render") => "Rendering movie",
