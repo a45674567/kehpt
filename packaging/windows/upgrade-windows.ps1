@@ -15,30 +15,40 @@ $dest = Join-Path $trial "Kehpt Desktop"
 $env:KEHPT_TEST_PACKAGE = $dest
 $env:KEHPT_UPGRADE_PROJECT = Join-Path $trial "Client shoot"
 New-Item -ItemType Directory -Path $env:KEHPT_UPGRADE_PROJECT -Force | Out-Null
-function Invoke-KehptTrialProcess($file, $options) {
-    Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Starting $(Split-Path -Leaf $file)"
-    $process = Start-Process -FilePath $file -ArgumentList $options -Wait -PassThru
-    if ($process.ExitCode -ne 0) { throw "$file failed with exit code $($process.ExitCode)" }
-    Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Finished $(Split-Path -Leaf $file)"
+. (Join-Path $PSScriptRoot "trial-process.ps1")
+
+function Invoke-KehptSetup($file, $phase, $options) {
+    $log = Join-Path $trial "$phase.log"
+    $flags = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log") + $options
+    try {
+        Invoke-KehptTrialProcess -File $file -Options $flags -Step "$env:KEHPT_UPGRADE_BASELINE / $phase"
+    } catch {
+        if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 25
+        }
+        throw
+    }
 }
-$flags = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 try {
     foreach ($phase in "initial", "upgrade", "rollback", "reinstall") {
         $package = if ($phase -in "initial", "rollback") { $previous } else { "candidate" }
-        Invoke-KehptTrialProcess "build\upgrade\$package.exe" "$flags /DIR=`"$dest`""
-        Invoke-KehptTrialProcess "$dest\kehpt-desktop.exe" "--check-install"
+        $step = "$env:KEHPT_UPGRADE_BASELINE / $phase"
+        Invoke-KehptSetup "build\upgrade\$package.exe" $phase @("/DIR=$dest")
+        Invoke-KehptTrialProcess -File "$dest\kehpt-desktop.exe" -Options @("--check-install") -Step $step
         $env:KEHPT_UPGRADE_PHASE = $phase
-        Write-Host "[$env:KEHPT_UPGRADE_BASELINE / $phase] Checking the saved project and chart"
-        & .\build\upgrade\check.exe --ignored --nocapture
-        if ($LASTEXITCODE) { throw "Project check failed after $phase" }
+        Invoke-KehptTrialProcess -File ".\build\upgrade\check.exe" -Options @("--ignored", "--nocapture") -Step "$step / saved project and chart"
     }
 } finally {
-    $phase = "remove"
     if (Test-Path "$dest\unins000.exe") {
-        Invoke-KehptTrialProcess "$dest\unins000.exe" $flags
+        Invoke-KehptSetup "$dest\unins000.exe" "remove" @()
+        # Inno Setup can delegate removal to a temporary copy and exit.
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ((Test-Path "$dest\unins000.exe") -and [DateTime]::UtcNow -lt $deadline) {
+            Start-Sleep -Milliseconds 200
+        }
     }
 }
-foreach ($file in "kehpt-desktop.exe", "kehpt.exe", "libraw.dll") {
+foreach ($file in "kehpt-desktop.exe", "kehpt.exe", "libraw.dll", "unins000.exe") {
     if (Test-Path "$dest\$file") { throw "Uninstaller left $file behind" }
 }
 foreach ($path in "shoot\photo.dng", "shoot\.kehpt.db", "library\catalog.sqlite3") {
