@@ -49,6 +49,12 @@ jobs:
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt
         run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::reopen::reopen_ten_thousand_with_saved_edits --ignored --exact --nocapture
+      - name: Migrate and reopen 10000 linked Lightroom photos on two synthetic roots
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        env:
+          KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt
+        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::reopen::reopen_referenced_lightroom_project --ignored --exact --nocapture
       - name: Compare 100 warm CLI and worker renders of a 64 MP synthetic TIFF
         if: runner.os == 'Linux'
         timeout-minutes: 5
