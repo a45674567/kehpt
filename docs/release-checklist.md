@@ -203,7 +203,7 @@ All 256 timed pairs matched byte for byte. The shared CPU produced outliers. At 
 
 Every output matched the serial float samples at 768, 800 and 1,536 px. Two diagnostic cases regressed. The 1,536 px square median rose from 112 to 138 ms, and the 768 px portrait median from 29 to 33 ms. Keep 800 px as the user-facing reduced size. Repeat the release worker comparison before judging the effect on interactive latency.
 
-**R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
+**R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, open the generated JPEG and use the returned source stamp. Replace it at the same path with a different JPEG and repeat the edit. Require rejection without fallback for both a wrong digest and a replaced source. Restore the original bytes, reopen for an updated stamp and reapply the unsaved settings. Kill the worker and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
 
 **R13-03 in-flight version switch.** With `KEHPT_TEST_PREVIEW_ENGINE` set to the matching engine and `KEHPT_PREVIEW_TRACE=1`, run `cargo test --locked -p kehpt-desktop -- pictures::worker::tests:: --include-ignored --test-threads=1 --nocapture`. Switch to another edited copy during launch, move the linear disk cache away and require two different exposure results without a restart or disk cache rebuild. A different path, changed stamp, different source digest, change of rendering pipeline or different film negative must interrupt the old request. Selection changes always invalidate the old reply.
 
@@ -507,6 +507,21 @@ Direct drawing reduced the median first wait, but median settlement took longer.
 All 200 inputs matched a visible change and a confirmed draft for the same revision and version. None were superseded. In 99 OpenGL edits the provisional draw appeared first. All 100 confirmations returned zero pixel bytes and matched the first visible samples. Across routes 94 of 500 draft samples differed by one level out of 255, with no larger difference. The settled edit and alternate version matched at all five positions. Each session launched one worker without a new RAW decode.
 
 Both routes missed the first-change p95 target. OpenGL reduced that wait but took longer to show confirmation. With the worker taking a median of 1.35 ms on that route, measure input handling and graphics presentation on physical hardware before attributing the remaining delay to RAW processing.
+
+### Canvas and filmstrip redraws
+
+**R13-02.** The original window cleared its framebuffer and then painted solid rectangles under the canvas and filmstrip. Compare that desktop at `bd8c16a` with one that clears directly to the canvas colour. Both use debug desktop builds and the same `bae9780` Linux release engine. Repeat the 100 held edits above with software OpenGL, a warm 64 MP base and the inspector at 410 points. Run the original first, then reverse the order in the second pair. Track the desktop process’s user and system CPU time during each sequence, excluding the worker.
+
+| Pair | Desktop | First change median / p95 | Worst | Within 100 ms | Desktop CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Original | 239 / 407 ms | 596 ms | 2 of 100 | 52.25 s |
+| 1 | Single clear | 101 / 238 ms | 331 ms | 49 of 100 | 31.02 s |
+| 2 | Single clear | 91 / 144 ms | 176 ms | 64 of 100 | 28.13 s |
+| 2 | Original | 148 / 459 ms | 900 ms | 9 of 100 | 46.37 s |
+
+Across 200 edits per build, median first change fell from 199 to 97 ms and p95 from 419 to 201 ms. All five photo samples matched on every confirmed draft, on release and on the alternate version. Each session launched one worker with zero repeat RAW decodes. Compare full screen captures at 1,220 × 800 in Develop and at 640 × 480 in Develop and Library. All six pairs matched outside the diagnostic marker. Only the second compact Develop pair had different marker bits.
+
+Repeat the 240-position sweep with the same builds. The first control sent its last motion at 1,002 ms, so repeat both sessions in reverse order. In the repeat, the last motions went out at 999.74 and 995.94 ms. The original showed 11 changes with a longest gap of 140 ms. The single clear showed 15 changes with a longest gap of 104 ms. Release to visible Fit took 979 and 888 ms respectively. All three targets remain open. The virtual display shares its CPUs with rendering. Repeat on optimised builds and hardware graphics before estimating performance on a photographer’s computer.
 
 ### Match a Fit frame to a screen capture
 

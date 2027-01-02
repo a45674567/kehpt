@@ -186,6 +186,12 @@ impl Workspace {
     }
 }
 impl eframe::App for Workspace {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        // The canvas and filmstrip share this opaque background. Clearing
+        // once avoids shading a second window-sized layer on every drag.
+        theme::photo_background(visuals).to_normalized_gamma_f32()
+    }
+
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.gpu.shutdown(gl);
     }

@@ -2,11 +2,7 @@
 use super::*;
 use egui::{Frame, Margin, ScrollArea, SidePanel, TopBottomPanel};
 pub(super) fn surfaces(ctx: &Context) -> Color32 {
-    if ctx.style().visuals.dark_mode {
-        Color32::from_gray(29)
-    } else {
-        Color32::from_gray(220)
-    }
+    theme::photo_background(&ctx.style().visuals)
 }
 fn side(ctx: &Context) -> Frame {
     Frame::new()
@@ -27,11 +23,7 @@ impl Room {
             })
             .height_range(70.0..=limit)
             .resizable(true)
-            .frame(
-                Frame::new()
-                    .fill(surfaces(ctx))
-                    .inner_margin(Margin::symmetric(6, 4)),
-            )
+            .frame(Frame::new().inner_margin(Margin::symmetric(6, 4)))
             .show(ctx, |ui| {
                 ui.set_min_height(ui.available_height());
                 self.filmstrip(ui);
@@ -256,11 +248,7 @@ impl Room {
                 }
             }
             egui::CentralPanel::default()
-                .frame(
-                    Frame::new()
-                        .fill(surfaces(ctx))
-                        .inner_margin(if self.view == View::Grid { 8 } else { 18 }),
-                )
+                .frame(Frame::new().inner_margin(if self.view == View::Grid { 8 } else { 18 }))
                 .show(ctx, |ui| self.canvas(ui));
         }
         self.save_sidebars(ctx);
@@ -279,6 +267,45 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn photo_panels_leave_the_cleared_background_visible_in_both_themes() {
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let mut room = Room {
+            root: "test".into(),
+            ..Default::default()
+        };
+        room.select_module(Module::Cull);
+        for (mode, gray) in [(egui::Theme::Dark, 29), (egui::Theme::Light, 220)] {
+            ctx.set_theme(mode);
+            for high in [false, true] {
+                theme::appearance(&ctx, high);
+                for (w, h) in [(640., 480.), (1220., 800.)] {
+                    let output = ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(w, h),
+                            )),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            room.show(ctx, false);
+                        },
+                    );
+                    assert_eq!(surfaces(&ctx), Color32::from_gray(gray));
+                    // Both the central panel and the resizable filmstrip used
+                    // to emit solid rectangles in the window clear colour.
+                    assert!(!output.shapes.iter().any(|shape| matches!(
+                        &shape.shape, egui::Shape::Rect(r)
+                        if r.rect.width() >= 200. && r.rect.height() >= 70.
+                            && r.fill == Color32::from_gray(gray)
+                    )));
+                }
+            }
+        }
+    }
+
     #[test]
     fn compact_windows_borrow_filmstrip_height_without_erasing_pointer_resizes() {
         use egui::{pos2, vec2, Event, PointerButton, Rect};

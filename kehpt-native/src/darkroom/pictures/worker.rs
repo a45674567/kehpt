@@ -720,14 +720,26 @@ mod tests {
             .save(root.join("a.jpg"))
             .unwrap();
         let mut session = Session::default();
-        let base = json!({"path":"a.jpg","settings":{"linear":{},"exposure":0.3}});
-        let mut updated = base.clone();
-        updated["settings"]["exposure"] = json!(1.);
         let command = || {
             let mut cmd = Command::new(&engine);
             cmd.env("HOME", dir.path()).env("USERPROFILE", dir.path());
             cmd
         };
+        let open = || {
+            let result = command()
+                .args(["project", "open"])
+                .arg(&root)
+                .output()
+                .unwrap();
+            assert!(result.status.success());
+            let row = serde_json::from_slice::<Value>(&result.stdout).unwrap()["photos"][0].clone();
+            assert!(row["stamp"].is_array());
+            row
+        };
+        let mut base = open();
+        base["settings"] = json!({"linear":{},"exposure":0.3});
+        let mut updated = base.clone();
+        updated["settings"]["exposure"] = json!(1.);
         let fallbacks = std::cell::Cell::new(0);
         let request = |session: &mut Session, row: &Value| {
             let ticket = session.ticket();
@@ -764,7 +776,24 @@ mod tests {
         let mut stale = updated.clone();
         stale["source"] = json!("0".repeat(64));
         assert!(request(&mut session, &stale).unwrap().is_err());
+
+        // A real replacement at the same path must invalidate the resident
+        // base, even for an identical edit. Never retry a rejected original.
+        let path = root.join("a.jpg");
+        let original = std::fs::read(&path).unwrap();
+        image::RgbImage::from_pixel(224, 144, image::Rgb([12, 220, 80]))
+            .save(&path)
+            .unwrap();
+        assert_ne!(original.len(), std::fs::read(&path).unwrap().len());
+        assert!(request(&mut session, &updated).unwrap().is_err());
         assert_eq!(fallbacks.get(), 0);
+
+        // Restore the original bytes and reopen for a fresh stamp before
+        // interrupting the worker. Carry only the still-unsaved adjustment.
+        std::fs::write(&path, &original).unwrap();
+        let mut restored = open();
+        restored["settings"] = updated["settings"].clone();
+        assert_eq!(request(&mut session, &restored).unwrap().unwrap(), second);
         session
             .pipe
             .lock()
@@ -774,10 +803,11 @@ mod tests {
             .child
             .kill()
             .unwrap();
-        assert_eq!(request(&mut session, &updated).unwrap().unwrap(), second);
+        assert_eq!(request(&mut session, &restored).unwrap().unwrap(), second);
         assert_eq!(fallbacks.get(), 1);
-        assert_eq!(request(&mut session, &updated).unwrap().unwrap(), second);
+        assert_eq!(request(&mut session, &restored).unwrap().unwrap(), second);
         assert_eq!(fallbacks.get(), 1);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
         assert!(!root.join("a.jpg.kehpt.json").exists());
     }
 }

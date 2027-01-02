@@ -107,6 +107,10 @@ fn system_fonts(ctx: &egui::Context) {
     }
     ctx.set_fonts(fonts);
 }
+pub fn photo_background(visuals: &egui::Visuals) -> Color32 {
+    Color32::from_gray(if visuals.dark_mode { 29 } else { 220 })
+}
+
 pub fn bg(ui: &Ui) -> Color32 {
     ui.visuals().panel_fill
 }
