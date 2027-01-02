@@ -389,6 +389,18 @@ The Fit worker reported a disk hit after 64.34 s in lookup and no decode. Only t
 
 These are single-process measurements, one run per case. Measure the combined desktop and worker footprint separately on a full shoot.
 
+**R13-02 direct linear RAW reduction.** Compare the debug engine at `048b03c` with the direct RGB16 reducer on Linux using the same packaged LibRaw 0.22.0, two Rayon threads, synthetic DNGs on tmpfs and a fresh home per command. Run `project detail` with exposure +0.35 EV and linear warmth 12. Time the whole command and read `ru_maxrss` for the child. Compare both the KHP1 reply and the complete linear cache entry by SHA-256.
+
+| Source and long edge | Before | Direct reduction | Before peak | Direct peak |
+| --- | ---: | ---: | ---: | ---: |
+| 1,800 × 1,640 at 300 px | 2.202 s | 1.238 s | 85,200 KiB | 85,508 KiB |
+| 1,800 × 1,640 at 1,600 px | 4.146 s | 3.168 s | 95,680 KiB | 88,336 KiB |
+| 8,000 × 8,000 at 1,600 px | 48.144 s | 26.787 s | 1,158,152 KiB | 1,158,088 KiB |
+
+All six pairs of digests matched. These are single runs on a shared CPU. Skipping the 732 MiB full-size float allocation did not materially lower peak RSS for the 64 MP command. The decoder still needs space for the original and its intermediate images. Repeat with a release package and compressed originals before estimating photographer wait times.
+
+To isolate reduction, use an optimised Rust harness with local debug dependencies and two Rayon threads. Start with 8,000 × 8,000 RGB16 pixels in memory. Generate each channel from the top 16 bits after updating an unsigned 32-bit seed (initially 1) with `seed × 1664525 + 1013904223` modulo 2³². Compare expansion, range validation and scalar box averaging with the parallel packed reducer. Alternate order, discard one warm-up pair and require identical pixels on all five timed pairs per size. Median time fell from 1,669 to 366 ms for Fit and 1,668 to 222 ms for the filmstrip. These timings exclude LibRaw and presentation. Run `cargo test --locked -p kehpt --bin kehpt -- packed_previews` to compare every output channel with the original float route across odd, thin and unscaled grids.
+
 **[Packaged Linux trial at `8534d9b`](https://github.com/a45674567/kehpt/actions/runs/53241810593/job/164878610541).** Before the release timer was added, an external XTest driver timed pointer input through to captured pixels on the Debian software display above. Use the 64 MP generated DNG, a warm disk cache, a fresh worker per run and an 800 px drag preview. The cold worker took 54.34 s for the first reply, including 52.14 s decoding, with a 300 px thumbnail job for the same file running concurrently. The warm worker's first reply took 837 ms.
 
 | 100 events per row | Median | p95 | Worst |

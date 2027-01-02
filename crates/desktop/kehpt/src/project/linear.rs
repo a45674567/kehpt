@@ -4,6 +4,7 @@ mod coordination;
 mod draft;
 mod encoding;
 mod negative;
+mod raster;
 use super::*;
 use crate::preview_time::Stages;
 use image::{Rgb32FImage, RgbImage};
@@ -361,30 +362,40 @@ fn preview(
         stages.disk_hit = true;
         return Ok(rgb);
     }
-    let source = input_image(path, negative)?;
-    stages.decoded = true;
-    stages.decode_us = stages.lap();
-    let original = source.dimensions();
-    let primary = reduced(&source, edge);
-    stages.resize_us = stages.lap();
-    if let Some((lease, other, peer)) = &job {
-        // Each grid needs its own exact averages from the unadjusted source.
-        // A thumbnail alone must never pay for a speculative Fit reduction.
-        if lease.requested(*other) && slot(path, *other, negative).ok().as_ref() == Some(peer) {
-            let second = reduced(&source, *other);
-            stages.resize_us += stages.lap();
-            store(peer, *other, original, second.as_ref().unwrap_or(&source));
-            stages.store_us += stages.lap();
+    let mut prepare = |source: raster::Source<'_>| {
+        stages.decoded = true;
+        stages.decode_us = stages.lap();
+        let original = source.dimensions();
+        let primary = source.grid(edge);
+        stages.resize_us = stages.lap();
+        if let Some((lease, other, peer)) = &job {
+            // Each grid needs its own exact averages from the unadjusted source.
+            // A thumbnail alone must never pay for a speculative Fit reduction.
+            if lease.requested(*other) && slot(path, *other, negative).ok().as_ref() == Some(peer) {
+                let second = source.grid(*other);
+                stages.resize_us += stages.lap();
+                store(peer, *other, original, &second);
+                stages.store_us += stages.lap();
+            }
         }
-    }
-    let image = primary.unwrap_or(source);
+        let pixels = match primary {
+            std::borrow::Cow::Owned(image) => image,
+            std::borrow::Cow::Borrowed(_) => source.into_full(),
+        };
+        Ok(Base { pixels, original })
+    };
+    // Inverting film still needs the unreduced floating-point raster.
+    let base = if negative.is_none() && photo::raw_photo(path) {
+        photo::with_linear_raw(path, 240_000_000, |w, h, pixels| {
+            prepare(raster::Source::Raw((w, h), pixels))
+        })?
+    } else {
+        prepare(raster::Source::Float(input_image(path, negative)?))?
+    };
     if let Some(entry) = &cache {
-        store(entry, edge, original, &image);
+        store(entry, edge, base.original, &base.pixels);
         stages.store_us += stages.lap();
     }
     drop(job);
-    Ok(Base {
-        pixels: image,
-        original,
-    })
+    Ok(base)
 }

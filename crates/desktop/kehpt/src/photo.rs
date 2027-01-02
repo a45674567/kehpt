@@ -196,7 +196,31 @@ struct Bitmap {
     data: [u8; 0],
 }
 
-fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Result<DynamicImage> {
+enum RawOutput {
+    Display,
+    Camera,
+    Linear,
+}
+
+struct OwnedBitmap {
+    ptr: *mut Bitmap,
+    clear: unsafe extern "C" fn(*mut Bitmap),
+}
+
+impl Drop for OwnedBitmap {
+    fn drop(&mut self) {
+        // SAFETY: This is the sole owner of make_mem_image's allocation.
+        // The decoder library stays loaded for the life of the process.
+        unsafe { (self.clear)(self.ptr) }
+    }
+}
+
+fn with_raw_bitmap<T>(
+    path: &Path,
+    output: RawOutput,
+    consume: impl FnOnce(u32, u32, &[u8]) -> Result<T>,
+) -> Result<T> {
+    let linear = matches!(output, RawOutput::Linear);
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
     let lib = decoder_library()?;
@@ -206,7 +230,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
     );
     let mut data = fs::read(path)?;
     // SAFETY: LibRaw's public C ABI. Keep the library and opened buffer alive until
-    // the processor closes. Copy validated RGB data before freeing the bitmap.
+    // the processor closes. Borrow validated bytes only while the bitmap lives.
     unsafe {
         let init = lib.get::<unsafe extern "C" fn(u32) -> Handle>(b"libraw_init")?;
         let close = lib.get::<unsafe extern "C" fn(Handle)>(b"libraw_close")?;
@@ -224,7 +248,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
         // Resolve the optional controls before allocating a decoder handle.
         type SetInt = unsafe extern "C" fn(Handle, c_int);
         type Gamma = unsafe extern "C" fn(Handle, c_int, f32);
-        let custom = if profile.is_some() || linear {
+        let custom = if !matches!(output, RawOutput::Display) {
             Some((
                 lib.get::<SetInt>(b"libraw_set_output_color")?,
                 lib.get::<SetInt>(b"libraw_set_output_bps")?,
@@ -256,7 +280,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
                     let m = get(h, i);
                     set(h, i, if m > 0. { m } else { get(h, 1) });
                 }
-            } else if profile.is_some() || linear {
+            } else if !matches!(output, RawOutput::Display) {
                 bail!("Camera white balance unavailable. Use the desktop package for automatic fallback.");
             }
             if let Some((colour, bits, brightness, gamma)) = &custom {
@@ -277,44 +301,51 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
         // to floats. Keep the library loaded through dcraw_clear_mem.
         close(h);
         drop(data);
-        let ptr = bitmap?;
-        let b = &*ptr;
+        let bitmap = OwnedBitmap {
+            ptr: bitmap?,
+            clear: *clear,
+        };
+        let b = &*bitmap.ptr;
         let n = b.width as usize * b.height as usize;
         let expected = if custom.is_some() { 16 } else { 8 };
-        let rgb = if b.kind == 2
-            && b.colors == 3
-            && b.bits == expected
-            && n > 0
-            && n <= 250_000_000
-            && n * 3 * (expected as usize / 8) == b.size as usize
-        {
-            let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
-            let (w, h) = (b.width.into(), b.height.into());
-            match profile {
-                Some(input) => input.convert(w, h, bytes).map(DynamicImage::ImageRgb8),
-                None if linear => {
-                    let values = bytes
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|b| f32::from(u16::from_ne_bytes(*b)) / 65535.)
-                        .collect();
-                    image::Rgb32FImage::from_raw(w, h, values)
-                        .map(DynamicImage::ImageRgb32F)
-                        .context("Invalid linear RGB data")
-                }
-                None => RgbImage::from_raw(w, h, bytes.to_vec())
-                    .map(DynamicImage::ImageRgb8)
-                    .context("Invalid RGB data"),
-            }
-        } else {
-            Err(anyhow::anyhow!(
-                "Invalid RAW bitmap or unsupported channel layout"
-            ))
-        };
-        clear(ptr);
-        rgb
+        ensure!(
+            b.kind == 2
+                && b.colors == 3
+                && b.bits == expected
+                && n > 0
+                && n <= 250_000_000
+                && n * 3 * (expected as usize / 8) == b.size as usize,
+            "Invalid RAW bitmap or unsupported channel layout"
+        );
+        let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
+        consume(b.width.into(), b.height.into(), bytes)
     }
+}
+
+// Native-endian RGB16. Borrow bytes without assuming the C buffer is aligned.
+pub(crate) type LinearPixel = [[u8; 2]; 3];
+
+pub(crate) fn with_linear_raw<T>(
+    path: &Path,
+    remaining: u64,
+    consume: impl FnOnce(u32, u32, &[LinearPixel]) -> Result<T>,
+) -> Result<T> {
+    ensure!(
+        path.is_file() && !path.is_symlink() && raw_photo(path),
+        "Choose a supported RAW original"
+    );
+    with_raw_bitmap(path, RawOutput::Linear, |w, h, bytes| {
+        ensure!(
+            u64::from(w) * u64::from(h) <= remaining,
+            "Reduce the number of RAW frames in this operation"
+        );
+        consume(w, h, bytes.as_chunks::<2>().0.as_chunks::<3>().0)
+    })
+}
+
+#[inline]
+pub(crate) fn linear_sample(bytes: [u8; 2]) -> f32 {
+    f32::from(u16::from_ne_bytes(bytes)) / 65535.
 }
 
 // ImageReader narrows the TIFF decoding buffer to the raster byte count.
@@ -383,9 +414,16 @@ pub fn decode_with_profile(path: &Path, profile: Option<&CameraProfile>) -> Resu
         "Unsupported or missing original"
     );
     if raw_photo(path) {
-        return decode_raw(path, profile, false)
-            .map(DynamicImage::into_rgb8)
-            .with_context(|| format!("Reading {}", path.display()));
+        let output = if profile.is_some() {
+            RawOutput::Camera
+        } else {
+            RawOutput::Display
+        };
+        return with_raw_bitmap(path, output, |w, h, bytes| match profile {
+            Some(input) => input.convert(w, h, bytes),
+            None => RgbImage::from_raw(w, h, bytes.to_vec()).context("Invalid RGB data"),
+        })
+        .with_context(|| format!("Reading {}", path.display()));
     }
     ensure!(profile.is_none(), "A camera ICC requires a RAW original");
     let (mut decoder, icc) = decoder_with_profile(path)?;
@@ -622,12 +660,15 @@ pub fn linear(path: &Path, remaining: u64) -> Result<image::Rgb32FImage> {
         "Choose a JPEG, TIFF or supported RAW original"
     );
     if raw_photo(path) {
-        let image = decode_raw(path, None, true)?.into_rgb32f();
-        ensure!(
-            u64::from(image.width()) * u64::from(image.height()) <= remaining,
-            "Reduce the number of RAW frames in this operation"
-        );
-        return Ok(image);
+        return with_linear_raw(path, remaining, |w, h, pixels| {
+            let values = pixels
+                .as_flattened()
+                .iter()
+                .copied()
+                .map(linear_sample)
+                .collect();
+            image::Rgb32FImage::from_raw(w, h, values).context("Invalid linear RGB data")
+        });
     }
     let (mut decoder, icc) = decoder_with_profile(path)?;
     let (w, h) = decoder.dimensions();
