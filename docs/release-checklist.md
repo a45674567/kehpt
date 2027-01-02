@@ -315,6 +315,18 @@ The held sequence matched all 100 edits. The 38 texture hits still took 124 ms m
 
 For the separate drags, begin at the current thumb. Alternate right and left of centre. For each pair numbered 0 to 49, move by `2 + (17 × pair mod 50)` pixels from centre. This spacing avoids repeating a cached snapped value. Release immediately after observing the exact draft. All 100 pairs matched the same edit and version, with one process launch, a warm base from disk and 200 resident replies. In 55 pairs the five sampled pixels did not change on release, so the marker was essential. Only 12 releases met 300 ms. Repeat on a physical display with camera RAWs. These virtual display timings miss the first milestone.
 
+**[Repeat at `a908fa0`](https://github.com/a45674567/kehpt/actions/runs/53243509107/job/164884027689).** Use the same synthetic DNG, screen sampler, 800 px preference and input sequences with overlapping scope measurements and hidden plots skipped. This package predates the desktop transfer buffer change. Across the 62 new renders in the held sequence, median histogram time fell from 55.1 to 14.8 ms. The 38 texture hits also varied, from 124 to 84 ms median on screen. Compare these as single runs on a shared CPU.
+
+| 100 events per row | Median | p95 | Worst |
+| --- | ---: | ---: | ---: |
+| First visible change while held | 150 ms | 353 ms | 576 ms |
+| First visible change in separate drags | 237 ms | 375 ms | 429 ms |
+| Release to exact Fit in separate drags | 447 ms | 679 ms | 889 ms |
+
+All 100 held edits matched. The sweep sent the final motion at 996 ms, superseded 12 of 13 revisions and showed ten interim changes in the first second. The exact draft appeared at 1,176 ms. Release after a pause took 445 ms. The alternate version appeared at 194 ms and matched at 649 ms. The held session recorded one launch and 78 resident replies.
+
+The separate drags matched all 100 revision pairs and all five sampled values on every draft and full frame across builds. One launch supplied 200 resident replies without a new decode. The held p95 improved by 25%, while the separate drag p95 increased by 2%. Release p95 fell by 10%, but only six releases met 300 ms. Keep the 100 ms, 30 fps and 300 ms checks open.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
