@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reduce repeated work when [opening large folders](docs/release-checklist.md#reopen-a-large-edited-folder) with shared adjustments. Kehpt still reads each sidecar and checks every version, snapshot and history entry.
 - Reuse a [reduced image in Develop](docs/LIGHTROOM.md#choose-preview-settings) when adjusting the same photo in Fit. Switching photos cancels pending worker requests. The desktop retains unsaved settings if the worker exits.
 
 ## [Desktop 0.5.0-rc.12](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12)

@@ -33,11 +33,17 @@ jobs:
         timeout-minutes: 3
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: cargo test --release --locked --offline -p kehpt-desktop -- darkroom::pictures::worker::tests::real_session_recovers_from_worker_exit_and_keeps_unsaved_edits --ignored --exact
+        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests::real_session_recovers_from_worker_exit_and_keeps_unsaved_edits --ignored --exact
+      - name: Reopen a 10000-photo folder with saved edits and rebuild Library search
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        env:
+          KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt
+        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::reopen::reopen_ten_thousand_with_saved_edits --ignored --exact --nocapture
       - name: Compare 100 warm CLI and worker renders of a 64 MP synthetic TIFF
         if: runner.os == 'Linux'
         timeout-minutes: 5
-        run: cargo test --release --locked --offline -p kehpt --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture
+        run: cargo test --release --locked --offline --workspace --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture
       - name: Check repeatable search results at 100k and one million assets
         if: runner.os == 'Linux'
         timeout-minutes: 5

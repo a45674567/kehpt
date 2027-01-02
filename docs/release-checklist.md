@@ -44,6 +44,12 @@ For [phase 8](../ROADMAP.md#phase-8-persistent-engine-and-profiling), use the RC
 
 On a two-vCPU Linux workspace with temporary memory storage, the warm series took 500 ms at the median and 1,119 ms at the 95th percentile. The 1,600 × 1,067 linear cache file occupied 20,486,472 bytes and its modification time stayed fixed. The 100 processes returned 512,161,200 bytes through stdout. All 100 renders were distinct and the repeated 0 EV render matched the warm-up. This measures the command path under a specific workload. The desktop can skip intermediate updates. Measure queue delay, histogram, texture upload and presentation separately before setting a frame-time target.
 
+## Reopen a large edited folder
+
+Build the desktop and engine in release mode. Set `KEHPT_TEST_PREVIEW_ENGINE` to the absolute path of the engine binary. Run `cargo test --locked --release -p kehpt-desktop -- darkroom::reopen::reopen_ten_thousand_with_saved_edits --ignored --exact --nocapture`. Linux CI runs this test with temporary preferences. The fixture writes 10,000 copies of a tiny synthetic JPEG with individual ratings, keywords, saved adjustments, history and 1,000 virtual copies.
+
+The test opens the folder once, then measures five warm reopens. It includes launching the engine, reading all sidecars, transferring and parsing JSON, rebuilding the Library search index and preparing the selection. Each pass checks the version count, virtual copy settings and a search by unique keyword. Record all five times and the machine details. Keep thumbnail decoding, display time and any referenced-drive tests separate. The folder stays authoritative and no persistent index is assumed.
+
 ## Persistent preview checks
 
 Build both Rust executables into the same release directory. Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::` for source replacement, invalid input, negative conversion, virtual copies and 100 exposure changes after removing the disk cache. Run `cargo test --locked --release -p kehpt-desktop -- pictures::worker` for request cancellation and truncated responses. For the ignored process recovery test, point `KEHPT_TEST_PREVIEW_ENGINE` at the absolute path to the matching engine and add `--include-ignored`.
@@ -58,7 +64,9 @@ Use a second version with visibly different framing. Switch versions during a re
 
 ## Desktop and browser checks on main
 
-Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.
+Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Follow the [installed icon checks](../ROADMAP.md#installed-app-icons) for clean installs, upgrades, pinned launchers and running windows. Record screenshots, desktop, package version, display scale and session type.
+
+For Linux, run `bash packaging/linux/check-icons.sh deb build/unpacked` after extracting the DEB. For the AppImage, run `--appimage-extract` from an empty folder and pass the resulting directory to `bash packaging/linux/check-icons.sh appimage /path/to/squashfs-root` from the repository. Both packaging scripts check launcher fields and every hicolor asset. The AppImage check also verifies the root desktop entry, PNG and `.DirIcon`. Repeat the visual checks under GNOME and KDE on X11 and Wayland and record any XWayland fallback.
 
 - Check the sidebar, paths, form labels, keyboard focus, warnings and disabled actions in light and dark modes. Repeat with increased contrast.
 - Open an empty folder, a long path and a disconnected drive. Check that each state explains what to do next. Import a test card and confirm the progress text and final result stay visible.

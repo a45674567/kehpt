@@ -50,12 +50,7 @@ deb=build/installers/Kehpt-Linux-amd64.deb
 dpkg-deb --root-owner-group --build "$root" "$deb"
 dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" build/unpacked
-grep -qx 'Icon=kehpt' build/unpacked/usr/share/applications/kehpt.desktop
-for size in 16 24 32 48 64 128 256 512 1024; do
-  cmp "kehpt-native/assets/app-icon/kehpt-$size.png" "build/unpacked/usr/share/icons/hicolor/${size}x${size}/apps/kehpt.png"
-done
-cmp kehpt-native/assets/app-icon/kehpt.svg build/unpacked/usr/share/icons/hicolor/scalable/apps/kehpt.svg
-cmp kehpt-native/assets/app-icon/kehpt-symbolic.svg build/unpacked/usr/share/icons/hicolor/symbolic/apps/kehpt-symbolic.svg
+bash packaging/linux/check-icons.sh deb build/unpacked
 build/unpacked/usr/bin/kehpt --version
 build/unpacked/usr/lib/kehpt/kehpt-desktop --check-install
 if [[ -n "${DISPLAY:-}" ]]; then

@@ -61,6 +61,14 @@ image="$work/Kehpt-Linux-x86_64.AppImage"
 cat "$work/runtime" "$work/root.squashfs" > "$image"
 chmod 755 "$image"
 test "$("$image" --appimage-offset)" = "$(stat -c %s "$work/runtime")"
+# Check what desktop integrators actually extract from the finished image.
+(
+  cd "$work"
+  for entry in kehpt.desktop kehpt.png .DirIcon usr/share/applications/kehpt.desktop 'usr/share/icons/*'; do
+    ./Kehpt-Linux-x86_64.AppImage --appimage-extract "$entry"
+  done
+)
+bash packaging/linux/check-icons.sh appimage "$work/squashfs-root"
 "$image" --appimage-extract-and-run --check-install
 test "$("$image" --appimage-extract-and-run --cli --version)" = "$("$bin/kehpt" --version)"
 mv "$image" "$out/"

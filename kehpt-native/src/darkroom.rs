@@ -30,6 +30,8 @@ mod preview;
 mod proof_review;
 mod reconnect;
 mod rejects;
+#[cfg(test)]
+mod reopen;
 mod restore;
 mod review_history;
 mod scopes;
@@ -369,7 +371,15 @@ impl Room {
     fn ready(&self) -> bool {
         self.job.is_none() && self.pending.is_empty() && !self.blocked && !self.sync.running()
     }
-    fn loaded(&mut self, mut info: Value, index: library_index::Index) {
+    fn loaded(&mut self, info: Value, index: library_index::Index) {
+        self.install_project(info, index, recent_file());
+    }
+    fn install_project(
+        &mut self,
+        mut info: Value,
+        index: library_index::Index,
+        recent_path: Option<PathBuf>,
+    ) {
         self.index = index;
         self.order = Default::default();
         self.stack_browser = None;
@@ -383,7 +393,7 @@ impl Room {
         self.recent.retain(|p| p != &self.root);
         self.recent.insert(0, self.root.clone());
         self.recent.truncate(6);
-        if let Some(p) = recent_file() {
+        if let Some(p) = recent_path {
             if let Some(parent) = p.parent() {
                 let _ = std::fs::create_dir_all(parent);
                 if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {

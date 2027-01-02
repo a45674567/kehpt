@@ -19,6 +19,7 @@ mod restore;
 mod retouched;
 mod save;
 mod suggest;
+mod validation;
 mod worker;
 mod working_tiff;
 use crate::{
@@ -35,6 +36,7 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
+use validation::{validate_document, validate_version};
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -431,41 +433,10 @@ fn initial_with_xmp(path: &Path) -> Value {
     }
     v
 }
-fn validate_version(v: &Value) -> Result<()> {
-    settings(&v["settings"])?;
-    if let Some(items) = v.get("snapshots") {
-        for item in items.as_object().context("Invalid snapshots")?.values() {
-            settings(item)?;
-        }
-    }
-    if let Some(items) = v.get("history") {
-        for item in items.as_array().context("Invalid history")? {
-            settings(&item["settings"])?;
-        }
-    }
-    Ok(())
-}
 fn document(path: &Path) -> Result<Value> {
     let doc = read_json(path, 16 << 20)?;
     validate_document(&doc)?;
     Ok(doc)
-}
-fn validate_document(doc: &Value) -> Result<()> {
-    ensure!(
-        doc["format"] == "kehpt.photo/1"
-            && doc["source"].as_str().is_some_and(|s| s.len() == 64)
-            && doc["versions"].as_array().is_some_and(|v| !v.is_empty()),
-        "Unrecognised photo sidecar"
-    );
-    let mut ids = std::collections::HashSet::new();
-    for v in doc["versions"].as_array().unwrap() {
-        ensure!(
-            ids.insert(v["id"].as_str().context("Missing version identity")?),
-            "Repeated version identity"
-        );
-        validate_version(v)?;
-    }
-    Ok(())
 }
 // Long scans should report progress without writing a line to stderr for
 // each photo in a large catalog. Always include the first and last count.
@@ -494,7 +465,6 @@ impl Scan {
 }
 
 fn open(dir: &Path) -> Result<Value> {
-    let mut rows = vec![];
     let mut warnings = vec![];
     let mut folders = std::collections::BTreeSet::new();
     let mut groups = std::collections::BTreeSet::new();
@@ -502,6 +472,8 @@ fn open(dir: &Path) -> Result<Value> {
     let mut used = std::collections::HashSet::new();
     let old = legacy(dir)?;
     let photos: Vec<_> = files.iter().filter(|p| photo::photo(p)).collect();
+    let mut checks = validation::ScanChecks::default();
+    let mut rows = Vec::with_capacity(photos.len());
     let mut opening = Scan::new("Opening photographs", photos.len());
     for (index, p) in photos.into_iter().enumerate() {
         opening.update(index, 0);
@@ -509,7 +481,7 @@ fn open(dir: &Path) -> Result<Value> {
         let side = sidecar(p)?;
         let mut doc = if side.try_exists()? {
             used.insert(side.clone());
-            match document(&side) {
+            match checks.read(&side) {
                 Ok(v) => v,
                 Err(e) => {
                     warnings.push(format!("{name}: {e}"));
@@ -579,9 +551,17 @@ fn open(dir: &Path) -> Result<Value> {
             .push("Migration incomplete. Resume the copy before relying on this folder.".into());
     }
     let (presets, preset_review) = presets::library(dir, &mut warnings)?;
-    Ok(
-        json!({"root":dir,"photos":rows,"folders":folders,"collections":groups,"presets":presets,"presetReview":preset_review,"warnings":warnings,"orphaned":orphaned,"damaged":damaged,"classic_database":dir.join(".kehpt.db").is_file(),"project":project,"defaults":edit::defaults()}),
-    )
+    let mut report = json!({
+        "root":dir, "folders":folders, "collections":groups,
+        "presets":presets, "presetReview":preset_review,
+        "warnings":warnings, "orphaned":orphaned, "damaged":damaged,
+        "classic_database":dir.join(".kehpt.db").is_file(),
+        "project":project, "defaults":edit::defaults()
+    });
+    // Move the rows into the report. Serializing them through json! would
+    // duplicate all versions, histories and masks before writing to stdout.
+    report["photos"] = Value::Array(rows);
+    Ok(report)
 }
 
 // The old database is only read when no portable version exists. Local masks
