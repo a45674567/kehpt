@@ -474,6 +474,10 @@ Each session used one worker launch, with 74, 69 and 67 resident replies respect
 
 In Develop Fit with clipping off, drag Exposure, pause and release. With `KEHPT_PREVIEW_TRACE=1`, join `release` and `settled` by revision. The `release_to_paint_us` interval starts when the app processes pointer-up and ends at submission of the exact 1,600 px frame. An exact full frame already drawn while held reports `already_drawn=true` and zero. A superseded or closed revision that never settled reports `unsettled`. The original `input_to_paint_us` starts at the edit and includes any pause. Measure presentation separately with the [screen marker](#match-a-fit-frame-to-a-screen-capture).
 
+**R13-01 final motion and release in one pass.** Use the Linux display fixture at an 800 px drag edge. Hold Exposure at the warm-up position until the draft is confirmed. Deliver the final motion to x=1089 and the button release together before the next UI pass. Require one new edit and one release with that edit's revision. The 1,600 px CPU frame must settle that same revision. Check the five samples and switch to the alternate version. An earlier draft or previously drawn full-size image cannot settle the new revision.
+
+On the private Xvfb display, pause only the test desktop while injecting both events and resume it immediately afterwards. With the 61767bc engine, the f1549a8 debug desktop reported release for revision 5, superseded it with revision 9 and never reported settlement. After processing the inspector first, input, release and settlement all reported revision 9. All five samples matched the release build after settlement and after switching versions. This deliberately paused run checks event order only.
+
 **R13-02 camera preview.** Open an uncached RAW with an embedded JPEG in Develop Fit. For an eligible file, look for the “Quick preview” badge and spinner before the processed photo arrives. The provisional frame must never populate scopes, accept local edits, count as a settled frame or appear in a comparison. Change versions during loading and check that the badge and old photo disappear. Repeat with a cached base, an active crop, rotated edit, mask, retouch, negative conversion and a file with no suitable JPEG. Each should skip the camera view. The installed [synthetic portrait DNG test](../crates/desktop/kehpt/tests/installed/camera_preview.rs) checks the provisional and final messages, orientation, cache reuse, crop exclusion and unchanged original on each packaging platform.
 
 On a Linux virtual display with software rendering, the debug desktop and packaged LibRaw 0.22 showed the blue embedded JPEG 2.84 s after pressing Develop, followed by the exact Fit frame at 15.30 s. The synthetic 1,800 × 1,640 DNG used a deliberately different grey sensor image so accidental reuse would be visible. This single functional check does not establish release performance. The 64 MP fixture below has no embedded JPEG.
@@ -731,6 +735,18 @@ The intervals overlap. The external times include input delivery, software rende
 | Whole step | 78.10 ms | 192.01 ms |
 
 The final interval was longest on 90 steps. It includes remaining UI work, drawing, presentation and polling. Repeat on an optimized desktop and hardware graphics before attributing that delay to any one stage. Seventy-one edits reached 100 ms. The sweep showed 16 changes, two exact, with no repeated launches, decodes or missing worker timings.
+
+**R13-02 CPU colour conversion on [Linux release build 61767bc](https://github.com/a45674567/kehpt/actions/runs/53275610730/job/164986203213).** On the same Debian virtual display and two-CPU quota, use the packaged engine and desktop at 1,600 px with the normal pipe. Run first with `KEHPT_DISABLE_AVX2_PREVIEW=1` and then with automatic selection on the AVX2-capable host. This package predates `vector_pixels`, so omit `--expect-encoder` for that revision. Each row compares the same 100 held edits. Times are median / p95 milliseconds.
+
+| Interval | Forced scalar | Automatic |
+| --- | ---: | ---: |
+| Worker adjustment | 83.65 / 160.18 | 35.22 / 129.07 |
+| Worker round trip | 124.60 / 328.11 | 84.19 / 247.81 |
+| Edit handler to paint request | 212.17 / 402.61 | 173.63 / 397.90 |
+| Paint request to observed pixels | 88.42 / 141.13 | 89.56 / 187.42 |
+| Input to observed pixels | 321.33 / 619.38 | 296.30 / 633.01 |
+
+All five sample locations matched on every settled step, on release and after switching versions. Neither run needed a repeat decode or launch. No step met 100 ms. Scalar showed six changes in the first second, zero matching the current revision. Automatic showed five, two matching. Release to Fit took 138 and 98 ms respectively. Exclude an earlier automatic sweep whose last motion arrived at 1,017 ms. This pair shows a smaller median worker cost with no improvement in display p95. Repeat on hardware before attributing the tail to the encoder. Keep the 30 fps and 100 ms targets open.
 
 **R13-02 discarded inspector trial.** In a separate debug build, compare a clipped OpenGL clear with the normal solid fill behind the inspector. The 40-edit pair used 13.07 CPU seconds for the normal fill and 10.75 for the clear. Reverse the order for 60 edits and the figures were 16.91 and 19.08 respectively. The normal fill showed 14 changes in both sweeps, the clear 12 and 13. All wide and compact screen captures matched outside the frame marker. Keep the normal fill.
 

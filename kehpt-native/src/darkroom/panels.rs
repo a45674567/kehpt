@@ -38,7 +38,6 @@ impl Room {
     }
 
     pub(crate) fn show(&mut self, ctx: &Context, card: bool) -> Option<usize> {
-        self.pictures.trace_release(ctx);
         self.poll(ctx);
         if self.conflict.is_some() {
             self.conflict_panel(ctx);
@@ -247,6 +246,10 @@ impl Room {
                     self.filmstrip_panel(ctx);
                 }
             }
+            // A delayed UI pass may receive the last motion and pointer-up
+            // together. Attribute release to the inspector's final revision
+            // before the canvas can record its first matching frame.
+            self.pictures.trace_release(ctx);
             egui::CentralPanel::default()
                 .frame(Frame::new().inner_margin(if self.view == View::Grid { 8 } else { 18 }))
                 .show(ctx, |ui| self.canvas(ui));

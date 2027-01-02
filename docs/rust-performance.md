@@ -68,7 +68,7 @@ The first test checks all single-precision inputs from 2⁻¹³ through 1 at uni
 
 All 256 timed pairs matched byte for byte. A separate optimized test compared every single-precision input from 2⁻¹³ through 1 at unity gain. A row-by-row check used synthetic linear RGB at 6,001 × 4,001, 8,003 × 6,001, 9,505 × 6,313 and 10,007 × 6,401 and repeated each case with width and height exchanged. All 392,191,752 pixels matched the scalar reference across four grades. This check covered conversion only and streamed the rows to limit memory.
 
-Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. Repeat the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) with acceleration disabled and enabled on the same package before drawing conclusions about interactive latency. Native ARM performance and hardware display qualification remain open.
+Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. In a [Linux release run](https://github.com/a45674567/kehpt/actions/runs/53275610730/job/164986203213) on an AMD EPYC 9V74, the median 1,599 × 1,597 worker round trip over 100 changes fell from 9.59 to 5.61 ms. All frames matched. See the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) for the separate end-to-end comparison on the Xeon. Native ARM performance and hardware display qualification remain open.
 
 ## 15. Bayer DNG decoding
 

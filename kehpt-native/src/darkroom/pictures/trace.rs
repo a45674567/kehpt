@@ -172,7 +172,13 @@ impl Drop for Trace {
 
 impl Trace {
     fn begin(&mut self, version: usize, settings: String, kind: &'static str) {
+        // The final slider movement may arrive with the button already up.
+        // Carry only a live gesture, never a previous release or painted frame.
+        let mut exposure = Exposure::Idle;
         if let Some(old) = self.target.take() {
+            if kind == "edit" && old.version == version && matches!(old.exposure, Exposure::Held) {
+                exposure = Exposure::Held;
+            }
             old.finish("superseded");
         }
         let revision = sequence();
@@ -187,7 +193,7 @@ impl Trace {
             revision,
             start,
             drawn: None,
-            exposure: Exposure::Idle,
+            exposure,
         });
     }
 
@@ -320,6 +326,38 @@ mod tests {
                 .record(texture, Source::Placeholder, 1600),
             held
         );
+    }
+
+    #[test]
+    fn coalesced_final_edit_and_release_settle_the_new_revision_only() {
+        let mut cache = Cache::default();
+        let texture = egui::TextureId::Managed(12);
+        cache.trace.begin(2, "drag".into(), "edit");
+        cache.trace_grade_drag(2);
+        let held = cache.trace.target.as_mut().unwrap();
+        held.record(texture, Source::Cpu, 1600);
+        let prior = held.revision;
+
+        // The inspector edits the value before this pass processes pointer-up.
+        cache.trace.begin(2, "last motion".into(), "edit");
+        let target = cache.trace.target.as_mut().unwrap();
+        assert_ne!(target.revision, prior);
+        assert!(target.drawn.is_none());
+        target.release();
+        target.record(texture, Source::Placeholder, 1600);
+        assert!(matches!(target.exposure, Exposure::Released(_)));
+        target.record(egui::TextureId::Managed(13), Source::Cpu, 1600);
+        assert!(matches!(target.exposure, Exposure::Idle));
+
+        for (version, kind) in [(2, "select"), (3, "edit"), (2, "view")] {
+            cache.trace.begin(2, "drag".into(), "edit");
+            cache.trace_grade_drag(2);
+            cache.trace.begin(version, "other".into(), kind);
+            assert!(matches!(
+                cache.trace.target.as_ref().unwrap().exposure,
+                Exposure::Idle
+            ));
+        }
     }
 
     #[test]
