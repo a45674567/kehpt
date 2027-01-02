@@ -125,17 +125,25 @@ fn reopen_referenced_lightroom_project() {
         CREATE TABLE Adobe_imageDevelopSettings(id_local INTEGER,image INTEGER,text TEXT);
         BEGIN;
     ").unwrap();
-    let mut jpeg = std::io::Cursor::new(Vec::new());
-    image::RgbImage::from_pixel(32, 24, image::Rgb([82, 53, 118]))
-        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
-        .unwrap();
+    // Distinct colours expose an incorrect lookup of the same basename.
+    let jpegs = [[82, 53, 118], [150, 90, 31]].map(|colour| {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(32, 24, image::Rgb(colour))
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        jpeg.into_inner()
+    });
     for source in ["first", "second"] {
         fs::create_dir(home.join(source)).unwrap();
     }
     for i in 0..n {
         let name = format!("frame-{:04}", i % (n / 2));
         let drive = if i < n / 2 { "first" } else { "second" };
-        fs::write(home.join(drive).join(format!("{name}.jpg")), jpeg.get_ref()).unwrap();
+        fs::write(
+            home.join(drive).join(format!("{name}.jpg")),
+            &jpegs[i / (n / 2)],
+        )
+        .unwrap();
         let id = i + 1;
         let exec = |sql: &str, params: &[&dyn rusqlite::ToSql]| {
             db.prepare_cached(sql).unwrap().execute(params).unwrap();
@@ -242,4 +250,50 @@ fn reopen_referenced_lightroom_project() {
         "Linked Library {n} originals median={:?} max={:?}",
         warm[2], warm[4]
     );
+
+    // Keep preview requests separate from the Library reopen timings.
+    let mut cmd = Command::new(&engine);
+    cmd.env("HOME", home).env("USERPROFILE", home);
+    let root = home.join("Project");
+    let mut render = pictures::linked_trial(root.to_str().unwrap(), cmd);
+    let mut row = room.photos[0].clone();
+    let start = Instant::now();
+    let first = render(&row);
+    println!("Linked first worker request {:?}", start.elapsed());
+
+    let mut updates = Vec::new();
+    let mut switches = Vec::new();
+    for step in 1..=30 {
+        row["settings"]["exposure"] = json!(0.25 + f64::from(step) / 30.);
+        let start = Instant::now();
+        let result = render(&row);
+        updates.push(start.elapsed());
+        assert_ne!(result, first);
+    }
+    let mut second = None;
+    let half = room.photos.len() / 2;
+    // Each tenth photo has an extra version. The first 15 *pairs* of
+    // matching basenames are sufficient even in the 100-original smoke test.
+    for pair in 0usize..15 {
+        let i = pair + pair.div_ceil(10);
+        for index in [i + half, i] {
+            let start = Instant::now();
+            let frame = render(&room.photos[index]);
+            switches.push(start.elapsed());
+            if index < half {
+                assert_eq!(frame, first);
+            } else {
+                assert_ne!(frame, first);
+                assert_eq!(&frame, second.get_or_insert_with(|| frame.clone()));
+            }
+        }
+    }
+    for (label, mut times) in [("warm adjustments", updates), ("photo switches", switches)] {
+        times.sort_unstable();
+        println!(
+            "Linked {label} n=30 median={:?} p95={:?}",
+            (times[14] + times[15]) / 2,
+            times[28]
+        );
+    }
 }

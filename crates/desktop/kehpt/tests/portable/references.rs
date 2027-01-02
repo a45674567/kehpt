@@ -559,6 +559,104 @@ fn warm_worker_revalidates_linked_index_drive_and_local_approval() {
 }
 
 #[test]
+fn switching_linked_photos_rechecks_every_index_chunk_and_eof() {
+    use super::preview_worker::{request, spawn_for};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    // Extend the first root past one 64 KiB comparison buffer. The two
+    // same-named photos on different drives are still at opposite ends.
+    let db = Connection::open(d.join("work.lrcat")).unwrap();
+    db.execute_batch("BEGIN").unwrap();
+    let jpg = fs::read(d.join("photos/Day 1/a.JPG")).unwrap();
+    for id in 100..440 {
+        let name = format!("frame-{id}");
+        fs::write(d.join(format!("photos/Day 1/{name}.JPG")), &jpg).unwrap();
+        db.execute(
+            "INSERT INTO AgLibraryFile VALUES (?,3,?,'JPG')",
+            rusqlite::params![id, name],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO Adobe_images VALUES (?1,?1,4,1,NULL,NULL)",
+            [id],
+        )
+        .unwrap();
+    }
+    db.execute_batch("COMMIT").unwrap();
+    drop(db);
+    let plan = invoke(d, PLAN, None, true);
+    write(d, PLAN, &plan, true);
+    let project = invoke(d, &["open", "Linked"], None, true);
+    let rows = project["photos"].as_array().unwrap();
+    let first = &rows[0];
+    let other = rows.last().unwrap();
+    let key = project["project"]["references"].as_str().unwrap();
+    let index = d.join(format!("Linked/.kehpt/references/{key}.json"));
+    let bytes = fs::read(&index).unwrap();
+    assert!(bytes.len() > 65536);
+    let modified = index.metadata().unwrap().modified().unwrap();
+    let mut child = spawn_for(d, "Linked");
+    let frame = request(&mut child, 1, first, 96, 1);
+    let mut damaged = bytes.clone();
+    damaged[65536] ^= 1;
+    fs::write(&index, &damaged).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&index)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    request(&mut child, 2, other, 96, 0);
+    fs::write(&index, &bytes[..bytes.len() - 1]).unwrap();
+    request(&mut child, 3, other, 96, 0);
+    let mut appended = bytes.clone();
+    appended.push(b' ');
+    fs::write(&index, appended).unwrap();
+    request(&mut child, 4, other, 96, 0);
+    fs::write(index, bytes).unwrap();
+    let mut wrong = other.clone();
+    wrong["source"] = first["source"].clone();
+    request(&mut child, 5, &wrong, 96, 0);
+    assert_ne!(request(&mut child, 6, other, 96, 1), frame);
+    assert_eq!(request(&mut child, 7, first, 96, 1), frame);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn warm_worker_follows_a_reviewed_drive_move_with_an_unchanged_index() {
+    use super::preview_worker::{request, spawn_for};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    create(d);
+    let before = invoke(d, &["open", "Linked"], None, true);
+    let row = &before["photos"][0];
+    let mut child = spawn_for(d, "Linked");
+    let frame = request(&mut child, 1, row, 96, 1);
+    fs::rename(d.join("photos"), d.join("travel")).unwrap();
+    request(&mut child, 2, row, 96, 0);
+    let args = [
+        "migrate",
+        "work.lrcat",
+        "Linked",
+        "--reference",
+        "--refresh",
+        "--root",
+        "10=travel",
+    ];
+    let plan = invoke(d, &args, None, true);
+    write(d, &args, &plan, true);
+    let after = invoke(d, &["open", "Linked"], None, true);
+    assert_eq!(
+        before["project"]["references"],
+        after["project"]["references"]
+    );
+    assert_eq!(request(&mut child, 3, &after["photos"][0], 96, 1), frame);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
 fn offline_counts_originals_separately_from_missing_or_damaged_edits() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

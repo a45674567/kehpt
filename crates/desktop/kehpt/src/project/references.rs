@@ -26,6 +26,12 @@ struct Source {
     id: String,
 }
 
+// A portable identity binds the complete virtual path (including the root)
+// to the expected original. Keep the serialized tuple stable across versions.
+fn identity(name: &str, sha: &str) -> Result<sha2::digest::Output<Sha256>> {
+    Ok(Sha256::digest(serde_json::to_vec(&(name, sha))?))
+}
+
 fn validate_relative(path: &str) -> Result<()> {
     ensure!(
         !path.contains([':', '\\', '\0'])
@@ -99,6 +105,68 @@ fn checkpoint(dir: &Path) -> Result<Value> {
     Ok(meta)
 }
 
+struct Index<'a> {
+    key: &'a str,
+    file: fs::File,
+}
+
+impl<'a> Index<'a> {
+    fn open(dir: &Path, meta: &'a Value) -> Result<Option<Self>> {
+        if meta["format"] != FORMAT {
+            return Ok(None);
+        }
+        let key = text(&meta["references"]);
+        ensure!(
+            key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+            "Invalid reference checkpoint"
+        );
+        let path = within(dir, &dir.join(INDEX).join(format!("{key}.json")))?;
+        ensure!(
+            path.is_file() && path.metadata()?.len() <= LIMIT,
+            "Invalid reference index"
+        );
+        Ok(Some(Self {
+            key,
+            file: fs::File::open(path)?,
+        }))
+    }
+
+    fn verified_bytes(self) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+        ensure!(
+            bytes.len() as u64 <= LIMIT && hash(&bytes) == self.key,
+            "Reference index changed"
+        );
+        Ok(bytes)
+    }
+
+    // The expected bytes have already passed the checkpoint hash check.
+    // Compare everything, including EOF, even when size and timestamp match.
+    fn verify_again(mut self, expected: &[u8]) -> Result<()> {
+        if expected.is_empty() {
+            ensure!(
+                digest_reader(self.file.take(LIMIT + 1))? == self.key,
+                "Reference index changed"
+            );
+            return Ok(());
+        }
+        let mut buf = vec![0; expected.len().min(64 * 1024)];
+        for chunk in expected.chunks(buf.len()) {
+            let part = &mut buf[..chunk.len()];
+            self.file
+                .read_exact(part)
+                .context("Reference index changed")?;
+            ensure!(part == chunk, "Reference index changed");
+        }
+        ensure!(
+            self.file.read(&mut buf[..1])? == 0,
+            "Reference index changed"
+        );
+        Ok(())
+    }
+}
+
 impl Map {
     pub(super) fn add(
         &mut self,
@@ -121,7 +189,7 @@ impl Map {
             root: id,
             relative: rel,
             sha256: sha.to_owned(),
-            id: hash(&serde_json::to_vec(&(&name, sha))?),
+            id: format!("{:x}", identity(&name, sha)?),
         };
         ensure!(
             self.files.insert(name, entry).is_none(),
@@ -166,32 +234,6 @@ impl Map {
         atomic(&local, &serde_json::to_vec(&self.roots)?, true)
     }
 
-    fn read_index(dir: &Path, meta: &Value) -> Result<Option<(String, Vec<u8>)>> {
-        if meta["format"] != FORMAT {
-            return Ok(None);
-        }
-        let key = text(&meta["references"]);
-        ensure!(
-            key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
-            "Invalid reference checkpoint"
-        );
-        let path = within(dir, &dir.join(INDEX).join(format!("{key}.json")))?;
-        ensure!(
-            path.is_file() && path.metadata()?.len() <= LIMIT,
-            "Invalid reference index"
-        );
-        let mut bytes = Vec::new();
-        fs::File::open(path)?
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)?;
-        let fingerprint = hash(&bytes);
-        ensure!(
-            meta["references"] == fingerprint && bytes.len() as u64 <= LIMIT,
-            "Reference index changed"
-        );
-        Ok(Some((fingerprint, bytes)))
-    }
-
     fn approved_roots(dir: &Path, fingerprint: &str) -> Result<Option<Roots>> {
         let local = binding(dir, fingerprint)?;
         if !local.try_exists()? {
@@ -208,15 +250,21 @@ impl Map {
         Ok(Some(roots))
     }
 
-    fn decode(bytes: &[u8], roots: Option<Roots>) -> Result<Self> {
+    fn decode(
+        bytes: &[u8],
+        roots: Option<Roots>,
+        mut record: impl FnMut([u8; 32], i64),
+    ) -> Result<Self> {
         let mut map: Self = serde_json::from_slice(bytes)?;
         for (name, entry) in &map.files {
             validate_relative(&entry.relative)?;
+            let id = identity(name, &entry.sha256)?;
             ensure!(
                 *name == format!("Root-{}/{}", entry.root, entry.relative)
-                    && entry.id == hash(&serde_json::to_vec(&(name, &entry.sha256))?),
+                    && entry.id == format!("{id:x}"),
                 "Invalid referenced identity"
             );
+            record(id.into(), entry.root);
         }
         if let Some(roots) = roots {
             ensure!(
@@ -232,10 +280,12 @@ impl Map {
 
     pub(super) fn open(dir: &Path) -> Result<(Value, Option<Self>)> {
         let meta = checkpoint(dir)?;
-        let Some((fingerprint, bytes)) = Self::read_index(dir, &meta)? else {
+        let Some(index) = Index::open(dir, &meta)? else {
             return Ok((meta, None));
         };
-        let map = Self::decode(&bytes, Self::approved_roots(dir, &fingerprint)?)?;
+        let key = index.key;
+        let bytes = index.verified_bytes()?;
+        let map = Self::decode(&bytes, Self::approved_roots(dir, key)?, |_, _| {})?;
         Ok((meta, Some(map)))
     }
 
@@ -317,38 +367,69 @@ impl Map {
     }
 }
 
-// Keep just the current photo across slider updates. Recheck the complete
-// index digest and local approval even when the decoded pixels are resident.
+// Keep 40 bytes per original instead of retaining every path and digest
+// string. Larger indexes use the streaming hash check on subsequent reads.
+const PREVIEW_BYTES: usize = 4 << 20;
+
 #[derive(Default)]
 pub(super) struct Preview {
     fingerprint: String,
-    current: Map,
+    verified: Box<[u8]>,
+    roots: Roots,
+    entries: Box<[([u8; 32], i64)]>,
 }
 
 impl Preview {
     pub(super) fn path(&mut self, dir: &Path, row: &Value) -> Result<Option<PathBuf>> {
-        let Some((fingerprint, bytes)) = Map::read_index(dir, &checkpoint(dir)?)? else {
+        let meta = checkpoint(dir)?;
+        let Some(index) = Index::open(dir, &meta)? else {
             ensure!(
                 self.fingerprint.is_empty(),
                 "Missing referenced project index"
             );
             return Ok(None);
         };
-        let roots = Map::approved_roots(dir, &fingerprint)?
-            .context("Approve the source folder on this computer")?;
-        let name = text(&row["path"]);
-        if self.fingerprint != fingerprint
-            || self.current.roots != roots
-            || !self.current.files.contains_key(name)
-        {
-            let mut map = Map::decode(&bytes, Some(roots))?;
-            let entry = map.files.remove(name).context("Unknown referenced photo")?;
-            self.current.files.clear();
-            self.current.files.insert(name.to_owned(), entry);
-            self.current.roots = map.roots;
-            self.fingerprint = fingerprint;
+        let key = index.key;
+        let roots =
+            Map::approved_roots(dir, key)?.context("Approve the source folder on this computer")?;
+        if self.fingerprint == key && self.roots == roots {
+            index.verify_again(&self.verified)?;
+        } else {
+            let bytes = index.verified_bytes()?;
+            let mut entries = Vec::new();
+            let map = Map::decode(&bytes, Some(roots), |id, root| entries.push((id, root)))?;
+            entries.sort_unstable();
+            *self = Self {
+                fingerprint: key.to_owned(),
+                verified: if bytes.len() <= PREVIEW_BYTES {
+                    bytes.into_boxed_slice()
+                } else {
+                    Box::default()
+                },
+                roots: map.roots,
+                entries: entries.into_boxed_slice(),
+            };
         }
-        self.current.checked_path(row).map(Some)
+
+        // Decode validated the exact Root-N prefix and relative path for
+        // every identity. Only the matching record may select a local root.
+        let name = text(&row["path"]);
+        let sha = row["source"]
+            .as_str()
+            .context("Missing referenced identity")?;
+        let id: [u8; 32] = identity(name, sha)?.into();
+        let pos = self
+            .entries
+            .binary_search_by_key(&id, |entry| entry.0)
+            .map_err(|_| anyhow::anyhow!("Original does not match the reference index"))?;
+        let root = self.entries[pos].1;
+        let base = self.roots.get(&root).context("Check the source drive")?;
+        let relative = name
+            .strip_prefix(&format!("Root-{root}/"))
+            .context("Invalid referenced path")?;
+        let path = resolve(base, relative)?;
+        ensure!(photo::photo(&path), "Expected a referenced photograph");
+        Ok(Some(path))
     }
 }
 

@@ -1341,6 +1341,29 @@ impl Room {
     }
 }
 
+// Exercise the desktop transport with the temporary home and approval from
+// the linked reopen fixture. A restart or CLI fallback invalidates the run.
+#[cfg(test)]
+pub(super) fn linked_trial(
+    root: &str,
+    command: std::process::Command,
+) -> impl FnMut(&Value) -> Vec<u8> + '_ {
+    let mut session = worker::Session::default();
+    let mut launch = Some(command);
+    move |row| {
+        worker::render(
+            Some(&session.ticket()),
+            root,
+            Direct(96),
+            row,
+            || Ok(launch.take().expect("Unexpected second worker launch")),
+            || panic!("Unexpected linked preview fallback"),
+        )
+        .unwrap()
+        .unwrap()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

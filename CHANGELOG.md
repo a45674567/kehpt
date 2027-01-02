@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Speed up photo switches and repeated adjustments in [linked Lightroom projects](docs/release-checklist.md#linked-preview-requests). The preview worker remembers which originals belong to the project and rechecks the index and approved folders on each request.
 - Protect [linked originals](docs/LIGHTROOM.md#keep-originals-on-existing-drives) if the project loses its reference index. Kehpt now stops previews, saves and exports until the index is restored.
 - Reduce repeated reads of linked originals during delivery checks, JPEG exports and working TIFF exports. Kehpt still verifies the original before and after rendering.
 - Reduce [redrawing in the photo workspace](docs/release-checklist.md#canvas-and-filmstrip-redraws) when adjusting sliders or browsing a shoot. The canvas and filmstrip now share the window background.

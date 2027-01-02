@@ -93,6 +93,28 @@ For the read comparison, create a 64 × 64 JPEG padded to 8 MiB, migrate it as a
 
 The four output JPEGs were byte-identical. These counts measure application reads. Physical disk traffic and elapsed time depend on caching, the source format and the drive.
 
+### Linked preview requests
+
+Run the [linked reopen check](#reopen-a-large-edited-folder) with the preview engine set. After the five warm reopens it measures the first worker request, 30 exposure changes and 30 photo switches. The desktop alternates between roots with matching filenames and distinct colours. The test checks the returned pixels, fails on a second launch or fallback, and reports worker timings separately from Library reopen, decoding full-size RAWs and displaying a frame.
+
+Each worker keeps a sorted table of 40-byte records. Each record holds an original’s identity and root number. The worker also retains the approved root locations and up to 4 MiB of verified index bytes. On every request, recheck local approval and compare the entire index including its end. For larger files, stream the index through SHA-256 instead of retaining a copy. Keep checking the requested original before using its pixels.
+
+Run `cargo test --locked -p kehpt --test portable -- references::`. Change a byte beyond the first 64 KiB while preserving the timestamp and length. Try a truncated index, an extra trailing space and another original’s digest. Require rejection in the same worker, then verify recovery. Move an approved drive through a reviewed refresh that preserves the index and confirm that the worker uses the new path.
+
+**Local worker comparison against `b81e631`.** Linux debug build, two-vCPU quota, tmpfs, 10,000 generated 32 × 24 JPEGs split equally between two roots. The 2,110,011-byte index was on the same volume. Send the first frame at edge 96, then 30 exposure steps from +1/30 to +1 EV. Switch 30 times, alternating roots and advancing the zero-based filename number by 37 starting at 1. Time from writing the request to receiving all RGB bytes. Use one process per series. Keep its first request separate.
+
+| Worker measurement, ms | Previous build, one series | Updated build, five series in order |
+| --- | ---: | --- |
+| First request | 388 | 373, 349, 325, 340, 342 |
+| Warm exposure median | 49.44 | 4.21, 3.29, 2.83, 3.34, 2.55 |
+| Warm exposure p95 | 61.98 | 8.03, 5.33, 5.54, 6.20, 5.46 |
+| Photo switch median | 326.87 | 5.72, 3.85, 4.64, 4.19, 4.56 |
+| Photo switch p95 | 411.96 | 8.71, 5.87, 8.18, 6.97, 7.05 |
+
+All five 61-frame RGB checksums matched the previous build. Peak worker memory was 42,108 KiB before and 41,956–42,416 KiB after. The first request still reads and validates the full project index. Use the CI run for release-mode timings and the separate display checks for 64 MP editing latency.
+
+**Index size checks.** With 17,000 originals and a 3,587,011-byte index, four switches took 6.38 ms at the median. A separate 8,000-photo fixture used filenames extended by 165 ASCII characters. Its 4,328,011-byte index required streaming verification. Four switches took 135.92 ms at the median while Clippy was also running. Appending a space blocked the next frame and restoring the file allowed the same worker to recover. These short debug runs exercise both verification paths. Measure the cost of larger indexes again in a release build on physical storage.
+
 ## Reopen a large edited folder
 
 Build the desktop and engine in release mode. Set `KEHPT_TEST_PREVIEW_ENGINE` to the absolute path of the engine binary. Run `cargo test --locked --release -p kehpt-desktop -- darkroom::reopen::reopen_ten_thousand_with_saved_edits --ignored --exact --nocapture`. Linux CI runs this test with temporary preferences. The fixture writes 10,000 copies of a tiny synthetic JPEG with individual ratings, keywords, saved adjustments, history and 1,000 virtual copies.
