@@ -5,8 +5,15 @@ pub fn test_negative() -> Vec<u8> {
 }
 
 pub fn framed_negative(orientation: u16, inset: bool) -> Vec<u8> {
-    const WIDTH: u32 = 160;
-    const HEIGHT: u32 = 120;
+    bayer::<160, 120>(orientation, inset, |x, y| (64 + x * 18 + y * 5) as u16)
+}
+
+pub(super) fn bayer<const WIDTH: u32, const HEIGHT: u32>(
+    orientation: u16,
+    inset: bool,
+    signal: impl Fn(u32, u32) -> u16,
+) -> Vec<u8> {
+    assert!(!inset || (WIDTH, HEIGHT) == (160, 120));
     const PIXELS: u32 = 1024;
     const MATRIX: u32 = 640;
     const MODEL: u32 = 512;
@@ -46,7 +53,8 @@ pub fn framed_negative(orientation: u16, inset: bool) -> Vec<u8> {
         ]);
         tags.sort_by_key(|t| t.0);
     }
-    let mut bytes = b"II*\0\x08\0\0\0".to_vec();
+    let mut bytes = Vec::with_capacity((PIXELS + WIDTH * HEIGHT * 2) as usize);
+    bytes.extend(b"II*\0\x08\0\0\0");
     bytes.extend((tags.len() as u16).to_le_bytes());
     for (tag, ty, count, value) in tags {
         bytes.extend(tag.to_le_bytes());
@@ -73,7 +81,7 @@ pub fn framed_negative(orientation: u16, inset: bool) -> Vec<u8> {
         for x in 0..WIDTH {
             // Red sites have half the sensitivity. With no AsShotNeutral,
             // camera WB should recover a neutral ramp via LibRaw's fallback.
-            let signal = (64 + x * 18 + y * 5) as u16;
+            let signal = signal(x, y);
             let level = if x % 2 == 0 && y % 2 == 0 {
                 signal / 2
             } else {

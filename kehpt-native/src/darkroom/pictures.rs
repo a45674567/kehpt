@@ -65,6 +65,7 @@ pub(super) struct Cache {
     reader: scopes::Reader,
 }
 struct Render {
+    thumbnail_path: Option<String>,
     measuring: Option<egui::TextureId>,
     superseded: bool,
     key: ImageKey,
@@ -72,6 +73,25 @@ struct Render {
     rx: Receiver<Tile>,
 }
 impl Cache {
+    fn can_start(&self, index: usize, edge: u32, path: &str) -> bool {
+        let limit = if edge > 400 { 3 } else { 2 };
+        self.live.len() < limit
+            && !self.live.iter().any(|r| {
+                // An active drag needs only its latest edit. A finished texture
+                // whose scopes are still being measured no longer holds this slot.
+                let same_version =
+                    r.measuring.is_none() && r.key.0 == index && drag::same_slot(r.key.1, edge);
+                // Virtual copies can start identical cold RAW decodes before the
+                // first thumbnail writes its reduced base. Let it finish, then
+                // render each version with its own settings and source checks.
+                let same_thumbnail = edge <= 400
+                    && !path.is_empty()
+                    && r.key.1 == edge
+                    && r.thumbnail_path.as_deref() == Some(path);
+                same_version || same_thumbnail
+            })
+    }
+
     fn tile_bytes(tile: &Tile) -> usize {
         match tile {
             Ok((texture, histogram)) => {
@@ -233,12 +253,8 @@ impl Cache {
             let tile = self.ready.get(&key);
             return (key, tile);
         }
-        if self.live.len() < if edge > 400 { 3 } else { 2 }
-            // A drag may change settings every frame. Let the in-flight
-            // render finish, then request only the latest settings for this
-            // version and size. Never queue a backlog of full RAW decodes.
-            && !self.live.iter().any(|r| r.measuring.is_none() && r.key.0 == i && drag::same_slot(r.key.1, edge))
-        {
+        let path = string(row, "path");
+        if self.can_start(i, edge, path) {
             let (tx, rx) = mpsc::channel();
             let wake = ctx.clone();
             // Neutral previews already exist as cached JPEGs. Only adjusted
@@ -260,6 +276,7 @@ impl Cache {
                 && !self.live.iter().any(|r| r.measuring.is_some())
                 && std::env::var_os("KEHPT_SYNC_SCOPES").is_none();
             self.live.push(Render {
+                thumbnail_path: (edge <= 400).then(|| path.to_owned()),
                 measuring: None,
                 superseded: false,
                 key: key.clone(),
@@ -1235,6 +1252,44 @@ mod tests {
     }
 
     #[test]
+    fn virtual_copies_wait_for_a_shared_thumbnail_base_only_while_it_is_loading() {
+        let mut cache = Cache::default();
+        let ctx = Context::default();
+        let path = "Trip/Frame.dng";
+        let (tx, rx) = mpsc::channel();
+        let settings = json!({"linear":{}});
+        let row = json!({"path":path,"settings":settings});
+        let copy = json!({"path":path,"settings":{"linear":{},"exposure":1}});
+        cache.live.push(Render {
+            thumbnail_path: Some(path.into()),
+            measuring: None,
+            superseded: false,
+            key: (0, 300, settings.to_string(), None),
+            ticket: None,
+            rx,
+        });
+        assert!(cache
+            .fetch(&ctx, "", 1, &copy, 300, false, None)
+            .1
+            .is_none());
+        assert_eq!(cache.live.len(), 1);
+        assert!(!cache.can_start(1, 300, path));
+        assert!(cache.can_start(1, 300, "Other/Frame.dng"));
+        assert!(cache.can_start(1, 1600, path));
+        assert!(cache.can_start(1, 200, path));
+        // Failure must also release the slot. Never copy a version's error
+        // to another version or reuse its developed thumbnail.
+        tx.send(Err("decode failed".into())).unwrap();
+        assert!(cache
+            .fetch(&ctx, "", 0, &row, 300, false, None)
+            .1
+            .unwrap()
+            .is_err());
+        assert!(cache.can_start(1, 300, path));
+        assert!(!cache.ready.keys().any(|key| key.0 == 1));
+    }
+
+    #[test]
     fn byte_budget_counts_masks_and_evicts_the_least_recently_viewed_photo() {
         let ctx = Context::default();
         let mut cache = Cache::default();
@@ -1252,6 +1307,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             tx.send(Ok((tex, Some(std::sync::Arc::new(h))))).unwrap();
             cache.live.push(Render {
+                thumbnail_path: None,
                 measuring: None,
                 superseded: false,
                 key: key(i),
@@ -1309,6 +1365,7 @@ mod tests {
         // Hold a render open so neither request can complete during the test.
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: (0, 1600, edited, None),
@@ -1393,6 +1450,7 @@ mod tests {
         );
         let histogram = std::sync::Arc::new(scopes::Histogram::measure(&[255; 3], Some(1)));
         cache.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: key.clone(),
@@ -1441,6 +1499,7 @@ mod tests {
         let mut cache = Cache::default();
         let (tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: key.clone(),
@@ -1485,6 +1544,7 @@ mod tests {
             let mut cache = Cache::default();
             let (tx, rx) = mpsc::channel();
             cache.live.push(Render {
+                thumbnail_path: None,
                 measuring: None,
                 superseded: false,
                 key: key(1),
@@ -1539,6 +1599,7 @@ mod tests {
         };
         let (old_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: key(0),
@@ -1548,6 +1609,7 @@ mod tests {
         room.select(1);
         let (new_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: key(1),
@@ -1576,6 +1638,7 @@ mod tests {
         let mut cache = Cache::default();
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            thumbnail_path: None,
             measuring: None,
             superseded: false,
             key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),

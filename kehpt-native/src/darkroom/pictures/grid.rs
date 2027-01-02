@@ -438,6 +438,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             pending.push(tx);
             room.pictures.live.push(Render {
+                thumbnail_path: None,
                 measuring: None,
                 superseded: false,
                 ticket: None,
@@ -462,6 +463,7 @@ mod tests {
                 )))
                 .is_ok());
             room.pictures.live.push(Render {
+                thumbnail_path: None,
                 measuring: None,
                 superseded: false,
                 ticket: None,

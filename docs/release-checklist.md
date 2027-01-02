@@ -197,6 +197,28 @@ For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app fro
 
 **R13-02 scope scheduling.** Repeat with `KEHPT_SYNC_SCOPES=1` and again without it. The default can publish a Fit texture before its histogram, waveform and clipping mask finish on the same render thread. The trace marks these requests `early=true`. Match `fit` to `paint` by texture ID even if the paint was logged first. Check that empty scopes refill without further input. Return to a cached version, switch photos during measurement and evict a texture. No late result may paint another frame's readings or revive an evicted entry. Include a clipping-warning run. The image alone can be ready while warnings are still loading. Unset the variable when done.
 
+### Exercise the packaged RAW decoder
+
+From the repository root on Linux, generate a 128,001,024-byte uncompressed Bayer DNG in a fresh folder. Omitting `--64mp` creates the small installer fixture instead.
+
+```sh
+trial=$(mktemp -d)
+mkdir "$trial/photos"
+rustc --edition 2021 -O test_data/image/fixture.rs -o "$trial/fixture"
+"$trial/fixture" "$trial/photos/ramp.dng" --64mp
+sha256sum "$trial/photos/ramp.dng"
+```
+
+Expect `1d9968bd8519bcffdcfd5a672dad079f4d2419eac351056625cf513b056732fe`. Open the folder in a build with LibRaw. Use Linear colour and create a virtual copy at −1.5 EV. Return to the original at zero exposure, reopen the folder and run the 100-step Fit trial above. Measure first open separately. This generated 8,000 × 8,000 image exercises demosaicing and version switching. Also repeat on camera files with embedded previews.
+
+With cold caches, inspect concurrent `project preview` processes for the two versions. In `f4ead8f` both requested the same 300 px size at the same time as the 1,600 px worker loaded. The desktop test `virtual_copies_wait_for_a_shared_thumbnail_base_only_while_it_is_loading` now requires the second same-size request to wait for the first, including a failure. Other photos and Fit can still start. Verify each version gets its own rendered thumbnail. Cache reuse depends on compatible base settings.
+
+**R13-01 synthetic DNG result.** On the same Linux virtual display, the [`f4ead8f` package](https://github.com/a45674567/kehpt/actions/runs/53234425557/job/164854908325) took 75.79 s for the first worker response with an uncached Fit base and 1.51 s on reopening. These are command times. An earlier attempt with a 36 s warm-up window timed out. The thumbnail cache had already been populated, so this is not a clean first-open measurement.
+
+On the warm reopen, the first visible sample matched the requested edit and version on all 100 steps. Median latency was 409 ms, p95 was 807 ms and the worst step took 1,208 ms. There were 62 new renders and 38 texture hits. The session recorded one worker launch and 68 resident replies. Exclude the earlier sequence with concurrent build activity and a late final drag input.
+
+All 240 motions went out by 997 ms. The app received nine drag revisions and superseded eight. One interim change appeared in the first second, at 508 ms. Subsequent samples increased in brightness through the exact final change at 1,720 ms. The alternate version appeared at 201 ms and matched at 516 ms. Both the 100 ms and 30 fps requirements remain unmet on this fixture. These results precede the thumbnail scheduling change.
+
 ### Compare exposure drag sizes
 
 In the same build, compare the default 1,600 px Fit preview against `KEHPT_DRAG_EDGE=768` and `KEHPT_DRAG_EDGE=1536`. These experimental sizes apply only during pointer changes to Exposure in Develop Fit. The active filmstrip and canvas share the request. A previous full Fit hit takes priority. Keep clipping off for this check. Release the pointer and require a 1,600 px request or full Fit cache hit for the same edit. Switch versions during the drag and check both the scope and the filmstrip. Clear the variable after the trial.
