@@ -1,5 +1,5 @@
-//! Interactive sizes are private to slider drags. The engine derives
-//! them from its full Fit base and keeps the latter ready for release.
+//! Fit previews and smaller slider drafts share one resident base.
+//! The cache distinguishes which measurements accompany the same pixels.
 use super::*;
 
 // Compare renders directly at 800 px. A draft at the same dimensions is
@@ -7,6 +7,8 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Size {
     Direct(u32),
+    // Final Fit pixels with all histogram bins but no clipping map or plots.
+    HistogramFit,
     Draft(u32),
     // Same RGB request, but without spatial plots. A switch to Waveform
     // while the pointer is held must still request the full measurements.
@@ -16,11 +18,15 @@ pub(super) enum Size {
 impl Size {
     pub(super) fn edge(self) -> u32 {
         match self {
+            Self::HistogramFit => 1600,
             Self::Direct(n) | Self::Draft(n) | Self::HistogramDraft(n) => n,
         }
     }
+    pub(super) fn full_fit(self) -> bool {
+        matches!(self, Self::Direct(1600) | Self::HistogramFit)
+    }
     pub(super) fn fit(self) -> bool {
-        self == Self::Direct(1600) || self.draft()
+        self.full_fit() || self.draft()
     }
     pub(super) fn same_slot(self, other: Self) -> bool {
         self == other || (self.fit() && other.fit())
@@ -29,7 +35,7 @@ impl Size {
         matches!(self, Self::Draft(_) | Self::HistogramDraft(_))
     }
     pub(super) fn spatial(self) -> bool {
-        self.edge() > 400 && !matches!(self, Self::HistogramDraft(_))
+        self.edge() > 400 && !matches!(self, Self::HistogramFit | Self::HistogramDraft(_))
     }
 }
 
@@ -52,6 +58,20 @@ fn exposure_edge(enabled: bool, override_edge: Option<&str>) -> Option<u32> {
 }
 
 impl Cache {
+    // A full set of measurements also satisfies a histogram request. When
+    // clipping is on, the filmstrip and loupe must join the same live job.
+    pub(super) fn fit_measurements(&self, key: &mut ImageKey) {
+        if key.1 != Size::HistogramFit {
+            return;
+        }
+        key.1 = Direct(1600);
+        if !self.ready.contains_key(key)
+            && !self.live.iter().any(|r| r.key == *key && !r.superseded)
+        {
+            key.1 = Size::HistogramFit;
+        }
+    }
+
     pub(super) fn scope_size(&self, key: &ImageKey, mode: scopes::Mode) -> Size {
         match key.1 {
             Size::Draft(edge)
@@ -114,12 +134,9 @@ impl Cache {
         }
         // Prefer an exact cached Fit preview if the drag revisits a value.
         let settings = row["settings"].to_string();
-        if settings == drag.settings
-            && !self
-                .ready
-                .get(&(index, Direct(1600), settings, None))
-                .is_some_and(Result::is_ok)
-        {
+        let mut key = (index, Size::HistogramFit, settings, None);
+        self.fit_measurements(&mut key);
+        if key.2 == drag.settings && !self.ready.get(&key).is_some_and(Result::is_ok) {
             Size::Draft(drag.edge)
         } else {
             placement.size()
@@ -140,6 +157,79 @@ mod tests {
         assert_eq!(exposure_edge(false, Some("768")), Some(768));
         assert_eq!(exposure_edge(true, Some("1536")), Some(1536));
         assert_eq!(exposure_edge(false, Some("1024")), None);
+    }
+
+    #[test]
+    fn histogram_fit_joins_full_measurements_and_keeps_the_same_photo_visible() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let row = json!({"path":"photo.dng", "settings":{"exposure":1}});
+        let settings = row["settings"].to_string();
+        let lite = (0, Size::HistogramFit, settings.clone(), None);
+        let full = (0, Direct(1600), settings.clone(), None);
+        assert!(lite.1.full_fit() && !lite.1.draft() && !lite.1.spatial());
+        assert_eq!(lite.1.edge(), full.1.edge());
+        assert!(lite.1.same_slot(full.1));
+        let texture = |color| {
+            ctx.load_texture(
+                "fit",
+                egui::ColorImage::new([1, 1], color),
+                Default::default(),
+            )
+        };
+        let photo = texture(Color32::WHITE);
+        let hist = std::sync::Arc::new(scopes::Histogram::measure(&[255; 3], None));
+        cache.order.push_back(lite.clone());
+        let tile = Ok((photo.clone(), Some(hist)));
+        cache.retained = Cache::tile_bytes(&tile);
+        cache.ready.insert(lite.clone(), tile);
+        let loupe = Placement::Loupe {
+            developing: true,
+            clipping: false,
+        };
+        let clipping = Placement::Loupe {
+            developing: true,
+            clipping: true,
+        };
+        assert_eq!(cache.placeholder(&full, clipping).unwrap().id(), photo.id());
+        assert!(!cache.ready.contains_key(&full));
+        cache.drag = Some(Drag {
+            index: 0,
+            edge: 800,
+            settings: settings.clone(),
+        });
+        assert_eq!(cache.drag_size(0, &row, loupe, true), Direct(1600));
+
+        let (tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            key: full.clone(),
+            measuring: None,
+            superseded: false,
+            thumbnail_path: None,
+            ticket: None,
+            rx,
+        });
+        let request = |cache: &mut Cache| {
+            let (key, _) = cache.fetch(&ctx, "", 0, &row, Size::HistogramFit, false, None);
+            key
+        };
+        assert_eq!(request(&mut cache), full);
+        assert_eq!(cache.live.len(), 1);
+        assert!(!cache.live[0].superseded);
+        let complete = texture(Color32::WHITE);
+        let hist = std::sync::Arc::new(scopes::Histogram::measure(&[255; 3], Some(1)));
+        tx.send(Ok((complete.clone(), Some(hist)))).unwrap();
+        assert_eq!(request(&mut cache), full);
+        assert!(cache.live.is_empty());
+        assert_eq!(cache.order.len(), 1);
+        assert_eq!(cache.usage(), (1, Cache::tile_bytes(&cache.ready[&full])));
+        assert!(!cache.ready.contains_key(&lite));
+        let (shown, reading) = cache.matching_preview(0, &settings, None, false).unwrap();
+        assert_eq!(shown.id(), complete.id());
+        assert!(reading.as_ref().unwrap().has_clipping());
+        let mut changed = (0, Size::HistogramFit, "{}".to_string(), None);
+        cache.fit_measurements(&mut changed);
+        assert_eq!(changed.1, Size::HistogramFit);
     }
 
     #[test]

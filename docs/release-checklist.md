@@ -287,11 +287,28 @@ Run `overlapping_scopes_are_bounded_and_can_finish_in_reverse_order` with the de
 
 **Overlap check on a Linux virtual display.** With `KEHPT_DRAG_EDGE=800`, capture the initial Fit view, two distinct exposure changes, the released Fit view and another version. On a synthetic 2,400 × 2,400 TIFF in a debug build all five textures appeared ahead of their measurements. The two draft measurements finished before the first Fit measurement. After release the histogram filled in with no further input and no change to the visible photo. Compared with synchronous scopes in the same build, both the released and alternate views matched pixel for pixel across the 532 × 532 photo and 269 × 112 histogram areas. This checks ordering and correctness. Measure throughput separately in release mode.
 
-**Draft histogram cost.** In the 800 px drag mode with Histogram selected, measure every RGB and luma sample and both endpoints. Omit the spatial plots and clipping mask until a spatial scope is requested or the pointer is released. A full Fit measurement always includes the plots. Run `histogram_only_matches_every_channel` and `histogram_drags_skip_hidden_plots`. Warm a direct 800 px Compare view before a drag and check that the histogram follows the drag image even though both have the same dimensions.
+**Draft histogram cost.** In the 800 px drag mode with Histogram selected, measure every RGB and luma sample and both endpoints. Omit the spatial plots and clipping mask until a spatial scope or clipping overlay is requested. On release, use the same rule for the full Fit preview. Run `histogram_only_matches_every_channel` and `histogram_drags_skip_hidden_plots`. Warm a direct 800 px Compare view before a drag and check that the histogram follows the drag image even though both have the same dimensions.
 
 On the Linux virtual display, hold Exposure and use Shift+H to cycle through Waveform, RGB Parade and Vectorscope. Return with H. In the debug run on the synthetic 2,400 × 2,400 TIFF, one extra 800 px request supplied the three plots. The 532 × 532 photo stayed pixel-identical throughout and the 269 × 112 histogram matched on return. The trace showed one edit, one worker launch, three resident replies and 1,600 px on release.
 
 Isolated Rust measurements on 800 × 800 RGB buffers used the same four patterns and alternating order as the Fit scope comparison above. The median of 12 calls per path dropped from 18.66 to 5.18 ms on stepped grey, 17.15 to 3.79 ms on colour ramps, 20.16 to 3.42 ms on noise and 18.80 to 4.32 ms on clipped samples. Every bin, pixel count and endpoint count matched. These timings exclude rendering, transfer and display.
+
+### Fit histogram and clipping checks
+
+Start with Histogram selected and clipping off. Look for `edge=1600` and `spatial=false` on the first `fit` line. Check the full photo and histogram after the readings arrive. Press **J** to show clipping. The first request for clipping or a spatial scope on that edit can trigger one more render. Look for `spatial=true` and a resident worker hit. The full reading replaces the histogram-only cache entry. Run `histogram_fit_joins_full_measurements` to check cache accounting and the filmstrip joining a pending request.
+
+Turn clipping off. Cycle through Waveform, RGB Parade and Vectorscope with **Shift+H** and return with **H**. Check for zero additional renders of that edit. Change versions and repeat, this time opening Waveform first. Compare photo and histogram pixels separately. Do not include the frame marker in the photo sample.
+
+**Local display check.** On the Linux virtual display with shared previews enabled, a 2,400 × 2,400 synthetic TIFF with two exposure versions used one worker and three resident hits across four requests. Clipping changed 36,820 pixels in the 532 × 532 photo area and none in the histogram. With clipping off, every captured scope switch preserved the photo pixels. Both versions returned to their respective original 269 × 112 histogram images. This debug run checks correctness only.
+
+**Isolated measurement.** On the Xeon Platinum 8573C with a two-CPU quota, compile the histogram code with `rustc -O`. Warm both paths, alternate which runs first for 12 pairs per 1,600 × 1,600 RGB buffer and compare the counts, every bin and both endpoints. All matched. Median times in milliseconds exclude rendering, texture submission and display.
+
+| Input | All plots and clipping | Histogram only |
+| --- | ---: | ---: |
+| Stepped grey ramp | 75.30 | 18.48 |
+| Colour ramps with noise | 77.41 | 17.27 |
+| RGB noise | 68.75 | 16.45 |
+| Clipped red and green, noisy blue | 64.09 | 14.16 |
 
 ### Compare preview transport costs
 

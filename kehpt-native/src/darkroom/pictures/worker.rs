@@ -142,7 +142,7 @@ impl Ticket {
         if size.draft() {
             request["interactive"] = json!(true);
         }
-        let camera = self.camera.is_some() && size == Direct(1600);
+        let camera = self.camera.is_some() && size.full_fit();
         if camera {
             request["camera_preview"] = json!(true);
         }

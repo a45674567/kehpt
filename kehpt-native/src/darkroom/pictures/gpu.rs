@@ -127,8 +127,7 @@ impl Frame {
         let confirmed = key.2 == self.key.2;
         // Keep an immediate release from jumping back to a previous edit.
         // A regular Fit request for a different recipe cannot borrow a draft.
-        let settling =
-            key.1 == Direct(1600) && (confirmed || self.pending.as_ref() == Some(&key.2));
+        let settling = key.1.full_fit() && (confirmed || self.pending.as_ref() == Some(&key.2));
         if !held && !settling {
             return None;
         }
@@ -389,8 +388,10 @@ mod tests {
         }
         key.1 = Size::Draft(800);
         assert_eq!(frame.preview(&key, &row), None);
-        key.1 = Direct(1600);
-        assert_eq!(frame.preview(&key, &row), Some((next, false)));
+        for size in [Direct(1600), Size::HistogramFit] {
+            key.1 = size;
+            assert_eq!(frame.preview(&key, &row), Some((next, false)));
+        }
         row["settings"]["exposure"] = json!(1);
         key.2 = row["settings"].to_string();
         assert_eq!(frame.preview(&key, &row), None);

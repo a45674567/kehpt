@@ -20,6 +20,10 @@ enum Placement {
     Loupe { clipping: bool, developing: bool },
 }
 impl Placement {
+    fn needs_clipping(self) -> bool {
+        matches!(self, Self::Loupe { clipping: true, .. })
+    }
+
     fn size(self) -> Size {
         Direct(match self {
             Self::Grid(edge) => edge,
@@ -200,6 +204,7 @@ impl Cache {
         let settings = if before { &json!({}) } else { &row["settings"] };
         let edge = size.edge();
         let mut key = (i, size, settings.to_string(), overlay);
+        self.fit_measurements(&mut key);
         if size.draft() {
             key.1 = self.scope_size(&key, preview::Preferences::get(ctx).scope);
         }
@@ -241,6 +246,16 @@ impl Cache {
                         .observe_preview(&mut self.aspects, i, w as f32 / h as f32)
                     {
                         ctx.request_repaint();
+                    }
+                    // Upgrading the same pixels to full scopes must not cost
+                    // another Fit cache slot. Late readings for the retired
+                    // texture will fail the exact-key check above.
+                    if r.key.1 == Direct(1600) && r.key.3.is_none() {
+                        let previous = (i, Size::HistogramFit, r.key.2.clone(), None);
+                        if let Some(tile) = self.ready.remove(&previous) {
+                            self.retained -= Self::tile_bytes(&tile);
+                            self.order.retain(|key| *key != previous);
+                        }
                     }
                     if reading.is_none() {
                         r.measuring = Some(texture.id());
@@ -310,7 +325,7 @@ impl Cache {
             let wake = ctx.clone();
             // Keep the direct JPEG route for grid cells and neutral display
             // files. A RAW Fit request can also deliver a camera preview.
-            let camera = size == Direct(1600)
+            let camera = size.full_fit()
                 && !before
                 && overlay.is_none()
                 && std::path::Path::new(path)
@@ -430,7 +445,7 @@ impl Cache {
                         spatial.then_some(size[0]),
                     );
                     if let Some(id) = request {
-                        eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={} early={published}",
+                        eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={} early={published} spatial={spatial}",
                             texture.id(),(started-queued).as_micros(),(received-started).as_micros(),
                             submitted.elapsed().as_micros(),(submitted-received).as_micros());
                     }
@@ -575,6 +590,15 @@ Reconnect the drive and reload the project."
             );
             return None;
         }
+        let size = if size.full_fit()
+            && overlay.is_none()
+            && !placement.needs_clipping()
+            && preview::Preferences::get(ui.ctx()).scope == scopes::Mode::Histogram
+        {
+            Size::HistogramFit
+        } else {
+            size
+        };
         let (key, tile) = self.fetch(ui.ctx(), dir, i, v, size, original, overlay);
         let tile_ready = tile.is_some();
         let measured = matches!(tile, Some(Ok((_, Some(_)))));
@@ -582,10 +606,7 @@ Reconnect the drive and reload the project."
         let mut warnings = None;
         let image = match tile {
             Some(Ok((texture, histogram))) => {
-                if matches!(placement, Placement::Loupe { clipping: true, .. })
-                    && overlay.is_none()
-                    && !original
-                {
+                if placement.needs_clipping() && overlay.is_none() && !original {
                     warnings = histogram.clone();
                     loading |= warnings.is_none();
                 }
@@ -608,7 +629,7 @@ Reconnect the drive and reload the project."
             None => None,
         };
         if measured
-            && size == Direct(1600)
+            && size.full_fit()
             && !original
             && overlay.is_none()
             && matches!(
