@@ -94,11 +94,8 @@ impl Ticket {
         if let (Some((ctx, slot)), Ok((size, rgb))) = (&self.camera, fit_frame(bytes, 800)) {
             if self.current() {
                 let data = egui::ColorImage::from_rgb(size, rgb);
-                let _ = slot.set(ctx.load_texture(
-                    "Camera preview",
-                    data,
-                    egui::TextureOptions::LINEAR,
-                ));
+                let _ =
+                    slot.set(ctx.load_texture("Quick preview", data, egui::TextureOptions::LINEAR));
                 ctx.request_repaint();
             }
         }

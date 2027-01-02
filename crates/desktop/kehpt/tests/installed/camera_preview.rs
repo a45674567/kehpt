@@ -45,12 +45,25 @@ fn negative() -> Vec<u8> {
 #[test]
 #[ignore = "requires the current packaged LibRaw extension"]
 fn camera_jpeg_is_provisional_oriented_and_never_replaces_the_developed_raw() {
+    // An existing JPEG must still win with the alternative decoder enabled.
+    check(negative(), true, Some((240, 320)), 480 * 360);
+}
+
+#[test]
+#[ignore = "requires the current packaged LibRaw extension"]
+fn flashraw_only_fills_the_missing_jpeg_and_preserves_full_quality() {
+    let data = dng::bayer::<768, 576>(6, false, |x, y| (64 + x * 3 + y * 2) as u16);
+    let reference = check(data.clone(), false, None, 768 * 576);
+    let accelerated = check(data, true, Some((288, 384)), 768 * 576);
+    assert!(reference == accelerated);
+}
+
+fn check(bytes: Vec<u8>, flash: bool, draft: Option<(u32, u32)>, area: usize) -> Vec<u8> {
     let tmp = tempfile::tempdir().unwrap();
     let pkg = Installation::new(tmp.path());
     let folder = tmp.path().join("raw");
     fs::create_dir(&folder).unwrap();
     let source = folder.join("été.dng");
-    let bytes = negative();
     fs::write(&source, &bytes).unwrap();
     let mut row = pkg.run(&["project", "open", "raw"])["photos"][0].clone();
     let run = |id: u64, row: &Value, expected: &[u8]| {
@@ -58,6 +71,7 @@ fn camera_jpeg_is_provisional_oriented_and_never_replaces_the_developed_raw() {
             serde_json::to_vec(&json!({"row":row,"edge":1600,"camera_preview":true})).unwrap();
         let mut child = pkg
             .command()
+            .env("KEHPT_FLASHRAW_PREVIEW", if flash { "1" } else { "0" })
             .args(["project", "preview-worker", "raw"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -92,10 +106,17 @@ fn camera_jpeg_is_provisional_oriented_and_never_replaces_the_developed_raw() {
             let mut pixels = vec![0; (w * h * 3) as usize];
             out.read_exact(&mut pixels).unwrap();
             if status == 3 {
-                assert_eq!((w, h), (240, 320));
-                assert!(pixels[2] > 200 && pixels[0] < 55);
+                assert_eq!(Some((w, h)), draft);
+                if (w, h) == (240, 320) {
+                    assert!(pixels[2] > 200 && pixels[0] < 55);
+                } else {
+                    // The input gets brighter from left to right. The sensor
+                    // preview must rotate clockwise exactly once.
+                    let stride = (w * 3) as usize;
+                    assert!(pixels[1] < pixels[pixels.len() - stride + 1]);
+                }
             } else if status == 1 {
-                assert_ne!((w, h), (240, 320));
+                assert_ne!(Some((w, h)), draft);
                 final_rgb = pixels;
             } else {
                 assert!(final_rgb == pixels);
@@ -108,9 +129,10 @@ fn camera_jpeg_is_provisional_oriented_and_never_replaces_the_developed_raw() {
     row["settings"] = json!({"crop":[0.1,0.2,0.9,0.8]});
     run(1, &row, &[1, 2]);
     row["settings"] = json!({"linear":{},"exposure":0.6});
-    let first = run(3, &row, &[3, 1, 2]);
-    assert_eq!(first.len(), 480 * 360 * 3);
+    let first = run(3, &row, if draft.is_some() { &[3, 1, 2] } else { &[1, 2] });
+    assert_eq!(first.len(), area * 3);
     // New worker, warm disk cache. No transient JPEG or second decode.
     assert!(run(5, &row, &[1, 2]) == first);
     assert!(fs::read(source).unwrap() == bytes);
+    first
 }

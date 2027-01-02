@@ -1,5 +1,6 @@
 //! Read the same active raster and orientation as the full RAW decoder.
 //! Opening a header does not unpack or demosaic the sensor pixels.
+mod flash;
 use super::*;
 use std::ffi::{c_int, c_void};
 
@@ -96,8 +97,9 @@ fn with_frame<T>(
     }
 }
 
-// Only the worker may request this provisional view. Never unpack the
-// sensor raster, persist the camera colours or pass them to the editor.
+// Only the worker may request this provisional view. Prefer a camera
+// JPEG, even when the experimental sensor preview is enabled. Neither
+// result belongs in the linear cache, editing tools or output pipeline.
 pub(crate) fn camera_preview(path: &Path) -> Option<RgbImage> {
     if !raw_photo(path) || path.is_symlink() || !path.is_file() {
         return None;
@@ -106,40 +108,58 @@ pub(crate) fn camera_preview(path: &Path) -> Option<RgbImage> {
         if info.area != [0., 0., 1., 1.] {
             return None;
         }
-        // SAFETY: The open LibRaw processor owns the thumbnail until make
-        // returns a caller-owned copy. Only read the declared JPEG payload
-        // and release that copy once, even for an unsupported bitmap.
-        unsafe {
-            let unpack = lib
-                .get::<unsafe extern "C" fn(Handle) -> c_int>(b"libraw_unpack_thumb")
-                .ok()?;
-            let make = lib
-                .get::<unsafe extern "C" fn(Handle, *mut c_int) -> *mut Bitmap>(
-                    b"libraw_dcraw_make_mem_thumb",
-                )
-                .ok()?;
-            let clear = lib
-                .get::<unsafe extern "C" fn(*mut Bitmap)>(b"libraw_dcraw_clear_mem")
-                .ok()?;
-            if unpack(h) != 0 {
-                return None;
+        let jpeg = (|| {
+            // SAFETY: The open LibRaw processor owns the thumbnail until make
+            // returns a caller-owned copy. Only read the declared JPEG payload
+            // and release that copy once, even for an unsupported bitmap.
+            unsafe {
+                let unpack = lib
+                    .get::<unsafe extern "C" fn(Handle) -> c_int>(b"libraw_unpack_thumb")
+                    .ok()?;
+                let make = lib
+                    .get::<unsafe extern "C" fn(Handle, *mut c_int) -> *mut Bitmap>(
+                        b"libraw_dcraw_make_mem_thumb",
+                    )
+                    .ok()?;
+                let clear = lib
+                    .get::<unsafe extern "C" fn(*mut Bitmap)>(b"libraw_dcraw_clear_mem")
+                    .ok()?;
+                if unpack(h) != 0 {
+                    return None;
+                }
+                let mut status = 0;
+                let ptr = make(h, &mut status);
+                if ptr.is_null() {
+                    return None;
+                }
+                let size = (*ptr).size as usize;
+                let bytes = (status == 0 && (*ptr).kind == 1 && (4..=8 << 20).contains(&size))
+                    .then(|| std::slice::from_raw_parts((*ptr).data.as_ptr(), size).to_vec());
+                clear(ptr);
+                bytes
             }
-            let mut status = 0;
-            let ptr = make(h, &mut status);
-            if ptr.is_null() {
-                return None;
-            }
-            let size = (*ptr).size as usize;
-            let bytes = (status == 0 && (*ptr).kind == 1 && (4..=8 << 20).contains(&size))
-                .then(|| std::slice::from_raw_parts((*ptr).data.as_ptr(), size).to_vec());
-            clear(ptr);
-            bytes.map(|v| (info, v))
-        }
+        })();
+        Some((info, jpeg))
     })?;
-    thumbnail(info, &jpeg)
+    if let Some(image) = jpeg.and_then(|data| thumbnail(&info, &data)) {
+        return Some(image);
+    }
+    if std::env::var("KEHPT_FLASHRAW_PREVIEW").as_deref() != Ok("1") {
+        return None;
+    }
+    let start = std::time::Instant::now();
+    let result = flash::preview(path, &info);
+    if std::env::var_os("KEHPT_PREVIEW_TRACE").is_some() {
+        eprintln!(
+            "flashraw preview={} elapsed_us={}",
+            result.is_some(),
+            start.elapsed().as_micros()
+        );
+    }
+    result
 }
 
-fn thumbnail(info: RawFrame, jpeg: &[u8]) -> Option<RgbImage> {
+fn thumbnail(info: &RawFrame, jpeg: &[u8]) -> Option<RgbImage> {
     let decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(jpeg)).ok()?;
     let (w, h) = decoder.dimensions();
     // A portrait JPEG already rotated by the camera can have the inverse
@@ -166,11 +186,11 @@ mod tests {
         let info = || frame([1600, 1200, 6, 0, 0, 0, 0, 1600, 1200]).unwrap();
         for (w, h) in [(160, 120), (300, 400), (640, 360)] {
             let bytes = jpeg(&RgbImage::new(w, h), 80).unwrap();
-            assert!(thumbnail(info(), &bytes).is_none());
+            assert!(thumbnail(&info(), &bytes).is_none());
         }
-        assert!(thumbnail(info(), b"not a JPEG").is_none());
+        assert!(thumbnail(&info(), b"not a JPEG").is_none());
         let bytes = jpeg(&RgbImage::new(960, 720), 80).unwrap();
-        assert_eq!(thumbnail(info(), &bytes).unwrap().dimensions(), (600, 800));
+        assert_eq!(thumbnail(&info(), &bytes).unwrap().dimensions(), (600, 800));
     }
 
     #[test]

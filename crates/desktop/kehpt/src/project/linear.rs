@@ -339,7 +339,7 @@ fn preview(
         .and_then(|(dest, key)| cached(dest, key, edge));
     let mut job = None;
     if hit.is_none() {
-        // Show the camera JPEG before waiting for a filmstrip decode.
+        // Show the provisional preview before waiting for a filmstrip decode.
         if negative.is_none() {
             on_miss()?;
         }

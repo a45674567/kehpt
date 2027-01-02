@@ -100,6 +100,8 @@ SOFTWARE.
 
 The native build includes Rust dependencies pinned in Cargo.lock and bundled SQLite. Native workflow packages include a dependency inventory and license texts from Cargo sources. The face, eye and smile classifier data in crates/desktop/kehpt/assets are numerical conversions of OpenCV 4.14.0 Haar cascade files. The original classifier notices are in OPENCV-LICENSES.txt and embedded in the licenses command.
 
+The optional sensor preview uses [FlashRaw 0.6.0](https://github.com/ybouane/flashraw) and its core, formats, codecs and camera database crates under the MIT option of their MIT OR Apache-2.0 license. Copyright (c) 2026 Yassine Bouanane and FlashRaw contributors. The CPU build uses SIMD and Rayon. The desktop packages include the crate license texts. FlashRaw also uses zune-core 0.4.12, zune-jpeg 0.4.21 and zune-inflate 0.2.54 under the MIT option, copyright (c) 2023 zune-image developers. Their MIT terms are included in the packaged zune-core license.
+
 The native program optionally loads separately installed LibRaw, MediaPipe Tasks 1.4.0 and ONNX Runtime libraries and invokes FFmpeg, FFprobe, curl and whisper.cpp command-line tools. These programs and the CLIP and Whisper weights are separate downloads. Speech setup pins the ggml-tiny.bin conversion from ggerganov/whisper.cpp at revision 5359861c739e955e79d9a303bcbc70fb988958b1.
 
 The optional cloud browser invokes a separately installed [rclone](https://rclone.org/) executable under the [MIT licence](https://github.com/rclone/rclone/blob/master/COPYING). Kehpt does not bundle rclone or its provider plug-ins.

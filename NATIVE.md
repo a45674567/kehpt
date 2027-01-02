@@ -10,6 +10,12 @@ See [Studio and Library](docs/studio.md). It covers contact sheets, local models
 
 Choose **Open folder** to browse a shoot, **From Lightroom** to copy an existing catalog or **Import from card** for a verified transfer. Library, Cull, Develop and Deliver share one window. [Use the folder workspace shortcuts](docs/LIGHTROOM.md#work-through-a-shoot) to navigate photos, rate and edit. A folder project saves changes beside each original. Back up the whole folder, including its hidden files.
 
+### Experimental RAW previews in development builds
+
+In Develop, **Quick preview** marks a temporary image. Kehpt first looks for a JPEG embedded by the camera. For a RAW without a suitable JPEG, you can try FlashRaw by setting `KEHPT_FLASHRAW_PREVIEW=1` before launching a build from the current source. The trial supports selected Bayer files and requires the packaged LibRaw extension. Launch normally without the variable to turn it off.
+
+Wait for the badge to disappear before judging colour or fine detail. LibRaw develops the actual edit and export. The trial can show a photo sooner but adds work before the final render. [See the test instructions and limits](docs/release-checklist.md#time-the-release-of-the-exposure-slider).
+
 ### Classic tools
 
 Open **☰ → More tools** for AI Culling, Classic Review and Studio, Proofs, Film and Batch Delivery, Drive Search and Indexing or Reconnect Files. The sidebar, shortcuts and browser controls below apply to these classic tools. Use the sidebar to move between tasks. Use **Views** in narrow windows. Press **Ctrl+O** to open a shoot, **Ctrl+1** through **Ctrl+6** to switch views in sidebar order and **F9** to show or hide the sidebar. On Mac use **Command** in place of **Ctrl**. The desktop follows the system light or dark setting. The main menu lets you change the appearance or increase contrast for this session. Browser views follow your browser settings.

@@ -718,7 +718,7 @@ Reconnect the drive and reload the project."
                 let corner = paint.clip_rect().left_top() + vec2(16., 16.);
                 if camera {
                     let label = paint.layout_no_wrap(
-                        "Camera preview".into(),
+                        "Quick preview".into(),
                         egui::FontId::proportional(12.),
                         Color32::WHITE,
                     );
