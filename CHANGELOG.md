@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Speed up linear RAW previews in Develop and the filmstrip by reducing the decoded 16-bit pixels directly. Full-resolution exports and film negative conversion retain their original processing.
-- Show a temporary **Quick preview** when a camera JPEG is available. For RAWs without a suitable JPEG, an [optional FlashRaw trial](NATIVE.md#experimental-raw-previews-in-development-builds) can fill the gap while LibRaw develops the final image.
+- Show a temporary **Quick preview** from an embedded camera JPEG, including larger previews on cameras such as the Nikon D3S. For RAWs without a suitable JPEG, an [optional FlashRaw trial](NATIVE.md#experimental-raw-previews-in-development-builds) can fill the gap while LibRaw develops the final image.
 - Try [GPU previews](docs/release-checklist.md#experimental-linear-colour-shader) during Exposure, Warmth, Tint and highlight roll-off drags. The experiment is off by default.
 - Restore the filmstrip height when the window grows again. Drag its top edge to choose a different height.
 - Keep the inspector scrollbar clear of histogram labels and adjustment values. Smaller Exposure previews skip hidden plots while Histogram is selected. Switch to Waveform, RGB Parade or Vectorscope with **Shift+H** to see the other measurements.

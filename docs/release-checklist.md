@@ -359,6 +359,22 @@ Measure time to the first provisional photo and time to the final edit separatel
 
 FlashRaw unpacked this file about 4.2× faster including the read. The third row includes demosaicing and colour processing to 4,000 × 4,000. It excludes the LibRaw header check, 800 px resize, worker transport and presentation. Repeat on compressed camera originals and measure final development time before changing defaults. The installed Linux test on a rotated 768 × 576 DNG produced a 288 × 384 provisional frame and byte-identical final RGB with the trial enabled and disabled.
 
+**Compressed Nikon check.** Repeat the same standalone protocol with the public NASA frame `ISS030-E-122639`, a Nikon D3S 12-bit compressed NEF. The 10,656,312-byte test file has SHA-256 `5922721d13f11795557d97fdeb0a60b900086c402bc82a848ff280d15b99ffd4`. Keep the photo outside the repository. In a separate correctness run, disable cropping and compare the FlashRaw sensor output against the LibRaw unpacked rows, respecting the byte pitch.
+
+| Operation | Median file read | Median including read | Worst including read |
+| --- | ---: | ---: | ---: |
+| LibRaw open buffer and unpack | 8 | 558 | 712 |
+| FlashRaw open and decode RawU16 | 16.5 | 190.5 | 304 |
+| FlashRaw open and develop half-size RGBA8 | 8.5 | 333.5 | 392 |
+
+FlashRaw unpacked this file 2.9× faster. All 12,195,072 sensor samples matched across the 4,288 × 2,844 raster. The framing still differed. FlashRaw reported a 4,256 × 2,832 crop starting at (16, 6). LibRaw reported 4,284 × 2,844 at (2, 0). Keep the framing check and LibRaw development in place.
+
+**Large embedded camera JPEG.** The same NEF includes a 4,256 × 2,832 JPEG. At `a81c55d`, three cold Linux worker runs per mode gave no provisional frame with previews off, with camera JPEGs enabled or with FlashRaw enabled. All nine final images matched. The JPEG exceeded the old 12 MP limit and the sensor fallback declined the file.
+
+Repeat using a fresh home and worker for each run. Send one 1,600 px Fit request with linear settings. With camera previews enabled, expect a single 800 × 532 provisional frame before the 1,600 × 1,062 result. Check that the JPEG still wins with FlashRaw enabled and compare the complete final RGB against a run without camera previews. Count worker pipe timings separately from visible frames.
+
+With reduced JPEG decoding, one Linux debug run per mode produced the following results. The camera JPEG arrived after 1.14 s with the normal settings and 1.60 s with FlashRaw enabled. Neither used the sensor fallback. The control without previews returned only the final frame. All three final RGB buffers matched byte for byte. Final waits ranged from 9.23 to 13.25 s. Compilation shared the CPU during these runs. Repeat with an optimised build before evaluating speed.
+
 **R13-02 cold RAW check.** In a fresh test home, start two traced preview workers on the same original with linear settings, changing exposure and warmth between versions. Request 300 and 1,600 px concurrently. Repeat in reverse order and with two Fit requests. Expect one decode and one disk hit per overlapping pair. Waiting counts toward `lookup_us`. Compare each reply byte for byte with `project detail` in a separate fresh home. A lone thumbnail should create only a grid entry. Kill the decoder while its peer waits and confirm the survivor finishes with the correct image. Check that only the test home gains cache files. Repeat the mixed sizes with the real `project preview` thumbnail command and compare JPEG bytes separately.
 
 On Linux with the debug engine and a generated 1,800 × 1,640 Bayer DNG, all three worker pairs matched independent renders with one decode each. The waiting Fit worker recovered after terminating the thumbnail process. With the desktop’s actual thumbnail command, the JPEG and Fit RGB also matched the standalone outputs in both launch orders. The [TIFF regression](../crates/desktop/kehpt/tests/portable/preview_worker.rs) checks the two saved linear bases against independent renders in both orders. Repeat the packaged 64 MP trial below before drawing conclusions about latency.

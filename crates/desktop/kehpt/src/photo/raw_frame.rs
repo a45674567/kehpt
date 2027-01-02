@@ -165,17 +165,46 @@ fn thumbnail(info: &RawFrame, jpeg: &[u8]) -> Option<RgbImage> {
     // A portrait JPEG already rotated by the camera can have the inverse
     // aspect. Skip ambiguous framing instead of rotating it a second time.
     if w.max(h) < 256
-        || u64::from(w) * u64::from(h) > 12_000_000
+        || w.max(h) > 16_000
+        || u64::from(w) * u64::from(h) > 50_000_000
         || (f64::from(w) / f64::from(h) / info.aspect - 1.).abs() > 0.02
     {
         return None;
     }
-    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    let mut image = if w * h > 12_000_000 {
+        // Full-size camera JPEGs can exceed our normal decode budget.
+        // Reduce during inverse DCT or skip them. Never retry at full size.
+        drop(decoder);
+        DynamicImage::ImageRgb8(reduced_jpeg(jpeg, w, h)?)
+    } else {
+        DynamicImage::from_decoder(decoder).ok()?
+    };
     image.apply_orientation(image::metadata::Orientation::from_exif(info.exif)?);
     if w.max(h) > 800 {
         image = image.thumbnail(800, 800);
     }
     Some(image.into_rgb8())
+}
+
+fn reduced_jpeg(jpeg: &[u8], width: u32, height: u32) -> Option<RgbImage> {
+    use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
+
+    let mut decoder = Decoder::new(jpeg);
+    decoder.read_info().ok()?;
+    let info = decoder.info()?;
+    // Progressive scans can allocate coefficients for the entire source.
+    if info.coding_process != CodingProcess::DctSequential
+        || info.pixel_format != PixelFormat::RGB24
+        || (u32::from(info.width), u32::from(info.height)) != (width, height)
+    {
+        return None;
+    }
+    let (w, h) = decoder.scale(800, 800).ok()?;
+    if w.max(h) > 1600 || w.min(h) == 0 {
+        return None;
+    }
+    decoder.set_max_decoding_buffer_size(1600 * 1600 * 3);
+    RgbImage::from_raw(w.into(), h.into(), decoder.decode().ok()?)
 }
 
 #[cfg(test)]
@@ -191,6 +220,23 @@ mod tests {
         assert!(thumbnail(&info(), b"not a JPEG").is_none());
         let bytes = jpeg(&RgbImage::new(960, 720), 80).unwrap();
         assert_eq!(thumbnail(&info(), &bytes).unwrap().dimensions(), (600, 800));
+    }
+
+    #[test]
+    fn large_camera_jpeg_reduces_during_decode_before_rotation() {
+        // Nikon D3S embedded preview dimensions, just above 12 MP.
+        let (w, h) = (4256, 2832);
+        let info = frame([4284, 2844, 6, 2, 0, 2, 0, 4284, 2844]).unwrap();
+        let bytes = jpeg(&RgbImage::from_pixel(w, h, image::Rgb([40, 120, 220])), 80).unwrap();
+        assert_eq!(
+            reduced_jpeg(&bytes, w, h).unwrap().dimensions(),
+            (1064, 708)
+        );
+        let image = thumbnail(&info, &bytes).unwrap();
+        assert_eq!(image.dimensions(), (532, 800));
+        assert!(image[(100, 100)][2] > 200);
+        assert!(reduced_jpeg(&bytes, h, w).is_none());
+        assert!(thumbnail(&info, &bytes[..bytes.len() / 2]).is_none());
     }
 
     #[test]

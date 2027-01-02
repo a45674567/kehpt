@@ -12,7 +12,7 @@ Choose **Open folder** to browse a shoot, **From Lightroom** to copy an existing
 
 ### Experimental RAW previews in development builds
 
-In Develop, **Quick preview** marks a temporary image. Kehpt first looks for a JPEG embedded by the camera. For a RAW without a suitable JPEG, you can try FlashRaw by setting `KEHPT_FLASHRAW_PREVIEW=1` before launching a build from the current source. The trial supports selected Bayer files and requires the packaged LibRaw extension. Launch normally without the variable to turn it off.
+In Develop, **Quick preview** marks a temporary image. Kehpt first looks for a JPEG embedded by the camera. For larger JPEGs between 12 and 50 megapixels, Kehpt can decode a reduced image directly from sequential RGB or YCbCr data. Embedded images must fit within 8 MiB and 16,000 pixels per side. For a RAW without a suitable JPEG, you can try FlashRaw by setting `KEHPT_FLASHRAW_PREVIEW=1` before launching a build from the current source. The trial supports selected Bayer files and requires the packaged LibRaw extension. Launch normally without the variable to turn it off.
 
 Wait for the badge to disappear before judging colour or fine detail. LibRaw develops the actual edit and export. The trial can show a photo sooner but adds work before the final render. [See the test instructions and limits](docs/release-checklist.md#time-the-release-of-the-exposure-slider).
 
