@@ -1,6 +1,6 @@
 # Make a film from a shoot
 
-In [Desktop RC 11](../README.md#downloads), choose **☰ → More tools → Proofs, Film and Batch Delivery**. Photo films first shipped in RC 10.
+In [Desktop RC 12](../README.md#downloads), choose **☰ → More tools → Proofs, Film and Batch Delivery**. Photo films first shipped in RC 10.
 
 ## Deliver a photo film
 

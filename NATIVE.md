@@ -1,6 +1,6 @@
 # Kehpt desktop and command-line guide
 
-**Using [Desktop RC 11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11)?** Start with the [native workspace and Lightroom migration guide](docs/LIGHTROOM.md). If you still have RC 10, see [the earlier workflow](docs/desktop-rc10.md#your-first-shoot).
+**Using [Desktop RC 12](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12)?** Start with the [native workspace and Lightroom migration guide](docs/LIGHTROOM.md). If you still have RC 10, see [the earlier workflow](docs/desktop-rc10.md#your-first-shoot).
 
 The desktop app starts the Rust engine installed beside it. The engine embeds the review, editor, gallery and library templates, SQLite and the LightCraft finishing code. It requires no Python installation, virtual environment or renderer process. Use a backed-up copy of a shoot during evaluation.
 
@@ -44,7 +44,7 @@ See [selective import](docs/studio.md#desktop-selection-in-rc-10) and [Deliver �
 
 ## Run the Linux AppImage
 
-Download the [RC 11 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
+Download the [RC 12 AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-Linux-x86_64.AppImage) and [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/SHA256SUMS) to the same folder. Open a terminal there and run the following commands. Continue only if the checksum says `OK`.
 
 ```sh
 grep '  Kehpt-Linux-x86_64[.]AppImage$' SHA256SUMS | sha256sum -c - &&
@@ -54,11 +54,11 @@ chmod +x Kehpt-Linux-x86_64.AppImage &&
 
 Kehpt runs with your account’s normal file permissions. You can move the file to a folder such as `~/Applications`. If you see “Permission denied”, check the executable bit and that your folder permits launching programs. If you see “Cannot mount AppImage” or FUSE is unavailable, start Kehpt with `./Kehpt-Linux-x86_64.AppImage --appimage-extract-and-run`. This unpacks a temporary copy at launch.
 
-The RC 11 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Library, Cull and Develop run in the native window. Classic Review still opens in your default browser.
+The RC 12 build targets Intel and AMD 64-bit Linux with glibc 2.39 or newer. We tested startup on Fedora 44 with a virtual X display. On a Wayland desktop, enable XWayland. Kehpt also uses OpenGL, libxkbcommon-x11, the desktop file chooser portal and xdg-utils. Library, Cull and Develop run in the native window. Classic Review still opens in your default browser.
 
 ## Upgrade or restore the desktop app
 
-This preview is **0.5.0-rc.11**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include the hidden `.kehpt` directory, `*.kehpt.json` sidecars, `.kehpt.db` and `.kehpt_previews` where present. Test the new version on a copy. Use [Review Classic Picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) to bring selected decisions into a folder project. Older versions cannot read RC 11 folder edits. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
+This preview is **0.5.0-rc.12**. Check the installed version with `kehpt --version`. Keep the previous installer and its matching checksum. Before replacing the app, close all sessions and copy each entire shoot, the catalogue and any custom profiles to separate storage. Include the hidden `.kehpt` directory, `*.kehpt.json` sidecars, `.kehpt.db` and `.kehpt_previews` where present. Test the new version on a copy. Use [Review Classic Picks](docs/LIGHTROOM.md#bring-over-classic-kehpt-picks) to bring selected decisions into a folder project. RC 10 and earlier cannot read folder edits. RC 11 can reopen [manual lens corrections](docs/LIGHTROOM.md#correct-lens-distortion) saved by RC 12, but skips this setting when importing directly from Lightroom. Older versions cannot display saved searches that use a reference image or negative phrase. Keep your catalogue backup until you have checked the upgrade.
 
 | System | Upgrade | Restore a previous version |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ Choose **Check Import** to see how many Greycard files were found, including the
 
 ### Keep RAW and JPEG together during import
 
-RC 11 offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
+RC 12 offers three choices under **Import → RAW + JPEG**. **Separate files** remains the default. RC 10 installers offer separate files or skipping the paired JPEG.
 
 | Choice | What happens |
 | --- | --- |
@@ -157,7 +157,7 @@ kehpt import CARD LIBRARY --backup BACKUP --pair-raw-jpeg --rename "{date}_{seq}
 
 Include both paths in a [selection list](docs/studio.md#desktop-selection-in-rc-10) to keep them together. Selecting one never adds the other. Pairing requires exactly one supported RAW and one JPEG with the same name before the extension, including case, in the same card folder. It cannot determine whether they depict the same moment. **Keep together** stops if the selected pair is ambiguous or existing copies cannot share a name safely. Review the files or choose **Separate files**. The option to skip paired JPEGs (`--skip-paired-jpegs`) leaves ambiguous groups in the import. Check `skipped_jpeg_paths` in the saved summary before clearing a card.
 
-Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use RC 11 to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
+Stopping finishes the current capture and its backup. **Resume** uses the names and pairs in the saved selection. Use RC 12 to resume a paired selection. After import, [review both files as one capture](#review-raw-and-jpeg-together) in Cull.
 
 Run without arguments to choose a shoot, genre and target interactively. Use `kehpt import --list-cards` to look for mounted DCIM folders. A backup retains the original card folder structure even if primary copies are renamed. Use `--no-xmp` to exclude XMP files during import or pick delivery. Both frame.xmp and frame.CR3.xmp follow renamed files and collision suffixes. Repeat imports leave edits on matching library originals alone. The separate card backup still checks the source sidecars.
 
@@ -184,7 +184,7 @@ kehpt verify-import summary.json --backup /media/Replacement
 
 The check reads each distinct recorded photo and sidecar at the same relative path under the chosen root. It compares size and SHA-256 and reports up to ten failures, with a nonzero exit status on error. It never replaces a changed file. An edited sidecar will also differ. Extra files are outside the check. Use a completed Rust import summary up to 64 MiB on a system with the same path format. The summary is unsigned, so protect it from changes. A successful result covers the requested copies only.
 
-RC 11 also offers [Library → Check Import Files](docs/LIGHTROOM.md#check-imported-files-in-library). For the same read-only issue list from the CLI, use the following command.
+RC 12 also offers [Library → Check Import Files](docs/LIGHTROOM.md#check-imported-files-in-library). For the same read-only issue list from the CLI, use the following command.
 
 ```sh
 kehpt verify-import summary.json --library /media/Library --backup /media/Backup --review
@@ -732,7 +732,7 @@ Check that the logger was rigidly mounted and the axes and offset are correct. A
 
 #### Correct pitch and yaw
 
-In RC 11 you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For footage with barrel, pincushion or fisheye distortion, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
+In RC 12 you can smooth brief vertical and horizontal camera rotations as well as roll. Use rectilinear footage shot at a fixed zoom with a rigidly attached sensor and a known field of view. Changing zoom, electronic stabilisation and uncorrected lens distortion can cause the image to swim. For footage with barrel, pincushion or fisheye distortion, choose a [matching lens profile](#use-a-gyroflow-lens-profile).
 
 1. Choose **Deliver → Video → Gyroflow**, select the matching GCSV log and enable **Also correct pitch and yaw**.
 2. Choose **Field of view** and enter the **Horizontal field of view** of the recorded image in degrees, between 15 and 120. Account for the video crop. Use the horizontal angle, even for portrait footage. A diagonal angle or focal length in millimetres will give the wrong correction. Leave this option off if the angle is unknown.

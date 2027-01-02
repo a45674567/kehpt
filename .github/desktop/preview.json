@@ -1,6 +1,6 @@
 {
-  "tag": "desktop-v0.5.0-rc.11",
-  "title": "Kehpt Desktop 0.5.0 RC 11 · Native photo workspace and Lightroom Classic migration",
-  "commit": "6ce6cda12b6bee068d04838adbe9144c6f1a0472",
-  "run": 53213361309
+  "tag": "desktop-v0.5.0-rc.12",
+  "title": "Kehpt Desktop 0.5.0 RC 12 · Lightroom manual lens correction",
+  "commit": "f0a809915c6f86862e9941386d120f4b231ba9ae",
+  "run": 53217561207
 }

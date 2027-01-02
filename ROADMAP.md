@@ -2,9 +2,9 @@
 
 ## Current priority
 
-[Desktop RC 11](README.md#downloads) brings [folder projects and Lightroom Classic migration](docs/LIGHTROOM.md) into the native workspace. The priority before a stable release is to check migration fidelity, edit recovery and delivery on backed-up shoots across all three desktop platforms.
+[Desktop RC 12](README.md#downloads) adds [manual lens correction](docs/LIGHTROOM.md#correct-lens-distortion) to Lightroom Classic migration and checks that folder edits survive a rollback to RC 11. The priority before a stable release is to check migration fidelity, edit recovery and delivery on backed-up shoots across all three desktop platforms.
 
-[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [Rust dependencies · 13–16](#rust-dependency-roadmap) · [Field checks](#field-checks-after-rc-11) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
+[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [Rust dependencies · 13–16](#rust-dependency-roadmap) · [Field checks](#field-checks-after-rc-12) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
 
 ## Feature coverage
 
@@ -17,7 +17,7 @@ Partial            10  ██████████
 At risk             1  █
 ```
 
-| RC 11 comparison | Shipped | Candidate | Partial | At risk | Total |
+| RC 12 comparison | Shipped | Candidate | Partial | At risk | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Aftershoot](docs/feature-coverage.md#3a-aftershoot-parity) | 8 | 7 | 9 | 0 | 24 |
 | [Diem](docs/feature-coverage.md#3b-diem-parity) | 1 | 19 | 1 | 1 | 22 |
@@ -79,7 +79,7 @@ Start with the most expensive measured step. For example, if decoding accounts f
 <details>
 <summary>Explore the native workspace by stage, including supported edits and recovery tools</summary>
 
-| Stage | Available in RC 11 | Before a stable release |
+| Stage | Available in RC 12 | Before a stable release |
 | --- | --- | --- |
 | Lightroom Classic migration | Catalog discovery, preview, [reconnecting moved catalogs](docs/LIGHTROOM.md#locate-a-moved-lightroom-catalog), drive mapping, verified copy, [resume with drive checks and an edit preview](docs/LIGHTROOM.md#resume-a-lightroom-copy), [searchable project presets](docs/LIGHTROOM.md#find-a-lightroom-preset), [stack browsing in catalog order](docs/LIGHTROOM.md#browse-lightroom-stacks), [preset compatibility review before and after copying](docs/LIGHTROOM.md#review-preset-compatibility), [partial edit recovery and review by setting](docs/LIGHTROOM.md#check-imported-edits), [refresh preview with new originals, version updates and conflicts](docs/LIGHTROOM.md#changes-after-the-move) and [offline search and remapping for missing originals](docs/LIGHTROOM.md#review-missing-originals) | Test multiple real catalog generations, physical drive removal during writes and large libraries on macOS, Windows and Linux. Measure the extra read time for content checks. Check the report against Lightroom metadata and reference renders. |
 | Folder-based editing | Portable sidecars, [Lightroom XMP metadata and keyword hierarchies](docs/LIGHTROOM.md#open-a-folder-with-lightroom-xmp-files), versions, snapshots, history, [save conflict review](docs/LIGHTROOM.md#keep-both-versions-after-a-save-conflict), [recovery after a rename](docs/LIGHTROOM.md#reconnect-edits-after-a-rename), [incremental project archives](docs/LIGHTROOM.md#archive-and-restore-a-project), [selected-photo and project-wide edit recovery](docs/LIGHTROOM.md#restore-missing-or-damaged-edits), changed-original checks and preservation of XMP and Greycard files, including [Greycard edits on cards](NATIVE.md#preserve-greycard-edits-during-import) | Validate round trips after moving, renaming and restoring real projects. Test interrupted archiving on removable drives. Compare [synthetic recovery measurements](CONTRIBUTING.md#local-checks) with backup growth and restore times on large RAW shoots and removable drives. |
@@ -123,7 +123,7 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 - **Review and delivery** support [camera ICC import for RAW batches](NATIVE.md#apply-a-camera-icc-to-raw-delivery), optional creative variation detection and exposure bracket protection, synchronised detail comparison, explicit editor hand-off, searchable proofs and local print and digital quote requests.
 - **Develop** supports adaptive colour learning, [held-out colour evaluation](NATIVE.md#measure-a-learned-style-on-held-out-photos), Camera Raw point curves, the LightCraft colour mixer and vibrance, [guided subject masks, brushes and gradients](NATIVE.md#adjust-part-of-a-photo-with-local-masks), [solid and patterned background selection](docs/release-checklist.md#subject-edge-checks), spot repair, burst repair tracking and solid-colour replacement of connected studio backgrounds.
 - **Library** supports [desktop setup and batch indexing for local photo and speech search](NATIVE.md#set-up-photo-and-speech-search-in-desktop), opt-in places and people, saved filters, read-only rclone sessions and local SDR video previews with FFmpeg, including individual MTS, M2TS, DV and M2T clips. New video thumbnails account for non-square pixels.
-- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4, RC 9 and RC 10. The Linux package runs a [4,000-frame repeatability check](docs/release-checklist.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
+- **Distribution** tests packaged upgrades and rollback from RC 1, RC 3, RC 4, RC 9, RC 10 and RC 11. The Linux package runs a [4,000-frame repeatability check](docs/release-checklist.md#repeatable-large-shoot-check). Linux browser checks exercise saved edits and video playback with generated media.
 
 ### Optional masks and video stabilisation
 
@@ -131,9 +131,9 @@ The candidate adds TIFF, brush ratings, editor hand-off, optional visual groupin
 
 [Gyro roll](NATIVE.md#gyro-roll-on-main) corrects brief roll jitter in short SDR clips using a Gyroflow log. Set timing manually or match motion to a log that started up to two seconds early. On main, optional clock drift matching checks the beginning, middle and end. [Three-axis correction](NATIVE.md#correct-pitch-and-yaw) adds pitch and yaw for rectilinear footage with a known horizontal field of view. [Gyroflow lens profiles](NATIVE.md#use-a-gyroflow-lens-profile) let you correct calibrated OpenCV Standard and Fisheye footage before stabilisation. Three-axis exports use a faster perspective transform for eligible clips up to 512 frames on supported FFmpeg builds. [Synthetic video tests](docs/release-checklist.md#camera-video-checks) cover constant and variable frame timing. Camera validation is pending.
 
-## Field checks after RC 11
+## Field checks after RC 12
 
-The following tools are available in RC 11. The final column lists the remaining validation for each workflow.
+The following tools are available in RC 12. The final column lists the remaining validation for each workflow.
 
 | Milestone | Available to try | What still needs evidence |
 | --- | --- | --- |

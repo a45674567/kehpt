@@ -8,7 +8,7 @@
 A local photo workspace for macOS, Windows and Linux, built in Rust.</p>
 
 <p align="center">
-  <a href="#downloads">Download RC 11</a> ·
+  <a href="#downloads">Download RC 12</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="docs/README.md">Guides</a> ·
   <a href="#project-status">Project status</a> ·
@@ -18,7 +18,7 @@ A local photo workspace for macOS, Windows and Linux, built in Rust.</p>
 
 [![Kehpt Develop showing an Apollo 11 photograph, filmstrip, histogram and light controls](docs/native-develop.jpg)](docs/LIGHTROOM.md)
 
-> **New in RC 11** · Library, Cull and Develop now share one native window. [Open a folder or bring over a Lightroom Classic catalog](docs/LIGHTROOM.md#choose-how-to-start). If you’re coming from RC 10, [back up your shoot](NATIVE.md#upgrade-or-restore-the-desktop-app) before trying the new workflow.
+> **New in RC 12** · [Bring manual lens corrections over from Lightroom](docs/LIGHTROOM.md#correct-lens-distortion). Develop shows when a preset changes or resets distortion. Check the edges against a Lightroom export before syncing a shoot.
 
 ## One folder for the whole shoot
 
@@ -61,17 +61,17 @@ A manual refresh keeps conflicting edits as separate versions. Rendering is appr
 
 Check [GitHub Releases](https://github.com/a45674567/kehpt/releases) for the latest published installers. If a candidate is still being packaged, [build from source](#build-from-source) to try the changes on `main`.
 
-[Desktop RC 11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11) includes the Rust engine and LibRaw. The desktop installers run without Python. Start with [your first folder](docs/LIGHTROOM.md#choose-how-to-start) or [back up before upgrading](NATIVE.md#upgrade-or-restore-the-desktop-app).
+[Desktop RC 12](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12) includes the Rust engine and LibRaw. The desktop installers run without Python. Start with [your first folder](docs/LIGHTROOM.md#choose-how-to-start) or [back up before upgrading](NATIVE.md#upgrade-or-restore-the-desktop-app).
 
-| System | Desktop RC 11 | Installation |
+| System | Desktop RC 12 | Installation |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
-| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
-| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
-| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
-| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
+| macOS · Apple silicon | [Download DMG](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-macOS-arm64.dmg) | Open the disk image and drag Kehpt to Applications. |
+| Windows · x64 | [Download EXE](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-Windows-x64.exe) | Run the installer, then open Kehpt from Start. Requires the Visual C++ x64 runtime and OpenGL drivers. |
+| Fedora and compatible Linux · x86-64 | [Download AppImage](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-Linux-x86_64.AppImage) | Make the file executable and open it. Requires glibc 2.39+ and X11 or XWayland. [Fedora instructions](NATIVE.md#run-the-linux-appimage) |
+| Ubuntu 24.04 · amd64 | [Download DEB](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-Linux-amd64.deb) | In Downloads, run `sudo apt install ./Kehpt-Linux-amd64.deb`. Use X11 or XWayland. |
+| Docker Engine · Linux amd64 | [Download Docker archive](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/Kehpt-Docker-amd64.tar.gz) | Run `docker load -i Kehpt-Docker-amd64.tar.gz`. [Import and review in Docker](docs/docker.md) |
 
-**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.11/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
+**Before installing**, [verify your download](NATIVE.md#desktop-preview) against [SHA256SUMS](https://github.com/a45674567/kehpt/releases/download/desktop-v0.5.0-rc.12/SHA256SUMS). The Mac app has an ad hoc signature and lacks Apple notarization. The Windows installer lacks a publisher signature. Your system may block these previews.
 
 ## Project status
 

@@ -1,6 +1,10 @@
-# Kehpt desktop RC 11 and Python reference release checks
+# Kehpt desktop RC 12 and Python reference release checks
 
 Treat this revision as a candidate for evaluation on backed-up material. A normal source push runs tests. The desktop publication workflow uses a separate commit with a verified release manifest.
+
+The [RC 12 build and tests](https://github.com/a45674567/kehpt/actions/runs/53217561207) add the RC 11 installers to the existing baselines. The two-photo test starts with a manual edit in RC 11 and a second photo with a [Lightroom XMP correction](LIGHTROOM.md#correct-lens-distortion). RC 12 must keep the first edit and import the second. Roll back and reinstall. Check both ratings, saved corrections and unchanged DNG, XMP and Kehpt sidecar bytes.
+
+A separate Linux trial stopped a selective import after the X3F and CR2 reached the destination. The card held the three public X3F, CR2 and NEF files in separate folders, each with a generated XMP and a hidden Greycard companion. Resuming the saved plan reused two originals. After moving both destination folders and taking the card offline, all 18 file checks passed. The trial saved two versions per photo and restored the archive to an empty directory. All 12 original and companion files matched byte for byte, including the three Kehpt sidecars. All six versions retained their ratings, settings, snapshots and history. The trial used temporary storage and a forced process stop. Repeat on removable drives to check physical disconnects.
 
 The [RC 11 build and tests](https://github.com/a45674567/kehpt/actions/runs/53213361309) cover the [native folder workspace](LIGHTROOM.md), Lightroom Classic migration fixtures, video lens correction and five distribution packages. The installer trials use RC 1, RC 3, RC 4, RC 9 and RC 10 as baselines on macOS, Windows and Ubuntu. Use [the rollback instructions](../NATIVE.md#upgrade-or-restore-the-desktop-app) and test private folder projects separately from classic shoot databases.
 
@@ -33,6 +37,12 @@ cargo test --release --locked --workspace --bin kehpt enhance::tests -- --includ
 ```
 
 Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, including an odd-sized image across a stripe boundary. The AI models reduced error on a synthetic noisy flat field. The compiled CLI compacted a copy of the [public search trial](#offline-library-trials) catalogue. All 135 reference ranks matched the earlier run on 27 photos, with 102 first results and 135 in the top five. This measures compatibility on a small sample. Before a stable release, check physical GPU drivers, large libraries, moving subjects, tiled textures, fine detail and print output on representative photography.
+
+## Cached preview baseline
+
+For [phase 8](../ROADMAP.md#phase-8-persistent-engine-and-profiling), use the RC 11 Linux x86-64 release engine with a fresh temporary home, a copy of the public CR2 from the [mixed camera trial](#mixed-camera-and-pairing-trials) and two threads each for Rayon and OpenMP. Set the linear settings to `{}` and warm the cache once at 0 EV. Send 100 consecutive requests to `kehpt project detail FOLDER --edge 1600`, each in a new process. Supply the relative path, a null source and exposure from −2.00 to +1.96 in 0.04 EV steps. Measure launch through receipt of the full result. Start the next request only after the previous result arrives.
+
+On a two-vCPU Linux workspace with temporary memory storage, the warm series took 500 ms at the median and 1,119 ms at the 95th percentile. The 1,600 × 1,067 linear cache file occupied 20,486,472 bytes and its modification time stayed fixed. The 100 processes returned 512,161,200 bytes through stdout. All 100 renders were distinct and the repeated 0 EV render matched the warm-up. This measures the command path under a specific workload. The desktop can skip intermediate updates. Measure queue delay, histogram, texture upload and presentation separately before setting a frame-time target.
 
 ## Desktop and browser checks on main
 

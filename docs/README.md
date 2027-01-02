@@ -1,6 +1,6 @@
 # Kehpt guides
 
-[Download RC 11](../README.md#downloads) to work with photo folders and Lightroom Classic catalogs in one window. For earlier shoots, [bring over your classic picks](LIGHTROOM.md#bring-over-classic-kehpt-picks) or open **☰ → More tools**.
+[Download RC 12](../README.md#downloads) to work with photo folders and Lightroom Classic catalogs in one window. For earlier shoots, [bring over your classic picks](LIGHTROOM.md#bring-over-classic-kehpt-picks) or open **☰ → More tools**.
 
 ## Native workspace
 

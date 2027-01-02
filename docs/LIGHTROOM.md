@@ -1,6 +1,6 @@
 # Continue a shoot in Kehpt
 
-[Desktop RC 11](../README.md#downloads) opens a photo folder or a Lightroom Classic catalog in one native window. Migration has been tested with synthetic catalogs. Keep the original library and backups while you compare your edits. If you’re still using RC 10, see the [earlier workflow](desktop-rc10.md#your-first-shoot).
+[Desktop RC 12](../README.md#downloads) opens a photo folder or a Lightroom Classic catalog in one native window. Migration has been tested with synthetic catalogs. Keep the original library and backups while you compare your edits. If you’re still using RC 10, see the [earlier workflow](desktop-rc10.md#your-first-shoot).
 
 ## Choose how to start
 
@@ -358,7 +358,7 @@ Check all four sides because correction can trim edge detail. Choose **Apply cro
 
 For photos taken with the same lens and focal length, select just **Lens distortion** in [Sync](#sync-develop-settings). Check the preview for each destination, especially if it already has a tight crop. Kehpt does not apply a Lightroom lens profile.
 
-**On main after RC 11** the native workspace reads Lightroom’s manual distortion slider (`LensManualDistortionAmount`) from Classic catalogs, photo XMP, XMP presets and legacy `.lrtemplate` presets. Develop lists the amount under the preset name. **Reset lens distortion** means the preset includes an explicit zero. Presets without this slider keep your correction. Your crop, rotation and flips stay in place, but the image inside the crop can change.
+In **RC 12**, the native workspace reads Lightroom’s manual distortion slider (`LensManualDistortionAmount`) from Classic catalogs, photo XMP, XMP presets and legacy `.lrtemplate` presets. Develop lists the amount under the preset name. **Reset lens distortion** means the preset includes an explicit zero. Presets without this slider keep your correction. Your crop, rotation and flips stay in place, but the image inside the crop can change.
 
 The amount is an approximation. Compare straight lines near the edges with a Lightroom export before syncing a shoot. A disabled or unreadable lens corrections switch, a fractional amount or a value outside ±100 leaves the control unapplied and listed for review. Automatic profile settings stay separate. To update an existing migration, [review a refresh](#changes-after-the-move) or reapply the preset.
 

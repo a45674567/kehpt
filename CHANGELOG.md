@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [Desktop 0.5.0-rc.12](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12)
+
+- Bring [manual lens distortion](docs/LIGHTROOM.md#correct-lens-distortion) into folder projects from Classic catalogs, photo XMP and Lightroom presets. Develop shows when a preset changes or resets the correction. Crops, rotations and flips stay in place.
+- Check corrections against a Lightroom export before syncing. Disabled and invalid settings are flagged for review. Automatic Adobe lens profiles remain unsupported.
+- Added [installer checks](docs/release-checklist.md) for ratings and edits saved in both RC 11 and RC 12 across upgrade, rollback and reinstall.
+
 ## [Desktop 0.5.0-rc.11](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.11)
 
 - [Open a folder or copy a Lightroom Classic catalog](docs/LIGHTROOM.md#choose-how-to-start) into one native workspace. Rate and edit photos, keep separate versions, then export JPEGs or collect client favourites. Back up the entire folder, including sidecars and the hidden project directory.
