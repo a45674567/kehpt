@@ -71,6 +71,7 @@ Run `cargo test --locked -p kehpt --test portable -- references::` and `cargo te
 - Compare the original and companion bytes, filenames and modification times before and after opening, rating, previewing, culling and exporting. Verify that the linked project contains neither full original. Check the imported presets, missing list, virtual copy, same-named photos and an unsaved conflict.
 - Disconnect one root. Confirm that an offline rating persists and that output fails without creating a JPEG. Substitute another photo with the same name, redirect a directory through a link, tamper with the index and try a nested destination. Each unsafe operation must stop.
 - Move the project to a different folder. It should show offline entries until a reviewed refresh approves the locations on this computer. Move a drive, add a file to the catalog, change a rating and refresh twice. Compare the local and incoming versions. Repeat with an incomplete checkpoint.
+- Run `references::warm_worker_revalidates_linked_index_drive_and_local_approval` with the portable tests. After a valid preview, remove approval, disconnect the root and modify one byte of the index in turn. Each request must fail, even with the original in memory. Restore the files and check both roots against the expected images.
 - Run the [desktop workflow](LIGHTROOM.md#keep-originals-on-existing-drives) on a physical read-only drive and an SSD. Monitor filesystem writes, simulate disconnection during installation of the checkpoint, and repeat after moving to a second machine. Include a Windows junction and a case-insensitive macOS volume. Directory inventories on a temporary filesystem cannot detect every transient write or qualify physical disconnection behaviour.
 
 ## Reopen a large edited folder
@@ -82,6 +83,15 @@ The test opens the folder once, then measures five warm reopens. It includes lau
 **R13-06 result.** The [Ubuntu 24.04 release run at 7ea79e4](https://github.com/a45674567/kehpt/actions/runs/53224223802/job/164821867495) opened the synthetic folder in 238.745 ms on its initial pass. The five warm reopens took 250.345, 222.996, 224.285, 229.936 and 216.943 ms in order. All five were below the 2 s limit. The median was 224.285 ms. All 11,000 versions, the alternate settings, rating and unique lookup checks passed on each run. This test used local photo copies on a hosted runner. CPU, RAM and drive model were unrecorded. Repeat with referenced originals and on named hardware before qualifying either configuration for release.
 
 **R13-06 linked workflow.** With the same engine variable set, run `cargo test --locked --release -p kehpt-desktop -- darkroom::reopen::reopen_referenced_lightroom_project --ignored --exact --nocapture`. This separate test builds a closed SQLite catalog and uses the normal check and approved migration commands. The two roots reuse the same 5,000 basenames. Each of the 10,000 originals has a keyword, rating and exposure edit. Every tenth photo also has a virtual copy. The first load and five warm reopens check both roots, offline status, translated edits, virtual copies and a unique keyword search. Record the maximum alongside the median. Setup and migration time are excluded. The debug fixture uses only 100 originals. Both directories are on a single temporary volume. Repeat with physical drives before claiming the 2 s target.
+
+**R13-06 linked result.** The [Ubuntu 24.04 release run at 115c93e](https://github.com/a45674567/kehpt/actions/runs/53230806024/job/164843189676) used four logical Xeon 6975P-C CPUs, 15.3 GiB RAM and ext4. Each fixture retained 10,000 photos and 1,000 virtual copies. The unique search, rating and alternate checks passed on every open. Both linked roots resolved without warnings.
+
+| Fixture | First open | Five warm reopens in order, ms | Warm median | Warm maximum |
+| --- | ---: | --- | ---: | ---: |
+| Copied folder | 255 ms | 266, 244, 246, 246, 251 | 246 ms | 266 ms |
+| Linked Lightroom catalog | 301 ms | 324, 312, 308, 302, 308 | 308 ms | 324 ms |
+
+All ten warm opens took less than 2 s. These fixtures use different edit data on a single filesystem. They do not isolate the cost of referencing. Migration, thumbnail decoding, display latency and disconnected drives are outside this measurement.
 
 ## R13-07 workspace checks
 
@@ -101,7 +111,44 @@ Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact
 
 The candidate logged one worker launch and six resident replies. Across the six warm Fit traces, median queue time was 0.26 ms, rendering 152 ms, histogram stage 321 ms and texture submission 12 ms. The repeated positions can reuse textures. First change on a version switch can be a temporary preview.
 
-The input loop missed the one-second deadline for 240 motions. Discard the sweep for frame-rate purposes. Run input and capture independently on the same monotonic clock on the next run, correlate revisions and count dropped requests. Four steps on a virtual display cannot establish p95, hardware presentation latency or 64 MP RAW performance. Keep R13-01 open.
+The first input loop missed the one-second deadline for 240 motions. Exclude that sweep.
+
+**R13-01 follow-up display check.** On the same virtual display, split the XTest sender and XGetImage sampler across two connections. In the 1,220 × 800 window, sample five interior pixels in one scanline every 2 ms during steps and every 4 ms during sweeps, plus scheduling delay. Hold the mouse button and move alternately right and left of centre, increasing the distance from 1 to 50 pixels. Wait for the first changed sample and another 25 ms before each move. In each run the first two one-pixel moves showed no change in 12 s. The table reports the 98 visible changes separately. Repeated adjustment values can hit the texture cache.
+
+| Release build, one warm sequence | Changed / sent | Median change | Slowest change | Version switch first / last change |
+| --- | ---: | ---: | ---: | ---: |
+| RC 12 (`f0a8099`) | 98 / 100 | 1,759 ms | 3,102 ms | 177 / 2,147 ms |
+| `80f0a71` | 98 / 100 | 589 ms | 1,129 ms | 173 / 896 ms |
+| `80f0a71` with worker disabled | 98 / 100 | 1,091 ms | 2,045 ms | 188 / 1,046 ms |
+
+The worker launched once. All 67 subsequent requests reused the decoded base. Median render time was 145 ms with the worker and 615 ms without. Median scope time was 308 ms and 388 ms respectively. These builds predate the scope optimisation and the frame marker.
+
+For the separate 62-pixel sweep, send 240 motions at 1/240 s intervals. RC 12 required a fresh session after the step sampler exited. Its final motion went out at 996 ms. No change appeared during the first second. The first two changes appeared at 1,690 and 3,008 ms. With the worker disabled the last motion went out at 996 ms and two changes appeared in the first second, including a reversal in brightness. With the worker enabled, the last motion was late at 1,027 ms. Exclude that sweep from the rate comparison.
+
+**R13-01 captured frames.** The [Linux build at b72ae4e](https://github.com/a45674567/kehpt/actions/runs/53230149877/job/164841097885) includes the frame marker. Use the same setup and alternate distances of 2 to 51 pixels to avoid the two unresponsive moves. The updated controls have different geometry, so these pointer distances do not establish equal EV increments. Record elapsed time from XTest motion to a changed photo sample, with the marker and sample read together. Use nearest rank for p95.
+
+| Build | Visible changes | Median | p95 | Worst |
+| --- | ---: | ---: | ---: | ---: |
+| RC 12 (`f0a8099`) | 100 / 100 | 1,395 ms | 2,066 ms | 2,425 ms |
+| `b72ae4e` | 100 / 100 | 565 ms | 850 ms | 1,127 ms |
+| `b72ae4e` with worker disabled | 100 / 100 | 821 ms | 1,092 ms | 1,260 ms |
+| `115c93e` with scope optimisation | 100 / 100 | 485 ms | 682 ms | 844 ms |
+
+On RC 12 the sampler measured changed pixels only. In the drag, two changes appeared in the first second, followed by a reversal in brightness and a final change at 3,243 ms. Version switching showed changes at 169 and 1,428 ms. RC 12 has no frame IDs to attribute these changes to edits.
+
+On `b72ae4e` all 100 first changes matched the requested revision and version with an exact texture. The first input, revision 5, reached request 6 and worker 2. Frame 7 held the prior pixels. Frame 8 drew texture 4 at 495 ms from the application's input event. The external sampler saw the change at 575 ms from pointer motion. The two clocks have different start points. Over all steps, 62 new renders took a median 662 ms to appear. The 38 texture hits took 113 ms. The entire session used one launch and 68 resident replies.
+
+In the `b72ae4e` drag after returning to centre, all 240 motions went out by 996 ms. The app observed ten edit revisions. Eight were superseded before an exact paint. Two sets of pixels changed in the first second. At 640 ms frame 344 showed an earlier adjustment. At 896 ms frame 350 matched the current revision. The final adjustment appeared at 1,859 ms. Clicking the alternate version showed its approximate preview at 199 ms and the correct Fit texture at 795 ms. No held or interim frame counts as an exact match.
+
+With the worker disabled on `b72ae4e`, all 100 first changes matched the requested edits. A sweep sent 240 motions in 999.65 ms. Of 11 revisions, nine were superseded. Frame 349 at 852 ms matched the current revision, then frame 356 at 1,102 ms showed a darker, older result before the final frame at 1,987 ms. Version switching showed the alternate at 165 ms and the exact texture at 1,144 ms.
+
+**R13-02 display retest.** On [115c93e](https://github.com/a45674567/kehpt/actions/runs/53230806024/job/164843189676), all 100 steps matched, with 62 new renders and 38 texture hits. Across 68 warm replies in the session, median scope time fell from 304 to 198 ms. Median render time also varied from 139 to 124 ms. These single runs do not isolate the scope change. The alternate preview appeared at 173 ms and its exact texture at 724 ms.
+
+The 240 motions finished at 996 ms. Eight of ten revisions were superseded. The two visible changes in the first second included one exact match at 902 ms. At 1,016 ms the preview went backwards. Request 343 for an earlier revision finished after the cached hit at frame 350. Frame 353 displayed its darker texture 68 as a placeholder. Frame 358 matched the final edit at 1,687 ms.
+
+**Regression check for `69dcd7d`.** Run `cached_adjustment_cannot_be_replaced_by_an_older_slider_reply`. The test holds an older response until a newer cache hit, then delivers it during a filmstrip repaint. With both transports, require the newer placeholder and histogram to survive. Repeat the sweep on a build with the fix before claiming the visible reversal is resolved.
+
+Keep R13-01 and R13-02 open. Repeat with the ordering fix and follow the [benchmark protocol](../ROADMAP.md#benchmark-protocol). These single synthetic sequences fall short of the 100 ms and 30 fps goals and cannot establish physical display latency or 64 MP RAW performance.
 
 **R13-02 isolated scope measurement.** Compare the [Fit scope code](../kehpt-native/src/darkroom/scopes.rs) with `e8867b5` on the Debian workspace described above. Compile both measurement functions together with Rust 1.100.1 at optimisation level 3. Time 12 calls per implementation, alternating which runs first. Pass each input and result through `std::hint::black_box`. The candidate folds byte counts after the pixel loop and calculates waveform columns once per image. It still measures every pixel.
 
