@@ -229,6 +229,16 @@ In the same build, compare the default 1,600 px Fit preview against `KEHPT_DRAG_
 
 **Debug smoke test.** On the Debian virtual display, both sizes showed the requested two exposure changes on the synthetic 64 MP TIFF, returned to 1,600 px on pointer release and showed the alternate version at 1,600 px. Each session logged one launch and four resident replies. The separate 1,800 × 90 strip test compared 100 adjustments at each size. Both settled results matched the normal command byte for byte. At zero exposure, the mean absolute errors against direct reduction were 0.019 and 0.056 on a 0–255 scale, with maximum errors of 1 and 2 respectively. These debug checks cover behaviour only. Keep the reduced sizes opt-in pending release measurements and RAW review.
 
+**[Ubuntu 24.04 release trial at `f9c1638`](https://github.com/a45674567/kehpt/actions/runs/53235482553/job/164858351614).** Each row covers 100 warm worker replies for the synthetic 64 MP TIFF. Preparation is the first request at a smaller size. Settlement is a separate request at 1,600 px. All times end at the client pipe.
+
+| Edge | Prepare | Median | p95 | Worst | Settle | Mean / worst byte difference at 0 EV |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 768 px | 15.614 ms | 3.178 ms | 3.388 ms | 4.402 ms | 16.773 ms | 0.324 / 144 |
+| 1,536 px | 47.857 ms | 12.851 ms | 13.365 ms | 16.943 ms | 13.996 ms | 0.381 / 209 |
+| 1,600 px | — | 14.218 ms | 15.338 ms | 17.398 ms | — | 0 / 0 |
+
+Both settled frames matched the normal renderer byte for byte. The full-size worker matched all 100 CLI outputs. A smaller base reduced warm response time, but the largest differences from direct reductions were substantial on this stepped pattern. Keep both sizes opt-in pending visual checks on detailed photos.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
