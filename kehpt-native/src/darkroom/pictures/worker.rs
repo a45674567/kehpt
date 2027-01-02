@@ -10,16 +10,31 @@ use std::{
     },
 };
 
+// Changing a virtual copy invalidates the visible result. Changing the
+// original also interrupts the in-flight decode and retires its pipes.
+#[derive(Default)]
+struct Generation {
+    selection: AtomicU64,
+    source: AtomicU64,
+}
+
 #[derive(Default)]
 pub(super) struct Session {
     pipe: Arc<Mutex<Option<Pipe>>>,
-    generation: Arc<AtomicU64>,
+    generation: Arc<Generation>,
     next: u64,
 }
 
 impl Session {
     pub(super) fn cancel(&self) {
-        self.generation.fetch_add(1, Ordering::Release);
+        // Invalidate delivery before breaking the receive loop. An interrupted
+        // exchange must never trigger a CLI retry for the old selection.
+        self.switch_copy();
+        self.generation.source.fetch_add(1, Ordering::Release);
+    }
+
+    pub(super) fn switch_copy(&self) {
+        self.generation.selection.fetch_add(1, Ordering::Release);
     }
 
     pub(super) fn ticket(&mut self) -> Ticket {
@@ -27,7 +42,8 @@ impl Session {
         Ticket {
             pipe: self.pipe.clone(),
             generation: self.generation.clone(),
-            selection: self.generation.load(Ordering::Acquire),
+            selection: self.generation.selection.load(Ordering::Acquire),
+            source: self.generation.source.load(Ordering::Acquire),
             id: self.next,
         }
     }
@@ -42,14 +58,19 @@ impl Drop for Session {
 #[derive(Clone)]
 pub(super) struct Ticket {
     pipe: Arc<Mutex<Option<Pipe>>>,
-    generation: Arc<AtomicU64>,
+    generation: Arc<Generation>,
     selection: u64,
+    source: u64,
     pub(super) id: u64,
 }
 
 impl Ticket {
     pub(super) fn current(&self) -> bool {
-        self.generation.load(Ordering::Acquire) == self.selection
+        self.generation.selection.load(Ordering::Acquire) == self.selection
+    }
+
+    fn same_source(&self) -> bool {
+        self.generation.source.load(Ordering::Acquire) == self.source
     }
 
     fn request(
@@ -85,7 +106,10 @@ impl Ticket {
             reply: tx,
         };
         if session.as_ref()?.requests.send(packet).is_ok() {
-            while self.current() && start.elapsed() < Duration::from_secs(90) {
+            // Once sent, drain the bounded response across compatible version
+            // changes. The next version reuses the base. render() still drops
+            // the old frame before it can trigger fallback or texture upload.
+            while self.same_source() && start.elapsed() < Duration::from_secs(90) {
                 match rx.recv_timeout(Duration::from_millis(40)) {
                     Ok((status, pixels)) => {
                         if trace::enabled() {
@@ -278,6 +302,118 @@ mod tests {
         assert!(next.current());
         drop(session);
         assert!(!next.current());
+    }
+
+    #[test]
+    fn only_compatible_versions_allow_a_pending_render_to_finish() {
+        let first = json!({"path":"a.dng","stamp":[100,18],"source":"original",
+            "settings":{"linear":{},"exposure":1.}});
+        let mut copy = first.clone();
+        copy["settings"]["exposure"] = json!(-1.);
+        copy["settings"]["linear"]["warmth"] = json!(10);
+        let check = |other: Value, finish: bool| {
+            let mut room = Room {
+                photos: vec![first.clone(), other],
+                ..Default::default()
+            };
+            let old = room.pictures.worker.ticket();
+            room.select(1);
+            assert!(!old.current());
+            assert_eq!(old.same_source(), finish);
+        };
+        check(copy.clone(), true);
+        for (field, value) in [
+            ("path", json!("b.dng")),
+            ("stamp", json!([100, 19])),
+            ("stamp", Value::Null),
+            ("source", json!("replaced")),
+            ("settings", json!({})),
+            ("settings", json!({"exposure":1.})),
+            ("settings", json!({"linear":{"negative":{"enabled":true}}})),
+        ] {
+            let mut changed = copy.clone();
+            changed[field] = value;
+            check(changed, false);
+        }
+    }
+
+    #[test]
+    fn superseded_versions_cannot_launch_and_later_photo_changes_abort_the_drain() {
+        let mut session = Session::default();
+        let first = session.ticket();
+        session.switch_copy();
+        assert!(first.same_source());
+        assert!(!first.current());
+        assert!(render(
+            Some(&first),
+            "",
+            1600,
+            &Value::Null,
+            || panic!("obsolete launch"),
+            || panic!("obsolete retry")
+        )
+        .is_none());
+        let second = session.ticket();
+        session.cancel();
+        assert!(!first.same_source());
+        assert!(!second.same_source());
+        assert!(!second.current());
+    }
+
+    #[test]
+    #[ignore = "requires KEHPT_TEST_PREVIEW_ENGINE"]
+    fn switching_copies_during_launch_reuses_the_decoded_base_without_publishing_old_edits() {
+        let engine = std::env::var_os("KEHPT_TEST_PREVIEW_ENGINE").unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let root = dir.join("Project");
+        std::fs::create_dir(&root).unwrap();
+        image::RgbImage::from_pixel(120, 80, image::Rgb([60, 90, 70]))
+            .save(root.join("frame.jpg"))
+            .unwrap();
+        let path = root.to_str().unwrap();
+        let mut session = Session::default();
+        let old = session.ticket();
+        let row =
+            json!({"path":"frame.jpg", "id":"original","settings":{"linear":{},"exposure":-1.0}});
+        let result = render(
+            Some(&old),
+            path,
+            1600,
+            &row,
+            || {
+                // Change selection inside launch rather than racing an arbitrary sleep.
+                session.switch_copy();
+                let mut cmd = Command::new(&engine);
+                cmd.env("HOME", dir).env("USERPROFILE", dir);
+                Ok(cmd)
+            },
+            || panic!("superseded fallback"),
+        );
+        assert!(result.is_none());
+        assert!(session.pipe.lock().unwrap().is_some());
+        let disk = dir.join(".kehpt/linear-previews");
+        std::fs::rename(&disk, dir.join("first-decode")).unwrap();
+        let mut copy = row.clone();
+        copy["settings"]["exposure"] = json!(1.);
+        copy["id"] = json!("second");
+        let next = |session: &mut Session, edit: &Value| {
+            render(
+                Some(&session.ticket()),
+                path,
+                1600,
+                edit,
+                || panic!("second launch"),
+                || panic!("second decode"),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let bright = next(&mut session, &copy);
+        let dark = next(&mut session, &row);
+        assert!(bright[12] > dark[12]);
+        assert!(!disk.exists());
+        assert!(!root.join("frame.jpg.kehpt.json").exists());
     }
 
     #[test]

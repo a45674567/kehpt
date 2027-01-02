@@ -108,6 +108,29 @@ impl Cache {
         )
     }
 
+    pub(super) fn select_loupe(&mut self, current: Option<&Value>, next: Option<&Value>) {
+        // This is a scheduling hint only. The engine independently rechecks
+        // source identity, approvals and the exact base key on each request.
+        let compatible = current.zip(next).is_some_and(|(a, b)| {
+            let old = &a["settings"];
+            let new = &b["settings"];
+            !string(a, "path").is_empty()
+                && a["path"] == b["path"]
+                && a["stamp"].is_array()
+                && a["stamp"] == b["stamp"]
+                && a["source"] == b["source"]
+                && new.as_object().is_some_and(|o| !o.is_empty())
+                && old["linear"].is_object() == new["linear"].is_object()
+                && old["linear"]["negative"] == new["linear"]["negative"]
+        });
+        if compatible {
+            self.drag = None;
+            self.worker.switch_copy();
+        } else {
+            self.cancel_loupe();
+        }
+    }
+
     pub(super) fn cancel_loupe(&mut self) {
         self.drag = None;
         self.worker.cancel();

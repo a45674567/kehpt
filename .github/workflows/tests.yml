@@ -30,11 +30,11 @@ jobs:
         run: |
           cargo test --locked --release --workspace
           cargo clippy --locked --release --workspace --all-targets -- -D warnings
-      - name: Restart the preview worker with an unsaved edit
+      - name: Switch virtual copies and recover unsaved edits after a preview worker exit
         timeout-minutes: 3
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests::real_session_recovers_from_worker_exit_and_keeps_unsaved_edits --ignored --exact
+        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests:: --ignored
       - name: Record Linux benchmark hardware and storage
         if: runner.os == 'Linux'
         run: |

@@ -677,7 +677,8 @@ impl Room {
     }
     fn select(&mut self, i: usize) {
         if i != self.active {
-            self.pictures.cancel_loupe();
+            self.pictures
+                .select_loupe(self.photos.get(self.active), self.photos.get(i));
             if self.module == Module::Develop && self.view == View::Loupe {
                 if let Some(row) = self.photos.get(i) {
                     self.pictures.trace_input(i, &row["settings"], "select");

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Switching between compatible virtual copies during a Develop render keeps the original in memory. Kehpt discards the previous version’s pending image and shows the selected edits.
 - Avoid loading the same RAW in parallel for same-size thumbnails of virtual copies. Each copy keeps its own edits.
 - Find disconnected Lightroom originals under **Offline photos** in Library. Reconnect the drive and choose **Reload project** to bring the photos back. Missing or unreadable edits have a separate warning.
 - Show adjusted Fit previews while the histogram finishes. During a slider drag, late results can no longer replace a newer cached adjustment.
