@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Try [shared-memory previews on Linux](docs/release-checklist.md#linux-desktop-trial) with `KEHPT_SHARED_PREVIEW=1`. The trial changes how finished Develop previews reach the window. It leaves RAW decoding and exports unchanged.
 - Speed up [batch exports from linked projects](docs/release-checklist.md#linked-batch-delivery). Kehpt checks that the original folders and project index still match before publishing. If a drive location changes during an export, check the delivery again.
 - Speed up photo switches and repeated adjustments in [linked Lightroom projects](docs/release-checklist.md#linked-preview-requests). The preview worker remembers which originals belong to the project and rechecks the index and approved folders on each request.
 - Protect [linked originals](docs/LIGHTROOM.md#keep-originals-on-existing-drives) if the project loses its reference index. Kehpt now stops previews, saves and exports until the index is restored.

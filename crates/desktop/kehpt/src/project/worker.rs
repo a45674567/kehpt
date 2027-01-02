@@ -1,6 +1,8 @@
 //! One in-memory base per desktop preview session. The worker has no edit,
 //! export or project-management commands. It accepts bounded JSON requests
 //! and returns the same RGB frames as project detail, with a request ID.
+#[cfg(target_os = "linux")]
+mod shared;
 use super::*;
 use crate::preview_time::Stages;
 use image::RgbImage;
@@ -143,7 +145,7 @@ impl Resident {
                             stamp(path)? == key.stamp && preview_identity(path)? == key.identity,
                             "Original changed during camera preview"
                         );
-                        write_frame(&mut std::io::stdout().lock(), id, 3, &rgb)?;
+                        write_frame(&mut std::io::stdout().lock(), id, 3, &rgb, false)?;
                     }
                 }
                 Ok(())
@@ -278,13 +280,21 @@ impl Resident {
     }
 }
 
-fn write_frame(output: &mut impl Write, id: u64, status: u8, frame: &RgbImage) -> Result<()> {
+fn write_frame(
+    output: &mut impl Write,
+    id: u64,
+    status: u8,
+    frame: &RgbImage,
+    in_slot: bool,
+) -> Result<()> {
     output.write_all(&id.to_le_bytes())?;
     output.write_all(&[status])?;
-    output.write_all(b"KHP1")?;
+    output.write_all(if in_slot { b"KHM1" } else { b"KHP1" })?;
     output.write_all(&frame.width().to_le_bytes())?;
     output.write_all(&frame.height().to_le_bytes())?;
-    output.write_all(frame.as_raw())?;
+    if !in_slot {
+        output.write_all(frame.as_raw())?;
+    }
     output.flush()?;
     Ok(())
 }
@@ -296,6 +306,14 @@ fn write_frame(output: &mut impl Write, id: u64, status: u8, frame: &RgbImage) -
 // For opt-in GPU drafts, status 4 carries a KHL1 linear RGB32F image and
 // status 5 confirms the caller still holds the matching verified base.
 pub(super) fn run(folder: &Path) -> Result<Value> {
+    #[cfg(target_os = "linux")]
+    let mut slot = if std::env::var_os("KEHPT_PREVIEW_CHANNEL_V1").as_deref()
+        == Some(std::ffi::OsStr::new("1"))
+    {
+        shared::offer().ok()
+    } else {
+        None
+    };
     let mut input = std::io::stdin().lock();
     let trace = std::env::var_os("KEHPT_PREVIEW_TRACE").is_some();
     if trace {
@@ -320,7 +338,27 @@ pub(super) fn run(folder: &Path) -> Result<Value> {
             Ok(reply) => {
                 match reply {
                     Reply::Frame(frame) => {
-                        write_frame(&mut output, id, if cache.hit { 2 } else { 1 }, &frame)?
+                        // A failed slot write leaves the control pipe intact.
+                        // Send this and all following frames inline instead.
+                        #[cfg(target_os = "linux")]
+                        let in_slot = {
+                            if slot
+                                .as_ref()
+                                .is_some_and(|file| shared::publish(file, id, &frame).is_err())
+                            {
+                                slot = None;
+                            }
+                            slot.is_some()
+                        };
+                        #[cfg(not(target_os = "linux"))]
+                        let in_slot = false;
+                        write_frame(
+                            &mut output,
+                            id,
+                            if cache.hit { 2 } else { 1 },
+                            &frame,
+                            in_slot,
+                        )?
                     }
                     Reply::Upload(pixels) => {
                         output.write_all(&header[..8])?;

@@ -319,7 +319,24 @@ Time one request through receipt of an owned RGB buffer. Use a 256-byte payload,
 | 1,600 × 1,600 | 1 MiB pipe | 10.26 / 15.81 | 11.66 / 19.86 |
 | 1,600 × 1,600 | Shared slot | 2.79 / 5.53 | 2.73 / 4.60 |
 
-The shared slot merits a desktop trial. Larger pipes gave mixed results at 800 px. Keep the current transport as the fallback. The experiment excludes worker startup, rendering, histogram calculation, texture upload and presentation. A production trial needs private handles across an independently launched process, strict size checks, version and request matching, and safe recovery if either side exits mid-frame. Repeat with the display trace before claiming an improvement in editing latency.
+The experiment excludes worker startup, rendering, histogram calculation, texture upload and presentation. Larger pipes gave mixed results at 800 px.
+
+#### Linux desktop trial
+
+Start a development build with `KEHPT_SHARED_PREVIEW=1 KEHPT_PREVIEW_TRACE=1`. Check for `shared=true` in the transfer records for completed Fit and drag previews. Restart without `KEHPT_SHARED_PREVIEW` to return to pipes. The trial leaves provisional camera images, GPU base uploads, exports and other platforms on their usual paths.
+
+Each worker offers a single anonymous memory file over its private request socket. The file has a fixed length of 7,680,016 bytes. The worker writes the pixels and a 16-byte ticket and dimensions record before announcing the frame. The desktop checks the size seals, ticket and dimensions, then copies the pixels into its own buffer before requesting another edit. The application uses positional reads and writes. The standalone experiment above uses memory mapping.
+
+If setup or a write fails, check for `shared=false` and a normal inline frame. A mismatched marker or missing handle after an announced transfer must retire the worker. Repeat the recovery check with both transports. A changed original must still be rejected.
+
+```sh
+cargo build --release --locked -p kehpt
+export KEHPT_TEST_PREVIEW_ENGINE="$PWD/target/release/kehpt"
+cargo test --release --locked -p kehpt-desktop -- darkroom::pictures::worker::tests:: --ignored --test-threads=1
+KEHPT_SHARED_PREVIEW=1 cargo test --release --locked -p kehpt-desktop -- darkroom::pictures::worker:: --ignored --test-threads=1 --nocapture
+```
+
+The paired test starts two real workers with a synthetic square JPEG. It alternates request order, checks every RGB byte and requires resident hits after the first request. It also forces the descriptor offer to fail on the inline worker. For each size, exclude one warm-up and report median and p95 for 31 exposure changes per worker in release mode. Repeat the 64 MP RAW display trace before changing the default. These round trips include rendering but exclude texture upload and presentation.
 
 ### Read the worker trace
 
@@ -328,7 +345,7 @@ With `KEHPT_PREVIEW_TRACE=1`, join `queue worker=N` to `startup`, `preview`, `st
 - `startup ready_us` runs from launching a worker to receiving its ready signal, including scheduling the reader. Count process starts with `launched=true`.
 - `verify_us` covers request parsing, location and original checks. `lookup_us` includes recipe and mask loading, resident lookup and any disk cache read and validation. Use `resident=true` for an in-memory hit. A disk hit reports `disk_hit=true` and `decoded=false`. Count original decodes with `decoded=true`, even when a tiny frame takes less than a microsecond.
 - `decode_us` includes conversion to the working colour space and any negative inversion. `resize_us` measures reduction to the base size. `store_us` covers cache encoding and publication. `prepare_us` includes unpacking a display JPEG and checking the source again. `draft_us` is the extra reduction on the first use of a drag size.
-- `adjust_us` covers the remaining image operations and final source checks. `send_us` measures the worker writing and flushing the frame. `transfer read_us` measures the desktop reading the frame after the status header. These two times overlap. Do not add them to each other or to the worker round trip.
+- `adjust_us` covers the remaining image operations and final source checks. `send_us` measures the worker writing and flushing the frame. `transfer read_us` measures the desktop reading the frame after the status header. With pipes the two times can overlap. With `shared=true` the worker finishes writing pixels before the desktop receives the header. Compare `worker_us` across transports to include both sides.
 - A `transfer` with `reused=true` read an entire valid reply into a previous desktop allocation. This is independent of a resident image hit. The spare can hold at most 7,680,012 bytes. With overlapping scopes it may still be in use. Run `completed_frames_share_one_bounded_spare` and `reject_stale_truncated_and_oversized` to check bounds and old pixel isolation. With synchronous scopes, verify reuse on two drags, release and a version switch. Compare both the displayed photo and histogram to a run without reuse.
 - Keep `texture_submit_us` separate from display latency. It includes colour buffer conversion and submitting the texture to egui. This is not a GPU completion timestamp. Use the frame marker to measure visible changes.
 

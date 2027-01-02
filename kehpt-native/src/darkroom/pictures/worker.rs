@@ -1,5 +1,6 @@
 //! One project-scoped preview process. All pipe I/O, waiting and fallback
 //! happen off the UI thread. An interrupted exchange retires both pipes.
+mod shared;
 use super::*;
 use std::{
     io::{self, Read},
@@ -245,9 +246,9 @@ impl Drop for Pipe {
 impl Pipe {
     fn spawn(mut command: Command, root: &str, first: u64) -> io::Result<Self> {
         let started = trace::enabled().then(Instant::now);
+        let (mut channel, writer) = shared::Channel::prepare(&mut command);
         let mut child = command
             .args(["project", "preview-worker", root])
-            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(if started.is_some() {
                 Stdio::piped()
@@ -255,7 +256,7 @@ impl Pipe {
                 Stdio::null()
             })
             .spawn()?;
-        let mut input = child.stdin.take().unwrap();
+        let mut input = writer.unwrap_or_else(|| Box::new(child.stdin.take().unwrap()));
         let mut output = child.stdout.take().unwrap();
         let (requests, rx) = mpsc::channel::<Packet>();
         let diagnostic = child.stderr.take();
@@ -273,7 +274,8 @@ impl Pipe {
             .name("preview pipe".into())
             .spawn(move || {
                 while let Ok(packet) = rx.recv() {
-                    let Ok(result) = exchange(&packet, &mut input, &mut output) else {
+                    let Ok(result) = exchange(&mut channel, &packet, &mut input, &mut output)
+                    else {
                         break;
                     };
                     if packet.reply.send(result).is_err() {
@@ -286,6 +288,7 @@ impl Pipe {
 }
 
 fn exchange(
+    channel: &mut shared::Channel,
     packet: &Packet,
     input: &mut impl Write,
     output: &mut impl Read,
@@ -294,7 +297,7 @@ fn exchange(
     input.write_all(&(packet.bytes.len() as u32).to_le_bytes())?;
     input.write_all(&packet.bytes)?;
     input.flush()?;
-    let first = receive(packet, output, packet.camera)?;
+    let first = receive(channel, packet, output, packet.camera)?;
     if first.0 != 3 {
         return Ok(first);
     }
@@ -303,10 +306,11 @@ fn exchange(
         .send(first)
         .map_err(|_| io::ErrorKind::BrokenPipe)?;
     // Always drain the final reply, even if the user switched versions.
-    receive(packet, output, false)
+    receive(channel, packet, output, false)
 }
 
 fn receive(
+    channel: &mut shared::Channel,
     packet: &Packet,
     output: &mut impl Read,
     allow_camera: bool,
@@ -337,7 +341,8 @@ fn receive(
     let w = u32::from_le_bytes(pixels[4..8].try_into().unwrap());
     let h = u32::from_le_bytes(pixels[8..12].try_into().unwrap());
     let limit = if status == 3 { 800 } else { 1600 };
-    if &pixels[..4] != b"KHP1" || w.min(h) == 0 || w.max(h) > packet.edge.min(limit) {
+    let in_slot = matches!(status, 1 | 2) && &pixels[..4] == b"KHM1";
+    if (!in_slot && &pixels[..4] != b"KHP1") || w.min(h) == 0 || w.max(h) > packet.edge.min(limit) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let size = (12 + 3 * w * h) as usize;
@@ -354,10 +359,14 @@ fn receive(
     }
     frame[..12].copy_from_slice(&pixels);
     // A short read always drops the entire buffer, including its old contents.
-    output.read_exact(&mut frame[12..])?;
+    if in_slot {
+        channel.read(packet.id, &mut frame)?;
+    } else {
+        output.read_exact(&mut frame[12..])?;
+    }
     if let Some(start) = read {
         eprintln!(
-            "transfer id={} read_us={} reused={reused}",
+            "transfer id={} read_us={} reused={reused} shared={in_slot}",
             packet.id,
             start.elapsed().as_micros()
         );
@@ -384,7 +393,12 @@ mod tests {
         let read = |packet: &Packet, id: u64, status: u8| {
             let mut response = id.to_le_bytes().to_vec();
             response.push(status);
-            receive(packet, &mut response.as_slice(), false)
+            receive(
+                &mut shared::Channel::default(),
+                packet,
+                &mut response.as_slice(),
+                false,
+            )
         };
         assert!(read(&packet, 16, 5).is_err());
         packet.upload = Some(0);
@@ -420,7 +434,12 @@ mod tests {
         let read = |tail: Vec<u8>| {
             let mut data = frame(7, 3, 42);
             data.extend(tail);
-            let result = exchange(&packet, &mut vec![], &mut data.as_slice());
+            let result = exchange(
+                &mut shared::Channel::default(),
+                &packet,
+                &mut vec![],
+                &mut data.as_slice(),
+            );
             assert_eq!(rx.try_recv().unwrap(), (3, frame(7, 3, 42)[9..].to_vec()));
             result
         };
@@ -438,9 +457,14 @@ mod tests {
         let mut too_wide = frame(7, 3, 42);
         too_wide[13..17].copy_from_slice(&801u32.to_le_bytes());
         assert_eq!(
-            exchange(&packet, &mut vec![], &mut too_wide.as_slice())
-                .unwrap_err()
-                .kind(),
+            exchange(
+                &mut shared::Channel::default(),
+                &packet,
+                &mut vec![],
+                &mut too_wide.as_slice()
+            )
+            .unwrap_err()
+            .kind(),
             io::ErrorKind::InvalidData
         );
         assert!(rx.try_recv().is_err());
@@ -521,8 +545,18 @@ mod tests {
         response.extend_from_slice(&1u32.to_le_bytes());
         response.extend_from_slice(&1u32.to_le_bytes());
         response.extend_from_slice(&[10, 20, 30]);
-        let read = |mut data: &[u8]| exchange(&packet, &mut vec![], &mut data);
+        let read = |mut data: &[u8]| {
+            exchange(
+                &mut shared::Channel::default(),
+                &packet,
+                &mut vec![],
+                &mut data,
+            )
+        };
         assert_eq!(read(&response).unwrap(), (2, response[9..].to_vec()));
+        let mut unnegotiated = response.clone();
+        unnegotiated[9..13].copy_from_slice(b"KHM1");
+        assert!(read(&unnegotiated).is_err());
         for len in 0..response.len() {
             assert!(read(&response[..len]).is_err());
         }
@@ -553,7 +587,13 @@ mod tests {
             reply.extend_from_slice(&width.to_le_bytes());
             reply.extend_from_slice(&1u32.to_le_bytes());
             reply.extend_from_slice(rgb);
-            exchange(&packet, &mut Vec::new(), &mut reply.as_slice()).map(|(_, frame)| frame)
+            exchange(
+                &mut shared::Channel::default(),
+                &packet,
+                &mut Vec::new(),
+                &mut reply.as_slice(),
+            )
+            .map(|(_, frame)| frame)
         };
         let first = read(2, &[1; 6]).unwrap();
         let addr = first.as_ptr();

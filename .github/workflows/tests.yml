@@ -36,6 +36,14 @@ jobs:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt${{ runner.os == 'Windows' && '.exe' || '' }}
         run: |
           cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests:: --ignored --test-threads=1
+      - name: Compare Linux shared previews with pipes and repeat worker recovery
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        env:
+          KEHPT_SHARED_PREVIEW: "1"
+          KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt
+        run: |
+          cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker:: --ignored --test-threads=1 --nocapture
       - name: Record Linux benchmark hardware and storage
         if: runner.os == 'Linux'
         run: |

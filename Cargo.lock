@@ -2330,6 +2330,7 @@ dependencies = [
  "objc2 0.6.5",
  "rfd",
  "rusqlite",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "tempfile",
