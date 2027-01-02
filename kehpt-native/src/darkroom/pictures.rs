@@ -60,6 +60,7 @@ pub(super) struct Cache {
 }
 struct Render {
     key: ImageKey,
+    ticket: Option<worker::Ticket>,
     rx: Receiver<Tile>,
 }
 impl Cache {
@@ -137,6 +138,9 @@ impl Cache {
         let key = (i, edge, settings.to_string(), overlay);
         let previous_len = self.order.len();
         self.live.retain(|r| match r.rx.try_recv() {
+            // Selection can change after the producer's final check and
+            // before the UI drains the frame and its histogram.
+            Ok(_) if r.ticket.as_ref().is_some_and(|t| !t.current()) => false,
             Ok(image) => {
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
                 if let Ok((texture, _)) = &image {
@@ -178,10 +182,6 @@ impl Cache {
             && !self.live.iter().any(|r| r.key.0 == i && r.key.1 == edge)
         {
             let (tx, rx) = mpsc::channel();
-            self.live.push(Render {
-                key: key.clone(),
-                rx,
-            });
             let wake = ctx.clone();
             // Neutral previews already exist as cached JPEGs. Only adjusted
             // loupe renders need the RGB stream to avoid another JPEG pass.
@@ -192,6 +192,11 @@ impl Cache {
                 && overlay.is_none()
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
             .then(|| self.worker.ticket());
+            self.live.push(Render {
+                key: key.clone(),
+                ticket: ticket.clone(),
+                rx,
+            });
             let queued = Instant::now();
             let payload = json!({"path":row["path"],"source":row["source"],"stamp":row["stamp"],
                 "id":row["id"],"revision":row["revision"],"settings":settings});
@@ -208,14 +213,14 @@ impl Cache {
             std::thread::spawn(move || {
                 let current = || ticket.as_ref().is_none_or(worker::Ticket::current);
                 let started = Instant::now();
-                let response = ticket
-                    .as_ref()
-                    .and_then(|t| t.preview(&args[2], edge, &payload));
-                if !current() {
+                let Some(response) =
+                    worker::render(ticket.as_ref(), &args[2], edge, &payload, engine, || {
+                        call(&args, Some(&payload), &progress::Progress::new(&args), None)
+                    })
+                else {
                     return;
-                }
-                let result = response.unwrap_or_else(|| call(&args, Some(&payload), &progress::Progress::new(&args), None))
-                    .and_then(|bytes| {
+                };
+                let result = response.and_then(|bytes| {
                         if !current() {return Err("Preview cancelled".into());}
                         let received = Instant::now();
                         let decoded;
@@ -1117,7 +1122,11 @@ mod tests {
             total += costs[i];
             let (tx, rx) = mpsc::channel();
             tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
-            cache.live.push(Render { key: key(i), rx });
+            cache.live.push(Render {
+                key: key(i),
+                ticket: None,
+                rx,
+            });
             assert!(cache
                 .fetch(&ctx, "", i, &row, 1600, false, None)
                 .1
@@ -1170,6 +1179,7 @@ mod tests {
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
             key: (0, 1600, edited, None),
+            ticket: None,
             rx,
         });
         for (before, id) in [(true, original), (false, adjusted), (true, original)] {
@@ -1237,12 +1247,52 @@ mod tests {
     }
 
     #[test]
+    fn late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram() {
+        let ctx = Context::default();
+        let mut room = Room::default();
+        let edited = json!({"exposure":0.3});
+        let row = json!({"settings":edited});
+        let key = |i| (i, 1600, edited.to_string(), None);
+        let frame = |colour: Color32| {
+            let data = egui::ColorImage::new([1, 1], colour);
+            let texture = ctx.load_texture("version", data, egui::TextureOptions::LINEAR);
+            let histogram = scopes::Histogram::measure(&colour.to_array()[..3], Some(1));
+            (texture, std::sync::Arc::new(histogram))
+        };
+        let (old_tx, rx) = mpsc::channel();
+        room.pictures.live.push(Render {
+            key: key(0),
+            ticket: Some(room.pictures.worker.ticket()),
+            rx,
+        });
+        room.select(1);
+        let (new_tx, rx) = mpsc::channel();
+        room.pictures.live.push(Render {
+            key: key(1),
+            ticket: Some(room.pictures.worker.ticket()),
+            rx,
+        });
+        let (tex, hist) = frame(Color32::WHITE);
+        new_tx.send(Ok((tex.clone(), hist.clone()))).unwrap();
+        old_tx.send(Ok(frame(Color32::BLACK))).unwrap();
+        let cache = &mut room.pictures;
+        let (_, tile) = cache.fetch(&ctx, "", 1, &row, 1600, false, None);
+        let (displayed, measured) = tile.unwrap().as_ref().unwrap();
+        assert_eq!(displayed.id(), tex.id());
+        assert!(std::sync::Arc::ptr_eq(&hist, measured));
+        assert!(!cache.ready.contains_key(&key(0)));
+        assert!(cache.live.is_empty());
+        assert_eq!(cache.usage().0, 1);
+    }
+
+    #[test]
     fn slider_changes_wait_for_the_current_loupe_render() {
         let ctx = Context::default();
         let mut cache = Cache::default();
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
             key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),
+            ticket: None,
             rx,
         });
         let row = json!({"settings":{"linear":{"warmth":42}}});

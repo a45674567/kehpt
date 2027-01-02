@@ -39,6 +39,7 @@ impl Drop for Session {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Ticket {
     pipe: Arc<Mutex<Option<Pipe>>>,
     generation: Arc<AtomicU64>,
@@ -49,17 +50,6 @@ pub(super) struct Ticket {
 impl Ticket {
     pub(super) fn current(&self) -> bool {
         self.generation.load(Ordering::Acquire) == self.selection
-    }
-
-    // None asks the caller to retry through the original CLI. An explicit
-    // rejection is final, especially when the source changed since opening.
-    pub(super) fn preview(
-        &self,
-        root: &str,
-        edge: u32,
-        row: &Value,
-    ) -> Option<Result<Vec<u8>, String>> {
-        self.request(root, edge, row, engine)
     }
 
     fn request(
@@ -120,6 +110,23 @@ impl Ticket {
         *session = None;
         None
     }
+}
+
+// A transport failure retries the same edit once. Explicit rejections
+// (including changed sources) and obsolete selections never retry.
+pub(super) fn render(
+    ticket: Option<&Ticket>,
+    root: &str,
+    edge: u32,
+    row: &Value,
+    command: impl FnOnce() -> io::Result<Command>,
+    fallback: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Option<Result<Vec<u8>, String>> {
+    let response = ticket.and_then(|t| t.request(root, edge, row, command));
+    if ticket.is_some_and(|t| !t.current()) {
+        return None;
+    }
+    Some(response.unwrap_or_else(fallback))
 }
 
 struct Packet {
@@ -264,20 +271,48 @@ mod tests {
         let base = json!({"path":"a.jpg","settings":{"linear":{},"exposure":0.3}});
         let mut updated = base.clone();
         updated["settings"]["exposure"] = json!(1.);
+        let command = || {
+            let mut cmd = Command::new(&engine);
+            cmd.env("HOME", dir.path()).env("USERPROFILE", dir.path());
+            cmd
+        };
+        let fallbacks = std::cell::Cell::new(0);
         let request = |session: &mut Session, row: &Value| {
-            session
-                .ticket()
-                .request(root.to_str().unwrap(), 1600, row, || {
-                    let mut command = Command::new(&engine);
-                    command
-                        .env("HOME", dir.path())
-                        .env("USERPROFILE", dir.path());
-                    Ok(command)
-                })
+            let ticket = session.ticket();
+            render(
+                Some(&ticket),
+                root.to_str().unwrap(),
+                1600,
+                row,
+                || Ok(command()),
+                || {
+                    fallbacks.set(fallbacks.get() + 1);
+                    let mut input = tempfile::tempfile().unwrap();
+                    serde_json::to_writer(&mut input, row).unwrap();
+                    input.rewind().unwrap();
+                    let output = command()
+                        .args(["project", "detail"])
+                        .arg(&root)
+                        .args(["--edge", "1600"])
+                        .stdin(input)
+                        .output()
+                        .unwrap();
+                    assert!(
+                        output.status.success(),
+                        "{}",
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                    Ok(output.stdout)
+                },
+            )
         };
         let first = request(&mut session, &base).unwrap().unwrap();
         let second = request(&mut session, &updated).unwrap().unwrap();
         assert_ne!(first, second);
+        let mut stale = updated.clone();
+        stale["source"] = json!("0".repeat(64));
+        assert!(request(&mut session, &stale).unwrap().is_err());
+        assert_eq!(fallbacks.get(), 0);
         session
             .pipe
             .lock()
@@ -287,8 +322,10 @@ mod tests {
             .child
             .kill()
             .unwrap();
-        assert!(request(&mut session, &updated).is_none());
         assert_eq!(request(&mut session, &updated).unwrap().unwrap(), second);
+        assert_eq!(fallbacks.get(), 1);
+        assert_eq!(request(&mut session, &updated).unwrap().unwrap(), second);
+        assert_eq!(fallbacks.get(), 1);
         assert!(!root.join("a.jpg.kehpt.json").exists());
     }
 }

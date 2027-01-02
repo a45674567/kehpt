@@ -437,6 +437,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             pending.push(tx);
             room.pictures.live.push(Render {
+                ticket: None,
                 key: (i, 300, "{}".into(), None),
                 rx,
             });
@@ -456,6 +457,7 @@ mod tests {
                 )))
                 .is_ok());
             room.pictures.live.push(Render {
+                ticket: None,
                 key: (i, 300, "{}".into(), None),
                 rx,
             });

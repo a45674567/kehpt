@@ -78,6 +78,17 @@ Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact
 
 ## Persistent preview checks
 
+**R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
+
+**R13-02 engine comparison.** The [Ubuntu 24.04 release run at 80f0a71](https://github.com/a45674567/kehpt/actions/runs/53222916697/job/164817639195) used runner image 20261129.29.1. All 100 warm 1,600 × 1,600 previews of the 64 MP synthetic TIFF matched byte for byte. Each response contained 7,680,012 bytes including the frame header.
+
+| Same build, one series | Median | p95 | Slowest |
+| --- | ---: | ---: | ---: |
+| New CLI process per edit | 62.304 ms | 63.896 ms | 67.631 ms |
+| Worker with resident image | 14.091 ms | 14.777 ms | 18.123 ms |
+
+The run did not record the CPU model, RAM or storage type. Repeat on named hardware. This comparison ends at receipt of the frame. R13-01 display latency, continuous drag rate and the 64 MP RAW target remain untested.
+
 Build both Rust executables into the same release directory. Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::` for source replacement, invalid input, negative conversion, virtual copies and 100 exposure changes after removing the disk cache. Run `cargo test --locked --release -p kehpt-desktop -- pictures::worker` for request cancellation and truncated responses. For the ignored process recovery test, point `KEHPT_TEST_PREVIEW_ENGINE` at the absolute path to the matching engine and add `--include-ignored`.
 
 Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture` for the Linux CI trial. After warm-up it alternates the order of the worker and CLI for each of 100 exposure adjustments on a synthetic 8,000 × 8,000 TIFF, checks every output byte and reports median, p95 and maximum command time. The debug build uses a smaller smoke fixture.

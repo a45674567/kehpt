@@ -34,6 +34,15 @@ jobs:
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt${{ runner.os == 'Windows' && '.exe' || '' }}
         run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests::real_session_recovers_from_worker_exit_and_keeps_unsaved_edits --ignored --exact
+      - name: Record Linux benchmark hardware and storage
+        if: runner.os == 'Linux'
+        run: |
+          uname -srmo
+          rustc -Vv
+          LC_ALL=C lscpu | grep -E '^(Architecture|CPU\(s\)|Model name|Thread\(s\) per core):'
+          nproc
+          grep '^MemTotal:' /proc/meminfo
+          findmnt -T "${TMPDIR:-/tmp}" -o FSTYPE,SIZE,AVAIL
       - name: Reopen a 10000-photo folder with saved edits and rebuild Library search
         if: runner.os == 'Linux'
         timeout-minutes: 3
