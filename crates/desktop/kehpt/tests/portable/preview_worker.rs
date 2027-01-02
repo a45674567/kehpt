@@ -7,16 +7,19 @@ fn spawn(dir: &Path) -> std::process::Child {
 }
 
 pub(super) fn spawn_for(dir: &Path, project: &str) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_kehpt"))
-        .current_dir(dir)
+    worker_command(dir, project).spawn().unwrap()
+}
+
+fn worker_command(dir: &Path, project: &str) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"));
+    cmd.current_dir(dir)
         .env("HOME", dir)
         .env("USERPROFILE", dir)
         .args(["project", "preview-worker", project])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap()
+        .stderr(Stdio::null());
+    cmd
 }
 
 pub(super) fn request(
@@ -63,6 +66,81 @@ fn send_frame(
     frame.resize((12 + 3 * w * h) as usize, 0);
     stdout.read_exact(&mut frame[12..]).unwrap();
     frame
+}
+
+#[test]
+#[ignore = "paired resident preview timing, 100 edits per size in release builds"]
+fn compare_linear_workers() {
+    use std::time::Instant;
+
+    #[cfg(target_arch = "x86_64")]
+    let accelerated = is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    let accelerated = false;
+    let samples = if cfg!(debug_assertions) { 4 } else { 100 };
+    for edge in [800, 1600] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        fs::create_dir(dir.join("photos")).unwrap();
+        // Exercise odd widths and a partial vector at the end of the image.
+        let n = if cfg!(debug_assertions) {
+            edge / 10
+        } else {
+            edge
+        };
+        let (w, h) = if edge == 800 {
+            (n - 3, n - 1)
+        } else {
+            (n - 1, n - 3)
+        };
+        image::RgbImage::from_fn(w, h, |x, y| {
+            image::Rgb([x as u8, (y / 3) as u8, (x ^ y) as u8])
+        })
+        .save(dir.join("photos/colour.tif"))
+        .unwrap();
+        let flag = "KEHPT_DISABLE_AVX2_PREVIEW";
+        let mut workers = [
+            worker_command(dir, "photos")
+                .env(flag, "1")
+                .spawn()
+                .unwrap(),
+            worker_command(dir, "photos")
+                .env_remove(flag)
+                .spawn()
+                .unwrap(),
+        ];
+        let mut times = [vec![], vec![]];
+        for i in 0..=samples {
+            let row = json!({"path":"colour.tif", "settings":{
+                "linear":{"warmth":i-50, "tint":31, "gains":[1.1,0.98,0.9]},
+                "exposure":(f64::from(i)-50.)/25.
+            }});
+            let mut frames = [vec![], vec![]];
+            for slot in [i as usize % 2, 1 - i as usize % 2] {
+                let start = Instant::now();
+                let status = if i == 0 { 1 } else { 2 };
+                frames[slot] = request(&mut workers[slot], i as u64 + 1, &row, edge, status);
+                if i > 0 {
+                    times[slot].push(start.elapsed().as_micros());
+                }
+            }
+            assert_eq!(frames[0].len(), 12 + (3 * w * h) as usize);
+            assert!(frames[0] == frames[1], "linear mismatch {w}x{h} step {i}");
+        }
+        for mut child in workers {
+            assert!(child.wait().unwrap().success());
+        }
+        for (path, mut us) in ["scalar", "auto"].into_iter().zip(times) {
+            us.sort_unstable();
+            let n = us.len();
+            println!(
+                "{w}x{h} avx2_available={accelerated} {path} n={n} median_us={} p95_us={} max_us={}",
+                (us[n / 2 - 1] + us[n / 2]) / 2,
+                us[(n * 95).div_ceil(100) - 1],
+                us[n - 1]
+            );
+        }
+    }
 }
 
 #[test]

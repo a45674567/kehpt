@@ -105,14 +105,7 @@ impl Linear {
             .par_chunks_mut(3 * 4096)
             .zip(source.as_raw().par_chunks(3 * 4096))
             .for_each(|(dest, src)| {
-                for (out, pixel) in dest
-                    .as_chunks_mut::<3>()
-                    .0
-                    .iter_mut()
-                    .zip(src.as_chunks::<3>().0)
-                {
-                    *out = grade.apply(*pixel).map(|v| encoder.encode(v));
-                }
+                encoder.render(grade, src.as_chunks::<3>().0, dest.as_chunks_mut::<3>().0);
             });
         output
     }

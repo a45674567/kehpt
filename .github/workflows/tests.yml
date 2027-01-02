@@ -65,6 +65,10 @@ jobs:
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt
         run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::reopen::reopen_referenced_lightroom_project --ignored --exact --nocapture
+      - name: Check linear preview pixels and timings with and without AVX2
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: cargo test --release --locked --offline -p kehpt --test portable -- preview_worker::compare_linear_workers --ignored --exact --nocapture
       - name: Compare 100 warm CLI and worker renders of a 64 MP synthetic TIFF
         if: runner.os == 'Linux'
         timeout-minutes: 5

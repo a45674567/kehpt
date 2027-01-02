@@ -41,6 +41,30 @@ cargo test --locked --release -p kehpt --bin kehpt photo::preview::tests::previe
 
 [Phase 14 decision](../ROADMAP.md#phase-14-simd-image-processing-and-memory) · The existing profile times a 24 MP resize. Extend the fixture to 64 MP and measure first sharp display and peak live bytes separately. A faster resize alone cannot establish either gain.
 
+### Linear preview colour
+
+**R13-02.** Exposure and white balance multiply each linear channel by a gain. The [AVX2 encoder](../crates/desktop/kehpt/src/project/linear/encoding/avx2.rs) handles eight interleaved pixels at a time on supported x86-64 hosts. Each group uses the same sRGB rounding table as the scalar renderer. The last partial group, highlight roll-off and other architectures use scalar Rust. Set `KEHPT_DISABLE_AVX2_PREVIEW=1` before starting Kehpt to force scalar conversion. Unset it and restart to restore automatic detection.
+
+```sh
+cargo test --locked --release -p kehpt --bin kehpt -- project::linear::encoding::
+cargo test --locked --release -p kehpt --test portable -- preview_worker::compare_linear_workers --ignored --exact --nocapture
+```
+
+The second test starts two workers for each odd-sized RGB TIFF (797 × 799 and 1,599 × 1,597). One worker forces scalar conversion. After warming both, alternate request order for 100 exposure and warmth changes. Require a resident hit and byte-identical results for each request. Report median, p95 and maximum round trip in microseconds. On a machine with `avx2_available=false`, both workers use scalar code.
+
+**Isolated conversion check.** On Linux x86-64 with a Xeon Platinum 8573C and a two-CPU quota, compare the scalar loop from eb5af41 with automatic selection. Use one thread, `rustc -O`, 4,096-pixel chunks and preallocated square RGB buffers. Use the same 32 alternating pairs per pattern as the [linear encoding check](release-checklist.md#persistent-preview-checks). Each cell gives median milliseconds for converting a whole buffer.
+
+| Input | 800 px scalar | 800 px AVX2 | 1,600 px scalar | 1,600 px AVX2 |
+| --- | ---: | ---: | ---: | ---: |
+| Repeating ramp | 4.44 | 0.95 | 20.31 | 10.84 |
+| Squared uniform noise | 4.38 | 0.81 | 20.36 | 11.04 |
+| Bright noise with clipping | 7.44 | 1.41 | 18.29 | 11.10 |
+| Near black | 3.43 | 0.91 | 19.68 | 10.42 |
+
+All 256 timed pairs matched byte for byte. A separate optimized test compared every single-precision input from 2⁻¹³ through 1 at unity gain. A row-by-row check used synthetic linear RGB at 6,001 × 4,001, 8,003 × 6,001, 9,505 × 6,313 and 10,007 × 6,401 and repeated each case with width and height exchanged. All 392,191,752 pixels matched the scalar reference across four grades. This check covered conversion only and streamed the rows to limit memory.
+
+Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. Repeat the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) with acceleration disabled and enabled on the same package before drawing conclusions about interactive latency. ARM acceleration and hardware display qualification remain open.
+
 ## 15. Bayer DNG decoding
 
 Keep a copy of the unpacked sensor samples for the [camera profile and denoising trials](../ROADMAP.md#rc-15-camera-profiles-and-raw-denoising). Check exact sample agreement and active-area offsets before enabling any learned processing. Compare decoder speed with enhancement disabled. Then isolate the effect of [Raw Details](../ROADMAP.md#rc-16-raw-details-and-large-images) using the same mosaic and downstream colour pipeline.

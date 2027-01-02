@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Speed up the conversion from linear colour to display pixels in Develop previews. The smaller lookup table preserves the same sRGB values. Full-resolution exports are unchanged.
+- Speed up the conversion from linear colour to display pixels in Develop previews. The smaller lookup table preserves the same sRGB values. On x86-64 computers with [AVX2](docs/rust-performance.md#linear-preview-colour), Kehpt can process eight pixels at once when highlight roll-off is off. Full-precision exports are unchanged.
 - Try [shared-memory previews on Linux](docs/release-checklist.md#linux-desktop-trial) with `KEHPT_SHARED_PREVIEW=1`. The trial changes how finished Develop previews reach the window. It leaves RAW decoding and exports unchanged.
 - Speed up [batch exports from linked projects](docs/release-checklist.md#linked-batch-delivery). Kehpt checks that the original folders and project index still match before publishing. If a drive location changes during an export, check the delivery again.
 - Speed up photo switches and repeated adjustments in [linked Lightroom projects](docs/release-checklist.md#linked-preview-requests). The preview worker remembers which originals belong to the project and rechecks the index and approved folders on each request.

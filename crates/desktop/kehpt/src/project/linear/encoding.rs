@@ -1,7 +1,16 @@
 //! Round scene-linear previews to exact sRGB bytes. Each entry stores
 //! the lower code in its high half and a rounding bias in its low half.
 use crate::edit;
+use kehpt_render::linear::Grade;
 use std::sync::LazyLock;
+
+#[cfg(target_arch = "x86_64")]
+mod avx2;
+
+#[cfg(target_arch = "x86_64")]
+static USE_AVX2: LazyLock<bool> = LazyLock::new(|| {
+    is_x86_feature_detected!("avx2") && std::env::var_os("KEHPT_DISABLE_AVX2_PREVIEW").is_none()
+});
 
 // The upper 16 bits of a nonnegative f32 keep its exponent and seven
 // significand bits. Each interval spans at most 1/128 of its lower input x.
@@ -51,13 +60,67 @@ fn transitions() -> [f32; 256] {
 }
 
 impl Encoder {
+    pub(super) fn render(&self, grade: Grade, src: &[[f32; 3]], dst: &mut [[u8; 3]]) {
+        debug_assert_eq!(src.len(), dst.len());
+        // Highlight compression depends on the peak across all three channels.
+        // Only independent channel gains can use the interleaved vector path.
+        #[cfg(target_arch = "x86_64")]
+        if grade.knee == 1. && src.len() >= 8 && *USE_AVX2 {
+            let (blocks, tail) = src.as_chunks::<8>();
+            let (output, rest) = dst.as_chunks_mut::<8>();
+            // SAFETY: this host supports AVX2 and both slices contain whole blocks.
+            unsafe { avx2::render(&self.bins, grade.gain, blocks, output) };
+            return self.scalar(grade, tail, rest);
+        }
+        self.scalar(grade, src, dst);
+    }
+
+    fn scalar(&self, grade: Grade, src: &[[f32; 3]], dst: &mut [[u8; 3]]) {
+        for (out, pixel) in dst.iter_mut().zip(src) {
+            *out = grade.apply(*pixel).map(|v| self.encode(v));
+        }
+    }
+
     #[inline]
-    pub(super) fn encode(&self, value: f32) -> u8 {
+    fn encode(&self, value: f32) -> u8 {
         // A positive floor also maps NaN and negative zero to black.
         // The white bin has zero bias, so the low bits cannot affect it.
         let bits = value.max(f32::from_bits(BLACK << 16)).to_bits();
         let index = ((bits >> 16).min(WHITE) - BLACK) as usize;
         ((self.bins[index] + (bits & 0xffff)) >> 16) as u8
+    }
+}
+
+#[test]
+fn interleaved_grades_match_the_scalar_reference_for_every_tail() {
+    // Include each transition on both sides and separate the channels so a
+    // rotated gain or a permuted byte shows up even with a neutral grade.
+    let mut src = vec![
+        [-0., f32::NEG_INFINITY, f32::NAN],
+        [f32::INFINITY, -1., f32::MAX],
+        [0., 0.0031308, 1.],
+        [0.13, 0.26, 0.78],
+    ];
+    src.extend(transitions()[..255].iter().map(|x| {
+        let bits = x.to_bits();
+        [bits - 1, bits, bits + 1].map(f32::from_bits)
+    }));
+    src.extend([[0.3, 0.2, 0.1]; 5]);
+    for grade in [
+        Grade::new(0., [1.; 3], 0, 0, 0),
+        Grade::new(-2., [0.5, 1., 2.], -50, 31, 0),
+        Grade::new(4., [1.2, 1.5, 1.], 30, -13, 0),
+        Grade::new(1., [1.; 3], 0, 0, 50),
+    ] {
+        let mut expected = vec![[0; 3]; src.len()];
+        SRGB.scalar(grade, &src, &mut expected);
+        for len in (0..=16).chain(src.len() - 7..=src.len()) {
+            let mut actual = vec![[42; 3]; len + 2];
+            SRGB.render(grade, &src[..len], &mut actual[1..=len]);
+            assert_eq!(actual[0], [42; 3]);
+            assert_eq!(actual[len + 1], [42; 3]);
+            assert_eq!(&actual[1..=len], &expected[..len], "{grade:?} {len}");
+        }
     }
 }
 
