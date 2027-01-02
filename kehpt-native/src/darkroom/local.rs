@@ -285,13 +285,14 @@ impl Room {
         ui.spacing_mut().interact_size.y = 30.;
         ui.vertical_centered(|ui| {
             let edit = self.module == Module::Develop;
-            let open = edit && self.right && !self.info_open;
+            let [left, right] = self.panel_widths(ui.ctx()).map(|n| n > 0.);
+            let open = edit && right && !self.info_open;
             let mut drawer = None;
             if button(
                 ui,
                 Presets,
                 "Presets",
-                edit && self.left && self.drawer == Drawer::Presets,
+                edit && left && self.drawer == Drawer::Presets,
                 32.,
             ) {
                 drawer = Some(Drawer::Presets);
@@ -310,10 +311,7 @@ impl Room {
                         self.select_module(Module::Develop);
                     }
                     self.info_open = false;
-                    self.right = !selected;
-                    if ui.ctx().screen_rect().width() < 980. && self.right {
-                        self.left = false;
-                    }
+                    self.set_sidebar(sidebars::Side::Inspector, !selected);
                     self.local.reset();
                     if self.right {
                         self.local.photo = Some(self.active);
@@ -338,7 +336,7 @@ impl Room {
                 ui,
                 Versions,
                 "Versions and snapshots",
-                edit && self.left && self.drawer == Drawer::Versions,
+                edit && left && self.drawer == Drawer::Versions,
                 32.,
             ) {
                 drawer = Some(Drawer::Versions);
@@ -347,7 +345,7 @@ impl Room {
                 ui,
                 Clock,
                 "Edit history",
-                edit && self.left && self.drawer == Drawer::History,
+                edit && left && self.drawer == Drawer::History,
                 32.,
             ) {
                 drawer = Some(Drawer::History);
@@ -356,22 +354,16 @@ impl Room {
                 if !edit {
                     self.select_module(Module::Develop);
                 }
-                self.left = !self.left || self.drawer != d;
+                self.set_sidebar(sidebars::Side::Sources, !edit || !left || self.drawer != d);
                 self.drawer = d;
-                if ui.ctx().screen_rect().width() < 980. {
-                    self.right = !self.left;
-                }
             }
             ui.add_space((ui.available_height() - 36.).max(0.));
-            let info = self.right
-                && (self.info_open || matches!(self.module, Module::Library | Module::Cull));
+            let info =
+                right && (self.info_open || matches!(self.module, Module::Library | Module::Cull));
             if button(ui, Info, "Photo information", info, 32.) {
                 self.local.reset();
                 self.info_open = !info && matches!(self.module, Module::Develop | Module::Deliver);
-                self.right = !info;
-                if self.right && ui.ctx().screen_rect().width() < 980. {
-                    self.left = false;
-                }
+                self.set_sidebar(sidebars::Side::Inspector, !info);
             }
         });
     }
@@ -651,16 +643,14 @@ impl Room {
 }
 impl Local {
     fn brush_size(&mut self, ui: &mut Ui) {
-        let mut value = f64::from(self.radius) / 10.;
-        if ui
-            .add(
-                egui::Slider::new(&mut value, 0.3..=15.)
-                    .step_by(0.1)
-                    .suffix("%")
-                    .text("Radius"),
-            )
-            .changed()
-        {
+        if let Some(value) = adjustments::percent(
+            ui,
+            "Radius",
+            f64::from(self.radius) / 10.,
+            0.3..=15.,
+            4.,
+            0.1,
+        ) {
             self.radius = (value * 10.).round() as u16;
         }
     }
@@ -687,14 +677,8 @@ impl Local {
         } else {
             self.hint()
         });
-        let mut size = self.size * 100.;
-        if ui
-            .add(
-                egui::Slider::new(&mut size, 0.2..=8.)
-                    .suffix("%")
-                    .text("Radius"),
-            )
-            .changed()
+        if let Some(size) =
+            adjustments::percent(ui, "Radius", self.size * 100., 0.2..=8., 2.5, 0.01)
         {
             self.size = size / 100.;
         }
@@ -726,26 +710,24 @@ impl Local {
                 }
             });
         let spot = &mut s["spots"][self.spot];
-        let mut size = spot["radius"].as_f64().unwrap() * 100.;
-        let mut opacity = spot["opacity"].as_f64().unwrap() * 100.;
-        if ui
-            .add(
-                egui::Slider::new(&mut size, 0.2..=8.)
-                    .text("Size")
-                    .suffix("%"),
-            )
-            .changed()
-        {
+        if let Some(size) = adjustments::percent(
+            ui,
+            "Size",
+            spot["radius"].as_f64().unwrap() * 100.,
+            0.2..=8.,
+            2.5,
+            0.01,
+        ) {
             spot["radius"] = json!(size / 100.);
         }
-        if ui
-            .add(
-                egui::Slider::new(&mut opacity, 1.0..=100.)
-                    .text("Opacity")
-                    .suffix("%"),
-            )
-            .changed()
-        {
+        if let Some(opacity) = adjustments::percent(
+            ui,
+            "Opacity",
+            spot["opacity"].as_f64().unwrap() * 100.,
+            1.0..=100.,
+            100.,
+            1.,
+        ) {
             spot["opacity"] = json!(opacity / 100.);
         }
         ui.horizontal_wrapped(|ui| {

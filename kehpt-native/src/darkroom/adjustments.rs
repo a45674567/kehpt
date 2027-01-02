@@ -394,7 +394,6 @@ impl Room {
     ) {
         let (low, high) = range.into_inner();
         let prior = settings[key].as_f64().unwrap_or(default);
-        let mut value = prior;
         let (step, precision) = if matches!(key, "sharpen_radius" | "range") {
             (0.1, 1)
         } else if high <= 4. {
@@ -402,15 +401,65 @@ impl Room {
         } else {
             (1., 0)
         };
+        let Some(value) = (Numeric {
+            key,
+            name,
+            step,
+            precision,
+            default,
+            suffix: "",
+        })
+        .edit(ui, prior, low..=high) else {
+            return;
+        };
+        // Egui may round while laying out a stepped slider. A passive
+        // visit to Develop must never dirty a Lightroom version.
+        let rounded = (value / step).round() * step;
+        if (rounded - prior).abs() > 1e-8 {
+            settings[key] = if step == 1. {
+                json!(rounded as i64)
+            } else {
+                json!((rounded * 100.).round() / 100.)
+            };
+        }
+    }
+}
+
+struct Numeric<'a> {
+    key: &'a str,
+    name: &'a str,
+    step: f64,
+    precision: usize,
+    default: f64,
+    suffix: &'a str,
+}
+
+impl Numeric<'_> {
+    fn edit(self, ui: &mut Ui, prior: f64, range: std::ops::RangeInclusive<f64>) -> Option<f64> {
+        let Self {
+            key,
+            name,
+            step,
+            precision,
+            default,
+            suffix,
+        } = self;
+        let (low, high) = range.into_inner();
         let mut changed = false;
+        let mut value = prior;
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.;
-            ui.spacing_mut().interact_size.y = 20.;
+            ui.spacing_mut().interact_size.y = 24.;
             ui.spacing_mut().button_padding = vec2(2., 1.);
             let label_id = ui.horizontal(|ui| {
+                // Keep the exact value aligned at the right edge. Longer
+                // labels may wrap without pushing it out of a narrow panel.
+                let label_width=(ui.available_width()-76.).max(24.);
                 let label = ui
-                    .add(
+                    .add_sized([label_width,24.],
                         egui::Label::new(RichText::new(name).size(12.5))
+                            .wrap()
+                            .halign(Align::Min)
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_text(match key {
@@ -446,6 +495,7 @@ impl Room {
                             .range(low..=high)
                             .clamp_existing_to_range(false)
                             .fixed_decimals(precision)
+                            .suffix(suffix)
                             .custom_formatter(move |n, _| {
                                 if n > 0. && low < 0. {
                                     format!("+{n:.precision$}")
@@ -462,56 +512,230 @@ impl Room {
                 }
                 label.id
             }).inner;
-            // Preserve egui's keyboard and pointer handling under the thin custom track.
-            let slider = ui
-                .scope(|ui| {
-                    ui.set_opacity(0.);
-                    ui.spacing_mut().slider_width = ui.available_width();
-                    ui.add(
-                        egui::Slider::new(&mut value, low..=high)
-                            .clamping(egui::SliderClamping::Edits)
-                            .step_by(step)
-                            .show_value(false),
-                    )
-                })
-                .inner.labelled_by(label_id);
-            changed |= slider.changed();
-            if slider.double_clicked() {
-                value = default;
-                changed = true;
-            }
-            let r = slider.rect;
-            let x = egui::lerp(
-                r.shrink2(vec2(r.height() / 2.5, 0.)).x_range(),
-                ((value - low) / (high - low)).clamp(0., 1.) as f32,
-            );
-            let active = slider.hovered() || slider.has_focus() || slider.dragged();
-            let ink = if active { accent(ui) } else { theme::sub(ui) };
-            ui.painter()
-                .hline(r.x_range(), r.center().y, (1.5, ink.gamma_multiply(0.48)));
-            ui.painter().circle(
-                egui::pos2(x, r.center().y),
-                if active { 8.5 } else { 7.5 },
-                theme::bg(ui),
-                (1.65, ink),
-            );
+            changed |= track(ui, &mut value, low..=high, step, default, ui.available_width(), label_id).changed();
         });
-        // Egui may round while laying out a stepped slider. A passive
-        // visit to Develop must never dirty a Lightroom version.
-        let rounded = (value / step).round() * step;
-        if changed && (rounded - prior).abs() > 1e-8 {
-            settings[key] = if step == 1. {
-                json!(rounded as i64)
-            } else {
-                json!((rounded * 100.).round() / 100.)
-            };
+        (changed && (value - prior).abs() > 1e-8).then_some(value)
+    }
+}
+
+pub(super) fn percent(
+    ui: &mut Ui,
+    name: &str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    default: f64,
+    step: f64,
+) -> Option<f64> {
+    Numeric {
+        key: "",
+        name,
+        step,
+        precision: if step < 0.1 {
+            2
+        } else if step < 1. {
+            1
+        } else {
+            0
+        },
+        default,
+        suffix: "%",
+    }
+    .edit(ui, value, range)
+}
+
+// Keep egui's native slider for input, focus and accessibility. Paint over
+// its full hit area, using the same circular handle inset as egui 0.31.
+pub(super) fn track(
+    ui: &mut Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    step: f64,
+    default: f64,
+    width: f32,
+    label: egui::Id,
+) -> egui::Response {
+    let (low, high) = range.into_inner();
+    let mut slider = ui
+        .scope(|ui| {
+            ui.set_opacity(0.);
+            ui.spacing_mut().interact_size.y = 24.;
+            ui.spacing_mut().slider_width = width;
+            ui.add(
+                egui::Slider::new(value, low..=high)
+                    .handle_shape(egui::style::HandleShape::Circle)
+                    .clamping(egui::SliderClamping::Edits)
+                    .step_by(step)
+                    .show_value(false),
+            )
+        })
+        .inner
+        .labelled_by(label);
+    // Native thumbs use drag sense. A pair of rapid clicks on different
+    // tracks must not reset either one, even if egui counts a double-click.
+    let button = egui::PointerButton::Primary;
+    if slider.hovered() && ui.input(|i| i.pointer.button_clicked(button)) {
+        let key = egui::Id::new("last-develop-track-click");
+        let (double, pos, time) = ui.input(|i| {
+            (
+                i.pointer.button_double_clicked(button),
+                i.pointer.interact_pos(),
+                i.time,
+            )
+        });
+        if let Some(pos) = pos {
+            let previous = ui.data_mut(|data| {
+                let old = data.get_temp::<(egui::Id, egui::Pos2, f64)>(key);
+                data.insert_temp(key, (slider.id, pos, time));
+                old
+            });
+            if double
+                && previous.is_some_and(|(id, point, t)| {
+                    id == slider.id && point.distance(pos) <= 6. && time - t <= 0.5
+                })
+            {
+                *value = default;
+                slider.mark_changed();
+            }
         }
     }
+    let r = slider.rect;
+    let rail = r.x_range().shrink(r.height() / 2.5);
+    let x = |n: f64| egui::lerp(rail, ((n - low) / (high - low)).clamp(0., 1.) as f32);
+    let center = egui::pos2(x(*value), r.center().y);
+    let active = slider.hovered() || slider.dragged();
+    let ink = if active || slider.has_focus() {
+        accent(ui)
+    } else {
+        theme::paper(ui)
+    };
+    let painter = ui.painter();
+    painter.hline(rail, center.y, (1.5, theme::sub(ui).gamma_multiply(0.62)));
+    if low < default && default < high {
+        painter.vline(
+            x(default),
+            center.y - 3.5..=center.y + 3.5,
+            (1., theme::sub(ui)),
+        );
+    }
+    painter.circle_filled(center, if active { 5.5 } else { 4.5 }, ink);
+    if slider.has_focus() {
+        painter.circle_stroke(center, 8., (1.5, ink));
+    }
+    slider
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn render_track(
+        ctx: &Context,
+        value: &mut f64,
+        events: Vec<egui::Event>,
+        time: f64,
+    ) -> (egui::Response, egui::epaint::CircleShape) {
+        let mut response = None;
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(250., 80.))),
+                events,
+                time: Some(time),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let id = ui.label("Exposure").id;
+                    response = Some(track(
+                        ui,
+                        value,
+                        -4.0..=4.,
+                        0.01,
+                        0.,
+                        ui.available_width(),
+                        id,
+                    ));
+                });
+            },
+        );
+        let thumb = output
+            .shapes
+            .into_iter()
+            .find_map(|s| match s.shape {
+                egui::Shape::Circle(c) if c.fill != Color32::TRANSPARENT => Some(c),
+                _ => None,
+            })
+            .unwrap();
+        (response.unwrap(), thumb)
+    }
+
+    fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn compact_track_matches_both_input_endpoints_and_preserves_keyboard_steps() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_pixels_per_point(scale);
+            theme::install(&ctx);
+            let mut value = 0.125;
+            // egui applies a new scale at the start of its next pass.
+            render_track(&ctx, &mut value, vec![], 0.);
+            let (response, thumb) = render_track(&ctx, &mut value, vec![], 0.1);
+            assert_eq!(value, 0.125);
+            assert_eq!(thumb.radius, 4.5);
+            assert!(response.rect.height() >= 24.);
+            let r = response.rect;
+            let y = r.center().y;
+            for (t, x, expected) in [(1., r.left() + 9., -4.), (2., r.right() - 9., 4.)] {
+                let p = egui::pos2(x, y - 10.);
+                render_track(&ctx, &mut value, vec![egui::Event::PointerMoved(p)], t);
+                let (_, thumb) = render_track(&ctx, &mut value, vec![press(p, true)], t + 0.01);
+                assert_eq!(
+                    thumb.radius, 5.5,
+                    "scale={scale} pos={p:?} rect={r:?} value={value}"
+                );
+                assert_eq!(value, expected);
+                let edge = (thumb.center.x - r.left()).min(r.right() - thumb.center.x);
+                assert!((edge - r.height() / 2.5).abs() < 0.05);
+                render_track(&ctx, &mut value, vec![press(p, false)], t + 0.02);
+            }
+            response.request_focus();
+            render_track(&ctx, &mut value, vec![], 3.);
+            let key = egui::Event::Key {
+                key: Key::ArrowLeft,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let (focused, _) = render_track(&ctx, &mut value, vec![key], 3.1);
+            assert!(focused.has_focus());
+            assert!((value - 3.99).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn reset_requires_two_close_clicks_on_the_same_track() {
+        let ctx = Context::default();
+        let mut value = 1.;
+        let (track, _) = render_track(&ctx, &mut value, vec![], 0.);
+        let p = track.rect.center() + vec2(45., 0.);
+        for t in [1., 1.2] {
+            render_track(&ctx, &mut value, vec![egui::Event::PointerMoved(p)], t);
+            render_track(&ctx, &mut value, vec![press(p, true)], t + 0.01);
+            render_track(&ctx, &mut value, vec![press(p, false)], t + 0.02);
+            if t == 1. {
+                assert!(value > 1.);
+            }
+        }
+        assert_eq!(value, 0.);
+    }
+
     #[test]
     fn showing_develop_does_not_save_a_spurious_edit() {
         let ctx = Context::default();
@@ -523,7 +747,7 @@ mod tests {
         };
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             ctx.set_theme(theme);
-            for (width, high) in [(260., true), (340., false)] {
+            for (width, high) in [(224., false), (260., true), (340., false)] {
                 theme::appearance(&ctx, high);
                 for _ in 0..3 {
                     let input = egui::RawInput {

@@ -146,7 +146,7 @@ impl Room {
                 return;
             }
         }
-        if ctx.wants_keyboard_input() {
+        if self.divider_shortcut(ctx) || ctx.wants_keyboard_input() {
             return;
         }
         // Respect the order of ratings, navigation and undo within a slow
@@ -182,7 +182,7 @@ impl Room {
         }
         if self.pins_available() && consume(Key::I) {
             self.pins.enabled = !self.pins.enabled;
-            self.right = true;
+            self.set_sidebar(sidebars::Side::Inspector, true);
             self.hidden = false;
         }
         if self.clipping_available() && consume(Key::J) {
@@ -194,10 +194,7 @@ impl Room {
             && preview::Preferences::cycle(ctx, self.view == View::Grid)
         {
             self.hidden = false;
-            self.right = true;
-            if ctx.screen_rect().width() < 980. {
-                self.left = false;
-            }
+            self.set_sidebar(sidebars::Side::Inspector, true);
         }
         if consume(Key::K) {
             self.toggle_peaking();
@@ -240,8 +237,11 @@ impl Room {
                 self.left = false;
                 self.right = false;
             } else {
-                self.left = matches!(self.module, Module::Library | Module::Cull);
-                self.right = self.module != Module::Library;
+                self.restore_sidebars();
+                if !self.left && !self.right {
+                    self.left = matches!(self.module, Module::Library | Module::Cull);
+                    self.right = self.module != Module::Library;
+                }
             }
         }
         if consume(Key::L)
@@ -396,18 +396,7 @@ impl Room {
                 if ui.checkbox(&mut self.high, "High contrast").changed() {
                     theme::appearance(&ctx, self.high)
                 }
-                if ui.checkbox(&mut self.left, "Show sources").changed()
-                    && self.left
-                    && ctx.screen_rect().width() < 980.
-                {
-                    self.right = false;
-                }
-                if ui.checkbox(&mut self.right, "Show inspector").changed()
-                    && self.right
-                    && ctx.screen_rect().width() < 980.
-                {
-                    self.left = false;
-                }
+                self.window_menu(ui);
                 if !self.root.is_empty() && ui.button("Lights out   L").clicked() {
                     self.hidden = true;
                     ui.close_menu()
@@ -420,11 +409,9 @@ impl Room {
                 ui.label(RichText::new("Kehpt").font(theme::bold(15.)));
                 return;
             }
-            if button(ui, Icon::Sidebar, "Toggle sidebar", self.left, 28.) {
-                self.left = !self.left;
-                if self.left && ctx.screen_rect().width() < 980. {
-                    self.right = false;
-                }
+            let sources=self.panel_widths(&ctx)[0]>0.;
+            if button(ui, Icon::Sidebar, "Toggle sidebar", sources, 28.) {
+                self.set_sidebar(sidebars::Side::Sources,!sources);
             }
             if !compact {
                 for (redo,icon) in [(false,Icon::Back),(true,Icon::Forward)] {

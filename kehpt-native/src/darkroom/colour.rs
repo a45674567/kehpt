@@ -93,7 +93,7 @@ pub(super) fn monochrome(ui: &mut Ui, settings: &mut Value) {
     for (name, [r, g, b]) in BANDS {
         let key = format!("bw_{}", name.to_ascii_lowercase());
         let prior = settings[&key].as_f64().unwrap_or_default() as i64;
-        let mut amount = prior;
+        let mut amount = prior as f64;
         ui.push_id(&key, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.;
@@ -114,21 +114,22 @@ pub(super) fn monochrome(ui: &mut Ui, settings: &mut Value) {
                             .sense(Sense::click()),
                     )
                     .on_hover_text("Double-click to reset this colour");
-                ui.spacing_mut().slider_width = (ui.available_width() - 50.).max(35.);
-                ui.add(egui::Slider::new(&mut amount, -100..=100).show_value(false))
-                    .labelled_by(label.id);
+                let width = (ui.available_width() - 50.).max(35.);
+                adjustments::track(ui, &mut amount, -100.0..=100., 1., 0., width, label.id);
                 ui.add_sized(
                     [42., 22.],
                     egui::DragValue::new(&mut amount)
-                        .range(-100..=100)
+                        .range(-100.0..=100.)
+                        .fixed_decimals(0)
                         .speed(1.),
                 )
                 .labelled_by(label.id);
                 if label.double_clicked() {
-                    amount = 0;
+                    amount = 0.;
                 }
             });
         });
+        let amount = amount.round() as i64;
         active |= amount != 0;
         if amount != prior {
             settings[&key] = json!(amount);

@@ -172,46 +172,41 @@ impl Room {
                 });
         } else {
             if !self.hidden {
-                if ctx.screen_rect().width() < 980. && self.left && self.right {
-                    if self.module == Module::Cull {
-                        self.right = false;
-                    } else {
-                        self.left = false;
-                    }
-                }
                 SidePanel::right("tool-rail")
                     .resizable(false)
-                    .exact_width(46.)
+                    .exact_width(sidebars::RAIL)
                     .frame(
                         Frame::new()
                             .fill(ctx.style().visuals.panel_fill)
                             .inner_margin(Margin::symmetric(6, 10)),
                     )
                     .show(ctx, |ui| self.rail(ui));
-                if self.left {
+                let [sources, inspector] = self.panel_widths(ctx);
+                self.layout.inspector_folded = self.right && inspector == 0.;
+                if sources > 0. {
                     SidePanel::left("sources")
-                        .default_width(222.)
-                        .width_range(180.0..=(ctx.screen_rect().width() - 390.).clamp(222., 360.))
+                        .resizable(false)
+                        .exact_width(sources)
                         .frame(side(ctx))
                         .show(ctx, |ui| {
                             ScrollArea::vertical()
                                 .auto_shrink([false, false])
                                 .id_salt((self.module as u8, self.drawer as u8))
                                 .show(ui, |ui| self.left_panel(ui));
+                            self.divider(ui, sidebars::Side::Sources, sources);
                         });
                 }
-                if self.right {
+                if inspector > 0. {
                     SidePanel::right("inspector")
-                        .default_width(270.)
-                        .width_range(
-                            250.0..=(ctx.available_rect().width() - 265.).clamp(270., 410.),
-                        )
+                        .resizable(false)
+                        .exact_width(inspector)
                         .frame(side(ctx).inner_margin(Margin::symmetric(21, 0)))
                         .show(ctx, |ui| {
                             ScrollArea::vertical()
                                 .id_salt((self.module as u8, self.info_open, self.local.panel_id()))
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| self.inspector(ui));
+                            self.divider(ui, sidebars::Side::Inspector, inspector);
                         });
                 }
                 TopBottomPanel::bottom("controls")
@@ -244,6 +239,7 @@ impl Room {
                 )
                 .show(ctx, |ui| self.canvas(ui));
         }
+        self.save_sidebars(ctx);
         if aligning {
             self.clock_panel(ctx);
             return None;

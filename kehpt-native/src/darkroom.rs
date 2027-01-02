@@ -35,6 +35,7 @@ mod reopen;
 mod restore;
 mod review_history;
 mod scopes;
+mod sidebars;
 mod stacks;
 mod sync;
 mod variations;
@@ -202,6 +203,7 @@ pub(super) struct Room {
     sensitivity: kehpt_render::focus::Sensitivity,
     pins: pins::Pins,
     cell: f32,
+    layout: sidebars::Layout,
     left: bool,
     right: bool,
     info_open: bool,
@@ -314,6 +316,9 @@ impl Room {
             .unwrap_or_default();
         let mut room = Self {
             recent,
+            layout: sidebars::Layout::load(
+                recent_file().map(|p| p.with_file_name("workspace.json")),
+            ),
             cell: 235.,
             left: true,
             right: true,
@@ -647,8 +652,7 @@ impl Room {
     fn select_module(&mut self, m: Module) {
         self.local.reset();
         self.module = m;
-        self.left = matches!(m, Module::Library | Module::Cull);
-        self.right = m != Module::Library;
+        self.restore_sidebars();
         self.info_open = false;
         self.drawer = Drawer::Presets;
         self.view = if m == Module::Library {

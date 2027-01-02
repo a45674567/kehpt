@@ -50,6 +50,12 @@ Build the desktop and engine in release mode. Set `KEHPT_TEST_PREVIEW_ENGINE` to
 
 The test opens the folder once, then measures five warm reopens. It includes launching the engine, reading all sidecars, transferring and parsing JSON, rebuilding the Library search index and preparing the selection. Each pass checks the version count, virtual copy settings and a search by unique keyword. Record all five times and the machine details. Keep thumbnail decoding, display time and any referenced-drive tests separate. The folder stays authoritative and no persistent index is assumed.
 
+## R13-07 workspace checks
+
+Run `cargo test --locked -p kehpt-desktop -- darkroom::sidebars darkroom::adjustments`. The Linux debug run exercises the native egui layout at 100%, 125%, 150% and 200% in light, dark and increased contrast. The Cull test alternates 640 × 480 and 3840 × 2160 logical points 20 times at each scale. Check that the inspector returns within two points, a manually closed panel stays closed and there are no pending edits. The divider test uses both keyboard directions, a pointer drag, a double-click reset and a new settings load. The adjustment tests check the hit area, painted thumb at both ends, arrow steps, double-click reset and unchanged imported fractions.
+
+Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact-sliders) on installed builds. Drag slowly through the threshold with both panels open. Watch for flicker and clipped labels, switch modules, restart the app and try **Window → Reset Workspace**. Confirm the layout stays on this computer when opening the project elsewhere. Record the monitor and scale for each run. The headless tests cover layout and input only.
+
 ## Persistent preview checks
 
 Build both Rust executables into the same release directory. Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::` for source replacement, invalid input, negative conversion, virtual copies and 100 exposure changes after removing the disk cache. Run `cargo test --locked --release -p kehpt-desktop -- pictures::worker` for request cancellation and truncated responses. For the ignored process recovery test, point `KEHPT_TEST_PREVIEW_ENGINE` at the absolute path to the matching engine and add `--include-ignored`.

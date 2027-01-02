@@ -210,6 +210,10 @@ Library and Cull share up to 200 undo steps until the project reloads. A [reject
 
 Use the sidebar button beside the menu to show or hide sources. The funnel beside search opens [photo filters](#filter-by-rating-flag-and-colour-label). The bottom bar switches views, rates and flags frames, and changes zoom. The filmstrip button hides thumbnails when you need more room.
 
+**Arrange the workspace on main.** In the app menu, choose **Window** to show sources or the inspector. Drag a panel’s inner edge to resize it. Double-click that edge to return to the default width. Press **F6** to focus a divider, use **←** and **→** to move it, then press **Escape** to return to the photo. Press **F6** again to move to the other visible divider.
+
+Kehpt remembers widths and open panels separately for Library, Cull, Develop and Deliver on this computer. In a narrow window, use the sidebar button and right-hand tools to switch between panels. Widening the window restores the panels you left open. **Window → Reset Workspace** restores the default panel layout for all four modules. These settings stay outside your photo edits.
+
 The right-hand tools open **Presets** (overlapping circles), **Develop** (sliders), **Repair**, **Masking**, **Show original**, **Versions and snapshots**, and **Edit history**. The information button at the bottom opens photo details. Use the share icon at the top right to **Deliver**.
 
 In **Cull**, pin a reference or advance automatically after each decision. In **Develop**, click a preset to apply its supported adjustments, then refine the sliders. Double-click a slider to reset it. **New version** gives you a separate edit without duplicating the original. Name a snapshot to keep an exact set of Kehpt adjustments. History keeps up to 40 prior saved adjustment states per version. **Deliver** exports the current version as a finished JPEG or a [working TIFF](#save-a-working-tiff).

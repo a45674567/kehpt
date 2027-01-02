@@ -242,7 +242,11 @@ fn swatch(ui: &mut Ui, value: Option<Rgb>) {
 
 impl Room {
     pub(super) fn pinning(&self) -> bool {
-        self.pins.enabled && self.pins_available() && self.right && !self.hidden
+        self.pins.enabled
+            && self.pins_available()
+            && self.right
+            && !self.layout.inspector_folded
+            && !self.hidden
     }
     pub(super) fn pins_available(&self) -> bool {
         self.clipping_available()
