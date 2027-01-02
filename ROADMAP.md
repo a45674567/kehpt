@@ -20,7 +20,7 @@ These are proposed goals. Each release needs a measured result on named hardware
 | --- | --- | --- |
 | **RC 13 · Next** | [8 · Live previews](#phase-8-persistent-engine-and-profiling) and early regression tests from phase 12. [Reference existing Lightroom originals](#from-a-lightroom-catalog-to-a-referenced-project) across drives. | Warm 64 MP edit within **100 ms**, **30 fps** during drag, zero repeat RAW decodes. Reopen 10,000 indexed photos within **2 s**. Zero original copies or writes to referenced sources. |
 | **RC 14** | [9 · GPU editing](#phase-9-interactive-gpu-editing), smart previews, colour checks and phases 4–7 image quality trials. Test phase 14 resizing where profiling warrants it. | First change within **50 ms**, **60 fps** during drag, settled fit preview within **150 ms**. Check CPU fallback, mask edges and reference colours. |
-| **RC 15** | [10 · Predictive loading](#phase-10-predictive-loading-and-memory), disconnected editing, drive recovery and phase 1 import. Trial phase 13 metadata reads. | Cached switch within **50 ms**. Uncached fit within **250 ms on SSD** or **1 s on HDD**. Restore browsing within **5 s** of remount. Preserve every offline edit. |
+| **RC 15** | [10 · Predictive loading](#phase-10-predictive-loading-and-memory), [pinch-to-zoom](#pinch-to-zoom), disconnected editing, drive recovery and phase 1 import. Trial phase 13 metadata reads. | Pinch at **60 fps**. Cached switch within **50 ms**. Uncached fit within **250 ms on SSD** or **1 s on HDD**. Restore browsing within **5 s** of remount. Preserve every offline edit. |
 | **RC 16** | [11 · Assisted culling and search](#phase-11-ai-and-catalogue-search), phases 2–3 and [Capture One migration](#other-migration-sources). | Reduce active review time by **30%** with **≥99% keeper recall**. Warm vector search within **100 ms** for one million photos. Account for every variant. |
 | **RC 17** | [12 · Editing under load](#phase-12-scheduling-and-regression-tests), interrupted transfers, external editors and proof return. Run the [10,000-photo test](#the-10000-photo-workflow) in both storage modes. | **30 fps** during export, first update within **100 ms**, ≥50% of isolated export throughput. All **500 proofs** resolve to the right versions. |
 | **RC 18** | [Pixelmator Pro, Photomator and Apple Photos](#other-migration-sources). Rehearse cross-platform install, upgrade and rollback. | Reconcile **100%** of input records, including unsupported and offline items. Zero rewritten source documents. Repeat the RC 17 test on the release build. |
@@ -67,6 +67,8 @@ Start with the native RC 12 release build. An earlier RC 10 **browser** check on
 | Release to settled fit preview | 300 ms | 150 ms | 100 ms |
 | Cached photo switch | 100 ms | 50 ms | 16 ms |
 | Uncached first usable fit preview | 500 ms | 250 ms | 100 ms |
+| Pinch to first visible zoom change | 100 ms | 50 ms | 16 ms |
+| Continuous pinch on a cached preview | 30 fps | 60 fps | 120 fps |
 | Cached 1:1 detail | 150 ms | 100 ms | 50 ms |
 | Preset to first visible change | 150 ms | 50 ms | 16 ms |
 | Import to first reviewable photo | 5 s | 2 s | 1 s |
@@ -220,6 +222,14 @@ These are experimental ceilings. Start small, respect manual limits and leave he
 **Proposed target.** Over 10,000 photos, show the next correct cached frame within 50 ms and an uncached fit preview within 250 ms on local SSD. Keep retained cache bytes within the selected budget after eviction. Count every wrong or stale frame as a failure.
 
 **Acceptance test.** Navigate forward, reverse, jump between bursts and zoom on a 10,000-photo shoot. Repeat with prefetch disabled, a slow removable drive and limited memory. Report useful cache hits, unused bytes fetched, peak RAM and GPU memory, and time to the correct sharp frame. Check that replacing an original or restoring an edit invalidates stale previews.
+
+#### Pinch-to-zoom
+
+**RC 15 · Library loupe, Cull and Develop.** Pinch out to inspect a face or a mask edge and pinch in to return to Fit. Anchor the photo to the pointer on a trackpad or the midpoint of two fingers on a touchscreen. In linked comparisons, keep both views on the same relative detail.
+
+- [ ] Handle gestures over the [photo canvas](kehpt-native/src/darkroom/pictures.rs) only. Keep the interface scale and two-finger scrolling elsewhere unchanged. Preserve keyboard, mouse, Fit and 1:1 controls. A pinch must never paint a mask, move a crop or create an edit history entry.
+- [ ] Scale the cached image immediately, request visible detail tiles and discard late results after a photo switch. Preserve the zoom anchor when sharper pixels arrive. Show when only an offline preview is available.
+- [ ] Test trackpads on macOS, Windows and Linux and touchscreens where supported. On a cached 64 MP photo, target a first visible response within **50 ms p95**, **60 fps** during the gesture and cached 1:1 detail within **100 ms p95**. Repeat 100 zoom cycles on standard and high-density displays. Limit anchor drift to **2 display pixels** whenever the image bounds allow it. Check rotated and cropped photos, linked views, offline previews and cancellation.
 
 ### Phase 11. AI and catalogue search
 
