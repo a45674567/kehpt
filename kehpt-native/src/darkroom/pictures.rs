@@ -294,12 +294,12 @@ impl Cache {
             .then(|| self.worker.ticket());
             let request = (trace::enabled() && edge > 400)
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
-            // Reuse the same thread, RGB buffer and decoder slot. While any
-            // scope is pending, new jobs must deliver both parts together.
+            // Keep each render in the bounded live queue until both messages
+            // arrive. A previous frame's measurements must never force a new
+            // drag or the full-quality release to wait for its own scopes.
             let early = size.fit()
                 && stream_rgb
                 && overlay.is_none()
-                && !self.live.iter().any(|r| r.measuring.is_some())
                 && std::env::var_os("KEHPT_SYNC_SCOPES").is_none();
             self.live.push(Render {
                 thumbnail_path: (edge <= 400).then(|| path.to_owned()),
@@ -1522,6 +1522,68 @@ mod tests {
         assert!(cache.live.is_empty());
         cache.trim_to(texture.byte_size(), 2, 20);
         assert_eq!(cache.usage(), (0, 0));
+    }
+
+    #[test]
+    fn overlapping_scopes_are_bounded_and_can_finish_in_reverse_order() {
+        use std::sync::Arc;
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let mut replies = Vec::new();
+        let mut retained = 0;
+        let released = json!({"settings":{"exposure":2}});
+        for (size, ev) in [
+            (Size::Draft(800), 1),
+            (Size::Draft(800), 2),
+            (Direct(1600), 2),
+        ] {
+            assert!(cache.can_start(0, size, "a.tif"));
+            let row = json!({"settings":{"exposure":ev}});
+            let key = (0, size, row["settings"].to_string(), None);
+            let (tx, rx) = mpsc::channel();
+            cache.live.push(Render {
+                thumbnail_path: None,
+                measuring: None,
+                superseded: false,
+                key: key.clone(),
+                ticket: Some(cache.worker.ticket()),
+                rx,
+            });
+            let grey = [0, 127, 255][replies.len()];
+            let texture = ctx.load_texture(
+                "fixture",
+                egui::ColorImage::new([1, 1], Color32::from_gray(grey)),
+                Default::default(),
+            );
+            let scope = Arc::new(scopes::Histogram::measure(&[grey; 3], Some(1)));
+            retained += texture.byte_size();
+            tx.send(Ok((texture.clone(), None))).unwrap();
+            let (_, tile) = cache.fetch(&ctx, "", 0, &row, size, false, None);
+            let (shown, reading) = tile.unwrap().as_ref().unwrap();
+            assert_eq!(shown.id(), texture.id());
+            assert!(reading.is_none());
+            replies.push((tx, texture, key, scope));
+        }
+        // Three unfinished readings still consume all three render slots.
+        assert!(!cache.can_start(0, Direct(1600), "a.tif"));
+        assert_eq!(cache.usage(), (3, retained));
+        let settled = replies[2].3.clone();
+        for (tx, texture, key, scope) in replies.into_iter().rev() {
+            tx.send(Ok((texture, Some(scope.clone())))).unwrap();
+            let (_, tile) = cache.fetch(&ctx, "", 0, &released, Direct(1600), false, None);
+            let (_, Some(shown)) = tile.unwrap().as_ref().unwrap() else {
+                panic!()
+            };
+            assert!(Arc::ptr_eq(shown, &settled));
+            let (_, Some(measured)) = cache.ready[&key].as_ref().unwrap() else {
+                panic!()
+            };
+            assert!(Arc::ptr_eq(measured, &scope));
+            retained += scope.bytes();
+            assert_eq!(cache.usage(), (3, retained));
+            assert!(cache.can_start(0, Direct(1600), "a.tif"));
+        }
+        assert!(cache.live.is_empty());
     }
 
     #[test]
