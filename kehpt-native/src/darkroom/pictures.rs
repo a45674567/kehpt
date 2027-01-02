@@ -61,6 +61,7 @@ pub(super) struct Cache {
     reader: scopes::Reader,
 }
 struct Render {
+    superseded: bool,
     key: ImageKey,
     ticket: Option<worker::Ticket>,
     rx: Receiver<Tile>,
@@ -143,6 +144,7 @@ impl Cache {
         self.live.retain(|r| match r.rx.try_recv() {
             // Selection can change after the producer's final check and
             // before the UI drains the frame and its histogram.
+            Ok(_) if r.superseded && r.key != key => false,
             Ok(_) if r.ticket.as_ref().is_some_and(|t| !t.current()) => false,
             Ok(image) => {
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
@@ -168,6 +170,25 @@ impl Cache {
             self.trim_cache(preview::Preferences::get(ctx).budget);
         }
         if self.ready.contains_key(&key) {
+            // A cached Fit adjustment can overtake an in-flight render during
+            // a drag. Keep the slot occupied, but never let its late reply
+            // displace the newer texture as the next slider placeholder.
+            if edge == 1600
+                && !before
+                && overlay.is_none()
+                && key.2 != "{}"
+                && self.ready[&key].is_ok()
+            {
+                for pending in &mut self.live {
+                    if pending.key.0 == i
+                        && pending.key.1 == edge
+                        && pending.key.3.is_none()
+                        && pending.key.2 != "{}"
+                    {
+                        pending.superseded = true;
+                    }
+                }
+            }
             if self.order.back() != Some(&key) {
                 // Grid hits usually visit the oldest entries in order.
                 if let Some(position) = self.order.iter().position(|k| k == &key) {
@@ -198,6 +219,7 @@ impl Cache {
             let request = (trace::enabled() && edge > 400)
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
             self.live.push(Render {
+                superseded: false,
                 key: key.clone(),
                 ticket: ticket.clone(),
                 rx,
@@ -1151,6 +1173,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
             cache.live.push(Render {
+                superseded: false,
                 key: key(i),
                 ticket: None,
                 rx,
@@ -1206,6 +1229,7 @@ mod tests {
         // Hold a render open so neither request can complete during the test.
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            superseded: false,
             key: (0, 1600, edited, None),
             ticket: None,
             rx,
@@ -1275,6 +1299,58 @@ mod tests {
     }
 
     #[test]
+    fn cached_adjustment_cannot_be_replaced_by_an_older_slider_reply() {
+        let ctx = Context::default();
+        let key = |ev| (0, 1600, json!({"exposure":ev}).to_string(), None);
+        let frame = |colour: Color32| {
+            let data = egui::ColorImage::new([1, 1], colour);
+            let texture = ctx.load_texture("drag", data, egui::TextureOptions::LINEAR);
+            let histogram = scopes::Histogram::measure(&colour.to_array()[..3], Some(1));
+            (texture, std::sync::Arc::new(histogram))
+        };
+        for worker in [false, true] {
+            let mut cache = Cache::default();
+            let (tx, rx) = mpsc::channel();
+            cache.live.push(Render {
+                superseded: false,
+                key: key(1),
+                ticket: worker.then(|| cache.worker.ticket()),
+                rx,
+            });
+            let bright = frame(Color32::WHITE);
+            cache.order.push_back(key(2));
+            cache.ready.insert(key(2), Ok(bright.clone()));
+            let row = json!({"settings":{"exposure":2}});
+            assert!(cache
+                .fetch(&ctx, "", 0, &row, 1600, false, None)
+                .1
+                .is_some());
+            assert_eq!(cache.live.len(), 1);
+            tx.send(Ok(frame(Color32::BLACK))).unwrap();
+            // Drain the old reply while painting another cached size, as
+            // happens when the filmstrip repaints before the next loupe.
+            let thumb = (0, 112, key(2).2, None);
+            cache.order.push_back(thumb.clone());
+            cache.ready.insert(thumb, Ok(frame(Color32::GRAY)));
+            cache.fetch(&ctx, "", 0, &row, 112, false, None);
+            assert!(cache.live.is_empty());
+            let view = Placement::Loupe {
+                clipping: false,
+                developing: true,
+            };
+            assert_eq!(
+                cache.placeholder(&key(3), view).unwrap().id(),
+                bright.0.id()
+            );
+            assert!(!cache.ready.contains_key(&key(1)));
+            assert!(std::sync::Arc::ptr_eq(
+                &cache.ready[&key(2)].as_ref().unwrap().1,
+                &bright.1
+            ));
+        }
+    }
+
+    #[test]
     fn late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram() {
         let ctx = Context::default();
         let mut room = Room::default();
@@ -1289,6 +1365,7 @@ mod tests {
         };
         let (old_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            superseded: false,
             key: key(0),
             ticket: Some(room.pictures.worker.ticket()),
             rx,
@@ -1296,6 +1373,7 @@ mod tests {
         room.select(1);
         let (new_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            superseded: false,
             key: key(1),
             ticket: Some(room.pictures.worker.ticket()),
             rx,
@@ -1319,6 +1397,7 @@ mod tests {
         let mut cache = Cache::default();
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            superseded: false,
             key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),
             ticket: None,
             rx,
