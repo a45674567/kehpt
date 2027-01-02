@@ -55,7 +55,16 @@ cargo test --locked --release -p kehpt --test portable -- preview_worker::compar
 
 The first test checks all single-precision inputs from 2⁻¹³ through 1 at unity gain in release builds. It compares both the scalar encoder and the selected renderer to the reference rounding transitions. Repeat with `KEHPT_NEON_PREVIEW=1` on ARM64. The second test starts two workers for each odd-sized RGB TIFF (797 × 799 and 1,599 × 1,597). It sets the flags separately for each worker. After warming both, alternate request order for 100 exposure and warmth changes. Require a resident hit and byte-identical results for each warm request. Each worker also records the number of pixels processed by vector instructions in the linear encoder. The test checks `vector_pixels` on every frame, including warm-up, so silent scalar fallback fails the comparison on supported CPUs. Report median, p95 and maximum round trip in microseconds. A `scalar-fallback` row means the machine lacks a supported vector path and both workers used scalar code.
 
-**ARM64 correctness.** Cross-compile the optimized Rust encoder and shared grade for aarch64 Linux with Rust 1.100.1. Under QEMU 10.0.13, verify that the NEON path was selected, then compare the rounding range, exceptional inputs and all partial group lengths. A separate row-by-row check used four grades on 799 × 797, 1,599 × 1,597 and 6,001 × 4,001 synthetic RGB images and repeated each with width and height exchanged. All 54,400,814 pixels matched scalar conversion. Emulation establishes no speed result. Use the native macOS worker measurements and a hardware display comparison before changing the default.
+**ARM64 correctness.** Cross-compile the optimized Rust encoder and shared grade for aarch64 Linux with Rust 1.100.1. Under QEMU 10.0.13, verify that the NEON path was selected, then compare the rounding range, exceptional inputs and all partial group lengths. A separate row-by-row check used four grades on 799 × 797, 1,599 × 1,597 and 6,001 × 4,001 synthetic RGB images and repeated each with width and height exchanged. All 54,400,814 pixels matched scalar conversion. Emulation establishes no speed result.
+
+**Native macOS worker comparison.** The [ARM64 runner on f1549a8](https://github.com/a45674567/kehpt/actions/runs/53277955971/job/164993787788) ran both workers in release mode. All 200 paired changes returned identical bytes. The per-frame counts confirmed NEON on each full group and scalar processing for the remainder. Each cell below reports median / p95 / maximum round trip in milliseconds.
+
+| RGB TIFF | Scalar | NEON |
+| --- | ---: | ---: |
+| 797 × 799 | 2.018 / 14.660 / 51.170 | 1.504 / 9.672 / 41.907 |
+| 1,599 × 1,597 | 7.299 / 27.033 / 46.085 | 5.244 / 39.894 / 55.161 |
+
+The median fell at both sizes. The larger image had a worse p95 and longest stall. Keep NEON opt-in until repeated comparisons on named hardware and a physical display establish the effect on editing.
 
 **Isolated conversion check.** On Linux x86-64 with a Xeon Platinum 8573C and a two-CPU quota, compare the scalar loop from eb5af41 with automatic selection. Use one thread, `rustc -O`, 4,096-pixel chunks and preallocated square RGB buffers. Use the same 32 alternating pairs per pattern as the [linear encoding check](release-checklist.md#persistent-preview-checks). Each cell gives median milliseconds for converting a whole buffer.
 
@@ -68,7 +77,7 @@ The first test checks all single-precision inputs from 2⁻¹³ through 1 at uni
 
 All 256 timed pairs matched byte for byte. A separate optimized test compared every single-precision input from 2⁻¹³ through 1 at unity gain. A row-by-row check used synthetic linear RGB at 6,001 × 4,001, 8,003 × 6,001, 9,505 × 6,313 and 10,007 × 6,401 and repeated each case with width and height exchanged. All 392,191,752 pixels matched the scalar reference across four grades. This check covered conversion only and streamed the rows to limit memory.
 
-Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. In a [Linux release run](https://github.com/a45674567/kehpt/actions/runs/53275610730/job/164986203213) on an AMD EPYC 9V74, the median 1,599 × 1,597 worker round trip over 100 changes fell from 9.59 to 5.61 ms. All frames matched. See the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) for the separate end-to-end comparison on the Xeon. Native ARM performance and hardware display qualification remain open.
+Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. In a [Linux release run](https://github.com/a45674567/kehpt/actions/runs/53275610730/job/164986203213) on an AMD EPYC 9V74, the median 1,599 × 1,597 worker round trip over 100 changes fell from 9.59 to 5.61 ms. All frames matched. See the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) for the separate end-to-end comparison on the Xeon. Hardware display qualification remains open.
 
 ## 15. Bayer DNG decoding
 
