@@ -14,8 +14,21 @@ rustc --edition=2021 "$(dirname "$0")/../../test_data/image/fixture.rs" -o "$fix
 chmod 444 "$fixture/camera.dng"
 install -m 555 "$image" "$fixture/Kehpt.AppImage"
 fedora=fedora:44@sha256:b189269dfee735c54ebcd3b4e43ff2dc0d4a4b07855468970217c9df57968eb0
+# Only retry the pinned download. Never rerun a failed installer or launch.
+if ! docker image inspect "$fedora" >/dev/null 2>&1; then
+  for attempt in 1 2 3; do
+    if timeout --kill-after=5s 90s docker pull "$fedora"; then
+      break
+    fi
+    if [[ "$attempt" == 3 ]]; then
+      echo "Failed to pull the pinned Fedora image after three attempts" >&2
+      exit 1
+    fi
+    sleep "$((attempt * 5))"
+  done
+fi
 # First run in the stock base image, with no extra packages or network.
-docker run --rm -i --network=none --user=nobody \
+docker run --pull=never --rm -i --network=none --user=nobody \
   -v "$fixture/camera.dng:/opt/camera.dng:ro" -v "$fixture/Kehpt.AppImage:/opt/Kehpt.AppImage:ro" \
   -e HOME=/tmp/photographer -e XDG_RUNTIME_DIR=/tmp/runtime-photographer -e "EXPECTED=$version" \
   "$fedora" bash -se <<'PORTABLE'
@@ -57,7 +70,7 @@ fi
 sha256sum -c original.sha256 result.sha256
 PORTABLE
 
-docker run --rm -i -v "$fixture/Kehpt.AppImage:/opt/Kehpt.AppImage:ro" \
+docker run --pull=never --rm -i -v "$fixture/Kehpt.AppImage:/opt/Kehpt.AppImage:ro" \
   -e "EXPECTED=$version" "$fedora" bash -se <<'FEDORA'
 set -euo pipefail
 cat /etc/fedora-release
