@@ -244,7 +244,12 @@ impl Draft {
         }
         device.paint(painter, target, frame.data.clone(), Some(grade));
         if trace::enabled() && matches!(placement, Placement::Loupe { .. }) {
-            trace.paint(painter, key, egui::TextureId::User(frame.base), exact);
+            let source = if exact {
+                trace::Source::GpuConfirmed
+            } else {
+                trace::Source::GpuDraft
+            };
+            trace.paint(painter, key, egui::TextureId::User(frame.base), source);
         }
         true
     }

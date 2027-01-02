@@ -41,8 +41,35 @@ struct Target {
     settings: String,
     revision: u64,
     start: Instant,
-    drawn: Option<(egui::TextureId, bool, u32, u64)>,
+    drawn: Option<(egui::TextureId, Source, u32, u64)>,
     exposure: Exposure,
+}
+
+// A matching draft is exact at its requested edge. A quick RAW preview,
+// a reused texture or an immediate shader draw cannot settle an edit.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Source {
+    Placeholder,
+    Quick,
+    Cpu,
+    GpuDraft,
+    GpuConfirmed,
+}
+
+impl Source {
+    fn exact(self) -> bool {
+        matches!(self, Self::Cpu | Self::GpuConfirmed)
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Placeholder => "placeholder",
+            Self::Quick => "quick",
+            Self::Cpu => "cpu",
+            Self::GpuDraft => "gpu-draft",
+            Self::GpuConfirmed => "gpu-confirmed",
+        }
+    }
 }
 
 enum Exposure {
@@ -64,7 +91,7 @@ impl Target {
                 clock_us()
             );
         }
-        if !matches!(self.drawn, Some((_, true, _, _))) {
+        if !matches!(self.drawn, Some((_, source, _, _)) if source.exact()) {
             eprintln!(
                 "unmatched revision={} reason={reason} t_us={}",
                 self.revision,
@@ -89,7 +116,7 @@ impl Target {
     fn settle(&mut self, already_drawn: bool) {
         // A full Fit cache hit may have appeared before pointer-up. A
         // matching draft is never a settled frame, even on a small source.
-        if let (Exposure::Released(start), Some((_, true, 1600, frame))) =
+        if let (Exposure::Released(start), Some((_, Source::Cpu, 1600, frame))) =
             (&self.exposure, self.drawn)
         {
             let elapsed = if already_drawn {
@@ -105,16 +132,16 @@ impl Target {
         }
     }
 
-    fn record(&mut self, texture: egui::TextureId, exact: bool, edge: u32) -> u64 {
-        if let Some((id, matched, size, frame)) = self.drawn {
-            if (texture, exact, edge) == (id, matched, size) {
+    fn record(&mut self, texture: egui::TextureId, source: Source, edge: u32) -> u64 {
+        if let Some((id, drawn, size, frame)) = self.drawn {
+            if (texture, source, edge) == (id, drawn, size) {
                 return frame;
             }
         }
         let frame = sequence();
-        self.drawn = Some((texture, exact, edge, frame));
-        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={exact} edge={edge} input_to_paint_us={} t_us={}",
-            self.revision, self.version, self.start.elapsed().as_micros(), clock_us());
+        self.drawn = Some((texture, source, edge, frame));
+        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={} edge={edge} input_to_paint_us={} t_us={} source={}",
+            self.revision, self.version, source.exact(), self.start.elapsed().as_micros(), clock_us(), source.label());
         self.settle(false);
         frame
     }
@@ -171,7 +198,7 @@ impl Trace {
         paint: &egui::Painter,
         key: &ImageKey,
         texture: egui::TextureId,
-        exact: bool,
+        source: Source,
     ) {
         if !self
             .target
@@ -184,7 +211,7 @@ impl Trace {
             .target
             .as_mut()
             .unwrap()
-            .record(texture, exact, key.1.edge());
+            .record(texture, source, key.1.edge());
         if self.marker {
             marker(paint, frame);
         }
@@ -261,17 +288,21 @@ mod tests {
         assert!(target.matches(2, "a"));
         assert!(!target.matches(2, "b"));
         assert!(!target.matches(1, "a"));
-        let held = target.record(texture, false, 1600);
-        assert_eq!(target.record(texture, false, 1600), held);
-        let exact = target.record(egui::TextureId::Managed(22), true, 1600);
+        let held = target.record(texture, Source::Placeholder, 1600);
+        assert_eq!(target.record(texture, Source::Placeholder, 1600), held);
+        let exact = target.record(egui::TextureId::Managed(22), Source::Cpu, 1600);
         assert_ne!(held, exact);
         assert_eq!(
-            target.record(egui::TextureId::Managed(22), true, 1600),
+            target.record(egui::TextureId::Managed(22), Source::Cpu, 1600),
             exact
         );
         trace.begin(3, "a".into(), "select");
         assert_ne!(
-            trace.target.as_mut().unwrap().record(texture, false, 1600),
+            trace
+                .target
+                .as_mut()
+                .unwrap()
+                .record(texture, Source::Placeholder, 1600),
             held
         );
     }
@@ -283,25 +314,25 @@ mod tests {
         cache.trace.begin(2, "one".into(), "edit");
         cache.trace_grade_drag(2);
         let target = cache.trace.target.as_mut().unwrap();
-        let draft = target.record(texture, true, 800);
+        let draft = target.record(texture, Source::Cpu, 800);
         target.release();
         let Exposure::Released(start) = target.exposure else {
             panic!()
         };
         target.release();
         assert!(matches!(target.exposure, Exposure::Released(t) if t == start));
-        let waiting = target.record(texture, false, 1600);
+        let waiting = target.record(texture, Source::Placeholder, 1600);
         assert_ne!(draft, waiting);
         assert!(matches!(target.exposure, Exposure::Released(_)));
-        let exact = target.record(texture, true, 1600);
+        let exact = target.record(texture, Source::Cpu, 1600);
         assert_ne!(waiting, exact);
         assert!(matches!(target.exposure, Exposure::Idle));
-        assert_eq!(exact, target.record(texture, true, 1600));
+        assert_eq!(exact, target.record(texture, Source::Cpu, 1600));
 
         cache.trace.begin(2, "two".into(), "edit");
         cache.trace_grade_drag(2);
         let target = cache.trace.target.as_mut().unwrap();
-        target.record(texture, true, 1600);
+        target.record(texture, Source::Cpu, 1600);
         target.release();
         assert!(matches!(target.exposure, Exposure::Idle));
 
@@ -310,6 +341,31 @@ mod tests {
         cache.trace.target.as_mut().unwrap().release();
         cache.trace.begin(3, "four".into(), "select");
         let target = cache.trace.target.as_mut().unwrap();
+        assert!(matches!(target.exposure, Exposure::Idle));
+    }
+
+    #[test]
+    fn provisional_sources_change_the_marker_but_cannot_settle_a_full_request() {
+        let mut trace = Trace::default();
+        trace.begin(2, "grade".into(), "edit");
+        let target = trace.target.as_mut().unwrap();
+        target.exposure = Exposure::Held;
+        let texture = egui::TextureId::User(7);
+        let draft = target.record(texture, Source::GpuDraft, 800);
+        let confirmed = target.record(texture, Source::GpuConfirmed, 800);
+        assert_ne!(draft, confirmed);
+        assert!(Source::GpuConfirmed.exact());
+        target.release();
+        let mut prior = confirmed;
+        for source in [Source::GpuDraft, Source::Placeholder, Source::Quick] {
+            assert!(!source.exact());
+            let frame = target.record(texture, source, 1600);
+            assert_ne!(prior, frame);
+            assert_eq!(frame, target.record(texture, source, 1600));
+            assert!(matches!(target.exposure, Exposure::Released(_)));
+            prior = frame;
+        }
+        assert_ne!(prior, target.record(texture, Source::Cpu, 1600));
         assert!(matches!(target.exposure, Exposure::Idle));
     }
 

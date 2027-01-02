@@ -689,8 +689,7 @@ Reconnect the drive and reload the project."
                     loading |= hist.has_clipping();
                 }
             }
-            if !camera
-                && trace::enabled()
+            if trace::enabled()
                 && matches!(
                     placement,
                     Placement::Loupe {
@@ -702,7 +701,14 @@ Reconnect the drive and reload the project."
                 && overlay.is_none()
                 && target.intersects(paint.clip_rect())
             {
-                self.trace.paint(&paint, &key, texture.id(), tile_ready);
+                let source = if camera {
+                    trace::Source::Quick
+                } else if tile_ready {
+                    trace::Source::Cpu
+                } else {
+                    trace::Source::Placeholder
+                };
+                self.trace.paint(&paint, &key, texture.id(), source);
             }
             loading &= detail;
         }
