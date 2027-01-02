@@ -338,6 +338,10 @@ impl Cache {
                     if let Some(id) = request {
                         eprintln!("discard request={id} reason=cancelled");
                     }
+                    // A cancelled request releases a queue slot even if it
+                    // has no image to send. Disconnect before waking the UI.
+                    drop(tx);
+                    wake.request_repaint();
                     return;
                 };
                 let mut published = false;
@@ -388,10 +392,13 @@ impl Cache {
                 if published || current() {
                     let _ = tx.send(result);
                 }
+                drop(tx);
                 wake.request_repaint();
             });
         }
-        ctx.request_repaint_after(Duration::from_millis(50));
+        // Successful replies wake the UI immediately. Keep a slow backstop
+        // for interrupted jobs without redrawing a stationary photo at 20 Hz.
+        ctx.request_repaint_after(Duration::from_millis(500));
         (key, None)
     }
 
@@ -584,6 +591,8 @@ Reconnect the drive and reload the project."
             loading &= detail;
         }
         if loading {
+            // Only the moving indicator needs periodic frames while decoding.
+            ui.ctx().request_repaint_after(Duration::from_millis(125));
             let tick = self
                 .tick
                 .get_or_insert_with(Instant::now)
@@ -1301,6 +1310,62 @@ mod tests {
         assert_eq!(cache.order.front().unwrap().0, 1);
         assert_eq!(cache.order[174].0, 177);
         assert!(cache.order.iter().all(|key| cache.ready.contains_key(key)));
+    }
+
+    #[test]
+    fn waiting_photo_only_ticks_for_the_indicator_and_accepts_a_ready_frame() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let row = json!({"path":"photo.dng","settings":{"linear":{}}});
+        let key = (0, Direct(300), row["settings"].to_string(), None);
+        let (tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            thumbnail_path: Some("photo.dng".into()),
+            measuring: None,
+            superseded: false,
+            key: key.clone(),
+            ticket: None,
+            rx,
+        });
+        let draw = |cache: &mut Cache| {
+            let mut ready = false;
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let rect = Rect::from_min_size(ui.min_rect().min, vec2(160., 120.));
+                    ready = cache
+                        .image(ui, "", 0, &row, rect, Placement::Grid(300), false, None)
+                        .is_some();
+                });
+            });
+            (
+                ready,
+                output.viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+            )
+        };
+        // Discard egui's start-up repaints before measuring the idle timer.
+        for _ in 0..4 {
+            assert!(!draw(&mut cache).0);
+        }
+        let (_, delay) = draw(&mut cache);
+        assert!(
+            (Duration::from_millis(90)..=Duration::from_millis(125)).contains(&delay),
+            "{delay:?}"
+        );
+        let texture = ctx.load_texture(
+            "ready",
+            egui::ColorImage::new([40, 30], Color32::WHITE),
+            egui::TextureOptions::LINEAR,
+        );
+        tx.send(Ok((
+            texture.clone(),
+            Some(std::sync::Arc::new(scopes::Histogram::measure(
+                &[255; 3], None,
+            ))),
+        )))
+        .unwrap();
+        assert!(draw(&mut cache).0);
+        assert_eq!(cache.ready[&key].as_ref().unwrap().0.id(), texture.id());
+        assert!(cache.live.is_empty());
     }
 
     #[test]

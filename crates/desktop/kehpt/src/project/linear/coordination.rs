@@ -56,6 +56,7 @@ pub(super) fn acquire(dir: PathBuf, key: &[u8; 32], edge: u32, limit: Duration) 
     };
     let start = Instant::now();
     let mut signal = None;
+    let mut recheck = Duration::ZERO;
     loop {
         match lease.decoder.try_lock() {
             Ok(()) => {
@@ -67,20 +68,22 @@ pub(super) fn acquire(dir: PathBuf, key: &[u8; 32], edge: u32, limit: Duration) 
             Err(TryLockError::Error(e)) => return Err(e.into()),
             Err(TryLockError::WouldBlock) => {}
         }
-        ensure!(start.elapsed() < limit, "Preview wait expired");
-        // The decoder may still be publishing its key. Give it one poll
-        // before bypassing a different source in the same stripe.
-        if matches_key(&marker, key) {
-            if signal.is_none() {
-                let file = lease.signal(edge, true)?;
-                file.try_lock_shared()?;
-                signal = Some(file);
+        let elapsed = start.elapsed();
+        ensure!(elapsed < limit, "Preview wait expired");
+        // Keep lock handoff responsive without reopening the owner marker
+        // on every poll. Recheck it in case another source took the stripe.
+        if elapsed >= recheck {
+            if matches_key(&marker, key) {
+                if signal.is_none() {
+                    let file = lease.signal(edge, true)?;
+                    file.try_lock_shared()?;
+                    signal = Some(file);
+                }
+                recheck = elapsed + Duration::from_millis(250);
+            } else {
+                // Give a newly acquired decoder one poll to publish its key.
+                ensure!(elapsed < Duration::from_millis(10), "Preview stripe busy");
             }
-        } else {
-            ensure!(
-                start.elapsed() < Duration::from_millis(10),
-                "Preview stripe busy"
-            );
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -92,6 +95,14 @@ mod tests {
 
     const LIMIT: Duration = Duration::from_secs(5);
 
+    fn wait_for_demand(owner: &Lease, edge: u32) {
+        let start = Instant::now();
+        while !owner.requested(edge) {
+            assert!(start.elapsed() < LIMIT);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     #[test]
     fn demand_lasts_only_while_a_matching_request_waits() {
         let dir = tempfile::tempdir().unwrap();
@@ -101,11 +112,7 @@ mod tests {
             assert!(!owner.requested(second));
             let path = jobs.clone();
             let waiter = std::thread::spawn(move || acquire(path, &[1; 32], second, LIMIT));
-            let start = Instant::now();
-            while !owner.requested(second) {
-                assert!(start.elapsed() < LIMIT);
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            wait_for_demand(&owner, second);
             if first != second {
                 assert!(!owner.requested(first));
             }
@@ -131,6 +138,23 @@ mod tests {
         drop(owner);
         let _next = acquire(jobs.clone(), &other, 1600, Duration::ZERO).unwrap();
         assert!(matches_key(&jobs.join("decode-1.key"), &other));
+    }
+
+    #[test]
+    fn waiter_steps_aside_when_another_source_takes_the_stripe() {
+        let dir = tempfile::tempdir().unwrap();
+        let jobs = dir.path().to_owned();
+        let owner = acquire(jobs.clone(), &[1; 32], 300, LIMIT).unwrap();
+        let path = jobs.clone();
+        let waiter = std::thread::spawn(move || acquire(path, &[1; 32], 1600, LIMIT));
+        wait_for_demand(&owner, 1600);
+        // Simulate a new decoder winning the lock between two waiter polls.
+        let mut other = [1; 32];
+        other[1] = 9;
+        atomic(&jobs.join("decode-1.key"), &other, true).unwrap();
+        let error = waiter.join().unwrap().err().unwrap();
+        assert_eq!(error.to_string(), "Preview stripe busy");
+        assert!(!owner.requested(1600));
     }
 
     #[cfg(unix)]

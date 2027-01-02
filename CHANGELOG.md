@@ -6,6 +6,7 @@
 - Keep the inspector scrollbar clear of histogram labels and adjustment values. Smaller Exposure previews skip hidden plots while Histogram is selected. Switch to Waveform, RGB Parade or Vectorscope with **Shift+H** to see the other measurements.
 - Turn on **Use a smaller preview while dragging Exposure** in [Preview settings](docs/LIGHTROOM.md#choose-preview-settings). Develop can use a lighter 800 px preview during a drag and returns to standard Fit quality on release. The setting stays on this computer.
 - Switching between compatible virtual copies during a Develop render keeps the original in memory. Kehpt discards the previous version’s pending image and shows the selected edits.
+- Use less CPU while waiting for a preview. If a RAW takes longer than a minute to open, Develop can keep using the filmstrip’s work until the preview times out.
 - Reduce peak memory use when converting a decoded RAW photo for preview or export.
 - Share a RAW or TIFF decode when the filmstrip and Develop open the same photo together with compatible linear settings. Each preview keeps its own edits and resolution. Virtual copies can also share a thumbnail base.
 - Find disconnected Lightroom originals under **Offline photos** in Library. Reconnect the drive and choose **Reload project** to bring the photos back. Missing or unreadable edits have a separate warning.

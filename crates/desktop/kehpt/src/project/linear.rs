@@ -339,7 +339,7 @@ fn join_decode(
         home().ok()?.join("preview-jobs"),
         key,
         edge,
-        std::time::Duration::from_secs(60),
+        kehpt_render::PREVIEW_REQUEST_TIMEOUT,
     )
     .ok()?;
     Some((lease, other, peer))

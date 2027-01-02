@@ -129,7 +129,7 @@ impl Ticket {
             // Once sent, drain the bounded response across compatible version
             // changes. The next version reuses the base. render() still drops
             // the old frame before it can trigger fallback or texture upload.
-            while self.same_source() && start.elapsed() < Duration::from_secs(90) {
+            while self.same_source() && start.elapsed() < kehpt_render::PREVIEW_REQUEST_TIMEOUT {
                 match rx.recv_timeout(Duration::from_millis(40)) {
                     Ok((status, pixels)) => {
                         if trace::enabled() {
