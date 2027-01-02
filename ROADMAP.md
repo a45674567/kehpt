@@ -74,6 +74,8 @@ Start regression tracking with phase 8. Once the traces and request format are s
 
 **Phases 13–16 are proposed experiments.** Use the [phase 8 traces](#phase-8-persistent-engine-and-profiling) to choose where Rust can save time or memory. Keep a working fallback for every format, camera and device until the replacement passes the same checks.
 
+Use the [implementation guide](docs/rust-performance.md) to find the functions to change, the first patch to try and the tests to run for each experiment.
+
 | Phase | First experiment | Effort | Decision metric |
 | --- | --- | --- | --- |
 | [13 · Metadata](#phase-13-native-metadata-and-media-inspection) | Read common photo and video headers without starting a helper for each file. | Medium | Time to browse a drive, metadata agreement and fallback rate. |
@@ -322,6 +324,8 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 
 ### Phase 13. Native metadata and media inspection
 
+[How to implement metadata inspection](docs/rust-performance.md#13-metadata-inspection)
+
 - [ ] Measure external process starts, bytes read and time per file in [desktop library scans](crates/desktop/kehpt/src/library/scan.rs) and [Studio indexing](services/studio/src/media/index.rs). Compare a Rust reader with batching existing helper calls.
 - [ ] Extend [Kehpt’s existing RAW metadata reader](crates/desktop/kehpt/src/photo/raw_exif.rs) for missing fields. Start with bounded EXIF, IPTC and XMP reads and common MP4 and MOV headers. Preserve time zones, orientation, timecode, frame-rate fractions and GPS opt-in.
 - [ ] Cache verified results by source identity and parser version. Invalidate changed files. Use FFprobe or ExifTool where needed and flag unavailable fields. Keep FFmpeg for decoding and frame-accurate export checks.
@@ -331,6 +335,8 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 **Acceptance test.** Scan 10,000 mixed files from local and removable storage, then rescan after changing one folder. Compare required fields against reference outputs. Include truncated files, variable-rate clips, disconnected drives and missing helpers. Verify that a cancelled scan preserves the previous catalogue and that disabling location indexing keeps coordinates out of the index.
 
 ### Phase 14. SIMD image processing and memory
+
+[How to optimise the preview resizer](docs/rust-performance.md#14-preview-resizing)
 
 - [ ] Use the [preview resize tests](CONTRIBUTING.md#local-checks) to profile JPEG decoding, orientation, colour conversion, resizing and thumbnail encoding separately. Start with [the current Rust resizer](crates/desktop/kehpt/src/photo/preview.rs) as the reference.
 - [ ] Compare scalar Rust, ARM NEON and x86 AVX2 for the most expensive loops. Detect CPU support at runtime. Fuse compatible passes, reuse scratch buffers and measure the cost of transferring pixels to the phase 9 renderer.
@@ -342,6 +348,8 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 
 ### Phase 15. Native RAW decoding and GPU demosaicing
 
+[How to add a DNG decoder](docs/rust-performance.md#15-bayer-dng-decoding)
+
 - [ ] Build a small decoder interface alongside [LibRaw](crates/desktop/kehpt/src/photo.rs). Select by camera, sensor pattern, compression and bit depth. Begin with uncompressed, single-plane Bayer DNG. Route unsupported layouts and camera-specific corrections to LibRaw before rendering.
 - [ ] Keep the sensor mosaic compact through unpacking. Validate active area, black and white levels, orientation, white balance and colour matrices. Establish a CPU reference before prototyping GPU demosaicing with the phase 9 texture pipeline.
 - [ ] Add compressed formats one camera family at a time. Record supported modes, decoder version and fallback reason. Preserve existing projects’ rendering choices and allow an immediate return to the reference path.
@@ -351,6 +359,8 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 **Acceptance test.** Compare unpacked samples with known synthetic mosaics. Use the [RAW framing](docs/release-checklist.md#raw-framing) and [camera profile](docs/release-checklist.md#camera-profile-assessment) checks on public samples, then calibrated charts. Inspect fine detail, moiré, skin tones and clipped highlights at 1:1. Measure cold decode, first visible edit and final TIFF separately. Test unsupported compression, malformed inputs and GPU loss without modifying originals.
 
 ### Phase 16. Native inference and hardware kernels
+
+[How to compare inference backends](docs/rust-performance.md#16-image-embeddings)
 
 - [ ] Start with one image embedding model. Hold weights, preprocessing, precision and batch size constant while comparing a Rust implementation with the [phase 11](#phase-11-ai-and-catalogue-search) ONNX Runtime path. Measure model startup, transfers and inference separately.
 - [ ] Profile preprocessing, layout conversions and normalisation before writing custom kernels. Test CPU and GPU paths across supported devices. Evaluate lower precision separately so its effect on speed and accuracy is clear.
