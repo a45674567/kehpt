@@ -235,7 +235,7 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
         };
         let h = init(0);
         ensure!(!h.is_null(), "LibRaw allocation failed");
-        let result = (|| -> Result<DynamicImage> {
+        let bitmap = (|| -> Result<*mut Bitmap> {
             let check = |stage, status| {
                 ensure!(status == 0, raw_error(path, stage, status));
                 Ok::<_, anyhow::Error>(())
@@ -269,45 +269,50 @@ fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Res
             let mut status = 0;
             let ptr = make(h, &mut status);
             ensure!(!ptr.is_null(), raw_error(path, "render", status));
-            let b = &*ptr;
-            let n = b.width as usize * b.height as usize;
-            let expected = if custom.is_some() { 16 } else { 8 };
-            let rgb = if b.kind == 2
-                && b.colors == 3
-                && b.bits == expected
-                && n > 0
-                && n <= 250_000_000
-                && n * 3 * (expected as usize / 8) == b.size as usize
-            {
-                let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
-                let (w, h) = (b.width.into(), b.height.into());
-                match profile {
-                    Some(input) => input.convert(w, h, bytes).map(DynamicImage::ImageRgb8),
-                    None if linear => {
-                        let values = bytes
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|b| f32::from(u16::from_ne_bytes(*b)) / 65535.)
-                            .collect();
-                        image::Rgb32FImage::from_raw(w, h, values)
-                            .map(DynamicImage::ImageRgb32F)
-                            .context("Invalid linear RGB data")
-                    }
-                    None => RgbImage::from_raw(w, h, bytes.to_vec())
-                        .map(DynamicImage::ImageRgb8)
-                        .context("Invalid RGB data"),
-                }
-            } else {
-                Err(anyhow::anyhow!(
-                    "Invalid RAW bitmap or unsupported channel layout"
-                ))
-            };
-            clear(ptr);
-            rgb
+            Ok(ptr)
         })();
+        // make_mem_image returns a separate caller-owned allocation. Release
+        // the processor and its borrowed input before expanding 16-bit pixels
+        // to floats. Keep the library loaded through dcraw_clear_mem.
         close(h);
-        result
+        drop(data);
+        let ptr = bitmap?;
+        let b = &*ptr;
+        let n = b.width as usize * b.height as usize;
+        let expected = if custom.is_some() { 16 } else { 8 };
+        let rgb = if b.kind == 2
+            && b.colors == 3
+            && b.bits == expected
+            && n > 0
+            && n <= 250_000_000
+            && n * 3 * (expected as usize / 8) == b.size as usize
+        {
+            let bytes = std::slice::from_raw_parts(b.data.as_ptr(), b.size as usize);
+            let (w, h) = (b.width.into(), b.height.into());
+            match profile {
+                Some(input) => input.convert(w, h, bytes).map(DynamicImage::ImageRgb8),
+                None if linear => {
+                    let values = bytes
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from(u16::from_ne_bytes(*b)) / 65535.)
+                        .collect();
+                    image::Rgb32FImage::from_raw(w, h, values)
+                        .map(DynamicImage::ImageRgb32F)
+                        .context("Invalid linear RGB data")
+                }
+                None => RgbImage::from_raw(w, h, bytes.to_vec())
+                    .map(DynamicImage::ImageRgb8)
+                    .context("Invalid RGB data"),
+            }
+        } else {
+            Err(anyhow::anyhow!(
+                "Invalid RAW bitmap or unsupported channel layout"
+            ))
+        };
+        clear(ptr);
+        rgb
     }
 }
 

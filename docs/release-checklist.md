@@ -307,6 +307,15 @@ In Develop Fit with clipping off, drag Exposure, pause and release. With `KEHPT_
 
 On Linux with the debug engine and a generated 1,800 × 1,640 Bayer DNG, all three worker pairs matched independent renders with one decode each. The waiting Fit worker recovered after terminating the thumbnail process. With the desktop’s actual thumbnail command, the JPEG and Fit RGB also matched the standalone outputs in both launch orders. The [TIFF regression](../crates/desktop/kehpt/tests/portable/preview_worker.rs) checks the two saved linear bases against independent renders in both orders. Repeat the packaged 64 MP trial below before drawing conclusions about latency.
 
+**R13-02 decoder memory.** With Linux debug engines, the desktop LibRaw 0.22.0 and a fresh home per command, render the same 1,800 × 1,640 DNG with `project detail` at 300 px. Measure the child process high-water mark with `ru_maxrss`. Compare the entire RGB response including its header with the [previous engine](https://github.com/a45674567/kehpt/commit/424b5cf). Both SHA-256 digests matched their respective baselines after releasing the decoder and input buffer before converting the output bitmap.
+
+| Recipe | Previous peak RSS | New peak RSS |
+| --- | ---: | ---: |
+| Linear, +0.35 EV, warmth 12 | 116,856 KiB | 81,360 KiB |
+| Default display rendering | 80,996 KiB | 71,000 KiB |
+
+These are single-process measurements, one run per case. Measure the combined desktop and worker footprint separately on a full shoot.
+
 **[Packaged Linux trial at `8534d9b`](https://github.com/a45674567/kehpt/actions/runs/53241810593/job/164878610541).** Before the release timer was added, an external XTest driver timed pointer input through to captured pixels on the Debian software display above. Use the 64 MP generated DNG, a warm disk cache, a fresh worker per run and an 800 px drag preview. The cold worker took 54.34 s for the first reply, including 52.14 s decoding, with a 300 px thumbnail job for the same file running concurrently. The warm worker's first reply took 837 ms.
 
 | 100 events per row | Median | p95 | Worst |
