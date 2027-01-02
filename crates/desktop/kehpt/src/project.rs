@@ -247,6 +247,21 @@ fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
     if let Some(index) = references::Map::load(folder)? {
         return index.original(row);
     }
+    local_original(folder, row)
+}
+
+// For exports that check the digest against the row themselves before using
+// the file. Linked rows must carry the exact source hash in the approved map.
+// Calling original() here would read the entire file twice before rendering.
+fn path_for_verification(folder: &Path, row: &Value) -> Result<PathBuf> {
+    if let Some(index) = references::Map::load(folder)? {
+        return index.checked_path(row);
+    }
+    local_original(folder, row)
+}
+
+// Only after resolving project storage and ruling out a referenced map.
+fn local_original(folder: &Path, row: &Value) -> Result<PathBuf> {
     let path = within(folder, &folder.join(text(&row["path"])))?;
     ensure!(
         photo::photo(&path) && path.is_file(),
@@ -374,6 +389,7 @@ fn render_pixels(
 ) -> Result<(image::RgbImage, Option<Vec<u8>>)> {
     let (resident, path) = match verified {
         Some((cache, path)) => (Some(cache), path.to_owned()),
+        None if edge.is_none() => (None, path_for_verification(dir, row)?),
         None => (None, original(dir, row)?),
     };
     let before = stamp(&path)?;
@@ -476,17 +492,7 @@ fn open(dir: &Path) -> Result<Value> {
     let mut warnings = vec![];
     let mut folders = std::collections::BTreeSet::new();
     let mut groups = std::collections::BTreeSet::new();
-    let metadata = within(dir, &dir.join(".kehpt/project.json"))?;
-    let project = if metadata.is_file() {
-        record::read(&metadata)?
-    } else {
-        Value::Null
-    };
-    let references = references::Map::load(dir)?;
-    ensure!(
-        project["format"] != references::FORMAT || references.is_some(),
-        "Missing referenced project index"
-    );
+    let (project, references) = references::Map::open(dir)?;
     let files = walk(dir)?;
     let mut used = std::collections::HashSet::new();
     let old = legacy(dir)?;

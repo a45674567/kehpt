@@ -315,7 +315,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "A selected version is rejected. Review the flags first."
         );
         let name = text(&row["path"]);
-        let path = original(&dir, row)?;
+        let path = path_for_verification(&dir, row)?;
         let source = digest(&path)?;
         ensure!(
             row["stamp"] == json!(stamp(&path)?)
@@ -453,7 +453,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         };
         let (data, stage_name) = if let Some(data) = cached {
             // Recheck just before reuse, as the renderer does for fresh frames.
-            let path = original(&dir, v)?;
+            let path = path_for_verification(&dir, v)?;
             ensure!(
                 v["stamp"] == json!(stamp(&path)?) && record["source"] == digest(&path)?,
                 "Original changed before resume"

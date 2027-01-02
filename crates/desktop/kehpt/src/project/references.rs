@@ -71,6 +71,34 @@ fn separate(dir: &Path, base: &Path) -> Result<()> {
     Ok(())
 }
 
+// The absence of the index directory alone cannot identify a local project.
+// A lost directory must never turn the virtual paths into local originals or
+// remove the restrictions on destinations inside an approved source root.
+fn checkpoint(dir: &Path) -> Result<Value> {
+    let path = within(dir, &dir.join(".kehpt/project.json"))?;
+    let meta = if path.try_exists()? {
+        record::read(&path)?
+    } else {
+        Value::Null
+    };
+    let indexed = within(dir, &dir.join(INDEX))?.try_exists()?;
+    if indexed {
+        ensure!(
+            meta["format"] == FORMAT && meta["storage"] == "referenced",
+            "Invalid reference checkpoint"
+        );
+    } else {
+        ensure!(
+            meta["format"] != FORMAT
+                && meta["storage"] != "referenced"
+                && meta["references"].is_null()
+                && meta["inventory"]["references"].is_null(),
+            "Missing referenced project index. Restore the project metadata from backup."
+        );
+    }
+    Ok(meta)
+}
+
 impl Map {
     pub(super) fn add(
         &mut self,
@@ -138,18 +166,16 @@ impl Map {
         atomic(&local, &serde_json::to_vec(&self.roots)?, true)
     }
 
-    fn read_index(dir: &Path) -> Result<Option<(String, Vec<u8>)>> {
-        let path = within(dir, &dir.join(INDEX))?;
-        if !path.try_exists()? {
+    fn read_index(dir: &Path, meta: &Value) -> Result<Option<(String, Vec<u8>)>> {
+        if meta["format"] != FORMAT {
             return Ok(None);
         }
-        let meta = record::read(&within(dir, &dir.join(".kehpt/project.json"))?)?;
         let key = text(&meta["references"]);
         ensure!(
             key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
             "Invalid reference checkpoint"
         );
-        let path = within(dir, &path.join(format!("{key}.json")))?;
+        let path = within(dir, &dir.join(INDEX).join(format!("{key}.json")))?;
         ensure!(
             path.is_file() && path.metadata()?.len() <= LIMIT,
             "Invalid reference index"
@@ -160,10 +186,7 @@ impl Map {
             .read_to_end(&mut bytes)?;
         let fingerprint = hash(&bytes);
         ensure!(
-            meta["format"] == FORMAT
-                && meta["storage"] == "referenced"
-                && meta["references"] == fingerprint
-                && bytes.len() as u64 <= LIMIT,
+            meta["references"] == fingerprint && bytes.len() as u64 <= LIMIT,
             "Reference index changed"
         );
         Ok(Some((fingerprint, bytes)))
@@ -207,11 +230,17 @@ impl Map {
         Ok(map)
     }
 
-    pub(super) fn load(dir: &Path) -> Result<Option<Self>> {
-        let Some((fingerprint, bytes)) = Self::read_index(dir)? else {
-            return Ok(None);
+    pub(super) fn open(dir: &Path) -> Result<(Value, Option<Self>)> {
+        let meta = checkpoint(dir)?;
+        let Some((fingerprint, bytes)) = Self::read_index(dir, &meta)? else {
+            return Ok((meta, None));
         };
-        Self::decode(&bytes, Self::approved_roots(dir, &fingerprint)?).map(Some)
+        let map = Self::decode(&bytes, Self::approved_roots(dir, &fingerprint)?)?;
+        Ok((meta, Some(map)))
+    }
+
+    pub(super) fn load(dir: &Path) -> Result<Option<Self>> {
+        Ok(Self::open(dir)?.1)
     }
 
     pub(super) fn names(&self) -> impl Iterator<Item = &String> {
@@ -298,7 +327,7 @@ pub(super) struct Preview {
 
 impl Preview {
     pub(super) fn path(&mut self, dir: &Path, row: &Value) -> Result<Option<PathBuf>> {
-        let Some((fingerprint, bytes)) = Map::read_index(dir)? else {
+        let Some((fingerprint, bytes)) = Map::read_index(dir, &checkpoint(dir)?)? else {
             ensure!(
                 self.fingerprint.is_empty(),
                 "Missing referenced project index"
@@ -338,7 +367,7 @@ pub(super) fn check_output(dir: &Path, output: &Path) -> Result<()> {
 
 pub(super) fn require_copy(dir: &Path) -> Result<()> {
     ensure!(
-        !within(dir, &dir.join(INDEX))?.try_exists()?,
+        checkpoint(dir)?["format"] != FORMAT,
         "This operation requires a project with copied originals"
     );
     Ok(())

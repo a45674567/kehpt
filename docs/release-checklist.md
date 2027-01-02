@@ -69,6 +69,8 @@ On a two-vCPU Linux workspace with temporary memory storage, the warm series too
 Run `cargo test --locked -p kehpt --test portable -- references::` and `cargo test --locked -p kehpt-desktop -- darkroom::welcome::`. The [linked migration fixtures](../crates/desktop/kehpt/tests/portable/references.rs) use synthetic SQLite catalogs and JPEGs. Check both storage modes. A plan for a verified copy must never authorise a link. A linked checkpoint must never resume as a copy.
 
 - Compare the original and companion bytes, filenames and modification times before and after opening, rating, previewing, culling and exporting. Verify that the linked project contains neither full original. Check the imported presets, missing list, virtual copy, same-named photos and an unsaved conflict.
+- Migrate the same closed catalog into a linked project and a verified copy. Compare the conversion review, missing entries, presets, collections and complete versions except file timestamps. Require byte-identical detail previews and exported JPEGs for each version.
+- Move the reference index directory out of the project. Even with an identical original at the virtual path, opening, previewing, saving, relinking and exporting to a source folder must fail. Remove the extra file, restore the index and retry in the same worker. Compare saved edits and the source inventory with the originals.
 - Disconnect one root. Confirm that an offline rating persists and that output fails without creating a JPEG. Substitute another photo with the same name, redirect a directory through a link, tamper with the index and try a nested destination. Each unsafe operation must stop.
 - Move the project to a different folder. It should show offline entries until a reviewed refresh approves the locations on this computer. Move a drive, add a file to the catalog, change a rating and refresh twice. Compare the local and incoming versions. Repeat with an incomplete checkpoint.
 - Run `references::warm_worker_revalidates_linked_index_drive_and_local_approval` with the portable tests. After a valid preview, remove approval, disconnect the root and modify one byte of the index in turn. Each request must fail, even with the original in memory. Restore the files and check both roots against the expected images.
@@ -76,6 +78,20 @@ Run `cargo test --locked -p kehpt --test portable -- references::` and `cargo te
 - On a Linux virtual display with a debug build, moving one of two synthetic roots out of reach before opening the project showed four offline originals. The filter showed four of eight photos with their ratings. After restoring the directory and reloading, all eight entries returned and the offline notice cleared.
 
 - Run the [desktop workflow](LIGHTROOM.md#keep-originals-on-existing-drives) on a physical read-only drive and an SSD. Monitor filesystem writes, simulate disconnection during installation of the checkpoint, and repeat after moving to a second machine. Include a Windows junction and a case-insensitive macOS volume. Directory inventories on a temporary filesystem cannot detect every transient write or qualify physical disconnection behaviour.
+
+### Linked export and interrupted migration checks
+
+On Linux tmpfs, a debug build migrated a synthetic closed catalog with 256 JPEGs and one virtual copy. For each storage mode, enable `KEHPT_IMPORT_PROGRESS=1`, stop the test process with SIGKILL when **Verifying photographs** reports 64 completed files and check that the checkpoint is incomplete. Run a new preflight with `--resume` in the same mode, then write using the new plan. Both runs verified 64 prior entries and reopened with 256 sidecars, 257 unique versions and no damaged entries. The linked folder contained zero original JPEGs. The catalog and original hashes and modification times matched before and after.
+
+For the read comparison, create a 64 × 64 JPEG padded to 8 MiB, migrate it as a linked pick and use Linux `strace -f -e trace=read,pread64 -P ORIGINAL` on each command. Sum successful bytes returned from the original only. Repeat with and without the duplicate pre-render hash check. Keep the project metadata checks enabled in both builds.
+
+| Command | Before | After |
+| --- | ---: | ---: |
+| Single JPEG export | 32 MiB + 8 KiB | 24 MiB + 8 KiB |
+| Delivery preflight | 16 MiB | 8 MiB |
+| Delivery with the reviewed plan | 48 MiB + 8 KiB | 32 MiB + 8 KiB |
+
+The four output JPEGs were byte-identical. These counts measure application reads. Physical disk traffic and elapsed time depend on caching, the source format and the drive.
 
 ## Reopen a large edited folder
 

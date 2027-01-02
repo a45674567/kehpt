@@ -162,6 +162,112 @@ fn two_roots_keep_distinct_photos_and_all_writes_in_the_project() {
 }
 
 #[test]
+fn linked_and_copied_catalogs_keep_the_same_versions_and_render_identically() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    let before = inventory(d);
+    let copy = [
+        "migrate",
+        "work.lrcat",
+        "Copied",
+        "--root",
+        "10=photos",
+        "--root",
+        "11=second",
+    ];
+    let plan = invoke(d, &copy, None, true);
+    let linked = invoke(d, PLAN, None, true);
+    for key in ["files", "virtualCopies", "review", "missingRootIds"] {
+        assert_eq!(plan[key], linked[key], "{key}");
+    }
+    write(d, PLAN, &linked, true);
+    write(d, &copy, &plan, true);
+    let linked = invoke(d, &["open", "Linked"], None, true);
+    let copied = invoke(d, &["open", "Copied"], None, true);
+    for key in [
+        "folders",
+        "collections",
+        "presets",
+        "presetReview",
+        "warnings",
+    ] {
+        assert_eq!(linked[key], copied[key], "{key}");
+    }
+    let missing = |folder| invoke(d, &["missing", folder], None, true)["missing"].clone();
+    assert_eq!(missing("Linked"), missing("Copied"));
+    let rows = linked["photos"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    let copies = copied["photos"].as_array().unwrap();
+    assert_eq!(copies.len(), rows.len());
+    for (i, (row, copy)) in rows.iter().zip(copies).enumerate() {
+        // Copying a file may give it a different modification time.
+        let mut normalized = copy.clone();
+        normalized["stamp"] = row["stamp"].clone();
+        assert_eq!(*row, normalized);
+        let render = |folder: &str, row: &Value| {
+            let preview = project_pixels(d, folder, row, "detail", &["--edge", "128"]);
+            let output = format!("{folder}-{i}.jpg");
+            invoke(d, &["export", folder, &output], Some(row), true);
+            let jpeg = fs::read(d.join(output)).unwrap();
+            assert!(image::load_from_memory(&jpeg).is_ok());
+            (preview, jpeg)
+        };
+        let (preview, jpeg) = render("Linked", row);
+        let (other_preview, other_jpeg) = render("Copied", copy);
+        assert!(preview == other_preview, "Detail differs for version {i}");
+        assert!(jpeg == other_jpeg, "JPEG differs for version {i}");
+    }
+    assert_eq!(inventory(d), before);
+}
+
+#[test]
+fn linked_exports_reject_a_decodable_replacement_with_the_same_stamp() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    let source = d.join("photos/Day 1/a.JPG");
+    // Bytes after the JPEG end marker affect the approved hash, not decoding.
+    let mut bytes = fs::read(&source).unwrap();
+    bytes.push(0);
+    fs::write(&source, &bytes).unwrap();
+    create(d);
+    let mut row = invoke(d, &["open", "Linked"], None, true)["photos"][0].clone();
+    row["settings"] = json!({"linear":{}});
+    invoke(
+        d,
+        &["working-tiff", "Linked", "before.tif"],
+        Some(&row),
+        true,
+    );
+    let modified = source.metadata().unwrap().modified().unwrap();
+    *bytes.last_mut().unwrap() = 1;
+    fs::write(&source, &bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&source)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert!(image::open(&source).is_ok());
+    assert_eq!(
+        row["stamp"],
+        invoke(d, &["open", "Linked"], None, true)["photos"][0]["stamp"]
+    );
+    invoke(
+        d,
+        &["working-tiff", "Linked", "after.tif"],
+        Some(&row),
+        false,
+    );
+    invoke(d, &["export", "Linked", "after.jpg"], Some(&row), false);
+    invoke(d, &["deliver", "Linked", "Selects"], None, false);
+    for path in ["after.tif", "after.jpg", "Selects"] {
+        assert!(!d.join(path).exists());
+    }
+}
+
+#[test]
 fn offline_or_substituted_sources_cannot_export_or_impersonate_another_photo() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
@@ -187,6 +293,9 @@ fn offline_or_substituted_sources_cannot_export_or_impersonate_another_photo() {
     fs::create_dir_all(d.join("photos/Day 1")).unwrap();
     fs::copy(d.join("second/Day 1/a.JPG"), d.join("photos/Day 1/a.JPG")).unwrap();
     row["stamp"] = open()["photos"][0]["stamp"].clone();
+    export(&row);
+    invoke(d, &["deliver", "Linked", "Wrong"], None, false);
+    row["source"] = Value::Null;
     export(&row);
     row["source"] = open()["photos"][2]["source"].clone();
     export(&row);
@@ -357,6 +466,51 @@ fn cull_and_camera_tools_use_only_linked_photos_and_return_project_paths() {
         true,
     );
     assert_eq!(inventory(d), before);
+}
+
+#[test]
+fn missing_index_directory_never_switches_a_linked_project_to_local_files() {
+    use super::preview_worker::{request, spawn_for};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    create(d);
+    let before = inventory(d);
+    let mut row = invoke(d, &["open", "Linked"], None, true)["photos"][0].clone();
+    let sidecar = d.join("Linked/Root-10/Day 1/a.JPG.kehpt.json");
+    let original_edits = fs::read(&sidecar).unwrap();
+    let index = d.join("Linked/.kehpt/references");
+    let moved = d.join("saved-index");
+    fs::rename(&index, &moved).unwrap();
+
+    // Even a byte-identical file with the same stamp at the virtual path
+    // cannot turn a linked project into a copied one.
+    let shadow = d.join("Linked/Root-10/Day 1/a.JPG");
+    fs::hard_link(d.join("photos/Day 1/a.JPG"), &shadow).unwrap();
+    invoke(d, &["open", "Linked"], None, false);
+    invoke(
+        d,
+        &["export", "Linked", "photos/unsafe.jpg"],
+        Some(&row),
+        false,
+    );
+    assert!(!d.join("photos/unsafe.jpg").exists());
+    invoke(d, &["reconnect", "Linked"], None, false);
+    row["star"] = json!(2);
+    invoke(d, &["save", "Linked"], Some(&row), false);
+    assert_eq!(fs::read(&sidecar).unwrap(), original_edits);
+
+    let mut child = spawn_for(d, "Linked");
+    request(&mut child, 1, &row, 96, 0);
+    fs::remove_file(&shadow).unwrap();
+    fs::rename(moved, index).unwrap();
+    request(&mut child, 2, &row, 96, 1);
+    assert!(child.wait().unwrap().success());
+    assert_eq!(inventory(d), before);
+    assert_eq!(
+        invoke(d, &["open", "Linked"], None, true)["photos"][0]["star"],
+        4
+    );
 }
 
 #[test]

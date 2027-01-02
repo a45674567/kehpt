@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protect [linked originals](docs/LIGHTROOM.md#keep-originals-on-existing-drives) if the project loses its reference index. Kehpt now stops previews, saves and exports until the index is restored.
+- Reduce repeated reads of linked originals during delivery checks, JPEG exports and working TIFF exports. Kehpt still verifies the original before and after rendering.
 - Reduce [redrawing in the photo workspace](docs/release-checklist.md#canvas-and-filmstrip-redraws) when adjusting sliders or browsing a shoot. The canvas and filmstrip now share the window background.
 - Speed up linear RAW previews in Develop and the filmstrip by reducing the decoded 16-bit pixels directly. Full-resolution exports and film negative conversion retain their original processing.
 - Show a temporary **Quick preview** from an embedded camera JPEG, including larger previews on cameras such as the Nikon D3S. For RAWs without a suitable JPEG, an [optional FlashRaw trial](NATIVE.md#experimental-raw-previews-in-development-builds) can fill the gap while LibRaw develops the final image.

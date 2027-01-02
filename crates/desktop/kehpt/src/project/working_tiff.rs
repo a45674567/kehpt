@@ -59,7 +59,7 @@ fn write(dir: &Path, opts: &Options, row: Value) -> Result<Value> {
     let excluded = has_finishing(&recipe);
     ensure!(!excluded || opts.before_finishing,
         "This version has finishing edits. Use --before-finishing to export only Linear colour, exposure and framing, or export a finished JPEG.");
-    let path = original(dir, &row)?;
+    let path = path_for_verification(dir, &row)?;
     let before = stamp(&path)?;
     ensure!(
         row["stamp"] == json!(before),

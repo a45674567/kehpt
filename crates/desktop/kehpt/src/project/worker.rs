@@ -196,7 +196,7 @@ impl Resident {
         self.camera_request = (camera_preview && edge == 1600 && !interactive).then_some(id);
         let path = match self.linked.path(folder, &row)? {
             Some(path) => path,
-            None => original(folder, &row)?,
+            None => local_original(folder, &row)?,
         };
         let before = stamp(&path)?;
         let identity = preview_identity(&path)?;

@@ -29,6 +29,8 @@ Use **Open Folder** on the new project from now on. A verified copy can reopen a
 
 Reconnect the drive at its previous location and choose **Reload project** to view the photos and export. If the drive path changed, follow the refresh steps below. A changed original blocks rendering and delivery. Choose an export folder outside the project and every linked source folder.
 
+**If Kehpt reports a missing reference index**, keep your edit files in place. Restore the matching `.kehpt/references` directory from a backup of this project. Reopen the project and check the drive locations. Placing photos in the project's `Root-` folders cannot repair a lost index.
+
 **After moving a project or drive**, choose **Refresh from Lightroom…**. Use **Locate…** beside each moved root, check again and choose **Approve locations and refresh**. A project moved to another folder or computer needs fresh approval before it can read the originals. Keep the closed catalog available for that check. Refresh can add photos and keeps conflicting edits as separate versions. It stops if any previously linked original is missing or has changed. Moving individual files between roots requires further work.
 
 Linked projects currently exclude retouch returns, classic decision import, orphan relinking and individual edit-file restore. Keep backups. For those workflows, use a verified copy. Older builds cannot resolve linked originals.

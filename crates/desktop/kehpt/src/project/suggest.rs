@@ -25,7 +25,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     for row in data["photos"].as_array().context("Missing version list")? {
         let path = match &sources {
             Some(map) => map.checked_path(row)?,
-            None => original(&dir, row)?,
+            None => local_original(&dir, row)?,
         };
         let entry = prior.entry(path).or_insert_with(|| cull::Prior {
             logical: text(&row["path"]).to_owned(),

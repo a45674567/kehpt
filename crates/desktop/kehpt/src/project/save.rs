@@ -98,7 +98,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
     let index = references::Map::load(dir)?;
     let path = match &index {
         Some(map) => map.for_edit(&row)?,
-        None => Some(original(dir, &row)?),
+        None => Some(local_original(dir, &row)?),
     };
     let _lock = lock(dir)?;
     ensure!(row["legacy"]!=true,"This photo has an existing database edit. Use the classic editor to preserve all local adjustments.");
