@@ -24,6 +24,7 @@ mod people;
 mod photo;
 mod places;
 mod preset;
+mod preview_time;
 mod project;
 mod recovery;
 mod registration_check;

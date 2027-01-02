@@ -2,6 +2,7 @@
 //! export or project-management commands. It accepts bounded JSON requests
 //! and returns the same RGB frames as project detail, with a request ID.
 use super::*;
+use crate::preview_time::Stages;
 use image::{Rgb32FImage, RgbImage};
 use std::io::BufRead;
 
@@ -30,13 +31,18 @@ impl Base {
         }
     }
 
-    pub(super) fn load(recipe: &Recipe, path: &Path, edge: Option<u32>) -> Result<Self> {
+    pub(super) fn load(
+        recipe: &Recipe,
+        path: &Path,
+        edge: Option<u32>,
+        stages: &mut Stages,
+    ) -> Result<Self> {
         if let Some(linear) = &recipe.linear {
-            return Ok(Self::Linear(linear.load(path, edge)?));
+            return Ok(Self::Linear(linear.load_timed(path, edge, stages)?));
         }
         Ok(Self::Display(match edge {
             Some(n) => image::load_from_memory_with_format(
-                &photo::project_preview(path, n)?,
+                &photo::timed_preview(path, n, stages)?,
                 image::ImageFormat::Jpeg,
             )?
             .into_rgb8(),
@@ -62,6 +68,7 @@ pub(super) struct Resident {
     // Retain at most one secondary size, derived before applying the recipe.
     reduced: Option<(u32, Option<Base>)>,
     interactive: bool,
+    stages: Stages,
     hit: bool,
     verified: Option<Verified>,
     linked: references::Preview,
@@ -97,10 +104,11 @@ impl Resident {
             .entry
             .as_ref()
             .is_some_and(|(previous, _)| previous == &key);
+        self.stages.lookup_us = self.stages.lap();
         if !self.hit {
             self.entry = None;
             self.reduced = None;
-            let base = Base::load(recipe, path, Some(key.edge))?;
+            let base = Base::load(recipe, path, Some(key.edge), &mut self.stages)?;
             ensure!(
                 stamp(path)? == key.stamp && preview_identity(path)? == key.identity,
                 "Original changed during decode"
@@ -108,9 +116,11 @@ impl Resident {
             self.entry = Some((key, base));
         }
         let mut base = &self.entry.as_ref().unwrap().1;
+        self.stages.prepare_us = self.stages.lap();
         if self.interactive {
             if self.reduced.as_ref().is_none_or(|(size, _)| *size != edge) {
                 self.reduced = Some((edge, base.reduced(edge)));
+                self.stages.draft_us = self.stages.lap();
             }
             if let Some((_, Some(reduced))) = &self.reduced {
                 base = reduced;
@@ -167,11 +177,13 @@ impl Resident {
                 self.verified = Some(source);
             }
         }
+        self.stages.verify_us = self.stages.lap();
         let (image, _) = render_pixels(folder, &row, Some(edge), None, None, Some((self, &path)))?;
         ensure!(
             stamp(&path)? == before && preview_identity(&path)? == identity,
             "Original changed during render"
         );
+        self.stages.adjust_us = self.stages.lap();
         Ok(image)
     }
 }
@@ -182,6 +194,10 @@ impl Resident {
 pub(super) fn run(folder: &Path) -> Result<Value> {
     let mut input = std::io::stdin().lock();
     let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+    let trace = std::env::var_os("KEHPT_PREVIEW_TRACE").is_some();
+    if trace {
+        let _ = writeln!(std::io::stderr().lock(), "kehpt-preview-ready-v1");
+    }
     let mut cache = Resident::default();
     let mut data = Vec::new();
     while !input.fill_buf()?.is_empty() {
@@ -191,6 +207,9 @@ pub(super) fn run(folder: &Path) -> Result<Value> {
         ensure!(len <= 16 << 20, "Preview request too large");
         data.resize(len, 0);
         input.read_exact(&mut data)?;
+        if trace {
+            cache.stages = Stages::start(u64::from_le_bytes(header[..8].try_into().unwrap()));
+        }
         let frame = cache.request(folder, &data);
         output.write_all(&header[..8])?;
         match frame {
@@ -200,10 +219,14 @@ pub(super) fn run(folder: &Path) -> Result<Value> {
                 output.write_all(&frame.width().to_le_bytes())?;
                 output.write_all(&frame.height().to_le_bytes())?;
                 output.write_all(frame.as_raw())?;
+                output.flush()?;
+                cache.stages.report();
             }
-            Err(_) => output.write_all(&[0])?,
+            Err(_) => {
+                output.write_all(&[0])?;
+                output.flush()?;
+            }
         }
-        output.flush()?;
     }
     Ok(Value::Null)
 }

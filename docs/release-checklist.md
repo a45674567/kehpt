@@ -197,6 +197,18 @@ For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app fro
 
 **R13-02 scope scheduling.** Repeat with `KEHPT_SYNC_SCOPES=1` and again without it. The default can publish a Fit texture before its histogram, waveform and clipping mask finish on the same render thread. The trace marks these requests `early=true`. Match `fit` to `paint` by texture ID even if the paint was logged first. Check that empty scopes refill without further input. Return to a cached version, switch photos during measurement and evict a texture. No late result may paint another frame's readings or revive an evicted entry. Include a clipping-warning run. The image alone can be ready while warnings are still loading. Unset the variable when done.
 
+### Read the worker trace
+
+With `KEHPT_PREVIEW_TRACE=1`, join `queue worker=N` to `startup`, `preview`, `stages` and `transfer` lines with `id=N` in the same session. A new project can restart numbering. The desktop drains diagnostics separately from RGB data, so records can arrive out of order. The normal worker protocol is unchanged. A cancelled frame may have no timing record. Only successful renders emit `stages`.
+
+- `startup ready_us` runs from launching a worker to receiving its ready signal, including scheduling the reader. Count process starts with `launched=true`.
+- `verify_us` covers request parsing, location and original checks. `lookup_us` includes recipe and mask loading, resident lookup and any disk cache read and validation. Use `resident=true` for an in-memory hit. A disk hit reports `disk_hit=true` and `decoded=false`. Count original decodes with `decoded=true`, even when a tiny frame takes less than a microsecond.
+- `decode_us` includes conversion to the working colour space and any negative inversion. `resize_us` measures reduction to the base size. `store_us` covers cache encoding and publication. `prepare_us` includes unpacking a display JPEG and checking the source again. `draft_us` is the extra reduction on the first use of a drag size.
+- `adjust_us` covers the remaining image operations and final source checks. `send_us` measures the worker writing and flushing the frame. `transfer read_us` measures the desktop reading the frame after the status header. These two times overlap. Do not add them to each other or to the worker round trip.
+- Keep `texture_submit_us` separate from display latency. It includes colour buffer conversion and submitting the texture to egui. This is not a GPU completion timestamp. Use the frame marker to measure visible changes.
+
+Run `cargo test --locked -p kehpt --test portable -- preview_worker::trace_distinguishes` for linear and display previews with cold, disk and resident bases. Run `cargo test --locked -p kehpt-desktop -- pictures::trace` to check the marker and the diagnostic filter. Tracing is local and off by default.
+
 ### Exercise the packaged RAW decoder
 
 From the repository root on Linux, generate a 128,001,024-byte uncompressed Bayer DNG in a fresh folder. Omitting `--64mp` creates the small installer fixture instead.

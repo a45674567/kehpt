@@ -1,6 +1,7 @@
 //! Disposable project previews. A full or damaged cache must never prevent
 //! viewing an available original. Cull and indexed-library files stay separate.
 use super::{decode, jpeg, preview, preview_name};
+use crate::preview_time::Stages;
 use crate::storage::{atomic, home, stamp, within};
 use anyhow::{ensure, Result};
 use image::{codecs::jpeg::JpegDecoder, DynamicImage, ImageDecoder};
@@ -75,16 +76,37 @@ pub(crate) fn project_preview(path: &Path, edge: u32) -> Result<Vec<u8>> {
 }
 
 pub(super) fn render(path: &Path, edge: u32, cache_home: Option<&Path>) -> Result<Vec<u8>> {
+    timed(path, edge, cache_home, &mut Stages::default())
+}
+
+pub(crate) fn timed_preview(path: &Path, edge: u32, stages: &mut Stages) -> Result<Vec<u8>> {
+    timed(path, edge, home().ok().as_deref(), stages)
+}
+
+fn timed(
+    path: &Path,
+    edge: u32,
+    cache_home: Option<&Path>,
+    stages: &mut Stages,
+) -> Result<Vec<u8>> {
     ensure!((64..=4096).contains(&edge), "Invalid preview size");
     let before = stamp(path)?;
     let name = preview_name(path, edge, before, None)?;
     let cache = cache_home.and_then(|dir| slot(dir, &name));
     if let Some(bytes) = cache.as_ref().and_then(|p| read(p, &name, edge)) {
         ensure!(stamp(path)? == before, "Original changed during preview");
+        stages.lookup_us += stages.lap();
+        stages.disk_hit = true;
         return Ok(bytes);
     }
 
-    let bytes = jpeg(&preview::resize(decode(path)?, edge), 85)?;
+    stages.lookup_us += stages.lap();
+    let source = decode(path)?;
+    stages.decoded = true;
+    stages.decode_us = stages.lap();
+    let reduced = preview::resize(source, edge);
+    stages.resize_us = stages.lap();
+    let bytes = jpeg(&reduced, 85)?;
     ensure!(stamp(path)? == before, "Original changed during preview");
     if let Some(dest) = cache {
         let mut entry = Vec::with_capacity(36 + bytes.len());
@@ -99,6 +121,7 @@ pub(super) fn render(path: &Path, edge: u32, cache_home: Option<&Path>) -> Resul
             }
         }
     }
+    stages.store_us = stages.lap();
     Ok(bytes)
 }
 

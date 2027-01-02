@@ -2,7 +2,7 @@ mod camera;
 pub use camera::CameraProfile;
 mod preview;
 mod project_cache;
-pub(crate) use project_cache::project_preview;
+pub(crate) use project_cache::{project_preview, timed_preview};
 mod raw_exif;
 mod x3f;
 use crate::storage::*;

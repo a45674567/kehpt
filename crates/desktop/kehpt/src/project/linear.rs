@@ -3,6 +3,7 @@
 mod encoding;
 mod negative;
 use super::*;
+use crate::preview_time::Stages;
 use image::{Rgb32FImage, RgbImage};
 use negative::Negative;
 use serde::{Deserialize, Serialize};
@@ -66,8 +67,17 @@ impl Linear {
     }
 
     pub(super) fn load(&self, path: &Path, edge: Option<u32>) -> Result<Rgb32FImage> {
+        self.load_timed(path, edge, &mut Stages::default())
+    }
+
+    pub(super) fn load_timed(
+        &self,
+        path: &Path,
+        edge: Option<u32>,
+        stages: &mut Stages,
+    ) -> Result<Rgb32FImage> {
         match edge {
-            Some(edge) => preview(path, edge, self.negative.as_ref()),
+            Some(edge) => preview(path, edge, self.negative.as_ref(), stages),
             None => input_image(path, self.negative.as_ref()),
         }
     }
@@ -253,17 +263,28 @@ pub(super) fn reduced(source: &Rgb32FImage, edge: u32) -> Option<Rgb32FImage> {
     }))
 }
 
-fn preview(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Rgb32FImage> {
+fn preview(
+    path: &Path,
+    edge: u32,
+    negative: Option<&Negative>,
+    stages: &mut Stages,
+) -> Result<Rgb32FImage> {
     let cache = (edge <= 1600)
         .then(|| slot(path, edge, negative).ok())
         .flatten();
     if let Some((dest, key)) = &cache {
         if let Some(rgb) = cached(dest, key, edge) {
+            stages.lookup_us += stages.lap();
+            stages.disk_hit = true;
             return Ok(rgb);
         }
     }
+    stages.lookup_us += stages.lap();
     let source = input_image(path, negative)?;
+    stages.decoded = true;
+    stages.decode_us = stages.lap();
     let image = reduced(&source, edge).unwrap_or(source);
+    stages.resize_us = stages.lap();
     if let Some((dest, key)) = cache {
         let mut bytes = key.to_vec();
         bytes.extend(image.width().to_le_bytes());
@@ -276,6 +297,7 @@ fn preview(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Rgb32F
         bytes.extend(digest);
         bytes.extend_from_slice(pixels);
         let _ = atomic(&dest, &bytes, true);
+        stages.store_us = stages.lap();
     }
     Ok(image)
 }

@@ -315,3 +315,75 @@ fn compare_drag_exposure_sizes() {
     }
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn trace_distinguishes_decode_disk_and_resident_without_echoing_project_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    let name = "private-image.tif";
+    image::RgbImage::from_pixel(900, 60, image::Rgb([28, 71, 103]))
+        .save(dir.join("photos").join(name))
+        .unwrap();
+    for linear in [true, false] {
+        let mut row = json!({"path":name,"id":"private-version","settings":{"exposure":0.875}});
+        if linear {
+            row["settings"]["linear"] = json!({});
+        }
+        let render = |trace: bool, warm: bool| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_kehpt"));
+            cmd.current_dir(dir)
+                .env("HOME", dir)
+                .env("USERPROFILE", dir)
+                .env_remove("KEHPT_PREVIEW_TRACE")
+                .args(["project", "preview-worker", "photos"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            if trace {
+                cmd.env("KEHPT_PREVIEW_TRACE", "1");
+            }
+            let mut child = cmd.spawn().unwrap();
+            let frame = request(&mut child, 41, &row, 1600, 1);
+            let draft = send_frame(&mut child, 42, &row, 768, 2, true);
+            assert!(draft.len() < frame.len());
+            assert_eq!(request(&mut child, 43, &row, 1600, 2), frame);
+            let out = child.wait_with_output().unwrap();
+            assert!(out.status.success());
+            let log = String::from_utf8(out.stderr).unwrap();
+            assert!(!log.contains("private-") && !log.contains("0.875"));
+            let records = log
+                .lines()
+                .filter_map(|l| l.strip_prefix("kehpt-preview-v1 "))
+                .map(|l| serde_json::from_str::<Value>(l).unwrap())
+                .collect::<Vec<_>>();
+            if trace {
+                assert_eq!(records.len(), 3);
+                for (i, record) in records.iter().enumerate() {
+                    assert_eq!(record["id"], 41 + i);
+                    assert_eq!(record["decoded"], i == 0 && !warm);
+                    assert_eq!(record["disk_hit"], i == 0 && warm);
+                    if i > 0 || warm {
+                        for key in ["decode_us", "resize_us", "store_us"] {
+                            assert_eq!(record[key], 0);
+                        }
+                    }
+                    if i != 1 {
+                        assert_eq!(record["draft_us"], 0);
+                    }
+                    assert!(record
+                        .as_object()
+                        .unwrap()
+                        .values()
+                        .all(|v| v.is_u64() || v.is_boolean()));
+                }
+            } else {
+                assert!(records.is_empty());
+            }
+            (frame, draft)
+        };
+        let cold = render(true, false);
+        assert_eq!(cold, render(true, true));
+        assert_eq!(cold, render(false, true));
+    }
+}

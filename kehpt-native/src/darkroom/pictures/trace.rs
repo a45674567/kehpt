@@ -1,5 +1,6 @@
 //! Join local UI edits, render requests and externally captured Fit frames.
 //! Never print the recipe, image path, project revision or pixel values.
+pub(super) mod engine;
 use super::*;
 use std::sync::{
     atomic::{AtomicU64, Ordering},

@@ -67,7 +67,7 @@ impl Ticket {
         let launch = session.as_ref().is_none_or(|p| p.root != root);
         if launch {
             *session = None;
-            *session = Some(Pipe::spawn(command().ok()?, root).ok()?);
+            *session = Some(Pipe::spawn(command().ok()?, root, self.id).ok()?);
         }
         let mut request = json!({"row":row,"edge":edge});
         if drag::reduced(edge) {
@@ -154,21 +154,32 @@ impl Drop for Pipe {
 }
 
 impl Pipe {
-    fn spawn(mut command: Command, root: &str) -> io::Result<Self> {
+    fn spawn(mut command: Command, root: &str, first: u64) -> io::Result<Self> {
+        let started = trace::enabled().then(Instant::now);
         let mut child = command
             .args(["project", "preview-worker", root])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if started.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .spawn()?;
         let mut input = child.stdin.take().unwrap();
         let mut output = child.stdout.take().unwrap();
         let (requests, rx) = mpsc::channel::<Packet>();
+        let diagnostic = child.stderr.take();
         let pipe = Self {
             root: root.to_owned(),
             child,
             requests,
         };
+        if let (Some(stderr), Some(start)) = (diagnostic, started) {
+            std::thread::Builder::new()
+                .name("preview timing".into())
+                .spawn(move || trace::engine::drain(stderr, start, first))?;
+        }
         std::thread::Builder::new()
             .name("preview pipe".into())
             .spawn(move || {
@@ -203,6 +214,7 @@ fn exchange(
     if status == 0 {
         return Ok((0, vec![]));
     }
+    let read = trace::enabled().then(Instant::now);
     let mut pixels = vec![0; 12];
     output.read_exact(&mut pixels)?;
     let w = u32::from_le_bytes(pixels[4..8].try_into().unwrap());
@@ -212,6 +224,13 @@ fn exchange(
     }
     pixels.resize((12 + 3 * w * h) as usize, 0);
     output.read_exact(&mut pixels[12..])?;
+    if let Some(start) = read {
+        eprintln!(
+            "transfer id={} read_us={}",
+            packet.id,
+            start.elapsed().as_micros()
+        );
+    }
     Ok((status, pixels))
 }
 
