@@ -111,6 +111,16 @@ A separate Linux check used the [public CR2 from the RC 12 baseline](#cached-pre
 
 For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app from a terminal. Open a backed-up folder, select a photo, enable Linear colour and adjust exposure in Fit. The local standard error stream reports process starts, resident hits, frame bytes, queue time, render round trip, histogram time and texture submission in microseconds. These measurements exclude display presentation. Repeat with `KEHPT_DISABLE_PREVIEW_WORKER=1` to exercise the single-command path. Unset both variables after testing.
 
+### Match a Fit frame to a screen capture
+
+For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
+
+1. Capture the centre scanline of the visible canvas. Beginning four physical pixels from the left edge of the canvas, read the centre of each of 48 three-pixel cells. White is one, black is zero, least significant bit first. Require an opening byte of `A5`, four little-endian bytes of frame number and a final byte of `5A`. Ignore captures with missing guards. Sample several unobstructed photo pixels on the same scanline outside the marker.
+2. Match the frame number to `paint` on standard error. `revision` links to the accepted UI change and `version` is the local row index. `texture` links to the producing `fit` line, including a cached frame from an earlier revision. Join its `request` to `queue` and the nonzero `worker` to the preview process ID field within that session. Queue revision zero means a render without a matching pending Fit input, including prefetch. A texture hit needs no new request.
+3. Count only changes to photo pixels. Record the first changed image separately from the first exact result. A held frame or thumbnail has `exact=false`. A superseded input can lack a matching paint. Count missing capture matches separately from `unmatched` inputs and cancelled renders. The internal microsecond clock ends at paint submission. Use external timestamps for display latency. Unset both flags after capture.
+
+A synthetic Linux debug check on the virtual display above sent 240 motions in 995.91 ms. Eight distinct edit revisions reached the UI during the sweep and seven were superseded before an exact paint. The marker advanced on held textures while the five sampled pixel values remained unchanged. A version switch showed its thumbnail before the trial ended. This validates the distinction between input, paint and visible changes. Repeat in release mode with at least 100 isolated adjustments and the RAW fixture before computing acceptance statistics.
+
 Use a second version with visibly different framing. Switch versions during a render, then change photos and return to the first version. Check the histogram and preview together. Clear workspace previews and watch for a fresh process on the next adjusted Fit request. Original views, 1:1, thumbnails and mask overlays use separate paths.
 
 ## Desktop and browser checks on main

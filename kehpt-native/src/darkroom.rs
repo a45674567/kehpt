@@ -667,6 +667,11 @@ impl Room {
     fn select(&mut self, i: usize) {
         if i != self.active {
             self.pictures.cancel_loupe();
+            if self.module == Module::Develop && self.view == View::Loupe {
+                if let Some(row) = self.photos.get(i) {
+                    self.pictures.trace_input(i, &row["settings"], "select");
+                }
+            }
             self.pins = Default::default();
             self.local.reset();
         }
@@ -745,6 +750,9 @@ impl Room {
             self.changes.push((i, old));
         }
         self.redo.clear();
+        if self.module == Module::Develop && self.view == View::Loupe && i == self.active {
+            self.pictures.trace_input(i, &next, "edit");
+        }
         self.photos[i]["settings"] = next;
         self.before = false;
         self.dirty_version(i);

@@ -44,7 +44,7 @@ pub(super) struct Ticket {
     pipe: Arc<Mutex<Option<Pipe>>>,
     generation: Arc<AtomicU64>,
     selection: u64,
-    id: u64,
+    pub(super) id: u64,
 }
 
 impl Ticket {
@@ -84,7 +84,7 @@ impl Ticket {
             while self.current() && start.elapsed() < Duration::from_secs(90) {
                 match rx.recv_timeout(Duration::from_millis(40)) {
                     Ok((status, pixels)) => {
-                        if std::env::var_os("KEHPT_PREVIEW_TRACE").is_some() {
+                        if trace::enabled() {
                             eprintln!(
                                 "preview id={} launched={launch} resident={} bytes={} worker_us={}",
                                 self.id,

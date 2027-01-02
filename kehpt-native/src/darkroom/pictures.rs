@@ -1,4 +1,5 @@
 mod grid;
+mod trace;
 mod worker;
 use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
@@ -51,6 +52,7 @@ pub(super) struct Cache {
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     worker: worker::Session,
+    trace: trace::Trace,
     tick: Option<Instant>,
     aspects: Aspects,
     grid: GridLayout,
@@ -84,6 +86,7 @@ impl Cache {
 
     pub(super) fn clear_previews(&mut self) {
         self.worker = worker::Session::default();
+        self.trace = Default::default();
         self.live.clear();
         self.ready.clear();
         self.order.clear();
@@ -192,6 +195,8 @@ impl Cache {
                 && overlay.is_none()
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
             .then(|| self.worker.ticket());
+            let request = (trace::enabled() && edge > 400)
+                .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
             self.live.push(Render {
                 key: key.clone(),
                 ticket: ticket.clone(),
@@ -218,6 +223,9 @@ impl Cache {
                         call(&args, Some(&payload), &progress::Progress::new(&args), None)
                     })
                 else {
+                    if let Some(id) = request {
+                        eprintln!("discard request={id} reason=cancelled");
+                    }
                     return;
                 };
                 let result = response.and_then(|bytes| {
@@ -243,13 +251,19 @@ impl Cache {
                         if !current() {return Err("Preview cancelled".into());}
                         let data = egui::ColorImage::from_rgb(size, pixels);
                         let texture = wake.load_texture("Kehpt photograph", data, egui::TextureOptions::LINEAR);
-                        if stream_rgb && std::env::var_os("KEHPT_PREVIEW_TRACE").is_some() {
-                            eprintln!("fit edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={}",
-                                (started-queued).as_micros(),(received-started).as_micros(),
+                        if let Some(id) = request {
+                            eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={}",
+                                texture.id(),(started-queued).as_micros(),(received-started).as_micros(),
                                 (measured-received).as_micros(),measured.elapsed().as_micros());
                         }
                         Ok((texture, std::sync::Arc::new(histogram)))
                     });
+                if let Some(id) = request {
+                    if result.is_err() || !current() {
+                        let reason = if current() { "failed" } else { "cancelled" };
+                        eprintln!("discard request={id} reason={reason}");
+                    }
+                }
                 if current() {
                     let _ = tx.send(result);
                 }
@@ -387,6 +401,20 @@ impl Cache {
                 } else {
                     loading |= hist.has_clipping();
                 }
+            }
+            if trace::enabled()
+                && matches!(
+                    placement,
+                    Placement::Loupe {
+                        developing: true,
+                        ..
+                    }
+                )
+                && !original
+                && overlay.is_none()
+                && target.intersects(paint.clip_rect())
+            {
+                self.trace.paint(&paint, &key, texture.id(), tile_ready);
             }
             loading &= detail;
         }
