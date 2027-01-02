@@ -359,6 +359,16 @@ Measure time to the first provisional photo and time to the final edit separatel
 
 FlashRaw unpacked this file about 4.2× faster including the read. The third row includes demosaicing and colour processing to 4,000 × 4,000. It excludes the LibRaw header check, 800 px resize, worker transport and presentation. Repeat on compressed camera originals and measure final development time before changing defaults. The installed Linux test on a rotated 768 × 576 DNG produced a 288 × 384 provisional frame and byte-identical final RGB with the trial enabled and disabled.
 
+**[Cold 64 MP worker at `a81c55d`](https://github.com/a45674567/kehpt/actions/runs/53260609863).** Use the Linux release engine, packaged LibRaw 0.22.0, two Rayon threads and the generated DNG without an embedded JPEG. With the original on tmpfs, start a fresh worker in an empty home for each run. Request a 1,600 px linear Fit with camera previews allowed. Alternate which mode runs first in each pair. Time from process launch through reading the last byte of each frame. The desktop and filmstrip are absent.
+
+| Pair in run order | Default, first and final (s) | FlashRaw, 800 px provisional (s) | FlashRaw enabled, final LibRaw (s) |
+| --- | ---: | ---: | ---: |
+| Default first | 22.16 | 1.87 | 22.29 |
+| FlashRaw first | 16.17 | 1.95 | 21.09 |
+| Default first | 16.07 | 1.17 | 19.12 |
+
+The first image reached the reader in a median 1.87 s with the trial enabled and 16.17 s by default. Final RGB hashes matched across all six cold decodes. Final delivery was slower in all three pairs with the trial enabled, by 0.13 to 4.93 s. Keep the trial opt-in. These are worker measurements on one synthetic file. Measure on-screen latency and memory on real cameras and devices separately.
+
 **Compressed Nikon check.** Repeat the same standalone protocol with the public NASA frame `ISS030-E-122639`, a Nikon D3S 12-bit compressed NEF. The 10,656,312-byte test file has SHA-256 `5922721d13f11795557d97fdeb0a60b900086c402bc82a848ff280d15b99ffd4`. Keep the photo outside the repository. In a separate correctness run, disable cropping and compare the FlashRaw sensor output against the LibRaw unpacked rows, respecting the byte pitch.
 
 | Operation | Median file read | Median including read | Worst including read |
