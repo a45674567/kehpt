@@ -442,7 +442,7 @@ mod tests {
                 measuring: None,
                 superseded: false,
                 ticket: None,
-                key: (i, 300, "{}".into(), None),
+                key: (i, Direct(300), "{}".into(), None),
                 rx,
             });
         }
@@ -467,7 +467,7 @@ mod tests {
                 measuring: None,
                 superseded: false,
                 ticket: None,
-                key: (i, 300, "{}".into(), None),
+                key: (i, Direct(300), "{}".into(), None),
                 rx,
             });
             let raw = egui::RawInput {

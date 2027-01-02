@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Turn on **Use a smaller preview while dragging Exposure** in [Preview settings](docs/LIGHTROOM.md#choose-preview-settings). Develop can use a lighter 800 px preview during a drag and returns to standard Fit quality on release. The setting stays on this computer.
 - Switching between compatible virtual copies during a Develop render keeps the original in memory. Kehpt discards the previous version’s pending image and shows the selected edits.
 - Avoid loading the same RAW in parallel for same-size thumbnails of virtual copies. Each copy keeps its own edits.
 - Find disconnected Lightroom originals under **Offline photos** in Library. Reconnect the drive and choose **Reload project** to bring the photos back. Missing or unreadable edits have a separate warning.

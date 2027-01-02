@@ -36,6 +36,7 @@ pub(super) struct Preferences {
     pub(super) channel: Channel,
     scope: Mode,
     pub(super) budget: Budget,
+    pub(super) reduced_exposure: bool,
 }
 
 fn file() -> io::Result<PathBuf> {
@@ -117,11 +118,20 @@ pub(super) struct Dialog {
 
 impl Dialog {
     fn form(&mut self, ui: &mut Ui, (count, bytes): (usize, usize)) -> (bool, bool) {
-        ui.spacing_mut().item_spacing.y = 5.;
+        ui.spacing_mut().item_spacing.y = 4.;
         ui.spacing_mut().interact_size.y = 30.;
         ui.heading("Preview settings");
-        ui.add_space(8.);
-        theme::label(ui, "Preview memory");
+        theme::check(
+            ui,
+            &mut self.draft.reduced_exposure,
+            "Use a smaller preview while dragging Exposure",
+        );
+        theme::note(
+            ui,
+            "Release the slider for full Fit quality. Exports stay unchanged.",
+        );
+        ui.separator();
+        theme::label(ui, "Preview memory per view");
         ui.horizontal_wrapped(|ui| {
             for budget in [Budget::Low, Budget::Balanced, Budget::High] {
                 if theme::choice(
@@ -133,10 +143,6 @@ impl Dialog {
                 }
             }
         });
-        theme::note(
-            ui,
-            "Each view can keep this much preview data for faster browsing.",
-        );
         let ratio = bytes as f32 / self.draft.budget.bytes() as f32;
         ui.add_space(4.);
         ui.add(egui::ProgressBar::new(ratio.min(1.)).desired_height(5.));
@@ -149,7 +155,6 @@ impl Dialog {
             ui,
             "Visible photos load again as needed. Files on disk stay untouched.",
         );
-        ui.add_space(6.);
         ui.separator();
         self.draft.scope.select(ui);
         if self.draft.scope == Mode::Histogram {
@@ -161,11 +166,11 @@ impl Dialog {
                 }
             });
         }
-        theme::note(ui, "Shift+H switches scopes in Fit. H selects the histogram and cycles channels. Clipping checks all three colour channels.");
+        theme::note(ui, "Shift+H switches scopes. H cycles histogram channels.");
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
-        ui.add_space(12.);
+        ui.add_space(6.);
         ui.horizontal(|ui| {
             let save = theme::action(ui, "Save settings", true, true);
             let cancel = ui.button("Cancel").clicked();
@@ -255,6 +260,7 @@ mod tests {
             let p = Preferences {
                 channel: Channel::Blue,
                 scope: Mode::Parade,
+                reduced_exposure: true,
                 budget,
             };
             p.save(&path).unwrap();
@@ -281,6 +287,7 @@ mod tests {
             budget: Budget::Low,
             channel: Channel::Luma,
             scope: Mode::Histogram,
+            reduced_exposure: true,
         };
         active.apply(&ctx);
         let mut room = Room::default();

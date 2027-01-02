@@ -1,5 +1,6 @@
 //! Scene-referred adjustments for portable versions. Keep the default path
 //! unchanged so a proof made before this pipeline still refers to the same edit.
+mod draft;
 mod encoding;
 mod negative;
 use super::*;
@@ -22,6 +23,13 @@ pub(super) struct Linear {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     negative: Option<Negative>,
 }
+// Each pixel of a reduced Fit image is an average over a rectangle
+// in the original. Retain the dimensions needed to recover that rectangle.
+pub(super) struct Base {
+    pub(super) pixels: Rgb32FImage,
+    original: (u32, u32),
+}
+
 fn unity() -> [f32; 3] {
     [1.; 3]
 }
@@ -67,7 +75,7 @@ impl Linear {
     }
 
     pub(super) fn load(&self, path: &Path, edge: Option<u32>) -> Result<Rgb32FImage> {
-        self.load_timed(path, edge, &mut Stages::default())
+        Ok(self.load_timed(path, edge, &mut Stages::default())?.pixels)
     }
 
     pub(super) fn load_timed(
@@ -75,10 +83,16 @@ impl Linear {
         path: &Path,
         edge: Option<u32>,
         stages: &mut Stages,
-    ) -> Result<Rgb32FImage> {
+    ) -> Result<Base> {
         match edge {
             Some(edge) => preview(path, edge, self.negative.as_ref(), stages),
-            None => input_image(path, self.negative.as_ref()),
+            None => {
+                let pixels = input_image(path, self.negative.as_ref())?;
+                Ok(Base {
+                    original: pixels.dimensions(),
+                    pixels,
+                })
+            }
         }
     }
 
@@ -193,7 +207,13 @@ fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<(PathBuf,
     ensure!(!dir.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(&dir)?;
     let key: [u8; 32] = Sha256::digest(serde_json::to_vec(&(
-        "linear-v3",
+        // Only Fit needs the full source dimensions. Keep existing grid
+        // entries readable and use the same bounded slots for upgraded Fit.
+        if edge == 1600 {
+            "linear-fit-v4"
+        } else {
+            "linear-v3"
+        },
         preview_identity(path)?,
         negative,
         utf(path)?,
@@ -208,17 +228,23 @@ fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<(PathBuf,
     };
     Ok((within(&dir, &dir.join(name))?, key))
 }
-fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Rgb32FImage> {
+fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Base> {
     let mut file = fs::File::open(path).ok()?;
     let mut header = [0; 72];
     file.read_exact(&mut header).ok()?;
-    let w = u32::from_le_bytes(header[32..36].try_into().ok()?);
-    let h = u32::from_le_bytes(header[36..40].try_into().ok()?);
+    let original = (
+        u32::from_le_bytes(header[32..36].try_into().ok()?),
+        u32::from_le_bytes(header[36..40].try_into().ok()?),
+    );
     if header[..32] != key[..]
-        || w.min(h) == 0
-        || w.max(h) > edge
-        || file.metadata().ok()?.len() != 72 + 12 * u64::from(w) * u64::from(h)
+        || original.0.min(original.1) == 0
+        || u64::from(original.0) * u64::from(original.1) > 240_000_000
+        || (edge != 1600 && original.0.max(original.1) > edge)
     {
+        return None;
+    }
+    let (w, h) = dimensions(original, edge);
+    if file.metadata().ok()?.len() != 72 + 12 * u64::from(w) * u64::from(h) {
         return None;
     }
     let mut image = Rgb32FImage::new(w, h);
@@ -228,22 +254,31 @@ fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Rgb32FImage> {
         .chain_update(&header[..40])
         .chain_update(pixels)
         .finalize();
-    (digest[..] == header[40..] && valid(&image)).then_some(image)
+    (digest[..] == header[40..] && valid(&image)).then_some(Base {
+        pixels: image,
+        original,
+    })
 }
-// A lower-resolution drag preview is derived from the resident Fit base.
-// Keep values above display white and never enlarge a small image.
-pub(super) fn reduced(source: &Rgb32FImage, edge: u32) -> Option<Rgb32FImage> {
+fn dimensions((w, h): (u32, u32), edge: u32) -> (u32, u32) {
+    if w.max(h) <= edge {
+        return (w, h);
+    }
+    let scale = f64::from(edge) / f64::from(w.max(h));
+    let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
+    (dim(w), dim(h))
+}
+
+fn boundary(i: u32, size: u32, out: u32) -> u32 {
+    ((u64::from(i) * u64::from(size) + u64::from(out) / 2) / u64::from(out)) as u32
+}
+
+// Average linear samples without clipping floating TIFF headroom.
+fn reduced(source: &Rgb32FImage, edge: u32) -> Option<Rgb32FImage> {
     let (w, h) = source.dimensions();
     if w.max(h) <= edge {
         return None;
     }
-    let scale = f64::from(edge) / f64::from(w.max(h));
-    let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
-    // Average linear samples without clipping floating TIFF headroom.
-    let (dw, dh) = (dim(w), dim(h));
-    let boundary = |i: u32, size: u32, out: u32| {
-        ((u64::from(i) * u64::from(size) + u64::from(out) / 2) / u64::from(out)) as u32
-    };
+    let (dw, dh) = dimensions((w, h), edge);
     Some(Rgb32FImage::from_fn(dw, dh, |x, y| {
         let left = boundary(x, w, dw);
         let right = boundary(x + 1, w, dw);
@@ -268,7 +303,7 @@ fn preview(
     edge: u32,
     negative: Option<&Negative>,
     stages: &mut Stages,
-) -> Result<Rgb32FImage> {
+) -> Result<Base> {
     let cache = (edge <= 1600)
         .then(|| slot(path, edge, negative).ok())
         .flatten();
@@ -283,12 +318,18 @@ fn preview(
     let source = input_image(path, negative)?;
     stages.decoded = true;
     stages.decode_us = stages.lap();
+    let original = source.dimensions();
     let image = reduced(&source, edge).unwrap_or(source);
     stages.resize_us = stages.lap();
     if let Some((dest, key)) = cache {
         let mut bytes = key.to_vec();
-        bytes.extend(image.width().to_le_bytes());
-        bytes.extend(image.height().to_le_bytes());
+        let (w, h) = if edge == 1600 {
+            original
+        } else {
+            image.dimensions()
+        };
+        bytes.extend(w.to_le_bytes());
+        bytes.extend(h.to_le_bytes());
         let pixels: &[u8] = bytemuck::cast_slice(image.as_raw());
         let digest = Sha256::new()
             .chain_update(&bytes)
@@ -299,5 +340,8 @@ fn preview(
         let _ = atomic(&dest, &bytes, true);
         stages.store_us = stages.lap();
     }
-    Ok(image)
+    Ok(Base {
+        pixels: image,
+        original,
+    })
 }

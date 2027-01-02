@@ -106,12 +106,12 @@ impl Trace {
         let revision = self
             .target
             .as_ref()
-            .filter(|t| t.matches(key.0, &key.2) && key.3.is_none() && drag::fit(key.1))
+            .filter(|t| t.matches(key.0, &key.2) && key.3.is_none() && key.1.fit())
             .map_or(0, |t| t.revision);
         eprintln!(
             "queue request={request} revision={revision} version={} edge={} worker={} t_us={}",
             key.0,
-            key.1,
+            key.1.edge(),
             worker.unwrap_or_default(),
             clock_us()
         );
@@ -132,7 +132,11 @@ impl Trace {
         {
             self.begin(key.0, key.2.clone(), "view");
         }
-        let frame = self.target.as_mut().unwrap().record(texture, exact, key.1);
+        let frame = self
+            .target
+            .as_mut()
+            .unwrap()
+            .record(texture, exact, key.1.edge());
         if self.marker {
             marker(paint, frame);
         }

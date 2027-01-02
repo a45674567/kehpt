@@ -76,7 +76,7 @@ impl Ticket {
     fn request(
         &self,
         root: &str,
-        edge: u32,
+        size: Size,
         row: &Value,
         command: impl FnOnce() -> io::Result<Command>,
     ) -> Option<Result<Vec<u8>, String>> {
@@ -90,8 +90,9 @@ impl Ticket {
             *session = None;
             *session = Some(Pipe::spawn(command().ok()?, root, self.id).ok()?);
         }
+        let edge = size.edge();
         let mut request = json!({"row":row,"edge":edge});
-        if drag::reduced(edge) {
+        if size.draft() {
             request["interactive"] = json!(true);
         }
         let bytes = serde_json::to_vec(&request).ok()?;
@@ -145,12 +146,12 @@ impl Ticket {
 pub(super) fn render(
     ticket: Option<&Ticket>,
     root: &str,
-    edge: u32,
+    size: Size,
     row: &Value,
     command: impl FnOnce() -> io::Result<Command>,
     fallback: impl FnOnce() -> Result<Vec<u8>, String>,
 ) -> Option<Result<Vec<u8>, String>> {
-    let response = ticket.and_then(|t| t.request(root, edge, row, command));
+    let response = ticket.and_then(|t| t.request(root, size, row, command));
     if ticket.is_some_and(|t| !t.current()) {
         return None;
     }
@@ -296,7 +297,9 @@ mod tests {
         session.cancel();
         assert!(!pending.current());
         assert!(pending
-            .request("unused", 1600, &Value::Null, || panic!("late launch"))
+            .request("unused", Direct(1600), &Value::Null, || panic!(
+                "late launch"
+            ))
             .is_none());
         let next = session.ticket();
         assert!(next.current());
@@ -347,7 +350,7 @@ mod tests {
         assert!(render(
             Some(&first),
             "",
-            1600,
+            Direct(1600),
             &Value::Null,
             || panic!("obsolete launch"),
             || panic!("obsolete retry")
@@ -379,7 +382,7 @@ mod tests {
         let result = render(
             Some(&old),
             path,
-            1600,
+            Direct(1600),
             &row,
             || {
                 // Change selection inside launch rather than racing an arbitrary sleep.
@@ -401,7 +404,7 @@ mod tests {
             render(
                 Some(&session.ticket()),
                 path,
-                1600,
+                Direct(1600),
                 edit,
                 || panic!("second launch"),
                 || panic!("second decode"),
@@ -441,7 +444,7 @@ mod tests {
             render(
                 Some(&ticket),
                 root.to_str().unwrap(),
-                1600,
+                Direct(1600),
                 row,
                 || Ok(command()),
                 || {

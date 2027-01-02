@@ -3,6 +3,7 @@ mod grid;
 mod trace;
 mod worker;
 use super::*;
+use drag::{Size, Size::Direct};
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
 use grid::{Aspects, GridLayout};
 use kehpt_render::framing::{Distortion, Rotation};
@@ -18,16 +19,16 @@ enum Placement {
     Loupe { clipping: bool, developing: bool },
 }
 impl Placement {
-    fn edge(self) -> u32 {
-        match self {
+    fn size(self) -> Size {
+        Direct(match self {
             Self::Grid(edge) => edge,
             Self::Comparison => 800,
             Self::ActiveStrip | Self::Loupe { .. } | Self::Variation | Self::Crop(..) => 1600,
-        }
+        })
     }
 }
 
-type ImageKey = (usize, u32, String, Option<local::Overlay>);
+type ImageKey = (usize, Size, String, Option<local::Overlay>);
 // A Fit texture can arrive before its measurements. Never borrow a scope
 // from a different edit while waiting for the second message.
 type Preview = (TextureHandle, Option<std::sync::Arc<scopes::Histogram>>);
@@ -73,20 +74,21 @@ struct Render {
     rx: Receiver<Tile>,
 }
 impl Cache {
-    fn can_start(&self, index: usize, edge: u32, path: &str) -> bool {
+    fn can_start(&self, index: usize, size: Size, path: &str) -> bool {
+        let edge = size.edge();
         let limit = if edge > 400 { 3 } else { 2 };
         self.live.len() < limit
             && !self.live.iter().any(|r| {
                 // An active drag needs only its latest edit. A finished texture
                 // whose scopes are still being measured no longer holds this slot.
                 let same_version =
-                    r.measuring.is_none() && r.key.0 == index && drag::same_slot(r.key.1, edge);
+                    r.measuring.is_none() && r.key.0 == index && r.key.1.same_slot(size);
                 // Virtual copies can start identical cold RAW decodes before the
                 // first thumbnail writes its reduced base. Let it finish, then
                 // render each version with its own settings and source checks.
                 let same_thumbnail = edge <= 400
                     && !path.is_empty()
-                    && r.key.1 == edge
+                    && r.key.1 == size
                     && r.thumbnail_path.as_deref() == Some(path);
                 same_version || same_thumbnail
             })
@@ -155,10 +157,10 @@ impl Cache {
 
     fn trim_to(&mut self, bytes: usize, large_limit: usize, entries: usize) {
         // Keep space for the filmstrip while scrubbing through full-size previews.
-        let mut large = self.order.iter().filter(|k| k.1 > 400).count();
+        let mut large = self.order.iter().filter(|k| k.1.edge() > 400).count();
         if large > large_limit {
             self.order.retain(|key| {
-                if large > large_limit && key.1 > 400 {
+                if large > large_limit && key.1.edge() > 400 {
                     large -= 1;
                     if let Some(tile) = self.ready.remove(key) {
                         self.retained -= Self::tile_bytes(&tile);
@@ -186,12 +188,13 @@ impl Cache {
         root: &str,
         i: usize,
         row: &Value,
-        edge: u32,
+        size: Size,
         before: bool,
         overlay: Option<local::Overlay>,
     ) -> (ImageKey, Option<&Tile>) {
         let settings = if before { &json!({}) } else { &row["settings"] };
-        let key = (i, edge, settings.to_string(), overlay);
+        let edge = size.edge();
+        let key = (i, size, settings.to_string(), overlay);
         let mut grew = false;
         self.live.retain_mut(|r| match r.rx.try_recv() {
             // After publication the render thread only fills that texture's
@@ -249,7 +252,7 @@ impl Cache {
             // A cached Fit adjustment can overtake an in-flight render during
             // a drag. Keep the slot occupied, but never let its late reply
             // displace the newer texture as the next slider placeholder.
-            if drag::fit(edge)
+            if size.fit()
                 && !before
                 && overlay.is_none()
                 && key.2 != "{}"
@@ -258,7 +261,7 @@ impl Cache {
                 for pending in &mut self.live {
                     if pending.measuring.is_none()
                         && pending.key.0 == i
-                        && drag::same_slot(pending.key.1, edge)
+                        && pending.key.1.same_slot(size)
                         && pending.key.3.is_none()
                         && pending.key.2 != "{}"
                     {
@@ -277,7 +280,7 @@ impl Cache {
             return (key, tile);
         }
         let path = string(row, "path");
-        if self.can_start(i, edge, path) {
+        if self.can_start(i, size, path) {
             let (tx, rx) = mpsc::channel();
             let wake = ctx.clone();
             // Neutral previews already exist as cached JPEGs. Only adjusted
@@ -285,7 +288,7 @@ impl Cache {
             let stream_rgb = edge > 400
                 && (overlay.is_some() || settings.as_object().is_some_and(|s| !s.is_empty()));
             let ticket = (stream_rgb
-                && drag::fit(edge)
+                && size.fit()
                 && overlay.is_none()
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
             .then(|| self.worker.ticket());
@@ -293,7 +296,7 @@ impl Cache {
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
             // Reuse the same thread, RGB buffer and decoder slot. While any
             // scope is pending, new jobs must deliver both parts together.
-            let early = drag::fit(edge)
+            let early = size.fit()
                 && stream_rgb
                 && overlay.is_none()
                 && !self.live.iter().any(|r| r.measuring.is_some())
@@ -323,7 +326,7 @@ impl Cache {
                 let current = || ticket.as_ref().is_none_or(worker::Ticket::current);
                 let started = Instant::now();
                 let Some(response) =
-                    worker::render(ticket.as_ref(), &args[2], edge, &payload, engine, || {
+                    worker::render(ticket.as_ref(), &args[2], size, &payload, engine, || {
                         call(&args, Some(&payload), &progress::Progress::new(&args), None)
                     })
                 else {
@@ -389,17 +392,27 @@ impl Cache {
         i: usize,
         settings: &str,
         overlay: Option<local::Overlay>,
+        allow_draft: bool,
     ) -> Option<&Preview> {
         self.order
             .iter()
             .filter(|k| k.0 == i && k.2 == settings && k.3 == overlay)
+            .filter(|k| allow_draft || !k.1.draft())
             .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
-            .max_by_key(|(edge, _)| *edge)
+            .max_by_key(|(size, _)| (size.edge(), !size.draft()))
             .map(|(_, preview)| preview)
     }
 
     fn placeholder(&self, key: &ImageKey, placement: Placement) -> Option<TextureHandle> {
-        if let Some((texture, _)) = self.matching_preview(key.0, &key.2, key.3) {
+        let allow_draft = matches!(
+            placement,
+            Placement::Loupe {
+                developing: true,
+                clipping: false
+            } | Placement::ActiveStrip
+        );
+        if let Some((texture, _)) = self.matching_preview(key.0, key.2.as_str(), key.3, allow_draft)
+        {
             return Some(texture.clone());
         }
         // Hold the previous adjustment during Develop slider updates only.
@@ -418,7 +431,13 @@ impl Cache {
         self.order
             .iter()
             .rev()
-            .filter(|k| k.0 == key.0 && drag::same_slot(k.1, key.1) && k.2 != "{}" && k.3.is_none())
+            .filter(|k| {
+                k.0 == key.0
+                    && k.1.same_slot(key.1)
+                    && (allow_draft || !k.1.draft())
+                    && k.2 != "{}"
+                    && k.3.is_none()
+            })
             .find_map(|k| {
                 self.ready
                     .get(k)?
@@ -440,15 +459,15 @@ impl Cache {
         overlay: Option<local::Overlay>,
     ) -> Option<Rect> {
         let mut displayed = None;
-        let edge = if self.drag.is_some() && !original && overlay.is_none() {
-            self.drag_edge(
+        let size = if self.drag.is_some() && !original && overlay.is_none() {
+            self.drag_size(
                 i,
                 v,
                 placement,
                 ui.input(|input| input.pointer.primary_down()),
             )
         } else {
-            placement.edge()
+            placement.size()
         };
         let detail = matches!(
             placement,
@@ -474,7 +493,7 @@ Reconnect the drive and reload the project."
             );
             return None;
         }
-        let (key, tile) = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
+        let (key, tile) = self.fetch(ui.ctx(), dir, i, v, size, original, overlay);
         let tile_ready = tile.is_some();
         let mut loading = !tile_ready;
         let mut warnings = None;
@@ -683,7 +702,7 @@ Reconnect the drive and reload the project."
             prefs.selector(ui)
         };
         let tile = self
-            .matching_preview(i, &current, None)
+            .matching_preview(i, &current, None, !grid && self.dragging(i, &current))
             .and_then(|(_, hist)| hist.clone());
         let tile = if let Some((root, index)) = mask.filter(|_| self.reader.control(ui)) {
             // Keep the controls below the scope still during a slider drag.
@@ -1211,7 +1230,7 @@ mod tests {
         let ctx = Context::default();
         for i in 0..2 {
             room.pictures.ready.insert(
-                (i, Placement::ActiveStrip.edge(), "{}".into(), None),
+                (i, Placement::ActiveStrip.size(), "{}".into(), None),
                 Err("fixture".into()),
             );
         }
@@ -1262,7 +1281,7 @@ mod tests {
         let mut cache = Cache::default();
         for i in 0..183 {
             let edge = if i < 175 { 300 } else { 1600 };
-            let key = (i, edge, String::new(), None);
+            let key = (i, Direct(edge), String::new(), None);
             cache.order.push_back(key.clone());
             cache.ready.insert(key, Err("fixture".into()));
         }
@@ -1287,28 +1306,28 @@ mod tests {
             thumbnail_path: Some(path.into()),
             measuring: None,
             superseded: false,
-            key: (0, 300, settings.to_string(), None),
+            key: (0, Direct(300), settings.to_string(), None),
             ticket: None,
             rx,
         });
         assert!(cache
-            .fetch(&ctx, "", 1, &copy, 300, false, None)
+            .fetch(&ctx, "", 1, &copy, Direct(300), false, None)
             .1
             .is_none());
         assert_eq!(cache.live.len(), 1);
-        assert!(!cache.can_start(1, 300, path));
-        assert!(cache.can_start(1, 300, "Other/Frame.dng"));
-        assert!(cache.can_start(1, 1600, path));
-        assert!(cache.can_start(1, 200, path));
+        assert!(!cache.can_start(1, Direct(300), path));
+        assert!(cache.can_start(1, Direct(300), "Other/Frame.dng"));
+        assert!(cache.can_start(1, Direct(1600), path));
+        assert!(cache.can_start(1, Direct(200), path));
         // Failure must also release the slot. Never copy a version's error
         // to another version or reuse its developed thumbnail.
         tx.send(Err("decode failed".into())).unwrap();
         assert!(cache
-            .fetch(&ctx, "", 0, &row, 300, false, None)
+            .fetch(&ctx, "", 0, &row, Direct(300), false, None)
             .1
             .unwrap()
             .is_err());
-        assert!(cache.can_start(1, 300, path));
+        assert!(cache.can_start(1, Direct(300), path));
         assert!(!cache.ready.keys().any(|key| key.0 == 1));
     }
 
@@ -1316,7 +1335,7 @@ mod tests {
     fn byte_budget_counts_masks_and_evicts_the_least_recently_viewed_photo() {
         let ctx = Context::default();
         let mut cache = Cache::default();
-        let key = |i| (i, 1600, "{}".to_owned(), None);
+        let key = |i| (i, Direct(1600), "{}".to_owned(), None);
         let row = json!({"settings":{}});
         let mut total = 0;
         let mut costs = vec![];
@@ -1338,13 +1357,13 @@ mod tests {
                 rx,
             });
             assert!(cache
-                .fetch(&ctx, "", i, &row, 1600, false, None)
+                .fetch(&ctx, "", i, &row, Direct(1600), false, None)
                 .1
                 .is_some());
         }
         assert_eq!(cache.usage(), (3, total));
         assert!(cache
-            .fetch(&ctx, "", 0, &row, 1600, false, None)
+            .fetch(&ctx, "", 0, &row, Direct(1600), false, None)
             .1
             .is_some());
         let remaining = total - costs[1];
@@ -1366,7 +1385,7 @@ mod tests {
         let row = json!({"settings":{"exposure":1}});
         let edited = row["settings"].to_string();
         let mut add = |i, edge, settings: &str| {
-            let key = (i, edge, settings.to_string(), None);
+            let key = (i, Direct(edge), settings.to_string(), None);
             let data = egui::ColorImage::new([1, 1], Color32::WHITE);
             let tex = ctx.load_texture("fixture", data, egui::TextureOptions::LINEAR);
             let id = tex.id();
@@ -1381,7 +1400,7 @@ mod tests {
         let adjusted = add(0, 800, &edited);
         add(0, 112, &edited);
         add(1, 1600, &edited);
-        let broken = (0, 1024, edited.clone(), None);
+        let broken = (0, Direct(1024), edited.clone(), None);
         cache.order.push_back(broken.clone());
         cache.ready.insert(broken, Err("thumbnail failed".into()));
 
@@ -1391,12 +1410,12 @@ mod tests {
             thumbnail_path: None,
             measuring: None,
             superseded: false,
-            key: (0, 1600, edited, None),
+            key: (0, Direct(1600), edited, None),
             ticket: None,
             rx,
         });
         for (before, id) in [(true, original), (false, adjusted), (true, original)] {
-            let (key, ready) = cache.fetch(&ctx, "", 0, &row, 1600, before, None);
+            let (key, ready) = cache.fetch(&ctx, "", 0, &row, Direct(1600), before, None);
             assert!(ready.is_none());
             for view in [
                 Placement::Grid(300),
@@ -1417,7 +1436,7 @@ mod tests {
     fn previous_adjustments_stay_out_of_comparisons_originals_and_overlays() {
         let ctx = Context::default();
         let mut cache = Cache::default();
-        let key = (0, 1600, json!({"exposure":1}).to_string(), None);
+        let key = (0, Direct(1600), json!({"exposure":1}).to_string(), None);
         let data = egui::ColorImage::new([1, 1], Color32::WHITE);
         let tex = ctx.load_texture("fixture", data, egui::TextureOptions::LINEAR);
         let hist = scopes::Histogram::measure(&[255; 3], None);
@@ -1425,7 +1444,7 @@ mod tests {
         cache
             .ready
             .insert(key, Ok((tex, Some(std::sync::Arc::new(hist)))));
-        let new = (0, 1600, json!({"exposure":2}).to_string(), None);
+        let new = (0, Direct(1600), json!({"exposure":2}).to_string(), None);
         let edit = Placement::Loupe {
             clipping: false,
             developing: true,
@@ -1444,7 +1463,7 @@ mod tests {
             assert!(cache.placeholder(&new, view).is_none());
         }
         assert!(cache
-            .placeholder(&(0, 1600, "{}".to_owned(), None), edit)
+            .placeholder(&(0, Direct(1600), "{}".to_owned(), None), edit)
             .is_none());
         let mut room = Room {
             module: Module::Develop,
@@ -1455,7 +1474,7 @@ mod tests {
         room.display_mask(0);
         let overlay = room.local.inspection(&room.photos[0]["settings"]).unwrap();
         assert!(cache
-            .placeholder(&(0, 1600, new.2, Some(overlay)), edit)
+            .placeholder(&(0, Direct(1600), new.2, Some(overlay)), edit)
             .is_none());
     }
 
@@ -1464,7 +1483,7 @@ mod tests {
         let ctx = Context::default();
         let mut cache = Cache::default();
         let row = json!({"settings":{"exposure":0.8}});
-        let key = (0, 1600, row["settings"].to_string(), None);
+        let key = (0, Direct(1600), row["settings"].to_string(), None);
         let (tx, rx) = mpsc::channel();
         let texture = ctx.load_texture(
             "early",
@@ -1481,7 +1500,7 @@ mod tests {
             rx,
         });
         tx.send(Ok((texture.clone(), None))).unwrap();
-        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, Direct(1600), false, None);
         let (early, reading) = tile.unwrap().as_ref().unwrap();
         assert_eq!(early.id(), texture.id());
         assert!(reading.is_none());
@@ -1492,7 +1511,7 @@ mod tests {
         cache.cancel_loupe();
         tx.send(Ok((texture.clone(), Some(histogram.clone()))))
             .unwrap();
-        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, Direct(1600), false, None);
         let (_, reading) = tile.unwrap().as_ref().unwrap();
         assert!(std::sync::Arc::ptr_eq(
             reading.as_ref().unwrap(),
@@ -1509,7 +1528,7 @@ mod tests {
     fn delayed_measurement_cannot_revive_or_overwrite_an_evicted_frame() {
         let ctx = Context::default();
         let row = json!({"settings":{"exposure":1}});
-        let key = (0, 1600, row["settings"].to_string(), None);
+        let key = (0, Direct(1600), row["settings"].to_string(), None);
         let make = |colour| {
             ctx.load_texture(
                 "fixture",
@@ -1530,7 +1549,7 @@ mod tests {
             rx,
         });
         tx.send(Ok((old.clone(), None))).unwrap();
-        cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        cache.fetch(&ctx, "", 0, &row, Direct(1600), false, None);
         cache.trim_to(0, 0, 0);
         assert_eq!(cache.usage(), (0, 0));
         cache.order.push_back(key.clone());
@@ -1544,7 +1563,7 @@ mod tests {
             ))),
         )))
         .unwrap();
-        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, Direct(1600), false, None);
         let (shown, reading) = tile.unwrap().as_ref().unwrap();
         assert_eq!(shown.id(), fresh.id());
         assert!(reading.is_none());
@@ -1556,7 +1575,7 @@ mod tests {
     #[test]
     fn cached_adjustment_cannot_be_replaced_by_an_older_slider_reply() {
         let ctx = Context::default();
-        let key = |ev| (0, 1600, json!({"exposure":ev}).to_string(), None);
+        let key = |ev| (0, Direct(1600), json!({"exposure":ev}).to_string(), None);
         let frame = |colour: Color32| {
             let data = egui::ColorImage::new([1, 1], colour);
             let texture = ctx.load_texture("drag", data, egui::TextureOptions::LINEAR);
@@ -1579,17 +1598,17 @@ mod tests {
             cache.ready.insert(key(2), Ok(bright.clone()));
             let row = json!({"settings":{"exposure":2}});
             assert!(cache
-                .fetch(&ctx, "", 0, &row, 1600, false, None)
+                .fetch(&ctx, "", 0, &row, Direct(1600), false, None)
                 .1
                 .is_some());
             assert_eq!(cache.live.len(), 1);
             tx.send(Ok(frame(Color32::BLACK))).unwrap();
             // Drain the old reply while painting another cached size, as
             // happens when the filmstrip repaints before the next loupe.
-            let thumb = (0, 112, key(2).2, None);
+            let thumb = (0, Direct(112), key(2).2, None);
             cache.order.push_back(thumb.clone());
             cache.ready.insert(thumb, Ok(frame(Color32::GRAY)));
-            cache.fetch(&ctx, "", 0, &row, 112, false, None);
+            cache.fetch(&ctx, "", 0, &row, Direct(112), false, None);
             assert!(cache.live.is_empty());
             let view = Placement::Loupe {
                 clipping: false,
@@ -1613,7 +1632,7 @@ mod tests {
         let mut room = Room::default();
         let edited = json!({"exposure":0.3});
         let row = json!({"settings":edited});
-        let key = |i| (i, 1600, edited.to_string(), None);
+        let key = |i| (i, Direct(1600), edited.to_string(), None);
         let frame = |colour: Color32| {
             let data = egui::ColorImage::new([1, 1], colour);
             let texture = ctx.load_texture("version", data, egui::TextureOptions::LINEAR);
@@ -1643,7 +1662,7 @@ mod tests {
         new_tx.send(Ok((tex.clone(), hist.clone()))).unwrap();
         old_tx.send(Ok(frame(Color32::BLACK))).unwrap();
         let cache = &mut room.pictures;
-        let (_, tile) = cache.fetch(&ctx, "", 1, &row, 1600, false, None);
+        let (_, tile) = cache.fetch(&ctx, "", 1, &row, Direct(1600), false, None);
         let (displayed, measured) = tile.unwrap().as_ref().unwrap();
         assert_eq!(displayed.id(), tex.id());
         assert!(std::sync::Arc::ptr_eq(
@@ -1664,7 +1683,7 @@ mod tests {
             thumbnail_path: None,
             measuring: None,
             superseded: false,
-            key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),
+            key: (2, Placement::ActiveStrip.size(), "{}".into(), None),
             ticket: None,
             rx,
         });
@@ -1679,7 +1698,7 @@ mod tests {
                     clipping: false,
                     developing: true
                 }
-                .edge(),
+                .size(),
                 false,
                 None
             )

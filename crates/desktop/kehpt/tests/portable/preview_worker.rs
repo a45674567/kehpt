@@ -224,7 +224,7 @@ fn drag_sizes_reuse_fit_and_settle_without_redecoding() {
             fs::rename(dir.join(".kehpt/linear-previews"), dir.join("saved")).unwrap();
         }
         let mut expected = vec![];
-        for edge in [768, 1536, 768] {
+        for edge in [768, 800, 1536, 768] {
             let frame = send(&row, edge, 2, true);
             assert_eq!(u32::from_le_bytes(frame[4..8].try_into().unwrap()), edge);
             if edge == 768 {
@@ -237,7 +237,7 @@ fn drag_sizes_reuse_fit_and_settle_without_redecoding() {
             adjusted["settings"]["exposure"] = json!(-1.0);
             assert!(frame != send(&adjusted, edge, 2, true));
         }
-        send(&row, 800, 0, true);
+        send(&row, 801, 0, true);
         assert!(fit == send(&row, 1600, 2, false));
         if settings["linear"].is_object() {
             assert!(!dir.join(".kehpt/linear-previews").exists());
@@ -256,7 +256,70 @@ fn drag_sizes_reuse_fit_and_settle_without_redecoding() {
     assert_eq!(fs::read(&path).unwrap(), original);
 }
 
-// Same exposure sequence at both proposed working sizes. Keep preparation,
+#[test]
+fn drag_uses_original_dimensions_after_a_disk_hit_in_both_orientations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    // Rounding through 1,600 px first changes the short edge by a pixel.
+    for (w, h) in [(1800, 48), (39, 1800)] {
+        let name = format!("{w}.tif");
+        image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, 255]))
+            .save(dir.join("photos").join(&name))
+            .unwrap();
+        let row = json!({"path":name,"settings":{"linear":{}}});
+        let mut cold = spawn(dir);
+        let fit = request(&mut cold, 1, &row, 1600, 1);
+        let mut warm = spawn(dir);
+        assert_eq!(request(&mut warm, 1, &row, 1600, 1), fit);
+        for (i, edge) in [768, 800, 1536].into_iter().enumerate() {
+            let first = send_frame(&mut cold, 2 + i as u64, &row, edge, 2, true);
+            let second = send_frame(&mut warm, 2 + i as u64, &row, edge, 2, true);
+            let direct = pixels(dir, &row, "detail", &["--edge", &edge.to_string()]);
+            assert_eq!(&first[..12], &direct[..12]);
+            assert!(first == second);
+        }
+        assert!(request(&mut warm, 5, &row, 1600, 2) == fit);
+        assert!(cold.wait().unwrap().success());
+        assert!(warm.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn aligned_linear_draft_keeps_colour_edges_within_one_byte_of_direct_render() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    image::RgbImage::from_fn(4032, 252, |x, y| {
+        let high = |b| if b { 255 } else { 0 };
+        image::Rgb([
+            high((x + y) % 167 < 58),
+            high((x / 6 + y / 6) % 2 == 1),
+            high((x + y / 2) % 120 < 2),
+        ])
+    })
+    .save(dir.join("photos/edges.tif"))
+    .unwrap();
+    let mut row = json!({"path":"edges.tif","settings":{"linear":{}}});
+    let mut child = spawn(dir);
+    request(&mut child, 1, &row, 1600, 1);
+    for (i, ev) in [-1.0, 0.0, 1.0].into_iter().enumerate() {
+        row["settings"]["exposure"] = json!(ev);
+        let draft = send_frame(&mut child, i as u64 + 2, &row, 800, 2, true);
+        let direct = pixels(dir, &row, "detail", &["--edge", "800"]);
+        assert_eq!(&draft[..12], &direct[..12]);
+        let peak = draft
+            .iter()
+            .zip(&direct)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(peak <= 1, "peak error {peak} at EV {ev}");
+    }
+    assert!(child.wait().unwrap().success());
+}
+
+// Same exposure sequence at the proposed working sizes. Keep preparation,
 // resident response and the final full Fit frame separate. These timings end
 // on the pipe and make no claim about desktop presentation.
 #[test]
@@ -280,7 +343,7 @@ fn compare_drag_exposure_sizes() {
     let baseline = cli(&row, 1600);
     assert!(request(&mut child, 1, &row, 1600, 1) == baseline);
     let mut id = 1;
-    for edge in [768, 1536] {
+    for edge in [768, 800, 1536] {
         let mut run = |row: &Value, edge, draft| {
             id += 1;
             let start = Instant::now();

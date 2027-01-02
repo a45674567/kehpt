@@ -3,18 +3,18 @@
 //! and returns the same RGB frames as project detail, with a request ID.
 use super::*;
 use crate::preview_time::Stages;
-use image::{Rgb32FImage, RgbImage};
+use image::RgbImage;
 use std::io::BufRead;
 
 pub(super) enum Base {
-    Linear(Rgb32FImage),
+    Linear(linear::Base),
     Display(RgbImage),
 }
 
 impl Base {
     fn reduced(&self, edge: u32) -> Option<Self> {
         match self {
-            Self::Linear(rgb) => linear::reduced(rgb, edge).map(Self::Linear),
+            Self::Linear(rgb) => rgb.draft(edge).map(Self::Linear),
             Self::Display(rgb) => {
                 let (w, h) = rgb.dimensions();
                 if w.max(h) <= edge {
@@ -127,7 +127,7 @@ impl Resident {
             }
         }
         Ok(match base {
-            Base::Linear(source) => recipe.apply_linear(source),
+            Base::Linear(source) => recipe.apply_linear(&source.pixels),
             Base::Display(source) => source.clone(),
         })
     }
@@ -148,7 +148,7 @@ impl Resident {
         } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
         ensure!(
-            !interactive || matches!(edge, 768 | 1536),
+            !interactive || matches!(edge, 768 | 800 | 1536),
             "Invalid drag preview size"
         );
         self.interactive = interactive;
