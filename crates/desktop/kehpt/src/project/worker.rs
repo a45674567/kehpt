@@ -222,7 +222,7 @@ impl Resident {
         self.stages.verify_us = self.stages.lap();
         let reply = if let Some(upload) = gpu_base {
             // Acknowledgements authorize exactly one unmodified linear base,
-            // never a cached display image. Recheck path, hash and stamp on
+            // never a cached display image. Recheck path, source identity and stamp on
             // every request, including drags that transfer no pixel data.
             let values = &row["settings"];
             ensure!(
@@ -231,7 +231,9 @@ impl Resident {
                     && id != 0
                     && row["stamp"].is_array()
                     && cfg!(target_endian = "little")
-                    && values["linear"] == json!({})
+                    && values["linear"].as_object().is_some_and(|map| map
+                        .keys()
+                        .all(|k| matches!(k.as_str(), "warmth" | "tint" | "gains" | "rolloff")))
                     && values.as_object().is_some_and(|map| map
                         .keys()
                         .all(|k| matches!(k.as_str(), "linear" | "exposure"))),
@@ -283,6 +285,8 @@ fn write_frame(output: &mut impl Write, id: u64, status: u8, frame: &RgbImage) -
 // than treating part of an edit as another request. Status 0 is a rejected
 // edit, 1 a new base, 2 a resident hit. Only opted-in requests may also
 // receive a single provisional status 3 before the terminal reply.
+// For opt-in GPU drafts, status 4 carries a KHL1 linear RGB32F image and
+// status 5 confirms the caller still holds the matching verified base.
 pub(super) fn run(folder: &Path) -> Result<Value> {
     let mut input = std::io::stdin().lock();
     let trace = std::env::var_os("KEHPT_PREVIEW_TRACE").is_some();

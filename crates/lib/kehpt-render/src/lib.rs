@@ -7,6 +7,7 @@ pub mod frame_rate;
 pub mod framing;
 pub mod grading;
 pub mod lightcraft;
+pub mod linear;
 pub mod noise;
 pub mod panels;
 pub mod playback;

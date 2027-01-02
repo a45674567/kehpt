@@ -1,7 +1,8 @@
-//! Opt-in exposure prototype. Keep an 800 px ungraded linear image for
+//! Opt-in linear colour prototype. Keep an 800 px ungraded linear image for
 //! one selection. The worker verifies each change, including texture hits.
 mod shader;
 use super::*;
+use kehpt_render::linear::Grade;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +32,7 @@ fn dimensions(header: &[u8]) -> [usize; 2] {
 pub(super) struct Request {
     pub(super) base: u64,
     source: Value,
-    gain: f32,
+    grade: Grade,
     result: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
@@ -47,29 +48,71 @@ fn source(row: &Value) -> Value {
     json!([row["path"], row["stamp"], row["source"], row["id"]])
 }
 
-fn exposure(row: &Value) -> Option<f32> {
-    let s = &row["settings"];
-    if !row["stamp"].is_array()
-        || s["linear"] != json!({})
-        || !s
-            .as_object()?
-            .keys()
-            .all(|k| matches!(k.as_str(), "linear" | "exposure"))
+// Reject every stage that the shader cannot reproduce. The engine also
+// validates the complete recipe before an upload or acknowledgement.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Controls {
+    #[serde(default)]
+    warmth: i16,
+    #[serde(default)]
+    tint: i16,
+    #[serde(default)]
+    rolloff: u8,
+    #[serde(default = "unity")]
+    gains: [f32; 3],
+}
+
+fn unity() -> [f32; 3] {
+    [1.; 3]
+}
+
+fn parameters(settings: &Value) -> Option<Grade> {
+    if !settings
+        .as_object()?
+        .keys()
+        .all(|k| matches!(k.as_str(), "linear" | "exposure"))
+        || !settings["linear"].is_object()
     {
         return None;
     }
-    let ev = match s.get("exposure") {
-        Some(v) => v.as_f64()? as f32,
+    let ev = match settings.get("exposure") {
+        Some(v) => v.as_f64()?,
         None => 0.,
     };
-    ev.is_finite().then(|| ev.exp2())
+    let v = <Controls as serde::Deserialize>::deserialize(&settings["linear"]).ok()?;
+    if !(-4.0..=4.0).contains(&ev)
+        || !(-100..=100).contains(&v.warmth)
+        || !(-100..=100).contains(&v.tint)
+        || v.rolloff > 100
+        || !v.gains.iter().all(|x| (0.25..=4.).contains(x))
+    {
+        return None;
+    }
+    Some(Grade::new(ev as f32, v.gains, v.warmth, v.tint, v.rolloff))
+}
+
+fn grade_for(row: &Value) -> Option<Grade> {
+    row["stamp"].as_array()?;
+    parameters(&row["settings"])
+}
+
+pub(in crate::darkroom) fn balance_drag(ctx: &Context, row: &Value, next: &Value) -> bool {
+    let prior = &row["settings"]["linear"];
+    prior.is_object()
+        && row["stamp"].is_array()
+        && ["warmth", "tint", "rolloff"]
+            .iter()
+            .any(|&k| prior[k] != next["linear"][k])
+        && available(ctx)
+        && parameters(next).is_some()
 }
 
 struct Frame {
     base: u64,
     key: ImageKey,
     source: Value,
-    gain: f32,
+    grade: Grade,
     data: Arc<Vec<u8>>,
 }
 
@@ -89,7 +132,7 @@ impl Draft {
             }
             return false;
         }
-        exposure(row).is_some()
+        grade_for(row).is_some()
             && preview::Preferences::get(painter.ctx()).scope == scopes::Mode::Histogram
             && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none()
             && std::env::var("KEHPT_DRAG_EDGE").map_or(true, |v| v == "800")
@@ -99,7 +142,7 @@ impl Draft {
         if key.1 != Size::HistogramDraft(800) || key.3.is_some() || !available(ctx) {
             return None;
         }
-        let gain = exposure(row)?;
+        let grade = grade_for(row)?;
         let source = source(row);
         let base = self
             .0
@@ -109,7 +152,7 @@ impl Draft {
         Some(Request {
             base,
             source,
-            gain,
+            grade,
             result: Default::default(),
         })
     }
@@ -123,7 +166,7 @@ impl Draft {
             if let Some(frame) = &mut self.0 {
                 if frame.base == req.base && frame.source == req.source && frame.key.0 == key.0 {
                     frame.key = key.clone();
-                    frame.gain = req.gain;
+                    frame.grade = req.grade;
                 }
             }
         } else {
@@ -131,7 +174,7 @@ impl Draft {
                 base: ticket.id,
                 key: key.clone(),
                 source: req.source.clone(),
-                gain: req.gain,
+                grade: req.grade,
                 data: Arc::new(bytes),
             });
         }
@@ -159,7 +202,7 @@ impl Draft {
         // Keep the last confirmed draft visible as the Fit result settles.
         if !(held || key.1 == Direct(1600) && same)
             || key.0 != frame.key.0
-            || exposure(row).is_none()
+            || grade_for(row).is_none()
             || source(row) != frame.source
         {
             return false;
@@ -174,7 +217,7 @@ impl Draft {
         if !target.intersects(painter.clip_rect()) {
             return false;
         }
-        device.paint(painter, target, frame.data.clone(), Some(frame.gain));
+        device.paint(painter, target, frame.data.clone(), Some(frame.grade));
         if trace::enabled() && matches!(placement, Placement::Loupe { .. }) {
             trace.paint(
                 painter,
@@ -209,7 +252,7 @@ mod tests {
         let req = Request {
             base: 0,
             source: source(&row),
-            gain: 1.,
+            grade: Grade::new(0., [1.; 3], 0, 0, 0),
             result: Default::default(),
         };
         ticket.gpu = Some(req.clone());
@@ -255,23 +298,36 @@ mod tests {
     }
 
     #[test]
-    fn exposure_is_limited_to_the_unmodified_linear_pipeline() {
+    fn grade_requires_valid_supported_controls_and_a_stamped_image() {
         let mut row = json!({"stamp":[20,123],"settings":{"linear":{}}});
-        assert_eq!(exposure(&row), Some(1.));
+        assert_eq!(grade_for(&row).unwrap().gain, [1.; 3]);
         row["settings"]["exposure"] = json!(-2.);
-        assert_eq!(exposure(&row), Some(0.25));
+        assert_eq!(grade_for(&row).unwrap().gain, [0.25; 3]);
+        row["settings"]["linear"] =
+            json!({"gains":[1.25,0.75,1.],"tint":-22,"warmth":16,"rolloff":88});
+        assert_eq!(
+            grade_for(&row),
+            Some(Grade::new(-2., [1.25, 0.75, 1.], 16, -22, 88))
+        );
         for (key, value) in [
             ("contrast", json!(1.2)),
-            ("linear", json!({"tint":10})),
+            ("linear", json!({"tint":101})),
+            ("linear", json!({"warmth":-101})),
+            ("linear", json!({"rolloff":101})),
+            ("linear", json!({"gains":[0.,1.,1.]})),
+            ("linear", json!({"gains":[1.,2.]})),
+            ("linear", json!({"negative":{"enabled":false}})),
+            ("linear", json!({"unknown":1})),
+            ("exposure", json!(5.)),
             ("gradients", json!([])),
             ("crop", json!([0., 0., 1., 1.])),
         ] {
             let mut changed = row.clone();
             changed["settings"][key] = value;
-            assert_eq!(exposure(&changed), None);
+            assert_eq!(grade_for(&changed), None);
         }
         row["stamp"] = Value::Null;
-        assert_eq!(exposure(&row), None);
+        assert_eq!(grade_for(&row), None);
     }
 
     #[test]
@@ -283,7 +339,7 @@ mod tests {
             let r = Request {
                 base,
                 source,
-                gain,
+                grade: Grade::new(0., [gain; 3], 0, 0, 0),
                 result: Default::default(),
             };
             r.publish(bytes);
@@ -300,11 +356,11 @@ mod tests {
         draft.complete(&wrong, &next);
         let other = make(&mut session, seed.id, json!("copy"), 2., vec![]);
         draft.complete(&other, &next);
-        assert_eq!(draft.0.as_ref().unwrap().gain, 1.);
+        assert_eq!(draft.0.as_ref().unwrap().grade.gain, [1.; 3]);
         let ok = make(&mut session, seed.id, json!("master"), 2., vec![]);
         draft.complete(&ok, &next);
         assert_eq!(draft.0.as_ref().unwrap().key, next);
-        assert_eq!(draft.0.as_ref().unwrap().gain, 2.);
+        assert_eq!(draft.0.as_ref().unwrap().grade.gain, [2.; 3]);
         assert!(Arc::ptr_eq(&original, &draft.0.as_ref().unwrap().data));
     }
 }

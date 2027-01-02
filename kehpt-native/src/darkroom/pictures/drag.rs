@@ -1,4 +1,4 @@
-//! Interactive sizes are private to the exposure drag. The engine derives
+//! Interactive sizes are private to slider drags. The engine derives
 //! them from its full Fit base and keeps the latter ready for release.
 use super::*;
 
@@ -70,7 +70,7 @@ impl Cache {
             .is_some_and(|drag| drag.index == index && drag.settings == settings)
     }
 
-    pub(in crate::darkroom) fn exposure_drag(
+    pub(in crate::darkroom) fn grade_drag(
         &mut self,
         ctx: &Context,
         index: usize,

@@ -554,18 +554,48 @@ fn verified_gpu_drafts_send_one_linear_image_and_preserve_cpu_release() {
     row["settings"] = json!({"linear":{},"exposure":-0.5});
     let mut child = spawn(dir);
     let base = gpu(&mut child, 1, 0, &row, 4);
-    for (i, ev) in [-2.5_f32, 0., 1.5].into_iter().enumerate() {
-        row["settings"]["exposure"] = json!(ev);
+    // Compute a separate double-precision reference from the actual linear
+    // texture. No new image data should cross the pipe for any of these edits.
+    let cases = [
+        (-2.5_f64, [1.; 3], 0, 0, 0),
+        (0., [1.1, 0.8, 1.7], 100, -100, 25),
+        (1.5, [0.25, 1.25, 4.], -70, 40, 100),
+    ];
+    for (i, (ev, gains, warmth, tint, rolloff)) in cases.into_iter().enumerate() {
+        row["settings"] = json!({"exposure":ev,"linear":{"warmth":warmth,"tint":tint,"gains":gains,"rolloff":rolloff}});
         gpu(&mut child, 2 + i as u64 * 2, 1, &row, 5);
         let cpu = send_frame(&mut child, 3 + i as u64 * 2, &row, 800, 2, true);
-        for (channel, &expected) in base.as_chunks::<4>().0.iter().zip(&cpu[12..]) {
-            let v = (f32::from_le_bytes(*channel) * ev.exp2()).clamp(0., 1.);
-            let srgb = if v <= 0.0031308 {
-                12.92 * v
+        let w = 2f64.powf(f64::from(warmth) / 100.);
+        let t = 2f64.powf(-f64::from(tint) / 100.);
+        let exposure = ev.exp2() / (0.2126 * w + 0.7152 * t + 0.0722 / w);
+        let factors = [w * gains[0], t * gains[1], gains[2] / w];
+        let room = 0.008 * f64::from(rolloff);
+        let knee = 1. - room;
+        assert_eq!(base.len(), (cpu.len() - 12) * 4);
+        for (rgb, expected) in base
+            .as_chunks::<12>()
+            .0
+            .iter()
+            .zip(cpu[12..].as_chunks::<3>().0)
+        {
+            let samples = rgb.as_chunks::<4>().0;
+            let adjusted = [0, 1, 2]
+                .map(|j| f64::from(f32::from_le_bytes(samples[j])) * factors[j] * exposure);
+            let peak = adjusted.into_iter().fold(0., f64::max);
+            let scale = if room > 0. && peak > knee {
+                (1. - room * room / (room + peak - knee)) / peak
             } else {
-                1.055 * v.powf(1. / 2.4) - 0.055
+                1.
             };
-            assert!(((srgb * 255.).round() as u8).abs_diff(expected) <= 1);
+            for (value, expected) in adjusted.into_iter().zip(expected) {
+                let v = (value * scale).clamp(0., 1.);
+                let srgb = if v <= 0.0031308 {
+                    12.92 * v
+                } else {
+                    1.055 * v.powf(1. / 2.4) - 0.055
+                };
+                assert!(((srgb * 255.).round() as u8).abs_diff(*expected) <= 1);
+            }
         }
     }
     assert!(gpu(&mut child, 8, 999, &row, 4) == base);

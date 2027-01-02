@@ -192,7 +192,7 @@ impl Trace {
 }
 
 impl Cache {
-    pub(in crate::darkroom) fn trace_exposure(&mut self, version: usize) {
+    pub(in crate::darkroom) fn trace_grade_drag(&mut self, version: usize) {
         if let Some(target) = self.trace.target.as_mut().filter(|t| t.version == version) {
             target.exposure = Exposure::Held;
         }
@@ -281,7 +281,7 @@ mod tests {
         let mut cache = Cache::default();
         let texture = egui::TextureId::Managed(17);
         cache.trace.begin(2, "one".into(), "edit");
-        cache.trace_exposure(2);
+        cache.trace_grade_drag(2);
         let target = cache.trace.target.as_mut().unwrap();
         let draft = target.record(texture, true, 800);
         target.release();
@@ -299,14 +299,14 @@ mod tests {
         assert_eq!(exact, target.record(texture, true, 1600));
 
         cache.trace.begin(2, "two".into(), "edit");
-        cache.trace_exposure(2);
+        cache.trace_grade_drag(2);
         let target = cache.trace.target.as_mut().unwrap();
         target.record(texture, true, 1600);
         target.release();
         assert!(matches!(target.exposure, Exposure::Idle));
 
         cache.trace.begin(2, "three".into(), "edit");
-        cache.trace_exposure(2);
+        cache.trace_grade_drag(2);
         cache.trace.target.as_mut().unwrap().release();
         cache.trace.begin(3, "four".into(), "select");
         let target = cache.trace.target.as_mut().unwrap();

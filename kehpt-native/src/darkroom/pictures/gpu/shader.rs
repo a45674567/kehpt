@@ -8,36 +8,49 @@ use eframe::{
 use std::sync::Weak;
 
 const VERT: &str = r#"#version 150
-out vec2 uv;
 void main() {
     vec2 q = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
     gl_Position = vec4(2.0 * q - 1.0, 0.0, 1.0);
-    uv = vec2(q.x, 1.0 - q.y);
 }"#;
 
 const FRAG: &str = r#"#version 150
-in vec2 uv;
+uniform vec4 bounds;
+const bool linearFilter = LINEAR_FILTER;
 uniform sampler2D photo;
-uniform float gain;
+uniform vec4 grade; // RGB multipliers, then highlight knee
 out vec4 colour;
 
-vec3 encode(ivec2 p, ivec2 size) {
-    vec3 v = clamp(texelFetch(photo, clamp(p, ivec2(0), size-1), 0).rgb * gain, 0.0, 1.0);
-    vec3 srgb = mix(1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055,
-                    12.92 * v, lessThanEqual(v, vec3(0.0031308)));
-    return floor(srgb * 255.0 + 0.5) / 255.0;
+vec3 srgb(vec3 v) {
+    return mix(1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055,
+               12.92 * v, lessThanEqual(v, vec3(0.0031308)));
+}
+
+vec3 graded(ivec2 p, ivec2 size) {
+    vec3 v = texelFetch(photo, clamp(p, ivec2(0), size-1), 0).rgb * grade.rgb;
+    float knee = grade.a;
+    float peak = max(v.r, max(v.g, v.b));
+    if (knee < 1.0 && peak > knee) {
+        float room = 1.0 - knee;
+        v *= (knee + room * (peak - knee) / (room + peak - knee)) / peak;
+    }
+    v = clamp(v, 0.0, 1.0);
+    if (linearFilter) return v;
+    return floor(srgb(v) * 255.0 + 0.5) / 255.0;
 }
 
 void main() {
-    // Match the CPU preview: apply exposure and quantise each texel
-    // before bilinear display interpolation, including at clipped edges.
+    // Match egui_glow's interpolation space. An sRGB texture is
+    // decoded to linear before filtering, then encoded for display.
+    // In that case keep the original precision through filtering.
     ivec2 size = textureSize(photo, 0);
+    vec2 uv = (gl_FragCoord.xy - bounds.xy) * bounds.zw;
     vec2 at = uv * vec2(size) - 0.5;
     ivec2 p = ivec2(floor(at));
     vec2 f = fract(at);
-    vec3 a = mix(encode(p,size), encode(p+ivec2(1,0),size), f.x);
-    vec3 b = mix(encode(p+ivec2(0,1),size), encode(p+ivec2(1,1),size), f.x);
-    colour = vec4(mix(a,b,f.y), 1.0);
+    vec3 a = mix(graded(p,size), graded(p+ivec2(1,0),size), f.x);
+    vec3 b = mix(graded(p+ivec2(0,1),size), graded(p+ivec2(1,1),size), f.x);
+    vec3 rgb = mix(a,b,f.y);
+    colour = vec4(linearFilter ? srgb(rgb) : rgb, 1.0);
 }"#;
 
 #[derive(Default)]
@@ -51,6 +64,20 @@ pub(crate) struct Device(Arc<Mutex<State>>);
 
 fn id() -> egui::Id {
     egui::Id::new("kehpt.linear.exposure")
+}
+
+// eframe rounds and clips its GL viewport to physical pixels. The CPU
+// texture quad still uses the original fractional Fit rectangle. Sample
+// from pixel centres in that rectangle to avoid shifting edges on release.
+fn bounds(info: &egui::PaintCallbackInfo) -> [f32; 4] {
+    let scale = info.pixels_per_point;
+    let rect = info.viewport;
+    [
+        rect.left() * scale,
+        info.screen_size_px[1] as f32 - rect.top() * scale,
+        1. / (rect.width() * scale),
+        -1. / (rect.height() * scale),
+    ]
 }
 
 impl Device {
@@ -78,10 +105,10 @@ impl Device {
         painter: &egui::Painter,
         target: Rect,
         data: Arc<Vec<u8>>,
-        gain: Option<f32>,
+        grade: Option<Grade>,
     ) {
         // A warm-up callback uploads once without touching the framebuffer.
-        if gain.is_none()
+        if grade.is_none()
             && self.0.lock().ok().is_some_and(|state| {
                 state
                     .renderer
@@ -92,7 +119,7 @@ impl Device {
             return;
         }
         let ctx = painter.ctx().clone();
-        let callback = egui_glow::CallbackFn::new(move |_, painter| {
+        let callback = egui_glow::CallbackFn::new(move |info, painter| {
             let Ok(mut state) = self.0.lock() else { return };
             if state.disabled {
                 return;
@@ -107,7 +134,7 @@ impl Device {
                 state
                     .renderer
                     .as_mut()
-                    .is_some_and(|r| r.draw(gl, &data, gain))
+                    .is_some_and(|r| r.draw(gl, &data, grade, bounds(&info)))
             };
             if !ok {
                 state.disabled = true;
@@ -140,7 +167,8 @@ struct Renderer {
     program: gl::Program,
     array: gl::VertexArray,
     texture: gl::Texture,
-    gain: gl::UniformLocation,
+    grade: gl::UniformLocation,
+    bounds: gl::UniformLocation,
     resident: Weak<Vec<u8>>,
 }
 
@@ -151,7 +179,13 @@ impl Renderer {
             return None;
         }
         let program = gl.create_program().ok()?;
-        for (kind, source) in [(gl::VERTEX_SHADER, VERT), (gl::FRAGMENT_SHADER, FRAG)] {
+        // Mirror the desktop sRGB texture selection in egui_glow 0.31.
+        let srgb = gl.supported_extensions().iter().any(|e| e.contains("sRGB"));
+        let fragment = FRAG.replace("LINEAR_FILTER", if srgb { "true" } else { "false" });
+        for (kind, source) in [
+            (gl::VERTEX_SHADER, VERT),
+            (gl::FRAGMENT_SHADER, fragment.as_str()),
+        ] {
             let Ok(shader) = gl.create_shader(kind) else {
                 gl.delete_program(program);
                 return None;
@@ -166,7 +200,10 @@ impl Renderer {
             gl.delete_program(program);
             return None;
         }
-        let Some(gain) = gl.get_uniform_location(program, "gain") else {
+        let (Some(grade), Some(bounds)) = (
+            gl.get_uniform_location(program, "grade"),
+            gl.get_uniform_location(program, "bounds"),
+        ) else {
             gl.delete_program(program);
             return None;
         };
@@ -183,12 +220,19 @@ impl Renderer {
             program,
             array,
             texture,
-            gain,
+            grade,
+            bounds,
             resident: Weak::new(),
         })
     }
 
-    unsafe fn draw(&mut self, gl: &gl::Context, data: &Arc<Vec<u8>>, gain: Option<f32>) -> bool {
+    unsafe fn draw(
+        &mut self,
+        gl: &gl::Context,
+        data: &Arc<Vec<u8>>,
+        grade: Option<Grade>,
+        bounds: [f32; 4],
+    ) -> bool {
         gl.use_program(Some(self.program));
         gl.bind_vertex_array(Some(self.array));
         gl.active_texture(gl::TEXTURE0);
@@ -225,8 +269,10 @@ impl Renderer {
                 eprintln!("gpu upload bytes={}", data.len() - 12);
             }
         }
-        if let Some(gain) = gain {
-            gl.uniform_1_f32(Some(&self.gain), gain);
+        if let Some(grade) = grade {
+            let [r, g, b] = grade.gain;
+            gl.uniform_4_f32_slice(Some(&self.bounds), &bounds);
+            gl.uniform_4_f32(Some(&self.grade), r, g, b, grade.knee);
             gl.draw_arrays(gl::TRIANGLES, 0, 3);
         }
         gl.get_error() == gl::NO_ERROR
@@ -236,5 +282,47 @@ impl Renderer {
         gl.delete_texture(self.texture);
         gl.delete_vertex_array(self.array);
         gl.delete_program(self.program);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn balance_sliders_only_select_the_shader_for_supported_recipes_on_a_live_device() {
+        let ctx = Context::default();
+        let row = json!({"stamp":[34,12],"settings":{"linear":{"gains":[1.,0.95,1.15]}}});
+        let device = Device::default();
+        ctx.data_mut(|data| data.insert_temp(id(), device.clone()));
+        for control in ["warmth", "tint", "rolloff"] {
+            let mut next = row["settings"].clone();
+            assert!(!balance_drag(&ctx, &row, &next));
+            next["linear"][control] = json!(41);
+            assert!(balance_drag(&ctx, &row, &next));
+            next["crop"] = json!([0.1, 0.1, 0.8, 0.9]);
+            assert!(!balance_drag(&ctx, &row, &next));
+        }
+        device.0.lock().unwrap().disabled = true;
+        assert!(!balance_drag(&ctx, &row, &json!({"linear":{"warmth":20}})));
+    }
+
+    #[test]
+    fn fractional_and_clipped_quads_keep_the_same_pixel_centres_as_fit() {
+        let rect = Rect::from_min_max(pos2(-7.2, 51.3), pos2(603.15, 447.75));
+        for scale in [1., 1.25, 1.5, 2.] {
+            let info = egui::PaintCallbackInfo {
+                viewport: rect,
+                clip_rect: rect,
+                pixels_per_point: scale,
+                screen_size_px: [900, 720],
+            };
+            let [x, y, sx, sy] = bounds(&info);
+            for [px, py] in [[0.5, 120.5], [311.5, 316.5], [599.5, 443.5]] {
+                let uv = vec2((px - x) * sx, (720. - py - y) * sy);
+                let expected = (pos2(px / scale, py / scale) - rect.min) / rect.size();
+                assert!((uv - expected).length() < 0.000001);
+            }
+        }
     }
 }

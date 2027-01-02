@@ -61,14 +61,8 @@ impl Linear {
         Ok(Some(v))
     }
 
-    fn gain(&self, stops: f32) -> [f32; 3] {
-        // Relative channel trims in stops, normalised to preserve grey
-        // luminance. These are not camera-specific Kelvin calibrations.
-        let w = f32::from(self.warmth) / 100.;
-        let t = f32::from(self.tint) / 100.;
-        let trim = [w.exp2(), (-t).exp2(), (-w).exp2()];
-        let scale = stops.exp2() / (trim[0] * 0.2126 + trim[1] * 0.7152 + trim[2] * 0.0722);
-        std::array::from_fn(|i| self.gains[i] * trim[i] * scale)
+    fn grade(&self, stops: f32) -> kehpt_render::linear::Grade {
+        kehpt_render::linear::Grade::new(stops, self.gains, self.warmth, self.tint, self.rolloff)
     }
 
     pub(super) fn base_key(&self) -> Result<Vec<u8>> {
@@ -102,7 +96,7 @@ impl Linear {
 
     pub(super) fn render(&self, source: &Rgb32FImage, stops: f32) -> RgbImage {
         use rayon::prelude::*;
-        let adjust = self.transform(stops);
+        let grade = self.grade(stops);
         let encoder = &*encoding::SRGB;
         let mut output = RgbImage::new(source.width(), source.height());
         output
@@ -116,37 +110,19 @@ impl Linear {
                     .iter_mut()
                     .zip(src.as_chunks::<3>().0)
                 {
-                    *out = adjust(*pixel).map(|v| encoder.encode(v));
+                    *out = grade.apply(*pixel).map(|v| encoder.encode(v));
                 }
             });
         output
     }
 
-    fn transform(&self, stops: f32) -> impl Fn([f32; 3]) -> [f32; 3] + '_ {
-        let gain = self.gain(stops);
-        let knee = 1. - 0.008 * f32::from(self.rolloff);
-        move |rgb| {
-            let adjusted: [f32; 3] = std::array::from_fn(|i| rgb[i] * gain[i]);
-            let peak = adjusted.into_iter().fold(0., f32::max);
-            // Compress the brightest component asymptotically and apply
-            // its scale to all channels to keep ratios through the shoulder.
-            if self.rolloff > 0 && peak > knee {
-                let room = 1. - knee;
-                let ratio = (knee + room * (peak - knee) / (room + peak - knee)) / peak;
-                adjusted.map(|v| v * ratio)
-            } else {
-                adjusted
-            }
-        }
-    }
-
     pub(super) fn full_precision(&self, path: &Path, stops: f32) -> Result<Rgb32FImage> {
         use rayon::prelude::*;
         let mut image = input_image(path, self.negative.as_ref())?;
-        let adjust = self.transform(stops);
+        let grade = self.grade(stops);
         image.as_mut().par_chunks_mut(3 * 4096).for_each(|chunk| {
             for pixel in chunk.as_chunks_mut::<3>().0 {
-                *pixel = adjust(*pixel);
+                *pixel = grade.apply(*pixel);
             }
         });
         Ok(image)
