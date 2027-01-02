@@ -239,6 +239,18 @@ In the same build, compare the default 1,600 px Fit preview against `KEHPT_DRAG_
 
 Both settled frames matched the normal renderer byte for byte. The full-size worker matched all 100 CLI outputs. A smaller base reduced warm response time, but the largest differences from direct reductions were substantial on this stepped pattern. Keep both sizes opt-in pending visual checks on detailed photos.
 
+**R13-02 packaged display comparison.** Run the DNG trial above in `f9c1638` on the Debian virtual display. Use a warm disk cache and a fresh session per row. The sampler saw all 100 requested edits and versions at the selected size in each run. These are times to a changed image, including presentation and sampling delay.
+
+| Held exposure setting | Median | p95 | Worst | Changes in first second | Superseded / received | Alternate first / exact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 768 px | 163 ms | 279 ms | 306 ms | 7 | 13 / 14 | 222 / 463 ms |
+| 1,536 px | 422 ms | 917 ms | 1,094 ms | 2 | 7 / 8 | 242 / 536 ms |
+| 1,600 px default | 415 ms | 812 ms | 1,095 ms | 2 | 6 / 8 | 181 / 439 ms |
+
+Each sweep sent 240 pointer motions by 997 ms. Count only changed photo samples, including interim images. All seven changes during the first second at 768 px were interim. The requested draft matched at 1,144 ms. At 1,536 px it matched at 1,947 ms. The default matched the final adjustment at 1,343 ms. Both smaller sizes returned to an exact 1,600 px frame after release and before switching versions. This trial did not sample the interval from release to refinement. The alternate thumbnail and exact version had the same five sampled values, so the second switch time uses the frame marker.
+
+Each session used one worker launch, with 74, 69 and 67 resident replies respectively. In these single runs, only 768 px improved the 100-step p95 over the default. No setting met either drag target. Retest on a hardware display with detailed camera files before changing the default.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
