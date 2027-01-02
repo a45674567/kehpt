@@ -460,6 +460,17 @@ On software OpenGL, all three adjustments shared one 5,760,000-byte upload and r
 
 A single repeat of the 64 MP debug sweep on software OpenGL showed six changes in the first second, a longest gap of 255 ms and 3.51 s from release to Fit. It used one upload, one worker and zero repeat decodes. All five settled and alternate-version samples matched the earlier trial. This run includes the colour shader changes. It misses the interaction targets and does not establish hardware throughput.
 
+**[Packaged Linux sweep at `bae9780`](https://github.com/a45674567/kehpt/actions/runs/53257602543).** The Linux package includes the immediate draw and colour shader. Use the two-CPU Xvfb setup, warm 64 MP cache, initial pauses and 240 distinct positions described above. Start a new session each time. Alternate the order of the CPU and OpenGL launches. Of six pairs, exclude the second because a separate container test exhausted workspace disk space during the pair. The replacement pair ran after space was freed. Report medians over five sweeps per route. First change starts at the first motion and counts a difference in the sampled photo, including a provisional draw. The submission interval starts at the app’s release event. The screen interval starts at the external pointer-up.
+
+| Route | First visible change | Changes in 1 s (range) | Longest observed gap | Release to Fit submission | Release to visible Fit (worst) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU | 245 ms | 11 (8–11) | 280 ms | 195 ms | 406 ms (939 ms) |
+| Software OpenGL | 132 ms | 13 (12–15) | 162 ms | 255 ms | 460 ms (603 ms) |
+
+All 177 captured marker events, including the starting frames, matched paint records. Of 64 accepted CPU edits, 59 were superseded before an exact paint. For OpenGL that count was 68 of 74. A provisional draw can show the new adjustment before its confirmation. Each OpenGL session uploaded the 7,680,000-byte image once and the 74 sweep confirmations transferred no pixels. Every session used one worker with zero new RAW decodes. All five samples matched at the settled edit and again at the alternate version across routes.
+
+Direct drawing reduced the median first wait, but median settlement took longer. Keep it opt-in. Both routes missed 30 visible updates per second and 300 ms median settlement. Five sweeps cannot establish the single-edit p95. Repeat with hardware OpenGL and capture 100 separate adjustments before evaluating that gate.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
