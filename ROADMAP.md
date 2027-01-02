@@ -1,16 +1,67 @@
 # Kehpt roadmap
 
-**Next up · RC 13**
+**RC 13 · Start with R13-01**
 
-Keep the photo changing while the exposure slider moves. Let Lightroom Classic users keep their originals on HDDs and SSDs. Test both against the [RC 12 desktop release](README.md#downloads).
+Measure how long a photographer waits between moving Exposure and seeing the photo change. A preview worker already exists on main. The missing measurement is the time to a displayed frame. [Start the trace](#first-implementation-steps) or [pick an independent task](#rc-13-task-queue).
 
-[Release plan](#proposed-release-sequence) · [Desktop workspace](#desktop-workspace) · [Performance targets](#performance-targets) · [10,000-photo test](#the-10000-photo-workflow) · [Migration](#external-drives-and-migration) · [AURA](#aura-assisted-retouching) · [MCP](#model-context-protocol) · [Open features](#remaining-milestones) · [Stable release](#before-a-stable-release) · [Published builds](https://github.com/a45674567/kehpt/releases)
+[Task queue](#rc-13-task-queue) · [Release plan](#proposed-release-sequence) · [Later tasks](#tasks-after-rc-13) · [Handoff](#record-a-result) · [Performance targets](#performance-targets) · [10,000-photo test](#the-10000-photo-workflow) · [Desktop workspace](#desktop-workspace) · [Migration](#external-drives-and-migration) · [AURA](#aura-assisted-retouching) · [MCP](#model-context-protocol) · [Open features](#remaining-milestones) · [Stable release](#before-a-stable-release) · [Published builds](https://github.com/a45674567/kehpt/releases)
 
 ## Current priority
 
-The release table sets the order for all 16 engineering phases. [Phases 1–7](#seven-phase-photography-roadmap) have working tools that need field validation. [Phases 8–12](#performance-roadmap) improve everyday performance. [Phases 13–16](#rust-dependency-roadmap) test whether replacing a dependency benefits the whole workflow. Release numbers and phase numbers differ. For example, RC 15 includes the phase 13 metadata trial.
+**How to use this plan.** Follow a specific task ID when one is assigned. Otherwise take the first unfinished task whose inputs are available. Check the current code, [unreleased changes](CHANGELOG.md#unreleased) and prior test results before implementing it. If the behaviour exists, reproduce the missing check first. Work on one testable change at a time. If a required device, fixture or permission is missing, record exactly which check is blocked and continue with an independent row.
 
-Keep existing projects readable, originals unchanged and processing local by default. Keep verified copying as the default Lightroom migration and add referencing as a separate choice. Preserve manual decisions, external edits and the ability to recover after a failed upgrade.
+**Reading order.** A release candidate (RC) sets delivery order. A phase groups related engineering work. The queue identifies the next change. Follow its links for the full acceptance criteria. For example, RC 13 uses phase 8 and early phase 12 tests. Phase 13 is a metadata experiment in RC 15. [Feature counts](#feature-coverage) and [release history](#completed) describe earlier work. A checked implementation box alone cannot establish a performance result.
+
+**Project safety.** Keep existing projects readable and processing local by default. Preserve originals, third-party sidecars, manual picks and earlier versions. Keep verified copy as the Lightroom default. Referencing must be an explicit choice. Stop the affected write path on an integrity failure, preserve recovery data and add a regression test before retrying.
+
+### RC 13 task queue
+
+Read each row as a proposed assignment. A dash means the task can start independently. Use the ID in test reports and handoffs.
+
+| ID | Requires | Change and starting point | Evidence needed to close |
+| --- | --- | --- | --- |
+| R13-01 | — | Finish [input-to-display tracing](#first-implementation-steps) for one exposure step, a one-second sweep and a version switch. | Correlate input, image revision and displayed frame on RC 12 and the candidate. Record unmatched and superseded requests. Keep command and presentation timings separate. |
+| R13-02 | R13-01 | Use the trace to fix the largest delay in [Fit preview rendering](#phase-8-persistent-engine-and-profiling). Change one stage and rerun the same workload. | On warm 64 MP RAW, p95 ≤100 ms to first change and ≥30 distinct photo updates per second during drag. No repeat RAW decodes or process launches with a resident base. |
+| R13-03 | — | Exercise [worker recovery](docs/release-checklist.md#persistent-preview-checks). Force an old reply after changing versions, replace a source, then interrupt the worker. | No stale preview or histogram. Preserve unsaved settings and demonstrate matching final results through the fallback. |
+| R13-04 | — | Add the [referenced project format](#storage-implementation-and-acceptance-tests). Separate source reads from project writes. Test old projects, an offline entry, duplicate names and paths escaping a root. | Old projects reopen unchanged. Reject escaped paths. Demonstrate zero writes to referenced sources and zero full-original copies. |
+| R13-05 | R13-04 | Wire the [Lightroom storage choice](#from-a-lightroom-catalog-to-a-referenced-project) into preflight, migration and resume. Compare both modes on the same closed catalog across a read-only HDD and an SSD. | Match supported settings, versions and presets. Report every missing or unsupported item. Interrupt and resume without duplicates. Verify source hashes before and after. Repeat the R13-06 reopen check on referenced storage. |
+| R13-06 | — | Profile [10,000 saved edits](docs/release-checklist.md#reopen-a-large-edited-folder) in release mode. Check a unique lookup and virtual copies on each reopen. | Report all five warm times against 2 s. Preserve 10,000 photos and 1,000 extra versions. Report thumbnail and display timing separately. |
+| R13-07 | — | Implement [resizable sidebars and compact sliders](#rc-13-resizable-sidebars-and-compact-sliders). Inspect existing geometry first. | Test all four scales, 20 resize cycles, keyboard and pointer endpoints. Restore widths within 2 points with no unintended edits. |
+| R13-08 | — | Run [installed icon checks](#installed-app-icons) against each actual package. Diagnose package contents separately from shell icon caching. | Record build ID, scale and clean-install and upgrade screenshots per platform. A package inspection alone leaves the visual check open. |
+
+### First implementation steps
+
+**R13-01 · Reproduce before changing the renderer.** Use the [RC 12 tag](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12) and record the candidate SHA. Use separate release build directories with matching settings. Run these checks on the candidate from the repository root. The worker tests are specific to the newer implementation.
+
+```sh
+cargo build --locked --release -p kehpt -p kehpt-desktop
+cargo test --locked --release -p kehpt --test portable -- preview_worker::
+cargo test --locked --release -p kehpt-desktop -- pictures::worker
+cargo test --locked --release -p kehpt --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture
+```
+
+1. **Establish correctness.** Confirm the filters ran tests. The [synthetic TIFF comparison](crates/desktop/kehpt/tests/portable/preview_worker.rs) checks 100 responses against the CLI. Keep this result separate from the native RAW display test. Compare RC 12 and the candidate using the same external display measurement.
+2. **Correlate events.** Launch the candidate with `KEHPT_PREVIEW_TRACE=1`. Select Linear colour and Fit. Follow [input](kehpt-native/src/darkroom/adjustments.rs), [queue and texture submission](kehpt-native/src/darkroom/pictures.rs), [desktop transport](kehpt-native/src/darkroom/pictures/worker.rs) and [engine reuse](crates/desktop/kehpt/src/project/worker.rs). Join monotonic events by request ID, version and edit revision. Record durations and counters without paths or image data.
+3. **Measure what changed.** Existing tracing ends at texture submission. Correlate a presentation timestamp or synchronised capture with the first changed image pixels. Exclude slider movement, cursor redraws and duplicates. Without a displayed frame measurement, record the trace as partial and leave display latency untested.
+4. **Run separate workloads.** Use ≥100 individual input events for p95 and [240 inputs over one second](#interactive-milestones) for frame rate. Run the 100-update resident image check separately. Repeat with `KEHPT_DISABLE_PREVIEW_WORKER=1` to isolate the worker’s contribution. Clear both flags afterwards. Follow the [benchmark protocol](#benchmark-protocol) for hardware, repeats and cache state.
+5. **Choose the next change.** If queue time dominates, test superseded requests. For repeat decoding, inspect [linear reuse](crates/desktop/kehpt/src/project/linear.rs) and cache invalidation. If the renderer finishes promptly, measure histogram, upload and presentation before replacing the renderer. Replay the failing case and the version switch after each change.
+
+### Record a result
+
+Use this handoff for any task. Report each platform and workload separately. Link the evidence in the change description or test report. Keep private media, paths and machine credentials out of Git.
+
+```text
+Task ID and behaviour under test =
+Baseline tag or SHA / candidate SHA / build flags =
+OS / CPU / GPU / RAM / display / drive / cache state =
+Fixture / steps or command / run count / event count =
+Metric and unit / target / baseline / candidate / worst stall =
+Correctness checks / unexpected changes / recovery result =
+Verdict per check = pass | fail | untested | blocked
+Evidence link / remaining blocker / next task ID and action =
+```
+
+Use **pass** only for a measured or directly verified check. **Fail** means the observed result missed the requirement. **Untested** means there is no result. **Blocked** names a missing prerequisite and how to obtain it. Keep a task open while any required check lacks a pass. Apply the separate [stable release decision](#decision-for-stable) to promotion.
 
 ### Proposed release sequence
 
@@ -27,12 +78,33 @@ These are proposed goals. Each release needs a measured result on named hardware
 | **0.5.0 stable** | [Qualify the core workflow](#before-a-stable-release) across macOS, Windows and Linux. | All required checks pass on the exact build. Zero lost edits, silent omissions, incorrect links or unverified final copies. Publish remaining limitations. |
 | **0.6.x and later** | [13–16 · Rust experiments](#rust-dependency-roadmap) and [remaining feature work](#remaining-milestones). | Adopt each optimisation only after its end-to-end threshold and correctness checks pass. Keep unverified or licence-dependent integrations optional. |
 
-### First implementation steps
+### Tasks after RC 13
 
-1. **Capture the baseline.** Build native RC 12 and the candidate with the same release settings. Trace an exposure step, a continuous drag and a photo switch. Keep the original browser measurements separate.
-2. **Fix the longest delay.** Trace [slider input](kehpt-native/src/darkroom/adjustments.rs) through [preview scheduling](kehpt-native/src/darkroom/pictures.rs), [engine calls](kehpt-native/src/darkroom.rs) and [linear image reuse](crates/desktop/kehpt/src/project/linear.rs). Compare before and after each change. Test a late result arriving after a photo switch.
-3. **Test storage independently.** Use a closed Lightroom catalog with two roots, duplicate names, a read-only source and a missing photo. Run both migration choices and compare versions, settings and source hashes. Check the [storage acceptance tests](#storage-implementation-and-acceptance-tests).
-4. **Publish evidence.** For each target, record the commit, hardware, workload, baseline, candidate, quality result and verdict. Use **pass**, **fail**, **untested** or **blocked**. Keep phase 12 regression checks running from RC 13 onwards. Phases 9 and 10 can proceed together once the preview request format is stable.
+Use these IDs to scope a change. The linked sections define the complete tests. Inputs describe what the test needs. Independent prototypes can proceed once their inputs are stable. Run [regression tests](#phase-12-scheduling-and-regression-tests) from RC 13 onward.
+
+| ID | Input | Deliverable and verification |
+| --- | --- | --- |
+| R14-01 | R13-01 traces and a stable request format | [GPU editing](#phase-9-interactive-gpu-editing). Keep the working image resident. Replay the CPU trace and compare final pixels after GPU loss. Require 50 ms first change, 60 fps and 150 ms settled on the reference setup. |
+| R14-02 | R13-07 controls and known colour patches | [HSL](#rc-14-hsl-and-selective-colour) and [floating scopes](#rc-14-floating-scopes). Test a colour pick through preview, mask, sync, undo, reopen and export. Require identical bins across placements and scope updates within 100 ms. |
+| R14-03 | R13-04 storage map | [Smart previews](#storage-implementation-and-acceptance-tests). Pin selected frames, simulate a full cache, evict a proxy and reopen. Keep all edits. Measure 50 ms warm proxy response separately from full-resolution output. |
+| R14-04 | Reference images and optional models | Run [phase 4–7 trials](#seven-phase-photography-roadmap) and [EDIT-02, RET-01 and RET-02](#photography-and-delivery-gaps) independently. Compare crops, masks, tile edges and alignment to references. Investigate [SIMD resizing](#phase-14-simd-image-processing-and-memory) only if traces warrant it. |
+| R14-05 | Existing renderer and portable masks | Build the [AURA adapter and replay tests](#direct-aura-integration). Run generated action sequences without a model. Record unsupported operations. |
+| R15-01 | Stable preview request and cancellation | [Predictive loading](#phase-10-predictive-loading-and-memory), [pinch](#pinch-to-zoom) and [second display](#rc-15-second-display). Reverse navigation, zoom at a fixed point and unplug the display while editing. Check image identity, focus and saved layout. |
+| R15-02 | R13-05 and R14-03 | [Offline editing](#storage-implementation-and-acceptance-tests). Unmount, edit, restart and reconnect at a new path. Try a different volume at the original path first. Reject a false match and restore browsing within 5 s on the known drive. |
+| R15-03 | Card fixture and two writable destinations | [Progressive import](#seven-phase-photography-roadmap). Interrupt verification and compare both manifests. Measure first usable frame and test the [metadata reader](#phase-13-native-metadata-and-media-inspection) independently against the current parser. |
+| R16-01 | Labelled picks, held-out queries and fixed filters | [Cull and search](#phase-11-ai-and-catalogue-search). Compare review time at equal keep count. Measure 100,000-image combined search including encoding separately from one-million-vector retrieval. Check duplicate grouping, face consent and [repair placement](#photography-and-delivery-gaps). |
+| R16-02 | Capture One Session and Catalog fixtures | [Capture One migration](#other-migration-sources). Reconcile every original, variant, missing entry and unsupported setting. Verify the source tree is unchanged. |
+| R16-03 | R14-05 and cleared evaluation photos | Compare the native lighting planner and [direct AURA](#direct-aura-integration) separately. A successful replay tests the adapter only. Record live inference availability, timing and quality per provider. |
+| R16-04 | Approved read-only project | [Local MCP server](#model-context-protocol). Exercise schema discovery, paging, search, scoped previews and denied writes. Reconcile all IDs on a 10,000-photo fixture. |
+| R17-01 | Both storage modes and reference hardware | Run [editing under load](#phase-12-scheduling-and-regression-tests) and the [full shoot](#the-10000-photo-workflow). Interrupt exports, move the folder and match all 500 returns. Include [external editor and proof checks](#photography-and-delivery-gaps). |
+| R17-02 | R16-03 per provider | Test [batch suggestions](#aura-assisted-retouching) on a selected set. Resume only unfinished proposals and reopen accepted versions without the provider. |
+| R17-03 | Matching equipment and providers | Run [media and archive trials](#media-storage-and-integration-gaps) separately for remote libraries, stabilisation, film and recovery. Record unavailable devices, formats and providers by name. |
+| R17-04 | R16-04 | Test [approved MCP writes](#model-context-protocol). Retry after a disconnect and after a conflicting local edit. Reject stale approval and duplicate output. |
+| R18-01 | Supported Apple source libraries | [Apple migration](#other-migration-sources). Exercise denied access, offline items and rendered companions. Reconcile all records without rewriting source documents. |
+| R18-02 | R16-04 and approved external peers | [MCP client and authenticated server](#model-context-protocol). Exercise both roles, revoke access mid-job and verify local edits survive. Repeat approved writes using R17-04. |
+| R18-03 | Exact installers and upgrade fixtures | Repeat R17-01 and [distribution checks](#distribution-and-recovery) on clean systems. Verify rollback, offline launch, signatures and installed icons. Apply the [stable decision](#decision-for-stable). |
+
+Keep [later dependency trials](#rust-dependency-roadmap) separate from these delivery checks. A successful prototype does not establish that a new backend is ready to replace an existing one.
 
 ## Feature coverage
 
@@ -349,15 +421,31 @@ The [feature map](docs/feature-coverage.md#3-parity-map) tracks ten partial capa
 
 ### AURA assisted retouching
 
-**RC 16 experiment in Develop.** Choose **Suggest lighting** on a backlit portrait. Compare the original with a proposed edit, inspect the subject mask and shadow lift, then adjust, accept or discard each step. [AURA](https://github.com/PolyU-VCLab/AURA) provides the design reference for inspecting the result of each edit before choosing the next one.
+**RC 16 experiment in Develop.** Test [direct AURA integration](#direct-aura-integration) alongside the independent Rust planner. Choose **Suggest lighting** on a backlit portrait. Compare the original with a proposed edit, inspect the subject mask and shadow lift, then adjust, accept or discard each step. [AURA](https://github.com/PolyU-VCLab/AURA) provides the design reference for inspecting the result of each edit before choosing the next one.
 
 - [ ] **RC 14 groundwork.** Define a Rust action enum for bounded exposure, highlights, shadows, [HSL](#rc-14-hsl-and-selective-colour), subject, gradient and luminance masks, and stop. Test deterministic action sequences on the [preview worker](crates/desktop/kehpt/src/project/worker.rs). Keep the worker read-only. Use [portable masks](crates/desktop/kehpt/src/project/masks.rs) so accepted edits reopen without inference.
-- [ ] **RC 16 trial.** Run an independently implemented local planner on a 1,024 px long-edge preview. Render each proposed step, check clipping, colour shifts and mask spill, then keep the best acceptable result. Stop on no improvement, cancellation, a changed source revision or four edits. Recompute dependent steps when an earlier one changes. Show before/after, editable sliders and masks. Only acceptance creates a [new version](crates/desktop/kehpt/src/project/save.rs). Preserve the original and every prior edit.
+- [ ] **RC 16 trial.** Run the selected provider on a 1,024 px long-edge preview. Render each proposed step, check clipping, colour shifts and mask spill, then keep the best acceptable result. Stop on no improvement, cancellation, a changed source revision or four edits. Recompute dependent steps when an earlier one changes. Show before/after, editable sliders and masks. Only acceptance creates a [new version](crates/desktop/kehpt/src/project/save.rs). Preserve the original and every prior edit.
 - [ ] **RC 17 batch check.** Offer a contact sheet of suggestions for selected photos. Reassess each frame, flag uncertain results and skip protected versions. Resume only unfinished proposals after interruption. Keep approval separate from export.
 
 **Proposed checks.** On a warm 64 MP source with a cached preview and loaded model, target p95 ≤2 s to the first visible proposal and ≤10 s for the complete pass. Report cold start, memory and CPU fallback separately. On at least 100 held-out portraits, landscapes and mixed-light scenes, require blind preference over the current single-pass edit on ≥60% of all comparisons, counting ties separately. Check skin, clipped highlights and mask boundaries at 1:1. Require zero project writes on discard and zero duplicate versions on retry.
 
-**Licence and availability.** The [AURA licence](https://github.com/PolyU-VCLab/AURA/blob/main/LICENSE) covers code and AURA-5K under CC BY-NC 4.0. Its [inference guide](https://github.com/PolyU-VCLab/AURA/blob/main/test_code/README.md) lists weights as pending and requires a Lightroom rendering service. Use Kehpt’s own renderer and independently cleared models and evaluation images. Keep upstream code, prompts and dataset out of the product and training pipeline. Revisit a direct adapter only when inference is available and the relevant code, data, model and distribution rights are documented.
+#### Direct AURA integration
+
+**R14-05 · Build the adapter first.** Define a provider boundary in Rust. Send a bounded preview, its dimensions and an opaque revision ID. Accept one typed edit or stop per turn. Keep source paths, credentials and write access inside Kehpt. Add a deterministic replay provider and an optional connection to a separately configured AURA runtime. Keep the native planner selectable independently.
+
+| Upstream operation | Kehpt mapping | Required test |
+| --- | --- | --- |
+| Global Lightroom adjustment | Translate supported values into a draft recipe. Validate ranges and preserve omitted settings. | Replay a partial exposure edit on a version with existing HSL and crop settings. Reject invalid numbers without mutating the draft. |
+| LinearMaskParam and EndpointRegionTarget | Convert anchors to image coordinates. Build a linear gradient or a soft band between two boundaries. | Compare labelled control points before and after crop, rotation and flip. Check both sides of the feather. |
+| SemanticTarget and AISegment | Request a supported subject or region mask. Apply any luminance limits to the selected area. | Test a backlit subject and a missing category. Return an explicit unsupported result if the region cannot be resolved. Never widen a failed local edit to the full frame. |
+| RaypathTarget and CompositeTarget | Construct the directional region or combine supported child masks. Preserve ordering and bounds. | Test overlapping, empty and unsupported regions. Require zero changes outside the effective mask. |
+| Terminate, timeout or cancellation | Stop requesting actions. Retain only the last valid preview for review. | Deliver a late response after a photo switch. Require zero stale frames, saved versions or background exports. |
+
+**R16-03 · Connect real inference.** Pin the [upstream runtime](https://github.com/PolyU-VCLab/AURA/tree/main/test_code), model identifiers, checksums and [tool server](https://github.com/PolyU-VCLab/AURA/tree/main/tool_server) capabilities. Verify that a runnable inference client and compatible weights exist. The tool server alone cannot select the next edit. Run a permitted reference session with the upstream Lightroom service, then replay the supported operations through Kehpt. Compare the resulting masks and rendering differences. Feed each new Kehpt preview back to the connected model for a separate live run. Report action count, unsupported tools, stopping reason, latency and visual quality. Keep the reference renderer out of the default desktop installation.
+
+**R17-02 · Qualify each provider separately.** Repeat the batch test with interruption, provider failure and a manually edited version. Reopen accepted edits with the provider removed. Require identical saved recipes and masks, no duplicate versions and no silent change of provider.
+
+**Availability and licence.** The [AURA inference guide](https://github.com/PolyU-VCLab/AURA/blob/main/test_code/README.md) lists weights as pending. Recheck before the live trial. The [AURA licence](https://github.com/PolyU-VCLab/AURA/blob/main/LICENSE) covers its code and AURA-5K under CC BY-NC 4.0. Use original synthetic fixtures for adapter development. Keep upstream code, prompts, data and weights out of MIT packages. Document permitted use of each component before running it. Obtain separate permission for commercial use of restricted material and verify redistribution terms before bundling. Track live inference and distribution independently so missing rights or weights do not hold up the native workflow.
 
 ### Media, storage and integration gaps
 
