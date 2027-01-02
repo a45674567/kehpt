@@ -179,14 +179,19 @@ class PaintLog:
         return self.frames.get(frame)
 
 
+def changed_frames(events):
+    return [b for a, b in zip(events, events[1:]) if a["rgb"] != b["rgb"]]
+
+
 def changes(events):
-    return [b["ms"] for a, b in zip(events, events[1:]) if a["rgb"] != b["rgb"]]
+    return [e["ms"] for e in changed_frames(events)]
 
 
 def sweep_stats(events, sent, up, log):
-    updates = changes(events)
-    visible = [ms for ms in updates if ms <= 1000]
-    bounds = [0, *visible, 1000]
+    frames = changed_frames(events)
+    updates = [e["ms"] for e in frames]
+    visible = [e for e in frames if e["ms"] <= 1000]
+    bounds = [0, *(e["ms"] for e in visible), 1000]
     gaps = [b - a for a, b in zip(bounds, bounds[1:])]
     edits = {r["revision"] for r in records(log, "input") if r["kind"] == "edit"}
     exact = {r["revision"] for r in paints(log).values() if r["exact"] == "true"}
@@ -206,6 +211,9 @@ def sweep_stats(events, sent, up, log):
         "exact_paint_not_captured": len((edits & exact) - observed),
         "changed_before_release": any(ms < up for ms in updates),
         "changes_in_first_second": len(visible),
+        "exact_changes_in_first_second": sum(
+            e["exact"] == "true" and e["revision"] in edits for e in visible
+        ),
         "worst_gap_ms": round(max(gaps), 3),
         "p95_gap_ms": round(percentile95(gaps), 3),
         "settle_ms": round(max(0, events[-1]["ms"] - up), 3),

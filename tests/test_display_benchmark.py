@@ -53,6 +53,7 @@ paint frame=16 revision=14 exact=true
     assert changes(events) == [200, 1050]
     stats = sweep_stats(events, [0, 996], 1200, trace)
     assert stats["changes_in_first_second"] == 1
+    assert stats["exact_changes_in_first_second"] == 0
     assert stats["first_change_ms"] == 200
     assert stats["worst_gap_ms"] == 800
     assert stats["edits"] == 3
@@ -60,6 +61,21 @@ paint frame=16 revision=14 exact=true
     assert stats["exact_paint_not_captured"] == 1
     assert stats["settle_ms"] == 100
     assert stats["changed_before_release"] and stats["on_time"]
+
+
+def test_exact_changes_must_show_new_pixels_for_a_sweep_edit_in_the_first_second():
+    events = [
+        {"ms": 0, "rgb": [0]},
+        {"ms": 5, "rgb": [1], "revision": "6", "exact": "true"},
+        {"ms": 20, "rgb": [2], "revision": "8", "exact": "false"},
+        {"ms": 40, "rgb": [2], "revision": "8", "exact": "true"},
+        {"ms": 1000, "rgb": [3], "revision": "9", "exact": "true"},
+        {"ms": 1001, "rgb": [4], "revision": "10", "exact": "true"},
+    ]
+    trace = "".join(f"input revision={i} kind=edit\n" for i in (8, 9, 10))
+    stats = sweep_stats(events, [0, 996], 1200, trace)
+    assert stats["changes_in_first_second"] == 3
+    assert stats["exact_changes_in_first_second"] == 1
 
 
 def test_late_input_and_changes_only_after_release_cannot_pass():

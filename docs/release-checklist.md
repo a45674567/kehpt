@@ -246,6 +246,17 @@ The four comparisons matched every histogram bin, endpoint count, clipping map a
 
 All 256 timed pairs matched byte for byte. The shared CPU produced outliers. At 1,600 px, bright noise p95 rose from 214.13 to 248.24 ms even as its median fell. Run `cargo test --locked -p kehpt --bin kehpt project::linear::encoding` to check every rounding transition, both ends of every interval and all 65,536 normalised 16-bit samples. Measure overall latency and frame rate separately on the display.
 
+**R13-02 compact sRGB table.** Repeat the encoding comparison against [15c7eae](https://github.com/a45674567/kehpt/blob/15c7eae/crates/desktop/kehpt/src/project/linear/encoding.rs). Each of the 1,665 entries now stores the lower byte value and a rounding bias in one 32-bit word. The table occupies 6,660 bytes, down from 13,320 on x86-64. Use the same machine, compiler settings and 32 alternating pairs per input as above. The table gives median milliseconds for each of two runs, before → after.
+
+| Input | 800 px run 1 | 800 px run 2 | 1,600 px run 1 | 1,600 px run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Repeating ramp | 5.77 → 4.30 | 6.63 → 4.87 | 25.95 → 19.37 | 29.83 → 22.02 |
+| Squared uniform noise | 5.79 → 4.12 | 9.54 → 6.84 | 26.09 → 20.08 | 28.34 → 21.33 |
+| Bright noise with clipping | 5.49 → 4.39 | 6.78 → 4.84 | 25.81 → 19.49 | 25.59 → 19.34 |
+| Near black | 6.17 → 3.89 | 6.16 → 4.06 | 26.40 → 19.65 | 29.36 → 22.83 |
+
+All 512 timed pairs matched byte for byte. In run 1, 1,600 px p95 increased on the ramp (33.54 → 34.03 ms) and bright noise (29.11 → 29.88 ms). Other p95 values decreased. The first prototype slowed down near black. Clamping directly to the start of the black interval fixed that regression. Run the encoding tests above with `--release` to compare all 109,051,905 representable single-precision inputs from 2⁻¹³ through 1 with the reference rounding transitions. These measurements exclude RAW decoding, transfer and presentation.
+
 **R13-02 first draft.** Switching a resident 1,600 px Fit image to a smaller drag preview requires one area-weighted reduction. To isolate that step, compare the [serial reducer](https://github.com/a45674567/kehpt/blob/86673db/crates/desktop/kehpt/src/project/linear/draft.rs) with the parallel row implementation. Generate linear RGB values including highlights above 1.0. Alternate the order over nine timed pairs after one warm-up. This Linux trial used an optimised Rust harness with local debug dependencies, two Rayon threads and the same CPU quota as the encoding check. These are median preparation times. They exclude decoding, adjustment and display.
 
 | Source dimensions | Fit dimensions | Serial to 800 px | Parallel to 800 px |
@@ -354,6 +365,13 @@ KEHPT_SHARED_PREVIEW=1 cargo test --release --locked -p kehpt-desktop -- darkroo
 ```
 
 The paired test starts two real workers with a synthetic square JPEG. It alternates request order, checks every RGB byte and requires resident hits after the first request. It also forces the descriptor offer to fail on the inline worker. For each size, exclude one warm-up and report median and p95 for 31 exposure changes per worker in release mode. Repeat the 64 MP RAW display trace before changing the default. These round trips include rendering but exclude texture upload and presentation.
+
+**R13-02 worker comparison.** The [Ubuntu 24.04 release build at afa5117](https://github.com/a45674567/kehpt/actions/runs/53268947320/job/164964816265) ran on a Xeon Platinum 8573C with four logical CPUs and 16 GB of memory. All 62 timed pairs matched byte for byte. Each row reports milliseconds for one resident edit.
+
+| Square JPEG | Pipe median / p95 | Shared buffer median / p95 |
+| --- | ---: | ---: |
+| 1,600 px | 11.034 / 12.751 | 8.583 / 9.717 |
+| 800 px | 2.793 / 4.131 | 2.002 / 2.370 |
 
 ### Read the worker trace
 
@@ -660,6 +678,7 @@ The 1,220 × 800 window uses a 410-point inspector. The sampler warms the first 
 
 - Inspect `steps` for first change and exact frame times. Each accepted step must match one edit revision. Calculate p95 on at least 100 steps. The first change can be an unconfirmed shader draw.
 - Inspect `sweep.summary` for accepted edits, superseded revisions, missing exact paints, missed exact captures, visible changes in the first second, longest gap including the two boundaries, and time from pointer release to the matching 1,600 px Fit. A held frame already confirmed at release contributes zero settlement time.
+- Compare `changes_in_first_second` with `exact_changes_in_first_second`. The latter counts only new sample values in confirmed frames for edits received during the sweep. A draft can change the photo before confirmation. Confirming identical pixels adds no visible change.
 - For comparable runs the sampler requires the last motion within 1,000 ms and button release between 1,200 and 1,220 ms. It exits with an error for late input, no change before release, missing worker timings, another worker launch or a repeat decode. Keep failed reports for diagnosis. A successful run still needs comparison with the roadmap targets.
 - Use `trace` for queue, worker and paint timings. Compare `shared` and the actual frame sources with the requested options. Record CPU, resource limits, storage, build SHA and environment separately. Virtual screen capture measures sampled software presentation, including polling delay. Repeat on hardware with a physical display for qualification.
 
@@ -673,6 +692,19 @@ The 1,220 × 800 window uses a 410-point inspector. The sampler warms the first 
 The final motions went out at 997 and 996 ms. Both runs matched all 100 first changes to the correct edit. Every exact paint revision during the sweeps was captured. The 800 px path showed matching samples at first change and confirmation for all 100 adjustments. Both paths agreed at all five positions after release and again on the alternate version. They differ in both renderer and resolution. Neither met the 100 ms p95 or 30 updates per second targets.
 
 The default CPU worker round trip took 156 ms at the median. The asynchronous histogram stage took 277 ms at the median and can overlap the next render. With the shader, the median worker confirmation took 1.49 ms. Keep worker and display timing separate. The 24-motion historical check showed one change in the first second and settled 404 ms after release. An earlier 24-motion run released at 1,226 ms and was excluded.
+
+**R13-02 shared buffer on Linux release build afa5117.** Repeat the CPU test above with the [same package](https://github.com/a45674567/kehpt/actions/runs/53268947320/job/164964816265) in both runs. Change only `KEHPT_SHARED_PREVIEW`. Times are milliseconds for 100 warm 1,600 px edits and one 240-position sweep per mode. The shared run came first. Exclude an earlier pipe sweep with a late release at 1,225 ms.
+
+| Transport | Worker median | First change median / p95 | Superseded / received | Changes in 1 s (exact) | Worst gap | Release to Fit | Version switch first / exact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pipe | 140 | 361 / 657 | 11 / 12 | 4 (0) | 326 | 290 | 203 / 620 |
+| Shared buffer | 121 | 347 / 711 | 7 / 10 | 5 (2) | 333 | 251 | 205 / 400 |
+
+All five samples agreed between runs for every settled edit, after release and on the alternate version. Both traces had a resident base, no repeat launch or decode and no missing worker timings. All 109 shared transfers used the buffer. During the sweep, some changes showed a previous edit while the current one was still pending. The counts in parentheses include only changed frames matching the current revision. Neither mode met the display targets. The [worker comparison](#linux-desktop-trial) favours shared memory, but the display p95 increased in this pair. Keep the trial opt-in pending repeated hardware measurements.
+
+**R13-02 on-demand scopes on [Linux release build b487358](https://github.com/a45674567/kehpt/actions/runs/53270023132/job/164968214431).** Repeat the pipe run above with the same engine binary and the new desktop. Keep Histogram selected. This build predates the compact sRGB table. The median background histogram time fell from 253 to 60 ms. It overlaps editing, so the difference does not translate directly to a shorter wait. Across 100 edits, the first change took 329 ms at the median and 600 ms at p95. No step reached 100 ms. The median worker round trip took 121 ms.
+
+The last motion went out at 996 ms. The desktop superseded 11 of 13 edits. Six changes appeared in one second, one exact, with a longest gap of 247 ms. Release to Fit took 147 ms. The version switch took 218 ms to first change and 595 ms to confirmation. All five samples matched the previous pipe run on each settled step, release and version switch. The trace recorded 110 resident requests, no repeated decode or launch and no missing stages. This single virtual display run still misses both interaction targets.
 
 ### Match a Fit frame to a screen capture
 

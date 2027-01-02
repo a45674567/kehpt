@@ -1,5 +1,5 @@
-//! Exact sRGB bytes for the linear preview. Keep the lower code and the
-//! threshold for rounding up together so each channel needs one table read.
+//! Round scene-linear previews to exact sRGB bytes. Each entry stores
+//! the lower code in its high half and a rounding bias in its low half.
 use crate::edit;
 use std::sync::LazyLock;
 
@@ -13,7 +13,7 @@ const WHITE: u32 = 1.0_f32.to_bits() >> 16;
 const COUNT: usize = (WHITE - BLACK + 1) as usize;
 
 pub(super) struct Encoder {
-    bins: [(u8, f32); COUNT],
+    bins: [u32; COUNT],
 }
 
 pub(super) static SRGB: LazyLock<Encoder> = LazyLock::new(|| {
@@ -21,7 +21,12 @@ pub(super) static SRGB: LazyLock<Encoder> = LazyLock::new(|| {
     let bins = std::array::from_fn(|i| {
         let x = f32::from_bits((BLACK + i as u32) << 16);
         let low = edit::srgb(f64::from(x));
-        (low, next[usize::from(low)])
+        // The low bits of x are zero. Set the bias so that adding the
+        // last 16 bits of a sample carries at the first rounding transition.
+        // A later transition (including infinity) gives zero bias.
+        let distance = next[usize::from(low)].to_bits() - x.to_bits();
+        let bias = (1_u32 << 16).saturating_sub(distance);
+        (u32::from(low) << 16) + bias
     });
     Encoder { bins }
 });
@@ -48,9 +53,11 @@ fn transitions() -> [f32; 256] {
 impl Encoder {
     #[inline]
     pub(super) fn encode(&self, value: f32) -> u8 {
-        let prefix = value.max(0.).to_bits() >> 16;
-        let (low, next) = self.bins[(prefix.clamp(BLACK, WHITE) - BLACK) as usize];
-        low.saturating_add(u8::from(value >= next))
+        // A positive floor also maps NaN and negative zero to black.
+        // The white bin has zero bias, so the low bits cannot affect it.
+        let bits = value.max(f32::from_bits(BLACK << 16)).to_bits();
+        let index = ((bits >> 16).min(WHITE) - BLACK) as usize;
+        ((self.bins[index] + (bits & 0xffff)) >> 16) as u8
     }
 }
 
@@ -71,7 +78,36 @@ fn preview_encoding_matches_reference_on_both_sides_of_every_transition() {
     for i in 0..=65535 {
         check(i as f32 / 65535.);
     }
-    for x in [-1., 0., 0.0031308, 1., 100., 65535.] {
+    for x in [
+        -1.,
+        -0.,
+        0.,
+        0.0031308,
+        1.,
+        100.,
+        65535.,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ] {
         check(x);
     }
+}
+
+#[test]
+fn packed_bias_carries_only_at_reference_rounding_edges() {
+    // Check the full positive working range in release mode. The reference
+    // advances a code at each transition independently of the table layout.
+    let cuts = transitions();
+    let encoder = &*SRGB;
+    let mut expected = 0_u8;
+    let stride = if cfg!(debug_assertions) { 997 } else { 1 };
+    for bits in ((BLACK << 16)..=(WHITE << 16)).step_by(stride) {
+        let value = f32::from_bits(bits);
+        while value >= cuts[usize::from(expected)] {
+            expected += 1;
+        }
+        assert_eq!(encoder.encode(value), expected, "{value:?}");
+    }
+    assert_eq!(expected, 255);
 }
