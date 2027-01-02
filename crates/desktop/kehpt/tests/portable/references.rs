@@ -356,3 +356,48 @@ fn cull_and_camera_tools_use_only_linked_photos_and_return_project_paths() {
     );
     assert_eq!(inventory(d), before);
 }
+
+#[test]
+fn warm_worker_revalidates_linked_index_drive_and_local_approval() {
+    use super::preview_worker::{request, spawn_for};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    create(d);
+    let before = inventory(d);
+    let project = invoke(d, &["open", "Linked"], None, true);
+    let mut row = project["photos"][0].clone();
+    let mut child = spawn_for(d, "Linked");
+    let first = request(&mut child, 1, &row, 96, 1);
+    row["settings"]["exposure"] = json!(-1.0);
+    let changed = request(&mut child, 2, &row, 96, 2);
+    assert_ne!(first, changed);
+    assert_eq!(
+        changed,
+        project_pixels(d, "Linked", &row, "detail", &["--edge", "96"])
+    );
+
+    // Losing authority over a root must also invalidate a resident preview.
+    let approval = d.join(".kehpt/reference-roots");
+    fs::rename(&approval, d.join("unapproved")).unwrap();
+    request(&mut child, 3, &row, 96, 0);
+    fs::rename(d.join("unapproved"), &approval).unwrap();
+    fs::rename(d.join("photos"), d.join("offline")).unwrap();
+    request(&mut child, 4, &row, 96, 0);
+    fs::rename(d.join("offline"), d.join("photos")).unwrap();
+
+    let key = project["project"]["references"].as_str().unwrap();
+    let index = d.join(format!("Linked/.kehpt/references/{key}.json"));
+    let bytes = fs::read(&index).unwrap();
+    let mut bad = bytes.clone();
+    bad[0] ^= 1;
+    fs::write(&index, bad).unwrap();
+    request(&mut child, 5, &row, 96, 0);
+    fs::write(index, bytes).unwrap();
+    assert_eq!(request(&mut child, 6, &row, 96, 2), changed);
+    let other = &project["photos"][2];
+    assert_ne!(request(&mut child, 7, other, 96, 1), changed);
+    assert_eq!(request(&mut child, 8, &row, 96, 1), changed);
+    assert!(child.wait().unwrap().success());
+    assert_eq!(inventory(d), before);
+}

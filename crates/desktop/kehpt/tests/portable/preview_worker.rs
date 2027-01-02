@@ -3,11 +3,15 @@ use super::*;
 use std::io::Read;
 
 fn spawn(dir: &Path) -> std::process::Child {
+    spawn_for(dir, "photos")
+}
+
+pub(super) fn spawn_for(dir: &Path, project: &str) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_kehpt"))
         .current_dir(dir)
         .env("HOME", dir)
         .env("USERPROFILE", dir)
-        .args(["project", "preview-worker", "photos"])
+        .args(["project", "preview-worker", project])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -15,7 +19,7 @@ fn spawn(dir: &Path) -> std::process::Child {
         .unwrap()
 }
 
-fn request(
+pub(super) fn request(
     child: &mut std::process::Child,
     id: u64,
     row: &Value,

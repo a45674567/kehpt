@@ -42,6 +42,7 @@ pub(super) struct Resident {
     entry: Option<(Key, Base)>,
     hit: bool,
     verified: Option<Verified>,
+    linked: references::Preview,
 }
 
 #[derive(PartialEq)]
@@ -98,8 +99,8 @@ impl Resident {
         }
         let Request { edge, row } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
-        let path = match references::Map::load(folder)? {
-            Some(map) => map.checked_path(&row)?,
+        let path = match self.linked.path(folder, &row)? {
+            Some(path) => path,
             None => original(folder, &row)?,
         };
         let before = stamp(&path)?;

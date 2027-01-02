@@ -138,7 +138,7 @@ impl Map {
         atomic(&local, &serde_json::to_vec(&self.roots)?, true)
     }
 
-    pub(super) fn load(dir: &Path) -> Result<Option<Self>> {
+    fn read_index(dir: &Path) -> Result<Option<(String, Vec<u8>)>> {
         let path = within(dir, &dir.join(INDEX))?;
         if !path.try_exists()? {
             return Ok(None);
@@ -166,7 +166,27 @@ impl Map {
                 && bytes.len() as u64 <= LIMIT,
             "Reference index changed"
         );
-        let mut map: Self = serde_json::from_slice(&bytes)?;
+        Ok(Some((fingerprint, bytes)))
+    }
+
+    fn approved_roots(dir: &Path, fingerprint: &str) -> Result<Option<Roots>> {
+        let local = binding(dir, fingerprint)?;
+        if !local.try_exists()? {
+            return Ok(None);
+        }
+        ensure!(
+            local.is_file() && local.metadata()?.len() <= record::LIMIT,
+            "Invalid local root map"
+        );
+        let roots: Roots = serde_json::from_reader(fs::File::open(local)?.take(record::LIMIT + 1))?;
+        for base in roots.values() {
+            separate(dir, base)?;
+        }
+        Ok(Some(roots))
+    }
+
+    fn decode(bytes: &[u8], roots: Option<Roots>) -> Result<Self> {
+        let mut map: Self = serde_json::from_slice(bytes)?;
         for (name, entry) in &map.files {
             validate_relative(&entry.relative)?;
             ensure!(
@@ -175,24 +195,23 @@ impl Map {
                 "Invalid referenced identity"
             );
         }
-        let local = binding(dir, &fingerprint)?;
-        if local.try_exists()? {
-            ensure!(
-                local.is_file() && local.metadata()?.len() <= record::LIMIT,
-                "Invalid local root map"
-            );
-            map.roots = serde_json::from_reader(fs::File::open(local)?.take(record::LIMIT + 1))?;
+        if let Some(roots) = roots {
             ensure!(
                 map.files
                     .values()
-                    .all(|entry| map.roots.contains_key(&entry.root)),
+                    .all(|entry| roots.contains_key(&entry.root)),
                 "Incomplete local root map"
             );
-            for base in map.roots.values() {
-                separate(dir, base)?;
-            }
+            map.roots = roots;
         }
-        Ok(Some(map))
+        Ok(map)
+    }
+
+    pub(super) fn load(dir: &Path) -> Result<Option<Self>> {
+        let Some((fingerprint, bytes)) = Self::read_index(dir)? else {
+            return Ok(None);
+        };
+        Self::decode(&bytes, Self::approved_roots(dir, &fingerprint)?).map(Some)
     }
 
     pub(super) fn names(&self) -> impl Iterator<Item = &String> {
@@ -266,6 +285,41 @@ impl Map {
             "Referenced original changed. Check the source drive."
         );
         Ok(path)
+    }
+}
+
+// Keep just the current photo across slider updates. Recheck the complete
+// index digest and local approval even when the decoded pixels are resident.
+#[derive(Default)]
+pub(super) struct Preview {
+    fingerprint: String,
+    current: Map,
+}
+
+impl Preview {
+    pub(super) fn path(&mut self, dir: &Path, row: &Value) -> Result<Option<PathBuf>> {
+        let Some((fingerprint, bytes)) = Map::read_index(dir)? else {
+            ensure!(
+                self.fingerprint.is_empty(),
+                "Missing referenced project index"
+            );
+            return Ok(None);
+        };
+        let roots = Map::approved_roots(dir, &fingerprint)?
+            .context("Approve the source folder on this computer")?;
+        let name = text(&row["path"]);
+        if self.fingerprint != fingerprint
+            || self.current.roots != roots
+            || !self.current.files.contains_key(name)
+        {
+            let mut map = Map::decode(&bytes, Some(roots))?;
+            let entry = map.files.remove(name).context("Unknown referenced photo")?;
+            self.current.files.clear();
+            self.current.files.insert(name.to_owned(), entry);
+            self.current.roots = map.roots;
+            self.fingerprint = fingerprint;
+        }
+        self.current.checked_path(row).map(Some)
     }
 }
 
