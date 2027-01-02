@@ -293,6 +293,34 @@ On the Linux virtual display, hold Exposure and use Shift+H to cycle through Wav
 
 Isolated Rust measurements on 800 × 800 RGB buffers used the same four patterns and alternating order as the Fit scope comparison above. The median of 12 calls per path dropped from 18.66 to 5.18 ms on stepped grey, 17.15 to 3.79 ms on colour ramps, 20.16 to 3.42 ms on noise and 18.80 to 4.32 ms on clipped samples. Every bin, pixel count and endpoint count matched. These timings exclude rendering, transfer and display.
 
+### Compare preview transport costs
+
+Run the [standalone experiment](../test_data/image/preview_transport.rs) on Linux x86-64. The program starts one child per trial and uses anonymous memory for synthetic frames. It runs outside the application and the Cargo test harness.
+
+```sh
+trial="$(mktemp -d)"
+rustc --edition 2021 -O test_data/image/preview_transport.rs -o "$trial/transport"
+"$trial/transport"
+```
+
+Time one request through receipt of an owned RGB buffer. Use a 256-byte payload, the 12-byte request header and the 21-byte reply header. Compare the normal pipe, a request for a 1 MiB pipe and a shared slot with control messages over the pipe. Check the reported pipe capacities because the kernel may decline an increase. The shared slot still copies the frame twice, once from the producer and once into the consumer’s reusable buffer. A single outstanding request prevents overwriting a frame before the reader finishes.
+
+**Local comparison.** On Linux x86-64 with a two-vCPU quota on a Xeon Platinum 8573C, run the three modes in order and then in reverse. Discard ten warm-ups per trial. The table gives median / p95 in milliseconds for each set of 100 measured frames. All 1,800 measured replies matched the expected headers and pixels.
+
+| RGB size | Mode | First pass | Reverse pass |
+| --- | --- | ---: | ---: |
+| 800 × 600 | 64 KiB pipe | 7.36 / 18.73 | 5.52 / 10.98 |
+| 800 × 600 | 1 MiB pipe | 2.14 / 4.59 | 11.86 / 17.62 |
+| 800 × 600 | Shared slot | 0.70 / 2.57 | 0.56 / 2.55 |
+| 1,600 × 1,200 | 64 KiB pipe | 16.17 / 48.52 | 27.62 / 50.59 |
+| 1,600 × 1,200 | 1 MiB pipe | 8.38 / 39.67 | 5.99 / 11.20 |
+| 1,600 × 1,200 | Shared slot | 2.10 / 4.27 | 1.99 / 3.61 |
+| 1,600 × 1,600 | 64 KiB pipe | 35.50 / 51.90 | 29.10 / 46.65 |
+| 1,600 × 1,600 | 1 MiB pipe | 10.26 / 15.81 | 11.66 / 19.86 |
+| 1,600 × 1,600 | Shared slot | 2.79 / 5.53 | 2.73 / 4.60 |
+
+The shared slot merits a desktop trial. Larger pipes gave mixed results at 800 px. Keep the current transport as the fallback. The experiment excludes worker startup, rendering, histogram calculation, texture upload and presentation. A production trial needs private handles across an independently launched process, strict size checks, version and request matching, and safe recovery if either side exits mid-frame. Repeat with the display trace before claiming an improvement in editing latency.
+
 ### Read the worker trace
 
 With `KEHPT_PREVIEW_TRACE=1`, join `queue worker=N` to `startup`, `preview`, `stages` and `transfer` lines with `id=N` in the same session. A new project can restart numbering. The desktop drains diagnostics separately from RGB data, so records can arrive out of order. The normal worker protocol is unchanged. A cancelled frame may have no timing record. Only successful renders emit `stages`.
