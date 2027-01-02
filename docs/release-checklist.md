@@ -640,6 +640,40 @@ Across 200 edits per build, median first change fell from 199 to 97 ms and p95 f
 
 Repeat the 240-position sweep with the same builds. The first control sent its last motion at 1,002 ms, so repeat both sessions in reverse order. In the repeat, the last motions went out at 999.74 and 995.94 ms. The original showed 11 changes with a longest gap of 140 ms. The single clear showed 15 changes with a longest gap of 104 ms. Release to visible Fit took 979 and 888 ms respectively. All three targets remain open. The virtual display shares its CPUs with rendering. Repeat on optimised builds and hardware graphics before estimating performance on a photographer’s computer.
 
+### Replay the Linux display benchmark
+
+Use the [external sampler](../script/rust/benchmark_display.py) on a trace-enabled development build with its matching engine and LibRaw library. It requires Python 3.10 or later for testing, Rust, Xvfb, xauth, xdotool, libX11, libXtst and Mesa software OpenGL. Provide at least 350 MiB in an executable temporary directory. The sampler creates a private virtual display, a fresh home and a generated 64 MP Bayer DNG with two versions. It does not use the current project. RC 12 predates the frame marker. Keep its earlier pixel-only measurements separate.
+
+From the repository root, point `app` to the unpacked Linux binary. Run with default preferences first. Keep the JSON reports outside the checkout.
+
+```sh
+app="$PWD/build/unpacked/usr/lib/kehpt/kehpt-desktop"
+out="$(mktemp -d)"
+export RAYON_NUM_THREADS=2 LP_NUM_THREADS=2
+python3 script/rust/benchmark_display.py "$app" > "$out/fit.json"
+python3 script/rust/benchmark_display.py "$app" --steps 0 --motions 24 > "$out/historical.json"
+KEHPT_SHARED_PREVIEW=1 python3 script/rust/benchmark_display.py "$app" > "$out/shared.json"
+KEHPT_GPU_EXPOSURE=1 python3 script/rust/benchmark_display.py "$app" --edge 800 > "$out/shader.json"
+```
+
+The 1,220 × 800 window uses a 410-point inspector. The sampler warms the first held edit, sends 100 distinct Exposure changes, then replays 240 positions over one second and holds the button another 200 ms. The last action switches to a −1.5 EV version. Compare the same input sequence on each build. Run the 24-position comparison separately. The fixed coordinates depend on the current layout.
+
+- Inspect `steps` for first change and exact frame times. Each accepted step must match one edit revision. Calculate p95 on at least 100 steps. The first change can be an unconfirmed shader draw.
+- Inspect `sweep.summary` for accepted edits, superseded revisions, missing exact paints, missed exact captures, visible changes in the first second, longest gap including the two boundaries, and time from pointer release to the matching 1,600 px Fit. A held frame already confirmed at release contributes zero settlement time.
+- For comparable runs the sampler requires the last motion within 1,000 ms and button release between 1,200 and 1,220 ms. It exits with an error for late input, no change before release, missing worker timings, another worker launch or a repeat decode. Keep failed reports for diagnosis. A successful run still needs comparison with the roadmap targets.
+- Use `trace` for queue, worker and paint timings. Compare `shared` and the actual frame sources with the requested options. Record CPU, resource limits, storage, build SHA and environment separately. Virtual screen capture measures sampled software presentation, including polling delay. Repeat on hardware with a physical display for qualification.
+
+**Baseline on [Linux release build 121ee4a](https://github.com/a45674567/kehpt/actions/runs/53267808871/job/164961214572).** Use the unpacked Debian package on Debian 13.7 x86-64 with a Xeon Platinum 8573C, two-CPU quota, 8 GiB memory limit, tmpfs and software OpenGL. This build predates the shared buffer and on-demand Fit scopes. The 1,400 × 940 Xvfb screen has no physical scanout. Each row is one warm 100-step run followed by one sweep. Times are milliseconds. Each run uses one worker with no repeated RAW decode.
+
+| Path | First change median / p95 | Exact frame p95 | Within 100 ms | Edits superseded / received | Changes in 1 s | Worst gap | Release to Fit | Version switch first / exact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CPU, 1,600 px | 411 / 660 | 660 | 0 | 9 / 10 | 4 | 299 | 186 | 245 / 599 |
+| Software OpenGL, 800 px | 69 / 246 | 335 | 74 | 12 / 13 | 11 | 195 | 332 | 166 / 424 |
+
+The final motions went out at 997 and 996 ms. Both runs matched all 100 first changes to the correct edit. Every exact paint revision during the sweeps was captured. The 800 px path showed matching samples at first change and confirmation for all 100 adjustments. Both paths agreed at all five positions after release and again on the alternate version. They differ in both renderer and resolution. Neither met the 100 ms p95 or 30 updates per second targets.
+
+The default CPU worker round trip took 156 ms at the median. The asynchronous histogram stage took 277 ms at the median and can overlap the next render. With the shader, the median worker confirmation took 1.49 ms. Keep worker and display timing separate. The 24-motion historical check showed one change in the first second and settled 404 ms after release. An earlier 24-motion run released at 1,226 ms and was excluded.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
