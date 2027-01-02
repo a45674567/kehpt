@@ -4,7 +4,7 @@
 
 Keep the photo changing while the exposure slider moves. Let Lightroom Classic users keep their originals on HDDs and SSDs. Test both against the [RC 12 desktop release](README.md#downloads).
 
-[Release plan](#proposed-release-sequence) · [Performance targets](#performance-targets) · [10,000-photo test](#the-10000-photo-workflow) · [Migration](#external-drives-and-migration) · [Open features](#remaining-milestones) · [Stable release](#before-a-stable-release) · [Published builds](https://github.com/a45674567/kehpt/releases)
+[Release plan](#proposed-release-sequence) · [Desktop workspace](#desktop-workspace) · [Performance targets](#performance-targets) · [10,000-photo test](#the-10000-photo-workflow) · [Migration](#external-drives-and-migration) · [Open features](#remaining-milestones) · [Stable release](#before-a-stable-release) · [Published builds](https://github.com/a45674567/kehpt/releases)
 
 ## Current priority
 
@@ -18,9 +18,9 @@ These are proposed goals. Each release needs a measured result on named hardware
 
 | Release | What changes for the photographer | Main acceptance checks |
 | --- | --- | --- |
-| **RC 13 · Next** | [8 · Live previews](#phase-8-persistent-engine-and-profiling) and early regression tests from phase 12. [Reference existing Lightroom originals](#from-a-lightroom-catalog-to-a-referenced-project) across drives. | Warm 64 MP edit within **100 ms**, **30 fps** during drag, zero repeat RAW decodes. Reopen 10,000 indexed photos within **2 s**. Zero original copies or writes to referenced sources. |
-| **RC 14** | [9 · GPU editing](#phase-9-interactive-gpu-editing), smart previews, colour checks and phases 4–7 image quality trials. Test phase 14 resizing where profiling warrants it. | First change within **50 ms**, **60 fps** during drag, settled fit preview within **150 ms**. Check CPU fallback, mask edges and reference colours. |
-| **RC 15** | [10 · Predictive loading](#phase-10-predictive-loading-and-memory), [pinch-to-zoom](#pinch-to-zoom), disconnected editing, drive recovery and phase 1 import. Trial phase 13 metadata reads. | Pinch at **60 fps**. Cached switch within **50 ms**. Uncached fit within **250 ms on SSD** or **1 s on HDD**. Restore browsing within **5 s** of remount. Preserve every offline edit. |
+| **RC 13 · Next** | [8 · Live previews](#phase-8-persistent-engine-and-profiling) and early regression tests from phase 12. [Reference existing Lightroom originals](#from-a-lightroom-catalog-to-a-referenced-project) across drives. Refine [sidebars and sliders](#rc-13-resizable-sidebars-and-compact-sliders) and verify [installed icons](#installed-app-icons). | Warm 64 MP edit within **100 ms**, **30 fps** during drag, zero repeat RAW decodes. Reopen 10,000 indexed photos within **2 s**. Zero original copies or writes to referenced sources. |
+| **RC 14** | [9 · GPU editing](#phase-9-interactive-gpu-editing), [floating scopes](#rc-14-floating-scopes), smart previews, colour checks and phases 4–7 image quality trials. Test phase 14 resizing where profiling warrants it. | First change within **50 ms**, **60 fps** during drag, settled fit preview within **150 ms**. Check CPU fallback, mask edges and reference colours. |
+| **RC 15** | [10 · Predictive loading](#phase-10-predictive-loading-and-memory), [pinch-to-zoom](#pinch-to-zoom), [second display](#rc-15-second-display), disconnected editing, drive recovery and phase 1 import. Trial phase 13 metadata reads. | Pinch at **60 fps**. Cached switch within **50 ms**. Uncached fit within **250 ms on SSD** or **1 s on HDD**. Restore browsing within **5 s** of remount. Preserve every offline edit. |
 | **RC 16** | [11 · Assisted culling and search](#phase-11-ai-and-catalogue-search), phases 2–3 and [Capture One migration](#other-migration-sources). | Reduce active review time by **30%** with **≥99% keeper recall**. Warm vector search within **100 ms** for one million photos. Account for every variant. |
 | **RC 17** | [12 · Editing under load](#phase-12-scheduling-and-regression-tests), interrupted transfers, external editors and proof return. Run the [10,000-photo test](#the-10000-photo-workflow) in both storage modes. | **30 fps** during export, first update within **100 ms**, ≥50% of isolated export throughput. All **500 proofs** resolve to the right versions. |
 | **RC 18** | [Pixelmator Pro, Photomator and Apple Photos](#other-migration-sources). Rehearse cross-platform install, upgrade and rollback. | Reconcile **100%** of input records, including unsupported and offline items. Zero rewritten source documents. Repeat the RC 17 test on the release build. |
@@ -69,6 +69,9 @@ Start with the native RC 12 release build. An earlier RC 10 **browser** check on
 | Uncached first usable fit preview | 500 ms | 250 ms | 100 ms |
 | Pinch to first visible zoom change | 100 ms | 50 ms | 16 ms |
 | Continuous pinch on a cached preview | 30 fps | 60 fps | 120 fps |
+| Floating scope movement | 30 fps | 60 fps | 120 fps |
+| Visible edit to matching scopes | 150 ms | 100 ms | 50 ms |
+| Cached selection to second-screen photo | 150 ms | 100 ms | 50 ms |
 | Cached 1:1 detail | 150 ms | 100 ms | 50 ms |
 | Preset to first visible change | 150 ms | 50 ms | 16 ms |
 | Import to first reviewable photo | 5 s | 2 s | 1 s |
@@ -115,6 +118,54 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 2. **Separate cold and warm work.** Repeat identical navigation and edit sequences with empty application caches and again after warm-up. Record OS file caching separately. Alternate build order, use at least five runs per configuration and collect at least 100 events for interactive percentiles. Report individual startup times when samples are sparse.
 3. **Start with reproducible fixtures.** Use the [grid and resize tests](CONTRIBUTING.md#local-checks), [4,000-frame culling check](docs/release-checklist.md#repeatable-large-shoot-check) and [catalogue tests](#reproduce-the-search-check). Add 10,000- and 100,000-photo navigation runs. Use public or synthetic data first. Keep any later permissioned shoots and labels out of the repository.
 4. **Publish comparable results.** For each operation, report median, p95, worst stall, throughput, cache hits, peak RAM and VRAM, quality checks and the hardware used. Add p99 for runs with at least 1,000 events. Record CPU and GPU utilisation, temperature and energy where sensors permit. Distinguish time to prepared draw commands from time to a displayed frame. Include first preview and final refinement. Investigate any lost edit, stale frame or verification failure before enabling a faster path.
+
+## Desktop workspace
+
+**Planned for RC 13–15.** Keep the photograph central when the window changes size. Give the photographer a choice of docked tools, floating scopes or a dedicated second screen. Use DaVinci Resolve as a reference for readable scopes and Lightroom Classic for the second-window workflow. Keep the existing Kehpt controls, shortcuts and image processing.
+
+### RC 13 Resizable sidebars and compact sliders
+
+- [ ] In [panels.rs](kehpt-native/src/darkroom/panels.rs), separate the photographer’s preferred widths and open panels from the layout that currently fits. Replace the fixed 980-point visibility switch with a calculation using available width, rail, measured control minimums and a reserved canvas. Allow smooth divider drags. Reflow labels and values, then temporarily collapse the lower-priority panel into a drawer. Restore the prior layout when space returns. Keep a manually closed panel closed.
+- [ ] Save per-module widths and visibility alongside [display preferences](kehpt-native/src/darkroom/preview.rs), outside photo recipes. Clamp on screen or scale changes. Add keyboard resizing, double-click divider reset and **Window → Reset Workspace**.
+- [ ] In [adjustments.rs](kehpt-native/src/darkroom/adjustments.rs), replace the 15–17 point outlined thumb with a compact **9-point filled thumb**, a **1.5-point track** and a subtle neutral mark for two-sided controls. Allow an 11-point hover or drag state. Keep at least **24 points of interactive height**, independent of the painted size. Align numeric values, preserve focus contrast, keyboard steps, exact entry and double-click reset. Share the geometry with colour and mask sliders. Match the painted position to the actual input range at both ends.
+
+**Check.** Resize from 640 × 480 through 4K at 100%, 125%, 150% and 200% scaling. Use logical points for layout. Cross the compact threshold in both directions 20 times. Require no clipped values, panel flicker, overlapping controls or lost visibility preferences. Restore widths within 2 points when space permits. Merely focusing a control or changing layout must never dirty an edit.
+
+### RC 14 Floating scopes
+
+- [ ] Add **Dock**, **Float over photo** and **Hide** to the scope header. Drag by the title bar, resize from the edges, snap to canvas corners, adjust background opacity and return to the inspector in one action. Preserve a reachable header after resizing. Provide keyboard move, resize, dock and reset actions. Consuming an overlay gesture must prevent painting, cropping, panning or zooming beneath it.
+- [ ] Offer one, two or four plots. Use a neutral charcoal plot surface, fine low-contrast grids, legible scales, thin density traces and aligned channel lanes. Give Histogram, Waveform, RGB Parade and Vectorscope independent selectors. Label the measurement source, range and colour encoding. Preserve a 1:1 vectorscope aspect ratio, separate trace intensity from panel opacity and label channels independently of colour.
+- [ ] Split scope selection from drawing in [pictures.rs](kehpt-native/src/darkroom/pictures.rs). Reuse [scope measurements](kehpt-native/src/darkroom/scopes.rs) and [density bins](kehpt-native/src/darkroom/scopes/signal.rs) for every placement. Measure clean image pixels before drawing overlays. Match the photo, version, mask and revision to the displayed image. Indicate pending measurements instead of showing another photo’s readings. Keep scopes out of exports, proofs and thumbnails.
+
+**Check.** Verify grey ramps, primary colours, clipping and selected masks in every layout. The same frame must produce identical bins docked, floating and on the second display. On a warm 64 MP image, target 60 fps while dragging the panel and ≤100 ms p95 from a displayed edit to matching scopes. Moving or resizing scopes must trigger zero RAW decodes. Compare exports with scopes shown and hidden for pixel equality.
+
+### RC 15 Second display
+
+Add **Window → Second Display** with a screen chooser, windowed and full-screen modes, **Move to Primary** and **Close Second Display**. Start on one screen by default. Let the second window run on the same monitor when a second device is unavailable.
+
+| Second-screen mode | Behaviour |
+| --- | --- |
+| **Scopes** | Enlarge one scope or show a two- or four-plot layout. Follow the active image, edit and mask. |
+| **Library** | Browse a virtualised grid of the filtered collection. Selecting a thumbnail updates the main viewer. Keep independent grid scrolling and thumbnail size. |
+| **Photo** | Show a clean, distraction-free preview. Follow the active photo or pin a reference. Offer Fit, 1:1 and [pinch-to-zoom](#pinch-to-zoom). Hide private paths, notes and ratings by default. |
+| **Compare** | Compare the current edit with Original, another version or a pinned frame. Support linked and independent zoom and pan. |
+
+- [ ] Create a native secondary egui viewport from [Workspace](kehpt-native/src/workspace.rs) with a stable ID. Keep one project, edit queue, selection and undo history. Pass read-only frame data to both views and route actions through the main session with the target photo and version IDs. A pinned view must never redirect a rating or edit. Reuse decoded pixels, cancel obsolete requests and avoid duplicate histogram work.
+- [ ] Remember mode, window bounds and display preference per user. Respect each monitor’s scale and colour profile. Test a monitor to the left of the primary, different refresh rates, docking, sleep, reconnect and disappearing screens. Restore reachable bounds on the primary if the OS rejects placement. Closing the extra window must leave the editor open.
+
+**Check.** In a 10,000-photo grid, target ≤100 ms p95 between a cached selection and the correct second-screen image. Keep the main viewer at ≥60 fps during a warm exposure drag on reference hardware. Test 100 selection changes and 20 disconnect or reconnect cycles. Require zero misdirected edits, duplicate saves or stranded windows. Recover usable controls within 2 s of a display removal event.
+
+### Installed app icons
+
+**RC 13 and every installer release.** Reuse the [existing falcon artwork](kehpt-native/assets/app-icon/README.md). Verify both packaged resources and what users see after a clean install, upgrade, pinning and relaunch. Include secondary windows. Capture screenshots on physical desktops and record the OS, display scale and package version.
+
+| Platform | Implementation and visible checks |
+| --- | --- |
+| macOS | Check the [bundle icon](packaging/macos/macos.sh), plist and Retina sizes. Apply the Dock inset once. Install from the DMG, eject it and check Finder, Dock and the application switcher. |
+| Windows | Check the multi-size [EXE resource](kehpt-native/build.rs), [installer and Start shortcut](packaging/windows/windows.iss), taskbar grouping and pinned launch. Check Explorer and Alt+Tab at standard and high DPI. |
+| Linux | Match the [window app ID](kehpt-native/src/main.rs), desktop filename, Icon key, WM class and [hicolor assets](packaging/linux/linux.sh). Validate the [AppImage](packaging/linux/appimage.sh) root PNG and `.DirIcon` after extraction. Test the DEB and both direct and desktop-integrated AppImage launch on GNOME and KDE, including Fedora. Record launcher integration separately from file-manager thumbnail support. |
+
+**Release check.** Require the correct icon in every supported installed launcher and running app entry with no generic icon or duplicate taskbar group. Check on X11 and Wayland sessions, recording any XWayland fallback. Treat raw AppImage file thumbnails as desktop-dependent and document any required integration. Asset existence alone cannot pass the visual check.
 
 ## Seven-phase photography roadmap
 
@@ -303,6 +354,7 @@ Hosted services, transactions, experimental media integrations and new model dow
 - [ ] **Protect originals.** Interrupt a transfer, move a project and restore a backup. Verify the original files, sidecars, ratings and edit versions at each step.
 - [ ] **Check the Lightroom handover.** Compare imported settings, framing and preset output with reference exports across catalog generations. Run the [external-drive recovery checks](#storage-implementation-and-acceptance-tests) for both copied and referenced catalogs.
 - [ ] **Review a complete shoot.** Measure missed picks, review time, RAW colour and detail. Match returned favourites to the right versions after a folder move.
+- [ ] **Check the desktop workspace.** Repeat [layout, scope and second-display tests](#desktop-workspace) on mixed-DPI monitors. Check [installed icons](#installed-app-icons) after upgrades and relaunch.
 - [ ] **Check distribution.** Test clean installs, upgrades and rollback on macOS, Windows and Linux. Track Apple notarisation and Windows publisher signing in the [release checks](docs/release-checklist.md).
 
 ### Distribution and recovery
