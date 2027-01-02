@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show adjusted Fit previews while the histogram finishes. During a slider drag, late results can no longer replace a newer cached adjustment.
 - [Keep originals on existing drives](docs/LIGHTROOM.md#keep-originals-on-existing-drives) when migrating a Lightroom Classic catalog. Review locations before linking, save edits in the project and reconnect moved drives through refresh. Verified copying remains the default.
 - Resize the sidebars with the pointer or **F6** and the arrow keys. Kehpt remembers each module’s layout. Develop, colour and mask sliders have smaller filled handles with a full-height hit area.
 - Reduce repeated work when [opening large folders](docs/release-checklist.md#reopen-a-large-edited-folder) with shared adjustments. Kehpt still reads each sidecar and checks every version, snapshot and history entry.

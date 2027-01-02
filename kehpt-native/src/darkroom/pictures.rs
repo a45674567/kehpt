@@ -27,7 +27,9 @@ impl Placement {
 }
 
 type ImageKey = (usize, u32, String, Option<local::Overlay>);
-type Preview = (TextureHandle, std::sync::Arc<scopes::Histogram>);
+// A Fit texture can arrive before its measurements. Never borrow a scope
+// from a different edit while waiting for the second message.
+type Preview = (TextureHandle, Option<std::sync::Arc<scopes::Histogram>>);
 type Tile = Result<Preview, String>;
 
 fn fit_frame(bytes: &[u8], edge: u32) -> Result<([usize; 2], &[u8]), String> {
@@ -61,6 +63,7 @@ pub(super) struct Cache {
     reader: scopes::Reader,
 }
 struct Render {
+    measuring: Option<egui::TextureId>,
     superseded: bool,
     key: ImageKey,
     ticket: Option<worker::Ticket>,
@@ -69,7 +72,9 @@ struct Render {
 impl Cache {
     fn tile_bytes(tile: &Tile) -> usize {
         match tile {
-            Ok((texture, histogram)) => texture.byte_size() + histogram.bytes(),
+            Ok((texture, histogram)) => {
+                texture.byte_size() + histogram.as_ref().map_or(0, |h| h.bytes())
+            }
             Err(_) => 0,
         }
     }
@@ -140,15 +145,33 @@ impl Cache {
     ) -> (ImageKey, Option<&Tile>) {
         let settings = if before { &json!({}) } else { &row["settings"] };
         let key = (i, edge, settings.to_string(), overlay);
-        let previous_len = self.order.len();
-        self.live.retain(|r| match r.rx.try_recv() {
+        let mut grew = false;
+        self.live.retain_mut(|r| match r.rx.try_recv() {
+            // After publication the render thread only fills that texture's
+            // measurements. Eviction, a new texture or a new project wins.
+            Ok(reply) if r.measuring.is_some() => {
+                if let (Ok((texture, Some(reading))), Some(Ok((cached, slot)))) =
+                    (reply, self.ready.get_mut(&r.key))
+                {
+                    if Some(texture.id()) == r.measuring
+                        && texture.id() == cached.id()
+                        && slot.is_none()
+                    {
+                        self.retained += reading.bytes();
+                        *slot = Some(reading);
+                        ctx.request_repaint();
+                        grew = true;
+                    }
+                }
+                false
+            }
             // Selection can change after the producer's final check and
-            // before the UI drains the frame and its histogram.
+            // before the UI drains the frame.
             Ok(_) if r.superseded && r.key != key => false,
             Ok(_) if r.ticket.as_ref().is_some_and(|t| !t.current()) => false,
             Ok(image) => {
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
-                if let Ok((texture, _)) = &image {
+                if let Ok((texture, reading)) = &image {
                     let [w, h] = texture.size();
                     let i = r.key.0;
                     if self
@@ -157,16 +180,22 @@ impl Cache {
                     {
                         ctx.request_repaint();
                     }
+                    if reading.is_none() {
+                        r.measuring = Some(texture.id());
+                        // Both messages may already be queued in this repaint.
+                        ctx.request_repaint();
+                    }
                 }
                 self.retained += Self::tile_bytes(&image);
                 self.order.push_back(r.key.clone());
                 self.ready.insert(r.key.clone(), image);
-                false
+                grew = true;
+                r.measuring.is_some()
             }
             Err(mpsc::TryRecvError::Empty) => true,
             Err(_) => false,
         });
-        if self.order.len() > previous_len {
+        if grew {
             self.trim_cache(preview::Preferences::get(ctx).budget);
         }
         if self.ready.contains_key(&key) {
@@ -180,7 +209,8 @@ impl Cache {
                 && self.ready[&key].is_ok()
             {
                 for pending in &mut self.live {
-                    if pending.key.0 == i
+                    if pending.measuring.is_none()
+                        && pending.key.0 == i
                         && pending.key.1 == edge
                         && pending.key.3.is_none()
                         && pending.key.2 != "{}"
@@ -203,7 +233,7 @@ impl Cache {
             // A drag may change settings every frame. Let the in-flight
             // render finish, then request only the latest settings for this
             // version and size. Never queue a backlog of full RAW decodes.
-            && !self.live.iter().any(|r| r.key.0 == i && r.key.1 == edge)
+            && !self.live.iter().any(|r| r.measuring.is_none() && r.key.0 == i && r.key.1 == edge)
         {
             let (tx, rx) = mpsc::channel();
             let wake = ctx.clone();
@@ -218,7 +248,15 @@ impl Cache {
             .then(|| self.worker.ticket());
             let request = (trace::enabled() && edge > 400)
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
+            // Reuse the same thread, RGB buffer and decoder slot. While any
+            // scope is pending, new jobs must deliver both parts together.
+            let early = edge == 1600
+                && stream_rgb
+                && overlay.is_none()
+                && !self.live.iter().any(|r| r.measuring.is_some())
+                && std::env::var_os("KEHPT_SYNC_SCOPES").is_none();
             self.live.push(Render {
+                measuring: None,
                 superseded: false,
                 key: key.clone(),
                 ticket: ticket.clone(),
@@ -250,43 +288,49 @@ impl Cache {
                     }
                     return;
                 };
+                let mut published = false;
                 let result = response.and_then(|bytes| {
-                        if !current() {return Err("Preview cancelled".into());}
-                        let received = Instant::now();
-                        let decoded;
-                        let (size, pixels) = if stream_rgb {
-                            fit_frame(&bytes, edge)?
-                        } else {
-                            decoded = image::load_from_memory(&bytes)
-                                .map_err(|e| e.to_string())?
-                                .into_rgb8();
-                            (
-                                [decoded.width() as usize, decoded.height() as usize],
-                                decoded.as_raw().as_slice(),
-                            )
-                        };
-                        let histogram = scopes::Histogram::measure(
-                            pixels,
-                            (edge > 400 && overlay.is_none()).then_some(size[0]),
-                        );
-                        let measured = Instant::now();
-                        if !current() {return Err("Preview cancelled".into());}
-                        let data = egui::ColorImage::from_rgb(size, pixels);
-                        let texture = wake.load_texture("Kehpt photograph", data, egui::TextureOptions::LINEAR);
-                        if let Some(id) = request {
-                            eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={}",
-                                texture.id(),(started-queued).as_micros(),(received-started).as_micros(),
-                                (measured-received).as_micros(),measured.elapsed().as_micros());
+                    if !current() {
+                        return Err("Preview cancelled".into());
+                    }
+                    let received = Instant::now();
+                    let decoded;
+                    let (size, pixels) = if stream_rgb {
+                        fit_frame(&bytes, edge)?
+                    } else {
+                        decoded = image::load_from_memory(&bytes)
+                            .map_err(|e| e.to_string())?
+                            .into_rgb8();
+                        ([decoded.width() as usize, decoded.height() as usize], decoded.as_raw().as_slice())
+                    };
+                    let data = egui::ColorImage::from_rgb(size, pixels);
+                    let texture = wake.load_texture("Kehpt photograph", data, egui::TextureOptions::LINEAR);
+                    let submitted = Instant::now();
+                    if early {
+                        if !current() || tx.send(Ok((texture.clone(), None))).is_err() {
+                            return Err("Preview cancelled".into());
                         }
-                        Ok((texture, std::sync::Arc::new(histogram)))
-                    });
+                        published = true;
+                        wake.request_repaint();
+                    }
+                    let histogram = scopes::Histogram::measure(
+                        pixels,
+                        (edge > 400 && overlay.is_none()).then_some(size[0]),
+                    );
+                    if let Some(id) = request {
+                        eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={} early={published}",
+                            texture.id(),(started-queued).as_micros(),(received-started).as_micros(),
+                            submitted.elapsed().as_micros(),(submitted-received).as_micros());
+                    }
+                    Ok((texture, Some(std::sync::Arc::new(histogram))))
+                });
                 if let Some(id) = request {
-                    if result.is_err() || !current() {
+                    if result.is_err() || (!published && !current()) {
                         let reason = if current() { "failed" } else { "cancelled" };
                         eprintln!("discard request={id} reason={reason}");
                     }
                 }
-                if current() {
+                if published || current() {
                     let _ = tx.send(result);
                 }
                 wake.request_repaint();
@@ -371,7 +415,8 @@ impl Cache {
                     && overlay.is_none()
                     && !original
                 {
-                    warnings = Some(histogram.clone());
+                    warnings = histogram.clone();
+                    loading |= warnings.is_none();
                 }
                 Some(texture.clone())
             }
@@ -570,7 +615,7 @@ impl Cache {
         };
         let tile = self
             .matching_preview(i, &current, None)
-            .map(|(_, hist)| hist.clone());
+            .and_then(|(_, hist)| hist.clone());
         let tile = if let Some((root, index)) = mask.filter(|_| self.reader.control(ui)) {
             // Keep the controls below the scope still during a slider drag.
             let reading = ui
@@ -1171,8 +1216,9 @@ mod tests {
             costs.push(4 * len + h.bytes());
             total += costs[i];
             let (tx, rx) = mpsc::channel();
-            tx.send(Ok((tex, std::sync::Arc::new(h)))).unwrap();
+            tx.send(Ok((tex, Some(std::sync::Arc::new(h))))).unwrap();
             cache.live.push(Render {
+                measuring: None,
                 superseded: false,
                 key: key(i),
                 ticket: None,
@@ -1215,7 +1261,7 @@ mod tests {
             cache.order.push_back(key.clone());
             cache
                 .ready
-                .insert(key, Ok((tex, std::sync::Arc::new(hist))));
+                .insert(key, Ok((tex, Some(std::sync::Arc::new(hist)))));
             id
         };
         let original = add(0, 300, "{}");
@@ -1229,6 +1275,7 @@ mod tests {
         // Hold a render open so neither request can complete during the test.
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            measuring: None,
             superseded: false,
             key: (0, 1600, edited, None),
             ticket: None,
@@ -1263,7 +1310,7 @@ mod tests {
         cache.order.push_back(key.clone());
         cache
             .ready
-            .insert(key, Ok((tex, std::sync::Arc::new(hist))));
+            .insert(key, Ok((tex, Some(std::sync::Arc::new(hist)))));
         let new = (0, 1600, json!({"exposure":2}).to_string(), None);
         let edit = Placement::Loupe {
             clipping: false,
@@ -1299,6 +1346,98 @@ mod tests {
     }
 
     #[test]
+    fn a_fit_texture_can_be_displayed_before_its_own_measurements_arrive() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let row = json!({"settings":{"exposure":0.8}});
+        let key = (0, 1600, row["settings"].to_string(), None);
+        let (tx, rx) = mpsc::channel();
+        let texture = ctx.load_texture(
+            "early",
+            egui::ColorImage::new([1, 1], Color32::WHITE),
+            Default::default(),
+        );
+        let histogram = std::sync::Arc::new(scopes::Histogram::measure(&[255; 3], Some(1)));
+        cache.live.push(Render {
+            measuring: None,
+            superseded: false,
+            key: key.clone(),
+            ticket: Some(cache.worker.ticket()),
+            rx,
+        });
+        tx.send(Ok((texture.clone(), None))).unwrap();
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (early, reading) = tile.unwrap().as_ref().unwrap();
+        assert_eq!(early.id(), texture.id());
+        assert!(reading.is_none());
+        assert_eq!(cache.usage(), (1, texture.byte_size()));
+        assert_eq!(cache.live[0].measuring, Some(texture.id()));
+        // Navigation after publication must not leave a permanently unmeasured
+        // cache hit, or attach the late reading to the next version.
+        cache.cancel_loupe();
+        tx.send(Ok((texture.clone(), Some(histogram.clone()))))
+            .unwrap();
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (_, reading) = tile.unwrap().as_ref().unwrap();
+        assert!(std::sync::Arc::ptr_eq(
+            reading.as_ref().unwrap(),
+            &histogram
+        ));
+        assert_eq!(cache.usage(), (1, texture.byte_size() + histogram.bytes()));
+        assert_eq!(cache.order, [key]);
+        assert!(cache.live.is_empty());
+        cache.trim_to(texture.byte_size(), 2, 20);
+        assert_eq!(cache.usage(), (0, 0));
+    }
+
+    #[test]
+    fn delayed_measurement_cannot_revive_or_overwrite_an_evicted_frame() {
+        let ctx = Context::default();
+        let row = json!({"settings":{"exposure":1}});
+        let key = (0, 1600, row["settings"].to_string(), None);
+        let make = |colour| {
+            ctx.load_texture(
+                "fixture",
+                egui::ColorImage::new([1, 1], colour),
+                Default::default(),
+            )
+        };
+        let old = make(Color32::BLACK);
+        let fresh = make(Color32::WHITE);
+        let mut cache = Cache::default();
+        let (tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            measuring: None,
+            superseded: false,
+            key: key.clone(),
+            ticket: None,
+            rx,
+        });
+        tx.send(Ok((old.clone(), None))).unwrap();
+        cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        cache.trim_to(0, 0, 0);
+        assert_eq!(cache.usage(), (0, 0));
+        cache.order.push_back(key.clone());
+        cache.retained = fresh.byte_size();
+        cache.ready.insert(key.clone(), Ok((fresh.clone(), None)));
+        tx.send(Ok((
+            old,
+            Some(std::sync::Arc::new(scopes::Histogram::measure(
+                &[0; 3],
+                Some(1),
+            ))),
+        )))
+        .unwrap();
+        let (_, tile) = cache.fetch(&ctx, "", 0, &row, 1600, false, None);
+        let (shown, reading) = tile.unwrap().as_ref().unwrap();
+        assert_eq!(shown.id(), fresh.id());
+        assert!(reading.is_none());
+        assert!(cache.live.is_empty());
+        assert_eq!(cache.order, [key]);
+        assert_eq!(cache.usage(), (1, fresh.byte_size()));
+    }
+
+    #[test]
     fn cached_adjustment_cannot_be_replaced_by_an_older_slider_reply() {
         let ctx = Context::default();
         let key = |ev| (0, 1600, json!({"exposure":ev}).to_string(), None);
@@ -1306,12 +1445,13 @@ mod tests {
             let data = egui::ColorImage::new([1, 1], colour);
             let texture = ctx.load_texture("drag", data, egui::TextureOptions::LINEAR);
             let histogram = scopes::Histogram::measure(&colour.to_array()[..3], Some(1));
-            (texture, std::sync::Arc::new(histogram))
+            (texture, Some(std::sync::Arc::new(histogram)))
         };
         for worker in [false, true] {
             let mut cache = Cache::default();
             let (tx, rx) = mpsc::channel();
             cache.live.push(Render {
+                measuring: None,
                 superseded: false,
                 key: key(1),
                 ticket: worker.then(|| cache.worker.ticket()),
@@ -1344,8 +1484,8 @@ mod tests {
             );
             assert!(!cache.ready.contains_key(&key(1)));
             assert!(std::sync::Arc::ptr_eq(
-                &cache.ready[&key(2)].as_ref().unwrap().1,
-                &bright.1
+                cache.ready[&key(2)].as_ref().unwrap().1.as_ref().unwrap(),
+                bright.1.as_ref().unwrap()
             ));
         }
     }
@@ -1361,10 +1501,11 @@ mod tests {
             let data = egui::ColorImage::new([1, 1], colour);
             let texture = ctx.load_texture("version", data, egui::TextureOptions::LINEAR);
             let histogram = scopes::Histogram::measure(&colour.to_array()[..3], Some(1));
-            (texture, std::sync::Arc::new(histogram))
+            (texture, Some(std::sync::Arc::new(histogram)))
         };
         let (old_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            measuring: None,
             superseded: false,
             key: key(0),
             ticket: Some(room.pictures.worker.ticket()),
@@ -1373,6 +1514,7 @@ mod tests {
         room.select(1);
         let (new_tx, rx) = mpsc::channel();
         room.pictures.live.push(Render {
+            measuring: None,
             superseded: false,
             key: key(1),
             ticket: Some(room.pictures.worker.ticket()),
@@ -1385,7 +1527,10 @@ mod tests {
         let (_, tile) = cache.fetch(&ctx, "", 1, &row, 1600, false, None);
         let (displayed, measured) = tile.unwrap().as_ref().unwrap();
         assert_eq!(displayed.id(), tex.id());
-        assert!(std::sync::Arc::ptr_eq(&hist, measured));
+        assert!(std::sync::Arc::ptr_eq(
+            hist.as_ref().unwrap(),
+            measured.as_ref().unwrap()
+        ));
         assert!(!cache.ready.contains_key(&key(0)));
         assert!(cache.live.is_empty());
         assert_eq!(cache.usage().0, 1);
@@ -1397,6 +1542,7 @@ mod tests {
         let mut cache = Cache::default();
         let (_tx, rx) = mpsc::channel();
         cache.live.push(Render {
+            measuring: None,
             superseded: false,
             key: (2, Placement::ActiveStrip.edge(), "{}".into(), None),
             ticket: None,

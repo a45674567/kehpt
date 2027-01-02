@@ -437,6 +437,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             pending.push(tx);
             room.pictures.live.push(Render {
+                measuring: None,
                 superseded: false,
                 ticket: None,
                 key: (i, 300, "{}".into(), None),
@@ -454,10 +455,13 @@ mod tests {
             assert!(tx
                 .send(Ok((
                     texture,
-                    std::sync::Arc::new(scopes::Histogram::measure(&[0; 18], None))
+                    Some(std::sync::Arc::new(scopes::Histogram::measure(
+                        &[0; 18], None
+                    )))
                 )))
                 .is_ok());
             room.pictures.live.push(Render {
+                measuring: None,
                 superseded: false,
                 ticket: None,
                 key: (i, 300, "{}".into(), None),

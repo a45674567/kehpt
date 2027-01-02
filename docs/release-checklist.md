@@ -180,6 +180,8 @@ A separate Linux check used the [public CR2 from the RC 12 baseline](#cached-pre
 
 For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app from a terminal. Open a backed-up folder, select a photo, enable Linear colour and adjust exposure in Fit. The local standard error stream reports process starts, resident hits, frame bytes, queue time, render round trip, histogram time and texture submission in microseconds. These measurements exclude display presentation. Repeat with `KEHPT_DISABLE_PREVIEW_WORKER=1` to exercise the single-command path. Unset both variables after testing.
 
+**R13-02 scope scheduling.** Repeat with `KEHPT_SYNC_SCOPES=1` and again without it. The default can publish a Fit texture before its histogram, waveform and clipping mask finish on the same render thread. The trace marks these requests `early=true`. Match `fit` to `paint` by texture ID even if the paint was logged first. Check that empty scopes refill without further input. Return to a cached version, switch photos during measurement and evict a texture. No late result may paint another frame's readings or revive an evicted entry. Include a clipping-warning run. The image alone can be ready while warnings are still loading. Unset the variable when done.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.
