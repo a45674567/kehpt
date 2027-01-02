@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Find disconnected Lightroom originals under **Offline photos** in Library. Reconnect the drive and choose **Reload project** to bring the photos back. Missing or unreadable edits have a separate warning.
 - Show adjusted Fit previews while the histogram finishes. During a slider drag, late results can no longer replace a newer cached adjustment.
 - [Keep originals on existing drives](docs/LIGHTROOM.md#keep-originals-on-existing-drives) when migrating a Lightroom Classic catalog. Review locations before linking, save edits in the project and reconnect moved drives through refresh. Verified copying remains the default.
 - Resize the sidebars with the pointer or **F6** and the arrow keys. Kehpt remembers each module’s layout. Develop, colour and mask sliders have smaller filled handles with a full-height hit area.

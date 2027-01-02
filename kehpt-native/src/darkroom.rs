@@ -87,6 +87,7 @@ enum Source {
     },
     Picked,
     Rejected,
+    Offline,
     Client,
     Suggested,
     SecondLook,
@@ -229,6 +230,12 @@ fn val(row: &Value, key: &str) -> i64 {
 fn string<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()
 }
+// Only linked rows have both a verified source and an explicitly absent
+// file stamp. Sparse thumbnail requests may omit the stamp entirely.
+fn offline_original(row: &Value) -> bool {
+    row["source"].is_string() && row.get("stamp").is_some_and(Value::is_null)
+}
+
 fn base(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
@@ -373,6 +380,9 @@ impl Room {
         if self.ready() {
             self.start(ctx, Task::Open, vec!["open".into(), path], None)
         }
+    }
+    fn linked_project(&self) -> bool {
+        self.info["project"]["storage"] == "referenced"
     }
     fn ready(&self) -> bool {
         self.job.is_none() && self.pending.is_empty() && !self.blocked && !self.sync.running()

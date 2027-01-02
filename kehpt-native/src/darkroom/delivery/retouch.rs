@@ -63,6 +63,9 @@ impl Room {
     }
 
     pub(super) fn retouch_panel(&mut self, ui: &mut Ui, ready: bool) {
+        if self.linked_project() {
+            return;
+        }
         ui.separator();
         section(ui, "Return from editor");
         let active = !self.visible.is_empty() && self.photos[self.active]["legacy"] != true;

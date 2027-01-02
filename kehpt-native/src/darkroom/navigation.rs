@@ -338,12 +338,13 @@ impl Room {
                     }
                     if !self.root.is_empty()
                         && !self.migration.open
+                        && !self.linked_project()
                         && ui.button("Reconnect Edits…").clicked()
                     {
                         self.scan_edits(&ctx);
                         ui.close_menu()
                     }
-                    if !self.root.is_empty() && !self.migration.open {
+                    if !self.root.is_empty() && !self.migration.open && !self.linked_project() {
                         if !self.visible.is_empty() && self.photos.get(self.active).is_some()
                             && ui.button("Restore Edits for Selected Photo…").clicked()
                         {
@@ -356,7 +357,7 @@ impl Room {
                             ui.close_menu()
                         }
                     }
-                    if self.info["classic_database"] == true
+                    if !self.linked_project() && self.info["classic_database"] == true
                         && !self.migration.open
                         && ui.button("Review Classic Picks…").clicked()
                     {

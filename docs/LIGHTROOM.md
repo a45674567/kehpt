@@ -25,7 +25,9 @@ Use **Open Folder** on the new project from now on. A verified copy can reopen a
 3. Choose **Link originals and create project**. The project stores its own edit files under each Lightroom root number. The photos, XMP and Greycard files stay on their drives. Check linked originals in Library and compare your imported settings with Lightroom. Photos missing at migration remain in the missing report until a later refresh.
 4. If you stop, reopen the project and choose **Resume migration…**. Keep the storage choice and preset selection unchanged. Check the locations again and choose **Resume linking originals**. A resume cannot switch to copying.
 
-**When a drive is offline**, previously linked photos keep their versions and ratings. You can change ratings locally on this computer. Reconnect the drive and reopen the project to view the photos and export. A changed original blocks rendering and delivery. Choose an export folder outside the project and every linked source folder.
+**When a drive is offline**, open Library and choose **My photos → Offline photos**. The sidebar counts disconnected originals. The grid keeps their versions, including virtual copies, and you can still search, filter and change ratings. Offline photos are listed separately from unreadable edit files.
+
+Reconnect the drive at its previous location and choose **Reload project** to view the photos and export. If the drive path changed, follow the refresh steps below. A changed original blocks rendering and delivery. Choose an export folder outside the project and every linked source folder.
 
 **After moving a project or drive**, choose **Refresh from Lightroom…**. Use **Locate…** beside each moved root, check again and choose **Approve locations and refresh**. A project moved to another folder or computer needs fresh approval before it can read the originals. Keep the closed catalog available for that check. Refresh can add photos and keeps conflicting edits as separate versions. It stops if any previously linked original is missing or has changed. Moving individual files between roots requires further work.
 

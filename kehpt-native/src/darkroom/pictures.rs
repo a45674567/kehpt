@@ -418,6 +418,22 @@ impl Cache {
                 | Placement::Crop(..)
         );
         let paint = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
+        if offline_original(v) {
+            let message = if detail && rect.width() >= 340. {
+                "Original offline
+Reconnect the drive and reload the project."
+            } else {
+                "Offline"
+            };
+            paint.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                message,
+                egui::FontId::proportional(12.),
+                Color32::LIGHT_GRAY,
+            );
+            return None;
+        }
         let (key, tile) = self.fetch(ui.ctx(), dir, i, v, edge, original, overlay);
         let tile_ready = tile.is_some();
         let mut loading = !tile_ready;
@@ -893,10 +909,17 @@ impl Room {
         );
         let actual = self.detail.enabled;
         if self.visible.is_empty() {
-            if self.photos.is_empty() && val(&self.info, "damaged") > 0 {
+            if self.photos.is_empty() && val(&self.info, "damaged") > 0 && !self.copy_incomplete() {
                 ui.add_space((ui.available_height() / 2. - 54.).max(0.));
                 ui.vertical_centered(|ui| {
                     ui.heading("Kehpt couldn’t read the photo edits");
+                    if self.linked_project() {
+                        ui.label("Open a backup of the project folder to recover these edits.");
+                        if theme::action(ui, "Open Folder…", self.ready(), true) {
+                            self.choose_folder(ui.ctx());
+                        }
+                        return;
+                    }
                     ui.label("Check the project for a saved copy of your work.");
                     ui.add_space(8.);
                     if theme::action(ui, "Restore Edits…", self.ready(), true) {
@@ -908,11 +931,9 @@ impl Room {
             ui.add_space((ui.available_height() / 2. - 54.).max(0.));
             ui.vertical_centered(|ui| {
                 if self.photos.is_empty() && self.copy_incomplete() {
-                    ui.heading("Lightroom copy incomplete");
+                    ui.heading("Lightroom migration incomplete");
                     ui.add_space(6.);
-                    ui.label(
-                        "Reconnect the source drives to check the files and continue copying.",
-                    );
+                    ui.label("Reconnect the source drives to check the files and resume.");
                     ui.add_space(10.);
                     self.resume_button(ui);
                 } else if self.photos.is_empty() {

@@ -505,6 +505,7 @@ fn open(dir: &Path) -> Result<Value> {
     };
     let mut checks = validation::ScanChecks::default();
     let mut offline = 0usize;
+    let mut damaged = 0usize;
     let mut rows = Vec::with_capacity(photos.len());
     let mut opening = Scan::new("Opening photographs", photos.len());
     for (index, p) in photos.into_iter().enumerate() {
@@ -516,11 +517,13 @@ fn open(dir: &Path) -> Result<Value> {
             match checks.read(&side) {
                 Ok(v) => v,
                 Err(e) => {
+                    damaged += 1;
                     warnings.push(format!("{name}: {e}"));
                     continue;
                 }
             }
         } else if references.is_some() {
+            damaged += 1;
             warnings.push(format!("Missing project edits for {name}"));
             continue;
         } else if let Some(classic) = old.get(&name) {
@@ -573,7 +576,6 @@ fn open(dir: &Path) -> Result<Value> {
         }
     }
     opening.update(opening.total, 0);
-    let damaged = warnings.len();
     let mut orphaned = 0;
     for p in &files {
         if file_name(p)?.ends_with(".kehpt.json") && !used.contains(p) {
@@ -587,8 +589,7 @@ fn open(dir: &Path) -> Result<Value> {
         }
     }
     if project["complete"] == false {
-        warnings
-            .push("Migration incomplete. Resume the copy before relying on this folder.".into());
+        warnings.push("Migration incomplete. Resume before relying on this folder.".into());
     }
     let (presets, preset_review) = presets::library(dir, &mut warnings)?;
     let mut report = json!({

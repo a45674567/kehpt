@@ -212,6 +212,7 @@ impl Room {
                 Source::All => "All photos",
                 Source::Picked => "Picks",
                 Source::Rejected => "Rejected",
+                Source::Offline => "Offline photos",
                 Source::Review { skipped_only: true } => "Incomplete edits",
                 Source::Review {
                     skipped_only: false,

@@ -174,6 +174,7 @@ impl Room {
                             .as_array()
                             .is_some_and(|items| !items.is_empty()))
             }
+            Source::Offline => offline_original(&self.photos[i]),
             Source::Picked => entry.flag == 1,
             Source::Rejected => entry.flag == -1,
         }
@@ -290,6 +291,28 @@ mod tests {
         };
         room.filter();
         room
+    }
+
+    #[test]
+    fn offline_view_preserves_virtual_copies_and_filters_their_individual_ratings() {
+        let mut room = Room {
+            source: Source::Offline,
+            photos: vec![
+                json!({"path":"Root-1/a.jpg","source":"a","stamp":null,"star":1}),
+                json!({"path":"Root-1/a.jpg","source":"a","stamp":null,"star":5,"name":"Film"}),
+                json!({"path":"Root-2/a.jpg","source":"b","stamp":[120,456],"star":5}),
+                json!({"path":"sparse.jpg","source":"c","star":5}),
+            ],
+            ..Default::default()
+        };
+        room.filter();
+        assert_eq!(room.visible, [0, 1]);
+        room.filters = Filters::at_least(4);
+        room.filter();
+        assert_eq!(room.visible, [1]);
+        room.photos[1]["stamp"] = json!([32, 10]);
+        room.filter();
+        assert!(room.visible.is_empty());
     }
 
     #[test]

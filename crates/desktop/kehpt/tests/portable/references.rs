@@ -171,6 +171,8 @@ fn offline_or_substituted_sources_cannot_export_or_impersonate_another_photo() {
     let mut row = open()["photos"][0].clone();
     fs::rename(d.join("photos"), d.join("away")).unwrap();
     let offline = open();
+    assert_eq!(offline["offlineReferences"], 1);
+    assert_eq!(offline["damaged"], 0);
     assert_eq!(offline["photos"][0]["star"], 4);
     assert!(offline["photos"][0]["stamp"].is_null());
     assert!(offline["photos"][2]["stamp"].is_array());
@@ -400,4 +402,26 @@ fn warm_worker_revalidates_linked_index_drive_and_local_approval() {
     assert_eq!(request(&mut child, 8, &row, 96, 1), changed);
     assert!(child.wait().unwrap().success());
     assert_eq!(inventory(d), before);
+}
+
+#[test]
+fn offline_counts_originals_separately_from_missing_or_damaged_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    create(d);
+    fs::rename(d.join("photos"), d.join("offline")).unwrap();
+    let edit = d.join("Linked/Root-11/Day 1/a.JPG.kehpt.json");
+    for missing in [false, true] {
+        if missing {
+            fs::remove_file(&edit).unwrap();
+        } else {
+            fs::write(&edit, b"invalid").unwrap();
+        }
+        let report = invoke(d, &["open", "Linked"], None, true);
+        assert_eq!(report["offlineReferences"], 1);
+        assert_eq!(report["damaged"], 1);
+        assert_eq!(report["photos"].as_array().unwrap().len(), 2);
+        assert!(report["photos"][1]["stamp"].is_null());
+    }
 }

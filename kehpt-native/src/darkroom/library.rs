@@ -238,11 +238,21 @@ impl Room {
         ui.spacing_mut().interact_size.y = 28.;
         let project = &self.info["project"];
         let missing = unavailable(project);
-        if project["storage"] == "referenced" {
+        let offline = val(&self.info, "offlineReferences");
+        if self.linked_project() {
             ui.strong("Linked originals");
-            let offline = val(&self.info, "offlineReferences");
             if offline > 0 {
-                ui.label(format!("{offline} offline. Reconnect the drive and reopen this project, or refresh from Lightroom to locate it."));
+                ui.label(crate::canvas::quantity(
+                    offline as usize,
+                    "offline original",
+                ));
+                ui.weak("Reconnect the drive and reload. If it moved, refresh from Lightroom.");
+                if !self.copy_incomplete()
+                    && theme::action(ui, "Reload project", self.ready(), false)
+                {
+                    self.open(ui.ctx(), self.root.clone());
+                    return;
+                }
             } else {
                 ui.weak("Back up source drives separately.");
             }
@@ -252,9 +262,15 @@ impl Room {
             ui.strong("Lightroom migration incomplete");
             self.resume_button(ui);
             ui.add_space(8.);
-        } else if missing > 0 && !self.copy_incomplete() && project["catalog"].is_string() {
-            ui.strong(crate::canvas::quantity(missing, "unavailable original"));
-            let review = theme::action(ui, "Review missing originals…", self.ready(), false);
+        } else if (missing > 0 || offline > 0)
+            && !self.copy_incomplete()
+            && project["catalog"].is_string()
+        {
+            if missing > 0 {
+                ui.strong(crate::canvas::quantity(missing, "unavailable original"));
+            }
+            let review =
+                missing > 0 && theme::action(ui, "Review missing originals…", self.ready(), false);
             if theme::action(ui, "Refresh from Lightroom…", self.ready(), false) {
                 self.migration = Migration::existing(project, &self.root, false);
             }
@@ -270,6 +286,17 @@ impl Room {
         }
         let mut next = self.assisted.queues(ui, &self.source);
         section(ui, "My photos");
+        if offline > 0
+            && source_row(
+                ui,
+                Icon::Folder,
+                "Offline photos",
+                self.source == Source::Offline,
+                None,
+            )
+        {
+            next = Some(Source::Offline);
+        }
         let mut skipped_only = matches!(self.source, Source::Review { skipped_only: true });
         for (source, icon, title) in [
             (Source::All, Icon::GridPhoto, "All photos"),
@@ -364,7 +391,8 @@ impl Room {
         if theme::action(ui, "Archive Project…", self.ready(), false) {
             self.choose_archive(ui.ctx(), false);
         }
-        if self.info["classic_database"] == true
+        if !self.linked_project()
+            && self.info["classic_database"] == true
             && theme::action(ui, "Review Classic Picks…", self.ready(), false)
         {
             self.scan_decisions(ui.ctx());
@@ -376,7 +404,8 @@ impl Room {
             } else {
                 format!("{count} edit files have no original")
             });
-            if theme::action(ui, "Reconnect Edits…", self.ready(), false) {
+            if !self.linked_project() && theme::action(ui, "Reconnect Edits…", self.ready(), false)
+            {
                 self.scan_edits(ui.ctx());
             }
         }
@@ -390,7 +419,9 @@ impl Room {
                     format!("{damaged} unreadable edit files")
                 },
             );
-            if theme::action(ui, "Restore Edits…", self.ready(), false) {
+            if self.linked_project() {
+                ui.weak("Check your project backup for the missing edits.");
+            } else if theme::action(ui, "Restore Edits…", self.ready(), false) {
                 self.scan_backups(ui.ctx());
             }
         }
