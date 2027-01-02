@@ -1,5 +1,6 @@
 //! Scene-referred adjustments for portable versions. Keep the default path
 //! unchanged so a proof made before this pipeline still refers to the same edit.
+mod coordination;
 mod draft;
 mod encoding;
 mod negative;
@@ -202,7 +203,8 @@ pub(super) fn sample(dir: &Path, row: &Value, x: f32, y: f32, sample: Sample) ->
 // A small, direct-mapped local cache avoids repeating a full demosaic on
 // every slider movement. A collision or corrupt entry is simply a miss.
 // Never use it to sample neutrals, generate models or deliver photographs.
-fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<(PathBuf, [u8; 32])> {
+type Slot = (PathBuf, [u8; 32]);
+fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Slot> {
     let dir = home()?.join("linear-previews");
     ensure!(!dir.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(&dir)?;
@@ -298,6 +300,51 @@ fn reduced(source: &Rgb32FImage, edge: u32) -> Option<Rgb32FImage> {
     }))
 }
 
+fn store((dest, key): &Slot, edge: u32, original: (u32, u32), image: &Rgb32FImage) {
+    let mut bytes = key.to_vec();
+    let (w, h) = if edge == 1600 {
+        original
+    } else {
+        image.dimensions()
+    };
+    bytes.extend(w.to_le_bytes());
+    bytes.extend(h.to_le_bytes());
+    let pixels: &[u8] = bytemuck::cast_slice(image.as_raw());
+    let digest = Sha256::new()
+        .chain_update(&bytes)
+        .chain_update(pixels)
+        .finalize();
+    bytes.extend(digest);
+    bytes.extend_from_slice(pixels);
+    let _ = atomic(dest, &bytes, true);
+}
+
+fn join_decode(
+    path: &Path,
+    edge: u32,
+    negative: Option<&Negative>,
+    cache: &Slot,
+) -> Option<(coordination::Lease, u32, Slot)> {
+    let other = match edge {
+        300 => 1600,
+        1600 => 300,
+        _ => return None,
+    };
+    if !photo::raw_photo(path) && !matches!(photo::ext(path).as_str(), "tif" | "tiff") {
+        return None;
+    }
+    let peer = slot(path, other, negative).ok()?;
+    let key = if edge == 1600 { &cache.1 } else { &peer.1 };
+    let lease = coordination::acquire(
+        home().ok()?.join("preview-jobs"),
+        key,
+        edge,
+        std::time::Duration::from_secs(60),
+    )
+    .ok()?;
+    Some((lease, other, peer))
+}
+
 fn preview(
     path: &Path,
     edge: u32,
@@ -307,8 +354,22 @@ fn preview(
     let cache = (edge <= 1600)
         .then(|| slot(path, edge, negative).ok())
         .flatten();
-    if let Some((dest, key)) = &cache {
-        if let Some(rgb) = cached(dest, key, edge) {
+    let mut job = None;
+    if let Some(slot_info @ (dest, key)) = &cache {
+        let mut hit = cached(dest, key, edge);
+        if hit.is_none() {
+            // Coordination is optional, including on filesystems without locks.
+            job = join_decode(path, edge, negative, slot_info);
+            if job.is_some() {
+                if let Ok(current) = slot(path, edge, negative) {
+                    ensure!(&current == slot_info, "Original changed during preview");
+                    hit = cached(dest, key, edge);
+                } else {
+                    job = None;
+                }
+            }
+        }
+        if let Some(rgb) = hit {
             stages.lookup_us += stages.lap();
             stages.disk_hit = true;
             return Ok(rgb);
@@ -319,27 +380,24 @@ fn preview(
     stages.decoded = true;
     stages.decode_us = stages.lap();
     let original = source.dimensions();
-    let image = reduced(&source, edge).unwrap_or(source);
+    let primary = reduced(&source, edge);
     stages.resize_us = stages.lap();
-    if let Some((dest, key)) = cache {
-        let mut bytes = key.to_vec();
-        let (w, h) = if edge == 1600 {
-            original
-        } else {
-            image.dimensions()
-        };
-        bytes.extend(w.to_le_bytes());
-        bytes.extend(h.to_le_bytes());
-        let pixels: &[u8] = bytemuck::cast_slice(image.as_raw());
-        let digest = Sha256::new()
-            .chain_update(&bytes)
-            .chain_update(pixels)
-            .finalize();
-        bytes.extend(digest);
-        bytes.extend_from_slice(pixels);
-        let _ = atomic(&dest, &bytes, true);
-        stages.store_us = stages.lap();
+    if let Some((lease, other, peer)) = &job {
+        // Each grid needs its own exact averages from the unadjusted source.
+        // A thumbnail alone must never pay for a speculative Fit reduction.
+        if lease.requested(*other) && slot(path, *other, negative).ok().as_ref() == Some(peer) {
+            let second = reduced(&source, *other);
+            stages.resize_us += stages.lap();
+            store(peer, *other, original, second.as_ref().unwrap_or(&source));
+            stages.store_us += stages.lap();
+        }
     }
+    let image = primary.unwrap_or(source);
+    if let Some(entry) = &cache {
+        store(entry, edge, original, &image);
+        stages.store_us += stages.lap();
+    }
+    drop(job);
     Ok(Base {
         pixels: image,
         original,

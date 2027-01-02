@@ -456,3 +456,55 @@ fn trace_distinguishes_decode_disk_and_resident_without_echoing_project_data() {
         assert_eq!(cold, render(false, true));
     }
 }
+
+#[test]
+fn concurrent_grid_and_fit_publish_the_same_bases_as_independent_decodes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    // Odd boundaries distinguish direct averaging from a second resize of Fit.
+    image::RgbImage::from_fn(1807, 73, |x, y| {
+        image::Rgb([(x * 91) as u8, (y * 33) as u8, (x ^ y) as u8])
+    })
+    .save(dir.join("photos/frame.tiff"))
+    .unwrap();
+    let render = |edge: u32| {
+        let row = json!({"path":"frame.tiff","settings":{"linear":{},"exposure":if edge==300 {0.5} else {-0.25}}});
+        pixels(dir, &row, "detail", &["--edge", &edge.to_string()])
+    };
+    let bases = dir.join(".kehpt/linear-previews");
+    let jobs = dir.join(".kehpt/preview-jobs");
+    let grid = render(300);
+    assert_eq!(fs::read_dir(&bases).unwrap().count(), 1);
+    let fit = render(1600);
+    let separate = dir.join("independent");
+    fs::rename(&bases, &separate).unwrap();
+    assert_eq!(fs::read_dir(&separate).unwrap().count(), 2);
+    let stripe = fs::read_dir(&jobs)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|p| p.extension().is_some_and(|ext| ext == "key"))
+        .unwrap();
+    let stripe = fs::read(stripe).unwrap()[0];
+    for (first, second, expected) in [(300, 1600, &grid), (1600, 300, &fit)] {
+        // Model a live waiter without depending on process scheduling in CI.
+        let signal = fs::File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(jobs.join(format!("want-{stripe}-{second}")))
+            .unwrap();
+        signal.try_lock_shared().unwrap();
+        assert!(&render(first) == expected);
+        drop(signal);
+        for entry in fs::read_dir(&separate).unwrap() {
+            let entry = entry.unwrap();
+            assert!(
+                fs::read(entry.path()).unwrap() == fs::read(bases.join(entry.file_name())).unwrap()
+            );
+        }
+        fs::rename(&bases, dir.join(format!("pair-{first}"))).unwrap();
+    }
+    assert_eq!(fs::read_dir(dir.join("photos")).unwrap().count(), 1);
+}
