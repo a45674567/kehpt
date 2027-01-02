@@ -615,7 +615,7 @@ impl Room {
                 self.pictures.scope(
                     ui,
                     i,
-                    &self.photos[i],
+                    self.colour.preview_row(i, &self.photos[i]),
                     self.original_view(i),
                     self.view == View::Grid,
                     mask,

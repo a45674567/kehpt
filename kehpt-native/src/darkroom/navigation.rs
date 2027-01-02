@@ -113,6 +113,10 @@ impl Room {
     }
 
     pub(super) fn shortcuts(&mut self, ctx: &Context) {
+        if ctx.input(|i| i.key_pressed(Key::Escape)) && self.colour.cancel_target() {
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            return;
+        }
         if self.migration.open {
             return;
         }

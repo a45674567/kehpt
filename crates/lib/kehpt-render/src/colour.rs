@@ -65,6 +65,19 @@ fn hue(degrees: f32) -> f32 {
 
 const HUES: [f32; 8] = [0., 30., 60., 120., 180., 225., 270., 315.];
 
+static CENTRES: std::sync::LazyLock<[f32; 8]> = std::sync::LazyLock::new(|| HUES.map(hue));
+
+/// Return the two mixer controls touched by a pre-mixer sRGB sample.
+/// Below 0.01 Oklab chroma the hue is too sensitive to rounding and noise.
+pub fn mixer_weights(pixel: [u8; 3]) -> Option<[(usize, f32); 2]> {
+    let [_, a, b] = lab(pixel.map(|v| linear(f32::from(v) / 255.)));
+    if a * a + b * b < 0.01 * 0.01 {
+        return None;
+    }
+    let (left, right, t) = neighbours(&CENTRES, b.atan2(a));
+    Some([(left, 1. - t), (right, t)])
+}
+
 // LightCraft raised-cosine weights. Only the two neighbours contribute.
 fn neighbours(centres: &[f32; 8], angle: f32) -> (usize, usize, f32) {
     let mut h = angle.rem_euclid(TAU);
@@ -139,7 +152,6 @@ impl MixerParams {
         if vibrance == 0. && bands.iter().flatten().all(|&v| v == 0.) {
             return None;
         }
-        static CENTRES: std::sync::LazyLock<[f32; 8]> = std::sync::LazyLock::new(|| HUES.map(hue));
         static SKIN: std::sync::LazyLock<f32> = std::sync::LazyLock::new(|| hue(25.));
         Some(Self {
             bands: std::array::from_fn(|i| {
@@ -217,6 +229,38 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn picker_uses_the_same_neighbours_as_the_mixer_across_the_red_seam() {
+        for n in 0..=255 {
+            assert_eq!(mixer_weights([n; 3]), None);
+        }
+        assert_eq!(mixer_weights([120, 121, 120]), None);
+        let bands = std::array::from_fn(|j| [0., j as f32 * 10., 0.]);
+        let mixer = Mixer::new(0., bands).unwrap();
+        let mut pairs = [false; 8];
+        for step in 0..=255u8 {
+            let inv = 255 - step;
+            for pixel in [
+                [255, step, 0],
+                [inv, 255, 0],
+                [0, 255, step],
+                [0, inv, 255],
+                [step, 0, 255],
+                [255, 0, inv],
+                [189, 134, 101],
+            ] {
+                let [(l, a), (r, b)] = mixer_weights(pixel).unwrap();
+                assert_eq!((l + 1) % 8, r);
+                assert!((a + b - 1.).abs() < 1e-6);
+                pairs[l] = true;
+                let [_, x, y] = lab(pixel.map(|c| mixer.decode[c as usize]));
+                let value = mixer.adjustment(y.atan2(x))[1];
+                assert!((value - (a * l as f32 + b * r as f32) * 0.1).abs() < 1e-6);
+            }
+        }
+        assert_eq!(pairs, [true; 8]);
+    }
+
     #[test]
     fn monochrome_separates_all_eight_bands_and_preserves_neutral_steps() {
         assert!(Monochrome::new([0.; 8]).is_none());

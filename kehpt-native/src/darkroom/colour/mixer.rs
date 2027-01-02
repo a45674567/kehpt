@@ -3,7 +3,7 @@
 use super::*;
 use kehpt_render::colour::mixer_slot;
 
-const PARTS: [&str; 3] = ["Hue", "Saturation", "Luminance"];
+pub(super) const PARTS: [&str; 3] = ["Hue", "Saturation", "Luminance"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum View {
@@ -20,7 +20,8 @@ fn reset(settings: &mut Value, band: Option<usize>) {
 }
 
 impl Panel {
-    pub(super) fn mixer(&mut self, ui: &mut Ui, settings: &mut Value) {
+    pub(super) fn mixer(&mut self, ui: &mut Ui, settings: &mut Value, available: bool) -> bool {
+        let mut toggle = false;
         ui.spacing_mut().item_spacing = vec2(3., 3.);
         ui.spacing_mut().interact_size = vec2(24., 24.);
         ui.spacing_mut().button_padding = vec2(3., 2.);
@@ -45,7 +46,7 @@ impl Panel {
                     });
                 });
                 for (channel, name) in PARTS.iter().enumerate() {
-                    row(ui, settings, self.band, channel, name, 75.);
+                    row(ui, settings, self.band, channel, name, 75., false);
                 }
             }
             view => {
@@ -56,9 +57,19 @@ impl Panel {
                             ui.separator();
                         }
                         ui.add_space(2.);
-                        theme::label(ui, name);
+                        if view == View::All {
+                            theme::label(ui, name);
+                        } else {
+                            toggle = target_button(ui, name, self.target.is_some(), available);
+                            if let Some(target) = &self.target {
+                                ui.label(
+                                    RichText::new(target.hint()).size(12.).color(theme::sub(ui)),
+                                );
+                            }
+                        }
                         for (band, (name, _)) in BANDS.iter().enumerate() {
-                            row(ui, settings, band, channel, name, 58.);
+                            let affected = self.target.as_ref().is_some_and(|t| t.affected(band));
+                            row(ui, settings, band, channel, name, 58., affected);
                         }
                     }
                 }
@@ -80,6 +91,7 @@ impl Panel {
                 }
             },
         );
+        toggle
     }
 
     fn views(&mut self, ui: &mut Ui) {
@@ -109,7 +121,8 @@ impl Panel {
                         tip,
                     )
                 });
-                if tab.clicked() {
+                if tab.clicked() && !on {
+                    self.cancel_target();
                     self.mixer_view = view;
                 }
             }
@@ -158,7 +171,36 @@ impl Panel {
     }
 }
 
-fn row(ui: &mut Ui, settings: &mut Value, band: usize, channel: usize, label: &str, width: f32) {
+fn target_button(ui: &mut Ui, name: &str, on: bool, available: bool) -> bool {
+    ui.horizontal(|ui| {
+        theme::label(ui, name);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if on { "Done" } else { "On photo" };
+            ui.add_enabled(available, Button::new(label).selected(on))
+                .on_hover_text(if on {
+                    "Stop adjusting on the photo."
+                } else {
+                    "Drag on the edited Fit photo to adjust this channel."
+                })
+                .on_disabled_hover_text(
+                    "Use Fit on the edited colour photo. Turn off pins and other sampling tools.",
+                )
+                .clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+fn row(
+    ui: &mut Ui,
+    settings: &mut Value,
+    band: usize,
+    channel: usize,
+    label: &str,
+    width: f32,
+    affected: bool,
+) {
     let name = format!("{} {}", BANDS[band].0, PARTS[channel]);
     let key = format!("{}_{}", PARTS[channel], BANDS[band].0).to_ascii_lowercase();
     let prior = settings[&key].as_f64().unwrap_or_default();
@@ -172,9 +214,15 @@ fn row(ui: &mut Ui, settings: &mut Value, band: usize, channel: usize, label: &s
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.set_min_width(width);
-                        ui.add(
-                            egui::Label::new(RichText::new(label).size(12.)).sense(Sense::click()),
-                        )
+                        let text = RichText::new(label).size(12.);
+                        let text = if affected {
+                            let rect = ui.max_rect().expand2(vec2(2., -1.));
+                            ui.painter().rect_filled(rect, 4., theme::accent_bg(ui));
+                            text.strong().color(theme::on_accent(ui))
+                        } else {
+                            text
+                        };
+                        ui.add(egui::Label::new(text).sense(Sense::click()))
                     },
                 )
                 .inner

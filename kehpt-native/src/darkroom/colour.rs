@@ -3,6 +3,7 @@
 mod grading;
 mod mixer;
 mod regions;
+mod target;
 use super::*;
 use egui::{pos2, vec2, Button, CollapsingHeader, Sense, Stroke};
 use kehpt_render::points::interpolate;
@@ -24,6 +25,8 @@ const LINE: [[u8; 2]; 2] = [[0, 0], [255, 255]];
 pub(super) struct Panel {
     band: usize,
     mixer_view: mixer::View,
+    target: Option<target::Target>,
+    mixer_shown: bool,
     wheel: usize,
     channel: usize,
     regions: bool,
@@ -148,7 +151,15 @@ impl Room {
         ui.separator();
         CollapsingHeader::new(RichText::new("Colour mixer").strong()).show(ui, |ui| {
             adjustments::panel_switch(ui, settings, "enable_mixer");
-            self.colour.mixer(ui, settings);
+            self.colour.mixer_shown = ui.is_enabled();
+            let available = self.target_available();
+            let mut draft = self.colour.target_settings();
+            if self
+                .colour
+                .mixer(ui, draft.as_mut().unwrap_or(settings), available)
+            {
+                self.toggle_target(ui.ctx());
+            }
         });
     }
 }

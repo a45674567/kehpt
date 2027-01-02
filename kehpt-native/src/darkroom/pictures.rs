@@ -1,6 +1,7 @@
 mod drag;
 pub(crate) mod gpu;
 mod grid;
+mod mixer;
 mod trace;
 mod worker;
 use super::*;
@@ -61,6 +62,7 @@ pub(super) struct Cache {
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     worker: worker::Session,
+    sampling: std::sync::Weak<()>,
     drag: Option<drag::Drag>,
     gpu: gpu::Draft,
     trace: trace::Trace,
@@ -1137,6 +1139,7 @@ impl Room {
         self.peaking_sensitivity(ui);
     }
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
+        let targeting = self.targeting(ui);
         let pinning = self.pinning();
         self.detail.sync(
             self.view,
@@ -1240,7 +1243,7 @@ impl Room {
                 && !self.before
                 && self.local.drawing(i)
                 && self.photos[i]["legacy"] != true;
-            let sense = if editing || actual {
+            let sense = if targeting || editing || actual {
                 Sense::click_and_drag()
             } else {
                 Sense::click()
@@ -1253,7 +1256,7 @@ impl Room {
             if show_caption {
                 picture.max.y -= 22.;
             }
-            let anchor = if editing {
+            let anchor = if editing || targeting {
                 picture.center()
             } else {
                 rsp.hover_pos().unwrap_or(picture.center())
@@ -1280,7 +1283,7 @@ impl Room {
                     ui,
                     &self.root,
                     i,
-                    &self.photos[i],
+                    self.colour.preview_row(i, &self.photos[i]),
                     big,
                     if variation {
                         Placement::Variation
@@ -1304,6 +1307,10 @@ impl Room {
                     }
                 }
             });
+            if targeting {
+                self.target_photo(ui, displayed, &rsp);
+                continue;
+            }
             let v = &self.photos[i];
             if show_caption {
                 let caption = if variation {

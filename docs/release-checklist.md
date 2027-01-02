@@ -625,6 +625,10 @@ On software OpenGL, all three adjustments shared one 5,760,000-byte upload and r
 
 On the Linux debug desktop with Mesa software OpenGL, all 25 controls changed the image. One 5,760,000-byte upload served 50 worker confirmations with zero image bytes. All 25 releases settled. Each comparison had a 99th percentile absolute channel difference of 1/255 and a maximum of 2/255. This checks the displayed image after scaling. The shader is optional and does not provide measurements, exports or final pixels.
 
+**On-photo mixer.** Start again from the same chart with Vibrance +21. In Fit, open **Colour mixer → Lum → On photo**. Wait for the crosshair. In the 1220 × 800 Linux window with a 410-point inspector, drag from (150, 260) to (150, 385). Check the saved version while holding the button, after pressing Escape and after releasing a second drag. Undo once and compare the saved settings to the starting version.
+
+In the local software OpenGL run, the first drag highlighted Aqua and Blue. The saved settings stayed unchanged while held and after Escape. Repeating and releasing changed only Aqua Luminance to −2 and Blue Luminance to −100. Undo restored the original settings. With a 270-point inspector, crop edges [0.14, 0.08, 0.92, 0.86], the GPU trial off and `KEHPT_DISABLE_PREVIEW_WORKER=1`, the same screen coordinates sampled a different point. The settings changed to Aqua −1 and Blue −100. Escape and Undo passed again. The picker uses a separate Fit render with the downstream controls at defaults. Check neutral patches, fine boundaries and rotated edges on real files as well.
+
 For a one-to-one comparison without scaling, run the [offscreen test](../kehpt-native/src/darkroom/pictures/gpu/shader/offscreen.rs) on Linux with Mesa EGL. It reads back a small synthetic test surface. The desktop drag path has no readback.
 
 ```sh

@@ -42,7 +42,7 @@ fn draw(
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut settings = room.photos[0]["settings"].clone();
                 let width = ui.available_width();
-                let content = ui.scope(|ui| room.colour.mixer(ui, &mut settings));
+                let content = ui.scope(|ui| room.colour.mixer(ui, &mut settings, true));
                 assert!(content.response.rect.height() < 900.);
                 assert!(
                     content.response.rect.width() <= width + 1.,

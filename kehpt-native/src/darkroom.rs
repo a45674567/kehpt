@@ -429,6 +429,7 @@ impl Room {
         self.reconnect = None;
         self.conflict = None;
         self.info = info;
+        self.colour.cancel_target();
         self.pictures = Default::default();
         self.pins = Default::default();
         self.sync = Default::default();
@@ -662,6 +663,7 @@ impl Room {
         }
     }
     fn select_module(&mut self, m: Module) {
+        self.colour.cancel_target();
         self.local.reset();
         self.module = m;
         self.restore_sidebars();
@@ -678,6 +680,7 @@ impl Room {
     }
     fn select(&mut self, i: usize) {
         if i != self.active {
+            self.colour.cancel_target();
             self.pictures
                 .select_loupe(self.photos.get(self.active), self.photos.get(i));
             if self.module == Module::Develop && self.view == View::Loupe {
