@@ -34,7 +34,7 @@ impl Budget {
 #[serde(default)]
 pub(super) struct Preferences {
     pub(super) channel: Channel,
-    scope: Mode,
+    pub(super) scope: Mode,
     pub(super) budget: Budget,
     pub(super) reduced_exposure: bool,
 }

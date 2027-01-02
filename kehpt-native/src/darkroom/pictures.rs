@@ -194,7 +194,11 @@ impl Cache {
     ) -> (ImageKey, Option<&Tile>) {
         let settings = if before { &json!({}) } else { &row["settings"] };
         let edge = size.edge();
-        let key = (i, size, settings.to_string(), overlay);
+        let mut key = (i, size, settings.to_string(), overlay);
+        if size.draft() {
+            key.1 = self.scope_size(&key, preview::Preferences::get(ctx).scope);
+        }
+        let size = key.1;
         let mut grew = false;
         self.live.retain_mut(|r| match r.rx.try_recv() {
             // After publication the render thread only fills that texture's
@@ -309,6 +313,7 @@ impl Cache {
                 ticket: ticket.clone(),
                 rx,
             });
+            let spatial = size.spatial() && overlay.is_none();
             let queued = Instant::now();
             let payload = json!({"path":row["path"],"source":row["source"],"stamp":row["stamp"],
                 "id":row["id"],"revision":row["revision"],"settings":settings});
@@ -362,7 +367,7 @@ impl Cache {
                     }
                     let histogram = scopes::Histogram::measure(
                         pixels,
-                        (edge > 400 && overlay.is_none()).then_some(size[0]),
+                        spatial.then_some(size[0]),
                     );
                     if let Some(id) = request {
                         eprintln!("fit request={id} texture={:?} edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={} early={published}",
@@ -399,7 +404,9 @@ impl Cache {
             .filter(|k| k.0 == i && k.2 == settings && k.3 == overlay)
             .filter(|k| allow_draft || !k.1.draft())
             .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
-            .max_by_key(|(size, _)| (size.edge(), !size.draft()))
+            // A direct Compare frame can have the same edge as the active
+            // draft but different pixels. Prefer the matching Fit path.
+            .max_by_key(|(size, _)| (size.fit(), size.edge(), size.spatial()))
             .map(|(_, preview)| preview)
     }
 
@@ -1539,7 +1546,13 @@ mod tests {
         ] {
             assert!(cache.can_start(0, size, "a.tif"));
             let row = json!({"settings":{"exposure":ev}});
-            let key = (0, size, row["settings"].to_string(), None);
+            // This test profile starts with Histogram selected.
+            let measured = if size.draft() {
+                Size::HistogramDraft(800)
+            } else {
+                size
+            };
+            let key = (0, measured, row["settings"].to_string(), None);
             let (tx, rx) = mpsc::channel();
             cache.live.push(Render {
                 thumbnail_path: None,
@@ -1555,10 +1568,14 @@ mod tests {
                 egui::ColorImage::new([1, 1], Color32::from_gray(grey)),
                 Default::default(),
             );
-            let scope = Arc::new(scopes::Histogram::measure(&[grey; 3], Some(1)));
+            let scope = Arc::new(scopes::Histogram::measure(
+                &[grey; 3],
+                measured.spatial().then_some(1),
+            ));
             retained += texture.byte_size();
             tx.send(Ok((texture.clone(), None))).unwrap();
-            let (_, tile) = cache.fetch(&ctx, "", 0, &row, size, false, None);
+            let (requested, tile) = cache.fetch(&ctx, "", 0, &row, size, false, None);
+            assert_eq!(requested, key);
             let (shown, reading) = tile.unwrap().as_ref().unwrap();
             assert_eq!(shown.id(), texture.id());
             assert!(reading.is_none());

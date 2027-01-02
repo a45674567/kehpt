@@ -8,22 +8,28 @@ use super::*;
 pub(super) enum Size {
     Direct(u32),
     Draft(u32),
+    // Same RGB request, but without spatial plots. A switch to Waveform
+    // while the pointer is held must still request the full measurements.
+    HistogramDraft(u32),
 }
 
 impl Size {
     pub(super) fn edge(self) -> u32 {
         match self {
-            Self::Direct(n) | Self::Draft(n) => n,
+            Self::Direct(n) | Self::Draft(n) | Self::HistogramDraft(n) => n,
         }
     }
     pub(super) fn fit(self) -> bool {
-        matches!(self, Self::Direct(1600) | Self::Draft(_))
+        self == Self::Direct(1600) || self.draft()
     }
     pub(super) fn same_slot(self, other: Self) -> bool {
         self == other || (self.fit() && other.fit())
     }
     pub(super) fn draft(self) -> bool {
-        matches!(self, Self::Draft(_))
+        matches!(self, Self::Draft(_) | Self::HistogramDraft(_))
+    }
+    pub(super) fn spatial(self) -> bool {
+        self.edge() > 400 && !matches!(self, Self::HistogramDraft(_))
     }
 }
 
@@ -46,6 +52,18 @@ fn exposure_edge(enabled: bool, override_edge: Option<&str>) -> Option<u32> {
 }
 
 impl Cache {
+    pub(super) fn scope_size(&self, key: &ImageKey, mode: scopes::Mode) -> Size {
+        match key.1 {
+            Size::Draft(edge)
+                if mode == scopes::Mode::Histogram
+                    && !self.ready.get(key).is_some_and(Result::is_ok) =>
+            {
+                Size::HistogramDraft(edge)
+            }
+            size => size,
+        }
+    }
+
     pub(super) fn dragging(&self, index: usize, settings: &str) -> bool {
         self.drag
             .as_ref()
@@ -122,6 +140,54 @@ mod tests {
         assert_eq!(exposure_edge(false, Some("768")), Some(768));
         assert_eq!(exposure_edge(true, Some("1536")), Some(1536));
         assert_eq!(exposure_edge(false, Some("1024")), None);
+    }
+
+    #[test]
+    fn histogram_drags_skip_hidden_plots_and_switch_back_to_full_scopes() {
+        use scopes::Mode;
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let settings = json!({"exposure":0.5}).to_string();
+        let key = (0, Size::Draft(800), settings.clone(), None);
+        let lightweight = cache.scope_size(&key, Mode::Histogram);
+        assert!(lightweight.draft() && lightweight.fit() && !lightweight.spatial());
+        assert!(lightweight.same_slot(Direct(1600)));
+        assert!(!lightweight.same_slot(Direct(800)));
+        let insert = |cache: &mut Cache, size: Size| {
+            let key = (0, size, settings.clone(), None);
+            let texture = ctx.load_texture(
+                "scope",
+                egui::ColorImage::new([1, 1], Color32::WHITE),
+                Default::default(),
+            );
+            let id = texture.id();
+            cache.order.push_back(key.clone());
+            cache.ready.insert(key, Ok((texture, None)));
+            id
+        };
+        let draft = insert(&mut cache, lightweight);
+        let compare = insert(&mut cache, Direct(800));
+        let shown = |cache: &Cache, drag| {
+            cache
+                .matching_preview(0, &settings, None, drag)
+                .unwrap()
+                .0
+                .id()
+        };
+        assert_eq!(shown(&cache, true), draft);
+        assert_eq!(shown(&cache, false), compare);
+        for mode in [Mode::Waveform, Mode::Parade, Mode::Vector] {
+            let size = cache.scope_size(&key, mode);
+            assert!(size.spatial());
+            assert_eq!(size, Size::Draft(800));
+        }
+        let full = insert(&mut cache, Size::Draft(800));
+        assert_eq!(shown(&cache, true), full);
+        // Returning to Histogram can reuse the more complete reading.
+        assert_eq!(cache.scope_size(&key, Mode::Histogram), Size::Draft(800));
+        let released = insert(&mut cache, Direct(1600));
+        assert_eq!(shown(&cache, true), released);
+        assert_eq!(shown(&cache, false), released);
     }
 
     #[test]

@@ -200,12 +200,18 @@ impl Room {
                     SidePanel::right("inspector")
                         .resizable(false)
                         .exact_width(inspector)
-                        .frame(side(ctx).inner_margin(Margin::symmetric(21, 0)))
+                        .frame(side(ctx).inner_margin(0))
                         .show(ctx, |ui| {
                             ScrollArea::vertical()
                                 .id_salt((self.module as u8, self.info_open, self.local.panel_id()))
                                 .auto_shrink([false, false])
-                                .show(ui, |ui| self.inspector(ui));
+                                .show(ui, |ui| {
+                                    // Leave the floating scrollbar in the outer gutter.
+                                    // The inspector's values and plots use the inset width.
+                                    Frame::new()
+                                        .inner_margin(Margin::symmetric(21, 0))
+                                        .show(ui, |ui| self.inspector(ui));
+                                });
                             self.divider(ui, sidebars::Side::Inspector, inspector);
                         });
                 }

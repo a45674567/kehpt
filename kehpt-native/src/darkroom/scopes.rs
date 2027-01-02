@@ -354,6 +354,21 @@ mod tests {
     }
 
     #[test]
+    fn histogram_only_matches_every_channel_and_endpoint_on_the_same_pixels() {
+        let pixels: Vec<_> = (0u8..=255)
+            .flat_map(|v| [v, 255 - v, v.wrapping_mul(59), 0, 255, v])
+            .collect();
+        let light = Histogram::measure(&pixels, None);
+        let full = Histogram::measure(&pixels, Some(32));
+        assert_eq!(light.count, full.count);
+        assert_eq!(light.bins, full.bins);
+        assert_eq!(light.low, full.low);
+        assert_eq!(light.high, full.high);
+        assert!(light.spatial.is_none());
+        assert!(full.has_clipping());
+    }
+
+    #[test]
     fn every_level_folds_into_the_right_pair_with_or_without_a_coverage_mask() {
         // A second scanline ensures the selection offset is not reset with x.
         let bytes: Vec<_> = (0u8..=255).chain(0..=255).flat_map(|v| [v; 3]).collect();

@@ -100,6 +100,8 @@ All ten warm opens took less than 2 s. These fixtures use different edit data on
 
 Run `cargo test --locked -p kehpt-desktop -- darkroom::sidebars darkroom::adjustments`. The Linux debug run exercises the native egui layout at 100%, 125%, 150% and 200% in light, dark and increased contrast. The Cull test alternates 640 × 480 and 3840 × 2160 logical points 20 times at each scale. Check that the inspector returns within two points, a manually closed panel stays closed and there are no pending edits. The divider test uses both keyboard directions, a pointer drag, a double-click reset and a new settings load. The adjustment tests check the hit area, painted thumb at both ends, arrow steps, double-click reset and unchanged imported fractions.
 
+In Develop at 640 × 480 and 1,220 × 800, scroll the inspector through its full range. The scrollbar should stay to the right of the histogram percentages, Reset button and slider values. Check again with the pointer over the scrollbar.
+
 Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact-sliders) on installed builds. Drag slowly through the threshold with both panels open. Watch for flicker and clipped labels, switch modules, restart the app and try **Window → Reset Workspace**. Confirm the layout stays on this computer when opening the project elsewhere. Record the monitor and scale for each run. The headless tests cover layout and input only.
 
 ## Persistent preview checks
@@ -204,6 +206,12 @@ For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app fro
 Run `overlapping_scopes_are_bounded_and_can_finish_in_reverse_order` with the desktop tests. Pending measurements count toward the three live render slots. Each adjusted Fit image can appear as soon as its pixels are ready, even if an earlier plot is still loading. Match late readings by edit, size and texture identity. Wait for the final plot before comparing screen captures.
 
 **Overlap check on a Linux virtual display.** With `KEHPT_DRAG_EDGE=800`, capture the initial Fit view, two distinct exposure changes, the released Fit view and another version. On a synthetic 2,400 × 2,400 TIFF in a debug build all five textures appeared ahead of their measurements. The two draft measurements finished before the first Fit measurement. After release the histogram filled in with no further input and no change to the visible photo. Compared with synchronous scopes in the same build, both the released and alternate views matched pixel for pixel across the 532 × 532 photo and 269 × 112 histogram areas. This checks ordering and correctness. Measure throughput separately in release mode.
+
+**Draft histogram cost.** In the 800 px drag mode with Histogram selected, measure every RGB and luma sample and both endpoints. Omit the spatial plots and clipping mask until a spatial scope is requested or the pointer is released. A full Fit measurement always includes the plots. Run `histogram_only_matches_every_channel` and `histogram_drags_skip_hidden_plots`. Warm a direct 800 px Compare view before a drag and check that the histogram follows the drag image even though both have the same dimensions.
+
+On the Linux virtual display, hold Exposure and use Shift+H to cycle through Waveform, RGB Parade and Vectorscope. Return with H. In the debug run on the synthetic 2,400 × 2,400 TIFF, one extra 800 px request supplied the three plots. The 532 × 532 photo stayed pixel-identical throughout and the 269 × 112 histogram matched on return. The trace showed one edit, one worker launch, three resident replies and 1,600 px on release.
+
+Isolated Rust measurements on 800 × 800 RGB buffers used the same four patterns and alternating order as the Fit scope comparison above. The median of 12 calls per path dropped from 18.66 to 5.18 ms on stepped grey, 17.15 to 3.79 ms on colour ramps, 20.16 to 3.42 ms on noise and 18.80 to 4.32 ms on clipped samples. Every bin, pixel count and endpoint count matched. These timings exclude rendering, transfer and display.
 
 ### Read the worker trace
 
