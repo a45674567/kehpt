@@ -88,6 +88,23 @@ pub(crate) fn timed_preview(
     timed(path, edge, home().ok().as_deref(), stages, on_miss)
 }
 
+/// Prepare pixels before the optional, lossy disk-cache encoding.
+pub(crate) fn preview_rgb(
+    path: &Path,
+    edge: u32,
+    stages: &mut Stages,
+    on_miss: impl FnOnce() -> Result<()>,
+) -> Result<image::RgbImage> {
+    ensure!((64..=4096).contains(&edge), "Invalid preview size");
+    on_miss()?;
+    let source = decode(path)?;
+    stages.decoded = true;
+    stages.decode_us = stages.lap();
+    let reduced = preview::resize(source, edge);
+    stages.resize_us = stages.lap();
+    Ok(reduced)
+}
+
 fn timed(
     path: &Path,
     edge: u32,
@@ -107,12 +124,7 @@ fn timed(
     }
 
     stages.lookup_us += stages.lap();
-    on_miss()?;
-    let source = decode(path)?;
-    stages.decoded = true;
-    stages.decode_us = stages.lap();
-    let reduced = preview::resize(source, edge);
-    stages.resize_us = stages.lap();
+    let reduced = preview_rgb(path, edge, stages, on_miss)?;
     let bytes = jpeg(&reduced, 85)?;
     ensure!(stamp(path)? == before, "Original changed during preview");
     if let Some(dest) = cache {

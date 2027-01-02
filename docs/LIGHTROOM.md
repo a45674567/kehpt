@@ -632,7 +632,7 @@ For example, to darken a blue sky, choose **Lum** and drag **Blue** to the left.
 
 **Adjust on the photo.** In Fit, choose **Hue**, **Sat** or **Lum** and click **On photo**. Wait for the crosshair. Press on a colour and drag up to increase the value or down to decrease it. The small circle marks your starting colour. The highlighted sliders follow that colour even when you cross another part of the photo. Neutral areas are ignored.
 
-Release to save one undo step. Repeat on another colour or click **Done**. **Esc** discards the current drag and exits the tool. The adjustment affects matching colours throughout the photo. To work on just one object, [select a colour range in a mask](#select-a-colour-range).
+Release to save one undo step. Repeat on another colour or click **Done**. **Esc** discards the current drag and exits the tool. The adjustment affects matching colours throughout the photo. To work on just one object, [limit a mask with Point Colour](#point-colour).
 
 Double-click a slider or its label to return one value to zero. In **Band**, **Reset band** clears the three values for the selected colour. **Reset mixer** clears all eight colours and keeps Vibrance, Colour grading and the monochrome mix. To compare without losing any values, turn **Use Colour mixer** off and back on.
 
@@ -708,6 +708,19 @@ Select a mask in **Develop → Masks**. Choose a view below **Show mask** or pre
 Start in Fit, then press **Z** to check hair or fabric at **1:1**. Use **Paint** and **Erase** to correct the selection. Press **O** to check the adjustment on the actual photo.
 
 These views show the selection after brush corrections, inversion and any colour or luminance limits. **Opacity** controls the strength of the adjustment, so lowering it leaves the selection visible. The two background previews blend the edited photo in linear light. They can reveal contamination from the original background. They do not remove that colour or change the background in a delivery. Inspection settings stay out of sidecars, undo history and exports.
+
+### Point Colour
+
+To darken a blue sky and keep a blue jacket unchanged, open **Develop → Masking** in Fit. Use **Brush** to paint over the sky, choose **Limit by Point Colour…** and click a blue patch. The colour limit applies inside the painted area. For a change across the whole photo, choose **Point Colour** under **New mask** and click the colour directly.
+
+1. Use **Include…** to sample another shade and **Exclude…** to protect a nearby colour. You can save up to five of each. Click a numbered swatch to replace it or **×** to remove it.
+2. Turn on **Show mask** and choose **Black and white mask**. Under **Range**, narrow **Hue** in degrees, **Saturation** or **Luminance** in percentage points around the samples. **Softness** controls how gradually the selection fades inside those limits. White shows full coverage. Black stays untouched by this mask.
+3. Press **O** to hide the overlay. Under **Shift**, lower **Luminance**. Use **Hue** to turn the colour around the wheel, or **Saturation** to change its intensity. Click a number to type a value. Double-click a slider to reset it. **Reset shifts** keeps the selection.
+4. Turn on **Measure selected mask** above the graph to inspect the edited pixels. The overlay stays out of the readings and exported photos.
+
+Syncing the Colour mixer keeps each photo’s own Point Colour masks. Fit may average fine detail when it scales a photo down. Check fine edges at 1:1.
+
+Point Colour uses HSL values sampled after linear development and repairs. A grey swatch selects neutral tones. If an included colour and an exclusion overlap, pixels closer to the exclusion receive less of the adjustment. To separate identical colours, use a spatial mask. **Remove limit** discards the Point Colour samples and shifts while keeping the underlying mask and its other edits.
 
 ### Select a colour range
 

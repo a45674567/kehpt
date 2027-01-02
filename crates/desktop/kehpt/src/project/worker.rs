@@ -13,6 +13,14 @@ pub(super) enum Base {
     Display(RgbImage),
 }
 
+impl Recipe {
+    // A JPEG round trip can move a pixel across a narrow selection boundary.
+    // The linear path already keeps the uncompressed pixels.
+    fn needs_point_pixels(&self) -> bool {
+        self.linear.is_none() && self.masks.iter().any(gradient::Gradient::has_point_colour)
+    }
+}
+
 impl Base {
     fn reduced(&self, edge: u32) -> Option<Self> {
         match self {
@@ -46,6 +54,7 @@ impl Base {
             ));
         }
         Ok(Self::Display(match edge {
+            Some(n) if recipe.needs_point_pixels() => photo::preview_rgb(path, n, stages, on_miss)?,
             Some(n) => image::load_from_memory_with_format(
                 &photo::timed_preview(path, n, stages, on_miss)?,
                 image::ImageFormat::Jpeg,
@@ -62,6 +71,7 @@ struct Key {
     stamp: (u64, i64),
     identity: [u64; 4],
     edge: u32,
+    point_pixels: bool,
     // Inversion precedes reduction. White balance, exposure and local tools
     // come later and must not force another decode.
     linear: Option<Vec<u8>>,
@@ -118,6 +128,7 @@ impl Resident {
             stamp: stamp(path)?,
             identity: preview_identity(path)?,
             edge: if self.interactive { 1600 } else { edge },
+            point_pixels: recipe.needs_point_pixels(),
             linear: recipe
                 .linear
                 .as_ref()

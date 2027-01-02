@@ -179,6 +179,7 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
             "invert",
             "luminance",
             "colour",
+            "point_colour",
             "feather",
             "exposure",
             "saturation",

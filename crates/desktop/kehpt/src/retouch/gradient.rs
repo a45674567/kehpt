@@ -1,6 +1,7 @@
 //! Local light and colour adjustments in the oriented image, after repairs
 //! and before global grading. No full-frame mask buffers are needed.
 mod colour;
+mod point;
 use super::subject::{Guide, MatteEdges, Selection, Solid};
 use crate::matte::Matte;
 use anyhow::{ensure, Result};
@@ -123,6 +124,8 @@ pub struct Gradient {
     #[serde(skip_serializing_if = "Option::is_none")]
     colour: Option<colour::Range>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    point_colour: Option<point::Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     matte: Option<Matte>,
     #[serde(skip_serializing_if = "Option::is_none")]
     asset: Option<String>,
@@ -202,6 +205,10 @@ pub(crate) fn portable(record: &Value) -> Result<Vec<Gradient>> {
     parse(record, true)
 }
 impl Gradient {
+    pub(crate) fn has_point_colour(&self) -> bool {
+        self.point_colour.is_some()
+    }
+
     pub(crate) fn load_asset(&mut self, load: impl FnOnce(&str) -> Result<Matte>) -> Result<()> {
         if let Some(id) = self.asset.as_deref() {
             self.matte = Some(load(id)?);
@@ -241,6 +248,12 @@ fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
                 "Invalid brush stroke or mask limit exceeded"
             );
         }
+        if let Some(range) = &g.point_colour {
+            ensure!(
+                portable && g.colour.is_none() && range.valid(),
+                "Invalid Point Colour settings or unsupported version."
+            );
+        }
         if let Some(range) = &g.colour {
             ensure!(
                 portable && range.valid(),
@@ -254,7 +267,7 @@ fn parse(record: &Value, portable: bool) -> Result<Vec<Gradient>> {
             );
         }
         let valid = match (g.shape, g.start, g.end) {
-            (Shape::Colour, None, None) => g.colour.is_some(),
+            (Shape::Colour, None, None) => g.colour.is_some() || g.point_colour.is_some(),
             (Shape::Luminance, None, None) => g.luminance.is_some(),
             (Shape::Matte, None, None) if portable => g.asset.as_ref().is_some_and(|id| {
                 id.len() == 64
@@ -306,6 +319,7 @@ enum Subject<'a> {
 struct Samples {
     light: Vec<f32>,
     lab: Vec<[f32; 3]>,
+    hsl: Vec<point::Hsl>,
 }
 
 struct Mask<'a> {
@@ -314,6 +328,7 @@ struct Mask<'a> {
     shape: Shape,
     luminance: Option<Luminance>,
     colour: Option<colour::Selection>,
+    point: Option<point::Selection>,
     origin: [f32; 2],
     delta: [f32; 2],
     norm: f32,
@@ -373,6 +388,7 @@ impl<'a> Mask<'a> {
             shape: g.shape,
             luminance: g.luminance,
             colour: g.colour.as_ref().map(colour::Selection::new),
+            point: g.point_colour.as_ref().map(point::Selection::new),
             segments: Segment::compile(&g.strokes, w, h),
             origin,
             delta,
@@ -407,6 +423,9 @@ impl<'a> Mask<'a> {
             .map(|(x, p)| {
                 if let (Shape::Luminance, Some(range)) = (self.shape, self.luminance) {
                     return range.weight(samples.light[x]);
+                }
+                if let (Shape::Colour, Some(range)) = (self.shape, &self.point) {
+                    return range.weight(samples.hsl[x]);
                 }
                 if let (Shape::Colour, Some(range)) = (self.shape, &self.colour) {
                     return range.weight(samples.lab[x]);
@@ -452,6 +471,16 @@ impl<'a> Mask<'a> {
             (Shape::Luminance, _) | (_, None) => oriented,
             (_, Some(range)) => oriented * range.weight(samples.light[x]),
         };
+        if let Some(range) = &self.point {
+            let weight = if matches!(self.shape, Shape::Colour) {
+                limited
+            } else {
+                limited * range.weight(samples.hsl[x])
+            };
+            // Tiny linear-light contributions can still lift a dark sRGB
+            // channel. Black in the 8-bit selection must mean no edit.
+            return if weight * 255. < 0.5 { 0. } else { weight };
+        }
         match (self.shape, &self.colour) {
             (Shape::Colour, _) | (_, None) => limited,
             (_, Some(range)) => limited * range.weight(samples.lab[x]),
@@ -470,6 +499,7 @@ pub fn coverage(mut rgb: RgbImage, layer: &Gradient) -> Result<GrayImage> {
     // Project refinement carries the live tonal limit to the new matte.
     base.luminance = None;
     base.colour = None;
+    base.point_colour = None;
     apply(&mut rgb, &[base], Some(0))?;
     Ok(GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
         image::Luma([rgb[(x, y)][0]])
@@ -534,6 +564,10 @@ fn render(
         .iter()
         .enumerate()
         .any(|(i, mask)| mask.colour.is_some() && inspect.is_none_or(|target| i == target));
+    let needs_point = masks
+        .iter()
+        .enumerate()
+        .any(|(i, mask)| mask.point.is_some() && inspect.is_none_or(|target| i == target));
     let decode = &*LINEAR;
     let encode = &*SRGB;
     let selected = capture.as_ref().map(|(index, _)| *index);
@@ -553,7 +587,12 @@ fn render(
             } else {
                 Vec::new()
             };
-            let samples = Samples { light, lab };
+            let hsl = if needs_point {
+                strip.iter().copied().map(point::convert).collect()
+            } else {
+                Vec::new()
+            };
+            let samples = Samples { light, lab, hsl };
             let lines: [Vec<f32>; 8] = std::array::from_fn(|i| match masks.get(i) {
                 Some(m) if inspect.is_none_or(|index| index == i) => {
                     m.scanline(offset, y, strip, &samples)
@@ -578,6 +617,9 @@ fn render(
                     let a = weight * m.opacity;
                     if a == 0. {
                         continue;
+                    }
+                    if let Some(point) = &m.point {
+                        rgb = point.adjust(rgb, a);
                     }
                     for (c, delta) in rgb.iter_mut().zip(m.balance) {
                         *c *= 1. + delta * a;

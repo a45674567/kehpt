@@ -3,6 +3,7 @@
 mod inspection;
 pub(super) use inspection::Overlay;
 mod luminance;
+mod point;
 mod swatches;
 use super::*;
 use egui::{pos2, Pos2, Rect, Response, Stroke};
@@ -20,6 +21,7 @@ pub(super) enum ColourTarget {
     New,
     Add(usize),
     Replace(usize, usize),
+    Point(point::Pick),
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tool {
@@ -90,6 +92,7 @@ fn mask_name(layer: &Value, n: usize) -> String {
         "matte" => "Automatic",
         "radial" => "Radial",
         "luminance" => "Luminance",
+        "colour" if layer["point_colour"].is_object() => "Point Colour",
         "colour" => "Colour range",
         "linear" => "Linear",
         "subject" => "Subject",
@@ -180,6 +183,9 @@ impl Local {
             Tool::Erase => "Paint over the part to remove.",
             Tool::Position => "Drag to replace both points.",
             Tool::Fix => "Drag from the blemish to a clean sample.",
+            Tool::Colour(ColourTarget::Point(point::Pick::Swatch { exclude: true, .. })) => {
+                "Click the colour to exclude. Esc cancels."
+            }
             Tool::Colour(_) => "Click the colour you want to select. Esc cancels.",
             Tool::Sample => "Click a midtone grey on the photo. Esc cancels.",
             Tool::FilmBase => "Click the clear film border, away from markings. Esc cancels.",
@@ -474,6 +480,11 @@ impl Room {
                 {
                     self.new_luminance(s);
                 }
+                if ui.button("Point Colour")
+                    .on_hover_text("Sample a colour, refine its range and shift its hue, saturation or luminance.")
+                    .clicked() {
+                    self.local.pick_point(point::Pick::New);
+                }
                 if ui
                     .button("Colour range")
                     .on_hover_text("Sample a colour on the photo")
@@ -558,7 +569,12 @@ impl Room {
                 self.local.brush_size(ui);
             }
         }
-        self.local.swatch_panel(ui, mask);
+        if !mask["colour"].is_object() {
+            self.local.point_panel(ui, mask);
+        }
+        if !mask["point_colour"].is_object() {
+            self.local.swatch_panel(ui, mask);
+        }
         if luminance::panel(ui, mask) {
             self.local.overlay = true;
             self.last_change = None;
@@ -626,7 +642,9 @@ impl Room {
                 "feather" => 55.,
                 _ => 0.,
             };
-            let title = if range_mask && key == "feather" {
+            let title = if key == "saturation" && mask["point_colour"].is_object() {
+                "Mask saturation"
+            } else if range_mask && key == "feather" {
                 "Brush feather"
             } else {
                 title

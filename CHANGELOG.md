@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use [Point Colour](docs/LIGHTROOM.md#point-colour) in Develop to sample and exclude shades, soften the selection and shift hue, saturation or luminance. Combine it with a local mask to separate objects of the same colour.
 - Adjust hue, saturation or luminance by dragging directly on a colour in Develop. Choose **On photo** in the Colour mixer. Release for one undo step or press **Esc** to cancel.
 - Compare all eight colours in the [Colour mixer](docs/LIGHTROOM.md#refine-a-preset-in-develop) by hue, saturation or luminance. View all 24 sliders together, Shift-drag for fine control or reset a single colour.
 - Try [GPU previews](docs/LIGHTROOM.md#refine-a-preset-in-develop) for Vibrance and all eight Colour mixer bands with `KEHPT_GPU_EXPOSURE=1`. Supported sliders reuse the same image while you drag. Release returns to the full Fit preview.

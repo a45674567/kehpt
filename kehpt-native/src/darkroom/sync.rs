@@ -682,6 +682,31 @@ mod tests {
     }
 
     #[test]
+    fn mixer_sync_preserves_each_photos_point_colour_samples() {
+        let mask = |rgb: [u8; 3]| {
+            json!({"shape":"colour","feather":55,"invert":false,"exposure":0.,"saturation":0,
+                "point_colour":{"version":1,"samples":[rgb],"exclude":[],"hue":30,
+                "saturation":40,"luminance":30,"feather":50,"shift":[0,0,-45]}})
+        };
+        let source = SourceEdit::capture(
+            0,
+            &json!({"settings":{"gradients":[mask([24, 65, 131])],
+                "enable_mixer":false,"luminance_blue":-37,"hue_red":4}}),
+            &json!({"enable_mixer":true}),
+        );
+        let target =
+            json!({"gradients":[mask([89, 115, 211])],"vibrance":21,"bw_blue":9,"hue_blue":11});
+        let mut groups = [false; GROUPS.len()];
+        groups[group("hue_blue").unwrap()] = true;
+        assert_eq!(source.edited(), groups);
+        assert_eq!(
+            source.apply(&target, groups),
+            json!({"gradients":target["gradients"],"vibrance":21,"bw_blue":9,
+                "enable_mixer":false,"luminance_blue":-37,"hue_red":4})
+        );
+    }
+
+    #[test]
     fn sync_primaries_without_changing_the_mixer() {
         let source = SourceEdit::capture(
             0,

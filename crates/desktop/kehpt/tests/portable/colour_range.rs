@@ -106,3 +106,87 @@ fn colour_masks_reopen_overlay_and_bind_proofs_to_the_selected_swatches() {
     );
     assert_eq!(fs::read(file).unwrap(), before);
 }
+
+#[test]
+fn point_colour_round_trips_and_only_changes_selected_pixels() {
+    let temp = tempfile::tempdir().unwrap();
+    let d = temp.path();
+    fs::create_dir(d.join("photos")).unwrap();
+    let file = d.join("photos/sky.tif");
+    // The first and last blue patches are identical. The middle blue is
+    // explicitly excluded even though it falls inside the hue limits.
+    let blue = [30u8, 70, 210];
+    let reject = [30, 95, 210];
+    let red = [210, 40, 30];
+    let original = image::RgbImage::from_fn(256, 64, |x, _| {
+        image::Rgb([blue, reject, red, blue][(x / 64) as usize])
+    });
+    original.save(&file).unwrap();
+    let bytes = fs::read(&file).unwrap();
+    let open = || invoke(d, &["open", "photos"], None, true)["photos"][0].clone();
+    let mut row = open();
+    let sample = |x| invoke(d, &["colour", "photos", x, "0.5"], Some(&row), true)["rgb"].clone();
+    let point = json!({"version":1,"samples":[sample("0.1"),sample("0.6")],"exclude":[sample("0.4")],
+        "hue":30,"saturation":40,"luminance":30,"feather":50,"shift":[0,0,-50]});
+    row["settings"] = json!({"gradients":[{"shape":"linear","start":[0.68,0.5],"end":[0.75,0.5],
+        "point_colour":point,"invert":false,"feather":100,"exposure":0.,"saturation":0}]});
+    invoke(d, &["save", "photos"], Some(&row), true);
+    let mut saved = open();
+    assert_eq!(saved["settings"], row["settings"]);
+    invoke(d, &["export", "photos", "before.jpg"], Some(&saved), true);
+    let detail = pixels(d, &saved, "detail", &[]);
+    let plain = pixels(d, &saved, "detail", &["--edge", "256"]);
+    let scoped = pixels(d, &saved, "detail", &["--edge", "256", "--scope-mask", "0"]);
+    let mask = pixels(
+        d,
+        &saved,
+        "detail",
+        &["--edge", "256", "--overlay", "0", "--mask-view", "mask"],
+    );
+    assert!(plain == detail, "Fit changed the colours at native size");
+    // Start with the normal JPEG-backed preview, switch to precise input
+    // once, then reuse that input for further colour adjustments.
+    let mut worker = preview_worker::spawn_for(d, "photos");
+    let mut unmasked = saved.clone();
+    unmasked["settings"] = json!({});
+    let warm = preview_worker::request(&mut worker, 1, &unmasked, 256, 1);
+    assert!(preview_worker::request(&mut worker, 2, &saved, 256, 1) == detail);
+    let mut adjusted = saved.clone();
+    adjusted["settings"]["gradients"][0]["point_colour"]["shift"] = json!([20, 10, 0]);
+    assert!(
+        preview_worker::request(&mut worker, 3, &adjusted, 256, 2)
+            == pixels(d, &adjusted, "detail", &[])
+    );
+    assert!(preview_worker::request(&mut worker, 4, &unmasked, 256, 1) == warm);
+    assert!(worker.wait().unwrap().success());
+    assert_eq!(&scoped[..4], b"KHS1");
+    assert_eq!(&scoped[4..plain.len()], &plain[4..]);
+    let coverage = &scoped[plain.len()..];
+    assert!(coverage.iter().eq(mask[12..].iter().step_by(3)));
+    assert_eq!(
+        [coverage[32], coverage[96], coverage[160], coverage[224]],
+        [255, 0, 255, 0]
+    );
+    for (i, p) in original.pixels().enumerate() {
+        let pixel = &detail[12 + i * 3..15 + i * 3];
+        if coverage[i] == 0 {
+            assert_eq!(pixel, p.0);
+        }
+        if coverage[i] == 255 {
+            assert_ne!(pixel, p.0);
+        }
+    }
+    let overlay = pixels(d, &saved, "detail", &["--overlay", "0"]);
+    assert_ne!(overlay, detail);
+    invoke(d, &["export", "photos", "after.jpg"], Some(&saved), true);
+    assert_eq!(
+        fs::read(d.join("before.jpg")).unwrap(),
+        fs::read(d.join("after.jpg")).unwrap()
+    );
+    let output = image::open(d.join("after.jpg")).unwrap().into_rgb8();
+    assert!(output[(32, 32)][2] < 130 && output[(96, 32)][2] > 200 && output[(224, 32)][2] > 200);
+    saved["settings"]["gradients"][0]["point_colour"]["version"] = json!(2);
+    invoke(d, &["save", "photos"], Some(&saved), false);
+    assert_eq!(open()["settings"], row["settings"]);
+    assert_eq!(fs::read(file).unwrap(), bytes);
+}

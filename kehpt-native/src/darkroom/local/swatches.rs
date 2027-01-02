@@ -12,6 +12,7 @@ fn apply_sample(
     rgb: [u8; 3],
 ) -> Result<usize, &'static str> {
     let i = match target {
+        ColourTarget::Point(pick) => return point::apply(settings, pick, rgb),
         ColourTarget::New => {
             if items(settings, "gradients").len() >= 8 {
                 return Err("This version already has eight masks.");
@@ -28,6 +29,9 @@ fn apply_sample(
     let mask = settings["gradients"]
         .get_mut(i)
         .ok_or("Select an existing mask.")?;
+    if mask["point_colour"].is_object() {
+        return Err("This mask already uses Point Colour.");
+    }
     if mask["colour"].is_null() && matches!(target, ColourTarget::Add(_)) {
         mask["colour"] = selection(rgb);
         return Ok(i);
@@ -107,56 +111,72 @@ impl Local {
         }
         let range = &mut mask["colour"];
         let samples = items(range, "samples");
-        let mut remove_at = None;
-        ui.horizontal_wrapped(|ui| {
-            for (j, v) in samples.iter().enumerate() {
-                let Ok([r, g, b]) = serde_json::from_value::<[u8; 3]>(v.clone()) else {
-                    continue;
-                };
-                let colour = Color32::from_rgb(r, g, b);
-                let linear = egui::Rgba::from(colour);
-                let y = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
-                let ink = if y > 0.179 {
-                    Color32::BLACK
-                } else {
-                    Color32::WHITE
-                };
-                ui.allocate_ui_with_layout(
-                    egui::vec2(if samples.len() > 1 { 55. } else { 28. }, 24.),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = 1.;
-                        ui.spacing_mut().interact_size.x = 20.;
-                        let title = RichText::new((j + 1).to_string()).color(ink).strong();
-                        let swatch =
-                            ui.add_sized([28., 24.], egui::Button::new(title).fill(colour));
-                        if swatch
-                            .on_hover_text(format!("Replace sample {} · RGB {r}, {g}, {b}", j + 1))
-                            .clicked()
-                        {
-                            self.start(Tool::Colour(ColourTarget::Replace(self.mask, j)));
-                        }
-                        if samples.len() > 1
-                            && ui
-                                .add_sized([22., 24.], egui::Button::new("×").frame(false))
-                                .on_hover_text(format!("Remove sample {}", j + 1))
-                                .clicked()
-                        {
-                            remove_at = Some(j);
-                        }
-                    },
-                );
+        let action = ui
+            .horizontal_wrapped(|ui| {
+                let action = chips(ui, samples, "sample", samples.len() > 1);
+                if samples.len() < 5 && ui.button("+ Sample").clicked() {
+                    self.start(Tool::Colour(ColourTarget::Add(self.mask)));
+                }
+                action
+            })
+            .inner;
+        match action {
+            Some(Swatch::Replace(j)) => {
+                self.start(Tool::Colour(ColourTarget::Replace(self.mask, j)))
             }
-            if samples.len() < 5 && ui.button("+ Sample").clicked() {
-                self.start(Tool::Colour(ColourTarget::Add(self.mask)));
-            }
-        });
-        if let Some(j) = remove_at {
-            remove(range, "samples", j);
+            Some(Swatch::Remove(j)) => remove(range, "samples", j),
+            None => {}
         }
         Room::slider(ui, range, "tolerance", "Tolerance", 0.0..=100., 12.);
         Room::slider(ui, range, "fade", "Colour fade", 0.0..=100., 14.);
     }
+}
+
+pub(super) enum Swatch {
+    Replace(usize),
+    Remove(usize),
+}
+
+pub(super) fn chips(ui: &mut Ui, samples: &[Value], name: &str, removable: bool) -> Option<Swatch> {
+    let mut action = None;
+    for (j, v) in samples.iter().enumerate() {
+        let Ok([r, g, b]) = serde_json::from_value::<[u8; 3]>(v.clone()) else {
+            continue;
+        };
+        let colour = Color32::from_rgb(r, g, b);
+        let linear = egui::Rgba::from(colour);
+        let y = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
+        let ink = if y > 0.179 {
+            Color32::BLACK
+        } else {
+            Color32::WHITE
+        };
+        ui.allocate_ui_with_layout(
+            egui::vec2(if removable { 55. } else { 28. }, 24.),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 1.;
+                ui.spacing_mut().interact_size.x = 20.;
+                let title = RichText::new((j + 1).to_string()).color(ink).strong();
+                let swatch = ui.add_sized([28., 24.], egui::Button::new(title).fill(colour));
+                if swatch
+                    .on_hover_text(format!("Replace {name} {} · RGB {r}, {g}, {b}", j + 1))
+                    .clicked()
+                {
+                    action = Some(Swatch::Replace(j));
+                }
+                if removable
+                    && ui
+                        .add_sized([22., 24.], egui::Button::new("×").frame(false))
+                        .on_hover_text(format!("Remove {name} {}", j + 1))
+                        .clicked()
+                {
+                    action = Some(Swatch::Remove(j));
+                }
+            },
+        );
+    }
+    action
 }
 
 #[cfg(test)]

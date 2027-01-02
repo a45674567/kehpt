@@ -637,6 +637,29 @@ pub(super) fn track_input(
             )
         });
         if let Some(pos) = pos {
+            // A drag-only slider never captures the pointer if the whole
+            // click arrives in one frame. Use the same rail, aim radius
+            // and step as the normal press. Leave Shift-drag to the mixer.
+            if slider.interact_pointer_pos().is_none()
+                && slider.interact_rect.contains(pos)
+                && ui.input(|i| i.pointer.button_pressed(button) && !i.modifiers.shift)
+            {
+                let rail = track_rail(slider.rect);
+                let radius = ui.input(|i| i.aim_radius());
+                let at = |x| {
+                    let t = egui::remap_clamp(x, rail, 0.0..=1.0);
+                    egui::lerp(low..=high, f64::from(t))
+                };
+                let aim = egui::emath::smart_aim::best_in_range_f64(
+                    at(pos.x - radius),
+                    at(pos.x + radius),
+                );
+                let next = (low + ((aim - low) / step).round() * step).clamp(low, high);
+                if *value != next {
+                    *value = next;
+                    slider.mark_changed();
+                }
+            }
             let previous = ui.data_mut(|data| {
                 let old = data.get_temp::<(egui::Id, egui::Pos2, f64)>(key);
                 data.insert_temp(key, (slider.id, pos, time));
@@ -748,6 +771,29 @@ mod tests {
             assert!(focused.has_focus());
             assert!((value - 3.99).abs() < 1e-8);
         }
+    }
+
+    #[test]
+    fn compact_track_handles_a_whole_click_between_frames() {
+        let click = |quick| {
+            let ctx = Context::default();
+            let mut value = 0.;
+            let (track, _) = render_track(&ctx, &mut value, vec![], 0.);
+            let p = track.rect.center() - vec2(53., 0.);
+            render_track(&ctx, &mut value, vec![egui::Event::PointerMoved(p)], 1.);
+            if quick {
+                let events = vec![press(p, true), press(p, false)];
+                let (reply, _) = render_track(&ctx, &mut value, events, 1.01);
+                assert!(reply.changed());
+            } else {
+                render_track(&ctx, &mut value, vec![press(p, true)], 1.01);
+                render_track(&ctx, &mut value, vec![press(p, false)], 1.02);
+            }
+            value
+        };
+        let normal = click(false);
+        assert!(normal < 0.);
+        assert_eq!(click(true), normal);
     }
 
     #[test]
