@@ -19,7 +19,7 @@ These are proposed goals. Each release needs a measured result on named hardware
 | Release | What changes for the photographer | Main acceptance checks |
 | --- | --- | --- |
 | **RC 13 · Next** | [8 · Live previews](#phase-8-persistent-engine-and-profiling) and early regression tests from phase 12. [Reference existing Lightroom originals](#from-a-lightroom-catalog-to-a-referenced-project) across drives. Refine [sidebars and sliders](#rc-13-resizable-sidebars-and-compact-sliders) and verify [installed icons](#installed-app-icons). | Warm 64 MP edit within **100 ms**, **30 fps** during drag, zero repeat RAW decodes. Reopen 10,000 indexed photos within **2 s**. Zero original copies or writes to referenced sources. |
-| **RC 14** | [9 · GPU editing](#phase-9-interactive-gpu-editing), [floating scopes](#rc-14-floating-scopes), smart previews, colour checks and phases 4–7 image quality trials. Test phase 14 resizing where profiling warrants it. | First change within **50 ms**, **60 fps** during drag, settled fit preview within **150 ms**. Check CPU fallback, mask edges and reference colours. |
+| **RC 14** | [9 · GPU editing](#phase-9-interactive-gpu-editing), [HSL and selective colour](#rc-14-hsl-and-selective-colour), [floating scopes](#rc-14-floating-scopes), smart previews, colour checks and phases 4–7 image quality trials. Test phase 14 resizing where profiling warrants it. | First change within **50 ms**, **60 fps** during drag, settled fit preview within **150 ms**. Check CPU fallback, mask edges and reference colours. |
 | **RC 15** | [10 · Predictive loading](#phase-10-predictive-loading-and-memory), [pinch-to-zoom](#pinch-to-zoom), [second display](#rc-15-second-display), disconnected editing, drive recovery and phase 1 import. Trial phase 13 metadata reads. | Pinch at **60 fps**. Cached switch within **50 ms**. Uncached fit within **250 ms on SSD** or **1 s on HDD**. Restore browsing within **5 s** of remount. Preserve every offline edit. |
 | **RC 16** | [11 · Assisted culling and search](#phase-11-ai-and-catalogue-search), phases 2–3 and [Capture One migration](#other-migration-sources). | Reduce active review time by **30%** with **≥99% keeper recall**. Warm vector search within **100 ms** for one million photos. Account for every variant. |
 | **RC 17** | [12 · Editing under load](#phase-12-scheduling-and-regression-tests), interrupted transfers, external editors and proof return. Run the [10,000-photo test](#the-10000-photo-workflow) in both storage modes. | **30 fps** during export, first update within **100 ms**, ≥50% of isolated export throughput. All **500 proofs** resolve to the right versions. |
@@ -63,6 +63,7 @@ Start with the native RC 12 release build. An earlier RC 10 **browser** check on
 | Action | First milestone | Production goal | Stretch |
 | --- | ---: | ---: | ---: |
 | First visible exposure change, warm image | 100 ms | 50 ms | 16 ms |
+| First visible HSL change, warm image | 100 ms | 50 ms | 16 ms |
 | Continuous drag, distinct photo updates | 30 fps | 60 fps | 120 fps |
 | Release to settled fit preview | 300 ms | 150 ms | 100 ms |
 | Cached photo switch | 100 ms | 50 ms | 16 ms |
@@ -130,6 +131,18 @@ Publish a release dashboard with the baseline and candidate side by side. Show e
 - [ ] In [adjustments.rs](kehpt-native/src/darkroom/adjustments.rs), replace the 15–17 point outlined thumb with a compact **9-point filled thumb**, a **1.5-point track** and a subtle neutral mark for two-sided controls. Allow an 11-point hover or drag state. Keep at least **24 points of interactive height**, independent of the painted size. Align numeric values, preserve focus contrast, keyboard steps, exact entry and double-click reset. Share the geometry with colour and mask sliders. Match the painted position to the actual input range at both ends.
 
 **Check.** Resize from 640 × 480 through 4K at 100%, 125%, 150% and 200% scaling. Use logical points for layout. Cross the compact threshold in both directions 20 times. Require no clipped values, panel flicker, overlapping controls or lost visibility preferences. Restore widths within 2 points when space permits. Merely focusing a control or changing layout must never dirty an edit.
+
+### RC 14 HSL and selective colour
+
+Develop already offers Hue, Saturation and Luminance for eight colours. Keep that [single-colour view](kehpt-native/src/darkroom/colour.rs) and its existing −100 to +100 settings. Make it possible to darken a blue sky by dragging on it, then narrow the adjustment to leave a blue jacket untouched.
+
+- [ ] **HSL mixer.** Add Hue, Saturation, Luminance and All views. Show labelled rows from red through magenta with compact gradient sliders, numeric entry, fine adjustment and resets for each value, band and panel. Switching views must leave settings and history unchanged.
+- [ ] **Adjust on the photo.** Pick a channel and drag vertically on the image. Sample the pixels entering the mixer, lock the sample for the gesture and highlight the affected sliders. Share the [renderer’s two neighbouring hue weights](crates/lib/kehpt-render/src/colour.rs) across picker, CPU and GPU. Ignore neutral samples. Escape cancels and one drag creates one undo step.
+- [ ] **Point Colour.** Sample a colour, preview the affected pixels and refine hue, saturation and luminance limits with soft edges. Allow additional samples and exclusions. Intersect with a [local mask](docs/LIGHTROOM.md#select-a-colour-range) to separate objects of the same colour. Show the selection in [floating scopes](#rc-14-floating-scopes) and exclude the highlight overlay from measurements and exports.
+- [ ] **Selective curves.** Follow the mixer with Hue vs Hue, Hue vs Saturation, Hue vs Luminance, Luminance vs Saturation and Saturation vs Saturation. Place points with the picker, join hue endpoints smoothly and keep these curves independent of RGB tone curves.
+- [ ] **Compatibility.** Preserve existing mixer values and bypass state through preset import, [selective sync](docs/LIGHTROOM.md#sync-develop-settings), sidecars and reopen. Version new samples and curves separately. Report unmapped Lightroom settings. Resetting HSL must leave vibrance, grading and the monochrome mixer intact.
+
+**Check.** On a warm 64 MP RAW, target ≤50 ms p95 to the first visible colour change, 60 distinct preview frames per second during a continuous sweep, ≤150 ms p95 to settle after release and ≤100 ms p95 from visible change to matching scopes. Test a hue ramp across 0°/360°, neutral greys, skin and two matching blue objects. Require unchanged greys and zero changed pixels outside the feathered mask for an isolated HSL edit. Compare settled CPU and GPU previews with a size- and colour-matched lossless export under the [phase 9 checks](#phase-9-interactive-gpu-editing). Verify exact setting recovery after undo, redo and reopen.
 
 ### RC 14 Floating scopes
 
@@ -250,12 +263,12 @@ The [desktop preview queue](kehpt-native/src/darkroom/pictures.rs) limits concur
 
 Build on [Studio’s existing CPU and wgpu paths](crates/desktop/kehpt/src/studio/grade.rs). The desktop currently uses OpenGL through eframe. First compare wgpu presentation with the cost of copying a rendered frame back to the existing UI.
 
-- [ ] Upload one linear working image. Keep it resident and change shader parameters during exposure and white-balance drags. Measure texture uploads and readbacks per frame.
+- [ ] Upload one linear working image. Keep it resident and change shader parameters during exposure, white-balance and HSL drags. Measure texture uploads and readbacks per frame.
 - [ ] Track dependencies from decode and geometry through colour, tone curves, LUTs, masks, sharpening and display. Recompute only affected stages. A tone curve change should reuse the decoded and lens-corrected image.
 - [ ] Render at viewport resolution during interaction and refine after release. Update only touched tiles for local edits, with overlap for blur and sharpening. Recompute the whole frame when an operation depends on global image statistics.
 - [ ] Reduce histograms on the GPU where supported. Keep a CPU path for unsupported effects, low memory and device loss. Always export from full-resolution sources.
 
-**Proposed target.** Reach the [production interaction targets](#interactive-milestones) for exposure and white balance, including a first visible change within 50 ms at idle. Test editing during export separately in phase 12. Use zero full-frame readbacks per drag frame on the resident GPU path. Reject visible tile seams or changes outside the reference colour tolerance.
+**Proposed target.** Reach the [production interaction targets](#interactive-milestones) for exposure, white balance and [HSL](#rc-14-hsl-and-selective-colour), including a first visible change within 50 ms at idle. Test editing during export separately in phase 12. Use zero full-frame readbacks per drag frame on the resident GPU path. Reject visible tile seams or changes outside the reference colour tolerance.
 
 **Acceptance test.** Replay a slider sweep and brush strokes crossing tile boundaries on 24, 48, 60 and 64 MP fixtures. Compare the settled result with [linear colour references](docs/LIGHTROOM.md#linear-colour-checks-on-linux) and full-frame CPU renders. Record pixel error, clipping, mask seams, p95 frame time and recovery after device loss on Metal, Vulkan and DirectX 12.
 
