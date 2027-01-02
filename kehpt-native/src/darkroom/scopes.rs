@@ -95,33 +95,42 @@ impl Histogram {
 
     fn region(rgb: &[u8], fit_width: Option<usize>, coverage: Option<&[u8]>) -> Self {
         let mut count = 0;
-        let mut bins = [[0; 128]; 4];
+        // Accumulate exact byte counts. Folding adjacent bins afterwards also
+        // gives the channel endpoints without eight comparisons per pixel.
+        let mut levels = [[0u32; 256]; 4];
         let mut low = [0; 5];
         let mut high = [0; 5];
         let mut fit = fit_width.map(signal::Counts::new);
         let mut mask =
             (fit_width.is_some() && coverage.is_none()).then(|| Vec::with_capacity(rgb.len() / 3));
-        for (i, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
-            if coverage.is_some_and(|c| c[i] < 128) {
-                continue;
-            }
-            count += 1;
-            let samples = [p[0], p[1], p[2], luma(*p)];
-            for (c, sample) in samples.into_iter().enumerate() {
-                bins[c][usize::from(sample >> 1)] += 1;
-                low[c + 1] += u32::from(sample == 0);
-                high[c + 1] += u32::from(sample == 255);
-            }
-            let code = flag(p);
-            low[0] += u32::from(code & 1);
-            high[0] += u32::from(code >> 1);
-            if let Some(counts) = &mut fit {
-                counts.add(i, samples);
-            }
-            if let Some(mask) = &mut mask {
-                mask.push(code);
+        let pixels = rgb.as_chunks::<3>().0;
+        let width = fit_width.unwrap_or(pixels.len()).max(1);
+        for (y, row) in pixels.chunks(width).enumerate() {
+            for (x, p) in row.iter().enumerate() {
+                if coverage.is_some_and(|c| c[y * width + x] < 128) {
+                    continue;
+                }
+                count += 1;
+                let samples = [p[0], p[1], p[2], luma(*p)];
+                for (c, sample) in samples.into_iter().enumerate() {
+                    levels[c][usize::from(sample)] += 1;
+                }
+                let code = flag(p);
+                low[0] += u32::from(code & 1);
+                high[0] += u32::from(code >> 1);
+                if let Some(counts) = &mut fit {
+                    counts.add(x, samples);
+                }
+                if let Some(mask) = &mut mask {
+                    mask.push(code);
+                }
             }
         }
+        let bins = std::array::from_fn(|c| {
+            low[c + 1] = levels[c][0];
+            high[c + 1] = levels[c][255];
+            std::array::from_fn(|j| levels[c][2 * j] + levels[c][2 * j + 1])
+        });
         Self {
             bins,
             low,
@@ -342,6 +351,22 @@ mod tests {
         assert_eq!(Channel::Rgb.traces(), 0..3);
         assert_eq!(Channel::Blue.traces(), 2..3);
         assert_eq!(Channel::Luma.traces(), 3..4);
+    }
+
+    #[test]
+    fn every_level_folds_into_the_right_pair_with_or_without_a_coverage_mask() {
+        // A second scanline ensures the selection offset is not reset with x.
+        let bytes: Vec<_> = (0u8..=255).chain(0..=255).flat_map(|v| [v; 3]).collect();
+        let selected: Vec<_> = (0..512).map(|i| if i < 256 { 127 } else { 128 }).collect();
+        for width in [None, Some(256)] {
+            let full = Histogram::measure(&bytes, width);
+            let half = Histogram::region(&bytes, width, Some(&selected));
+            assert_eq!(full.bins, [[4; 128]; 4]);
+            assert_eq!(half.bins, [[2; 128]; 4]);
+            assert_eq!((full.low, full.high), ([2; 5], [2; 5]));
+            assert_eq!((half.low, half.high), ([1; 5], [1; 5]));
+            assert_eq!((full.count, half.count), (512, 256));
+        }
     }
 
     #[test]

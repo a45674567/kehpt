@@ -28,7 +28,7 @@ fn chroma([r, g, b]: [u8; 3]) -> [usize; 2] {
 }
 
 pub(super) struct Counts {
-    width: usize,
+    column_at: Vec<u8>,
     columns: usize,
     bins: Vec<u32>,
 }
@@ -37,14 +37,15 @@ impl Counts {
     pub(super) fn new(width: usize) -> Self {
         let columns = width.min(128);
         Self {
-            width,
+            // Every scanline projects onto the same waveform columns.
+            column_at: (0..width).map(|x| (x * columns / width) as u8).collect(),
             columns,
             bins: vec![0; 4 * columns * LEVELS + PLANE],
         }
     }
 
-    pub(super) fn add(&mut self, i: usize, samples: [u8; 4]) {
-        let x = (i % self.width) * self.columns / self.width;
+    pub(super) fn add(&mut self, x: usize, samples: [u8; 4]) {
+        let x = usize::from(self.column_at[x]);
         for (c, value) in samples.into_iter().enumerate() {
             let row = LEVELS - 1 - usize::from(value / 2);
             self.bins[(c * LEVELS + row) * self.columns + x] += 1;
@@ -340,11 +341,29 @@ mod tests {
     }
 
     #[test]
+    fn masked_waveform_keeps_original_columns_across_odd_width_scanlines() {
+        let width = 131;
+        let mut rgb = vec![0; 3 * width * 2];
+        let mut coverage = vec![0; width * 2];
+        coverage[0] = 255;
+        coverage[width + 33] = 255;
+        coverage[2 * width - 1] = 255;
+        rgb[3 * (width + 33)..3 * (width + 34)].fill(128);
+        rgb[3 * (2 * width - 1)..].fill(255);
+        let hist = Histogram::region(&rgb, Some(width), Some(&coverage));
+        let wave = hist.spatial.unwrap().plots.image(Mode::Waveform);
+        assert_eq!(wave[(0, 127)], Color32::WHITE);
+        assert_eq!(wave[(33 * 128 / width, 63)], Color32::WHITE);
+        assert_eq!(wave[(127, 0)], Color32::WHITE);
+        assert_eq!(wave.pixels.iter().filter(|p| p.a() > 0).count(), 3);
+    }
+
+    #[test]
     fn full_fit_bounds_memory_and_counts_each_sample_in_all_five_planes() {
         let mut counts = Counts::new(1600);
         for i in 0..1600 * 8 {
             let v = (i % 256) as u8;
-            counts.add(i, [v, v, v, v]);
+            counts.add(i % 1600, [v, v, v, v]);
         }
         let size = 128 * LEVELS;
         for plane in counts.bins[..4 * size].chunks_exact(size) {

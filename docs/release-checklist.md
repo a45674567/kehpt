@@ -99,9 +99,20 @@ Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact
 | 80f0a71 | 847 | 562 | 74 | 44 | 180 |
 | 80f0a71 with worker disabled | 1165 | 969 | 121 | 107 | 143 |
 
-The candidate logged one worker launch and six resident replies. Across the six warm Fit traces, median queue time was 0.26 ms, rendering 152 ms, histogram stage 321 ms and texture submission 12 ms. Measure the histogram stage separately next. The repeated positions can reuse textures. First change on a version switch can be a temporary preview.
+The candidate logged one worker launch and six resident replies. Across the six warm Fit traces, median queue time was 0.26 ms, rendering 152 ms, histogram stage 321 ms and texture submission 12 ms. The repeated positions can reuse textures. First change on a version switch can be a temporary preview.
 
 The input loop missed the one-second deadline for 240 motions. Discard the sweep for frame-rate purposes. Run input and capture independently on the same monotonic clock on the next run, correlate revisions and count dropped requests. Four steps on a virtual display cannot establish p95, hardware presentation latency or 64 MP RAW performance. Keep R13-01 open.
+
+**R13-02 isolated scope measurement.** Compare the [Fit scope code](../kehpt-native/src/darkroom/scopes.rs) with `e8867b5` on the Debian workspace described above. Compile both measurement functions together with Rust 1.100.1 at optimisation level 3. Time 12 calls per implementation, alternating which runs first. Pass each input and result through `std::hint::black_box`. The candidate folds byte counts after the pixel loop and calculates waveform columns once per image. It still measures every pixel.
+
+| Generated 1,600 × 1,600 RGB input | Previous median | Candidate median |
+| --- | ---: | ---: |
+| Stepped grey ramp | 93.45 ms | 71.08 ms |
+| Colour ramps with noise | 88.84 ms | 72.47 ms |
+| RGB noise | 103.00 ms | 82.58 ms |
+| Clipped red and green, noisy blue | 86.37 ms | 71.57 ms |
+
+The four comparisons matched every histogram bin, endpoint count, clipping map and plot density byte. The measurements exclude rendering, transfer, texture creation and visible presentation. Repeat the full display test before drawing conclusions about slider latency.
 
 **R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
 
