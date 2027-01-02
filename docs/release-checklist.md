@@ -191,6 +191,18 @@ The four comparisons matched every histogram bin, endpoint count, clipping map a
 
 All 256 timed pairs matched byte for byte. The shared CPU produced outliers. At 1,600 px, bright noise p95 rose from 214.13 to 248.24 ms even as its median fell. Run `cargo test --locked -p kehpt --bin kehpt project::linear::encoding` to check every rounding transition, both ends of every interval and all 65,536 normalised 16-bit samples. Measure overall latency and frame rate separately on the display.
 
+**R13-02 first draft.** Switching a resident 1,600 px Fit image to a smaller drag preview requires one area-weighted reduction. To isolate that step, compare the [serial reducer](https://github.com/a45674567/kehpt/blob/86673db/crates/desktop/kehpt/src/project/linear/draft.rs) with the parallel row implementation. Generate linear RGB values including highlights above 1.0. Alternate the order over nine timed pairs after one warm-up. This Linux trial used an optimised Rust harness with local debug dependencies, two Rayon threads and the same CPU quota as the encoding check. These are median preparation times. They exclude decoding, adjustment and display.
+
+| Source dimensions | Fit dimensions | Serial to 800 px | Parallel to 800 px |
+| --- | --- | ---: | ---: |
+| 8,000 × 8,000 | 1,600 × 1,600 | 59.17 ms | 32.92 ms |
+| 6,048 × 4,024 | 1,600 × 1,065 | 24.04 ms | 12.49 ms |
+| 4,024 × 6,048 | 1,065 × 1,600 | 23.88 ms | 21.18 ms |
+| 4,001 × 3,003 | 1,600 × 1,201 | 31.49 ms | 20.99 ms |
+| 1,591 × 1,538 | 1,591 × 1,538 | 33.25 ms | 21.55 ms |
+
+Every output matched the serial float samples at 768, 800 and 1,536 px. Two diagnostic cases regressed. The 1,536 px square median rose from 112 to 138 ms, and the 768 px portrait median from 29 to 33 ms. Keep 800 px as the user-facing reduced size. Repeat the release worker comparison before judging the effect on interactive latency.
+
 **R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
 
 **R13-03 in-flight version switch.** With `KEHPT_TEST_PREVIEW_ENGINE` set to the matching engine and `KEHPT_PREVIEW_TRACE=1`, run `cargo test --locked -p kehpt-desktop -- pictures::worker::tests:: --include-ignored --test-threads=1 --nocapture`. Switch to another edited copy during launch, move the linear disk cache away and require two different exposure results without a restart or disk cache rebuild. A different path, changed stamp, different source digest, change of rendering pipeline or different film negative must interrupt the old request. Selection changes always invalidate the old reply.

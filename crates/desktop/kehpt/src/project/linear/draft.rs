@@ -2,6 +2,7 @@
 //! differ by one even for adjacent columns. Intersect the two grids in source
 //! coordinates so a drag preserves area and the direct render's aspect ratio.
 use super::{boundary, dimensions, Base, Rgb32FImage};
+use rayon::prelude::*;
 
 struct Axis {
     offsets: Vec<usize>,
@@ -48,21 +49,32 @@ impl Base {
         let (dw, dh) = dimensions(self.original, edge);
         let cols = Axis::new(self.original.0, w, dw);
         let rows = Axis::new(self.original.1, h, dh);
-        let pixels = Rgb32FImage::from_fn(dw, dh, |x, y| {
-            let mut sum = [0.0_f64; 3];
-            let mut area = 0;
-            for &(row, height) in rows.at(y) {
-                for &(col, width) in cols.at(x) {
-                    let weight = width * height;
-                    let rgb = self.pixels[(col, row)];
-                    for i in 0..3 {
-                        sum[i] += f64::from(rgb[i]) * f64::from(weight);
+        // Share the same pool as rendering. Each row owns its output, so
+        // summation order and rounding within a pixel stay unchanged.
+        let mut pixels = Rgb32FImage::new(dw, dh);
+        pixels
+            .as_mut()
+            .par_chunks_mut(dw as usize * 3)
+            .enumerate()
+            .for_each(|(y, line)| {
+                let row_taps = rows.at(y as u32);
+                for (x, out) in line.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let col_taps = cols.at(x as u32);
+                    let mut sum = [0.0_f64; 3];
+                    let mut area = 0;
+                    for &(row, height) in row_taps {
+                        for &(col, width) in col_taps {
+                            let weight = width * height;
+                            let rgb = self.pixels[(col, row)];
+                            for i in 0..3 {
+                                sum[i] += f64::from(rgb[i]) * f64::from(weight);
+                            }
+                            area += weight;
+                        }
                     }
-                    area += weight;
+                    *out = sum.map(|v| (v / f64::from(area)) as f32);
                 }
-            }
-            image::Rgb(sum.map(|v| (v / f64::from(area)) as f32))
-        });
+            });
         Some(Self {
             pixels,
             original: self.original,
@@ -103,6 +115,36 @@ mod tests {
                 assert_eq!(
                     partition[i as usize],
                     boundary(i + 1, original, fit) - boundary(i, original, fit)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn irregular_draft_rows_match_their_expanded_fit_samples() {
+        for original in [(317, 203), (203, 317)] {
+            let (w, h) = dimensions(original, 153);
+            let fit = Base {
+                original,
+                pixels: Rgb32FImage::from_fn(w, h, |x, y| {
+                    image::Rgb([x as f32 / 16., y as f32 / 32., (x ^ y) as f32 / 64.])
+                }),
+            };
+            // Fill each original rectangle with its Fit value, then use the
+            // ordinary direct reducer as an independent reference.
+            let mut expanded = Rgb32FImage::new(original.0, original.1);
+            for (x, y, sample) in fit.pixels.enumerate_pixels() {
+                for row in boundary(y, original.1, h)..boundary(y + 1, original.1, h) {
+                    for col in boundary(x, original.0, w)..boundary(x + 1, original.0, w) {
+                        expanded[(col, row)] = *sample;
+                    }
+                }
+            }
+            for edge in [80, 83, 144] {
+                let actual = fit.draft(edge).unwrap();
+                assert!(
+                    actual.pixels == reduced(&expanded, edge).unwrap(),
+                    "{original:?} at {edge}"
                 );
             }
         }
