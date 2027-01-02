@@ -275,7 +275,8 @@ impl Recipe {
         let mut image = match (resident, edge) {
             (Some(cache), Some(n)) => cache.render(self, path, n)?,
             _ => {
-                let base = worker::Base::load(self, path, edge, &mut Default::default())?;
+                let base =
+                    worker::Base::load(self, path, edge, &mut Default::default(), || Ok(()))?;
                 match base {
                     worker::Base::Display(rgb) => rgb,
                     worker::Base::Linear(source) => self.apply_linear(&source.pixels),

@@ -36,13 +36,16 @@ impl Base {
         path: &Path,
         edge: Option<u32>,
         stages: &mut Stages,
+        on_miss: impl FnOnce() -> Result<()>,
     ) -> Result<Self> {
         if let Some(linear) = &recipe.linear {
-            return Ok(Self::Linear(linear.load_timed(path, edge, stages)?));
+            return Ok(Self::Linear(
+                linear.load_timed(path, edge, stages, on_miss)?,
+            ));
         }
         Ok(Self::Display(match edge {
             Some(n) => image::load_from_memory_with_format(
-                &photo::timed_preview(path, n, stages)?,
+                &photo::timed_preview(path, n, stages, on_miss)?,
                 image::ImageFormat::Jpeg,
             )?
             .into_rgb8(),
@@ -70,6 +73,7 @@ pub(super) struct Resident {
     interactive: bool,
     stages: Stages,
     hit: bool,
+    camera_request: Option<u64>,
     verified: Option<Verified>,
     linked: references::Preview,
 }
@@ -108,7 +112,27 @@ impl Resident {
         if !self.hit {
             self.entry = None;
             self.reduced = None;
-            let base = Base::load(recipe, path, Some(key.edge), &mut self.stages)?;
+            // Do not reveal cropped or retouched content in an unedited
+            // placeholder. Masks and negatives also need the real pipeline.
+            let camera = self.camera_request.filter(|_| {
+                recipe.crop.is_none()
+                    && recipe.rotation == Default::default()
+                    && recipe.distortion.amount() == 0
+                    && recipe.spots.is_empty()
+                    && recipe.masks.is_empty()
+            });
+            let base = Base::load(recipe, path, Some(key.edge), &mut self.stages, || {
+                if let Some(id) = camera {
+                    if let Some(rgb) = photo::camera_preview(path) {
+                        ensure!(
+                            stamp(path)? == key.stamp && preview_identity(path)? == key.identity,
+                            "Original changed during camera preview"
+                        );
+                        write_frame(&mut std::io::stdout().lock(), id, 3, &rgb)?;
+                    }
+                }
+                Ok(())
+            })?;
             ensure!(
                 stamp(path)? == key.stamp && preview_identity(path)? == key.identity,
                 "Original changed during decode"
@@ -132,7 +156,7 @@ impl Resident {
         })
     }
 
-    fn request(&mut self, folder: &Path, data: &[u8]) -> Result<RgbImage> {
+    fn request(&mut self, folder: &Path, id: u64, data: &[u8]) -> Result<RgbImage> {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Request {
@@ -140,11 +164,14 @@ impl Resident {
             row: Value,
             #[serde(default)]
             interactive: bool,
+            #[serde(default)]
+            camera_preview: bool,
         }
         let Request {
             edge,
             row,
             interactive,
+            camera_preview,
         } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
         ensure!(
@@ -152,6 +179,7 @@ impl Resident {
             "Invalid drag preview size"
         );
         self.interactive = interactive;
+        self.camera_request = (camera_preview && edge == 1600 && !interactive).then_some(id);
         let path = match self.linked.path(folder, &row)? {
             Some(path) => path,
             None => original(folder, &row)?,
@@ -188,12 +216,23 @@ impl Resident {
     }
 }
 
+fn write_frame(output: &mut impl Write, id: u64, status: u8, frame: &RgbImage) -> Result<()> {
+    output.write_all(&id.to_le_bytes())?;
+    output.write_all(&[status])?;
+    output.write_all(b"KHP1")?;
+    output.write_all(&frame.width().to_le_bytes())?;
+    output.write_all(&frame.height().to_le_bytes())?;
+    output.write_all(frame.as_raw())?;
+    output.flush()?;
+    Ok(())
+}
+
 // A length prefix makes short reads and oversized requests fatal rather
 // than treating part of an edit as another request. Status 0 is a rejected
-// edit, 1 a new base, 2 a resident hit. Failures carry no paths or pixels.
+// edit, 1 a new base, 2 a resident hit. Only opted-in requests may also
+// receive a single provisional status 3 before the terminal reply.
 pub(super) fn run(folder: &Path) -> Result<Value> {
     let mut input = std::io::stdin().lock();
-    let mut output = std::io::BufWriter::new(std::io::stdout().lock());
     let trace = std::env::var_os("KEHPT_PREVIEW_TRACE").is_some();
     if trace {
         let _ = writeln!(std::io::stderr().lock(), "kehpt-preview-ready-v1");
@@ -207,22 +246,19 @@ pub(super) fn run(folder: &Path) -> Result<Value> {
         ensure!(len <= 16 << 20, "Preview request too large");
         data.resize(len, 0);
         input.read_exact(&mut data)?;
+        let id = u64::from_le_bytes(header[..8].try_into().unwrap());
         if trace {
-            cache.stages = Stages::start(u64::from_le_bytes(header[..8].try_into().unwrap()));
+            cache.stages = Stages::start(id);
         }
-        let frame = cache.request(folder, &data);
-        output.write_all(&header[..8])?;
+        let frame = cache.request(folder, id, &data);
+        let mut output = std::io::stdout().lock();
         match frame {
             Ok(frame) => {
-                output.write_all(&[if cache.hit { 2 } else { 1 }])?;
-                output.write_all(b"KHP1")?;
-                output.write_all(&frame.width().to_le_bytes())?;
-                output.write_all(&frame.height().to_le_bytes())?;
-                output.write_all(frame.as_raw())?;
-                output.flush()?;
+                write_frame(&mut output, id, if cache.hit { 2 } else { 1 }, &frame)?;
                 cache.stages.report();
             }
             Err(_) => {
+                output.write_all(&header[..8])?;
                 output.write_all(&[0])?;
                 output.flush()?;
             }

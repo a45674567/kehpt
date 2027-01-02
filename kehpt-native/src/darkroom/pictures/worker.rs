@@ -52,6 +52,7 @@ impl Session {
             selection: self.generation.selection.load(Ordering::Acquire),
             source: self.generation.source.load(Ordering::Acquire),
             id: self.next,
+            camera: None,
         }
     }
 }
@@ -70,9 +71,37 @@ pub(super) struct Ticket {
     selection: u64,
     source: u64,
     pub(super) id: u64,
+    // Owned by this single outstanding request. Never insert a provisional
+    // camera image into the texture or histogram cache.
+    camera: Option<(Context, Arc<std::sync::OnceLock<TextureHandle>>)>,
 }
 
 impl Ticket {
+    pub(super) fn allow_camera(&mut self, ctx: &Context) {
+        self.camera = Some((ctx.clone(), Default::default()));
+    }
+
+    pub(super) fn camera_preview(&self) -> Option<TextureHandle> {
+        if !self.current() {
+            return None;
+        }
+        self.camera.as_ref()?.1.get().cloned()
+    }
+
+    fn show_camera(&self, bytes: &[u8]) {
+        if let (Some((ctx, slot)), Ok((size, rgb))) = (&self.camera, fit_frame(bytes, 800)) {
+            if self.current() {
+                let data = egui::ColorImage::from_rgb(size, rgb);
+                let _ = slot.set(ctx.load_texture(
+                    "Camera preview",
+                    data,
+                    egui::TextureOptions::LINEAR,
+                ));
+                ctx.request_repaint();
+            }
+        }
+    }
+
     pub(super) fn current(&self) -> bool {
         self.generation.selection.load(Ordering::Acquire) == self.selection
     }
@@ -113,6 +142,10 @@ impl Ticket {
         if size.draft() {
             request["interactive"] = json!(true);
         }
+        let camera = self.camera.is_some() && size == Direct(1600);
+        if camera {
+            request["camera_preview"] = json!(true);
+        }
         let bytes = serde_json::to_vec(&request).ok()?;
         if bytes.len() > 16 << 20 {
             return None;
@@ -121,6 +154,7 @@ impl Ticket {
         let packet = Packet {
             id: self.id,
             edge,
+            camera,
             bytes,
             spare: self.spare.clone(),
             reply: tx,
@@ -131,6 +165,10 @@ impl Ticket {
             // the old frame before it can trigger fallback or texture upload.
             while self.same_source() && start.elapsed() < kehpt_render::PREVIEW_REQUEST_TIMEOUT {
                 match rx.recv_timeout(Duration::from_millis(40)) {
+                    Ok((3, pixels)) => {
+                        self.show_camera(&pixels);
+                        continue;
+                    }
                     Ok((status, pixels)) => {
                         if trace::enabled() {
                             eprintln!(
@@ -180,6 +218,7 @@ pub(super) fn render(
 struct Packet {
     id: u64,
     edge: u32,
+    camera: bool,
     bytes: Vec<u8>,
     spare: Spare,
     reply: mpsc::Sender<(u8, Vec<u8>)>,
@@ -250,21 +289,39 @@ fn exchange(
     input.write_all(&(packet.bytes.len() as u32).to_le_bytes())?;
     input.write_all(&packet.bytes)?;
     input.flush()?;
+    let first = receive(packet, output, packet.camera)?;
+    if first.0 != 3 {
+        return Ok(first);
+    }
+    packet
+        .reply
+        .send(first)
+        .map_err(|_| io::ErrorKind::BrokenPipe)?;
+    // Always drain the final reply, even if the user switched versions.
+    receive(packet, output, false)
+}
+
+fn receive(
+    packet: &Packet,
+    output: &mut impl Read,
+    allow_camera: bool,
+) -> io::Result<(u8, Vec<u8>)> {
     let mut header = [0; 9];
     output.read_exact(&mut header)?;
     let status = header[8];
-    if header[..8] != packet.id.to_le_bytes() || status > 2 {
+    if header[..8] != packet.id.to_le_bytes() || (status > 2 && !(allow_camera && status == 3)) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     if status == 0 {
         return Ok((0, vec![]));
     }
-    let read = trace::enabled().then(Instant::now);
+    let read = (status != 3 && trace::enabled()).then(Instant::now);
     let mut pixels = [0; 12];
     output.read_exact(&mut pixels)?;
     let w = u32::from_le_bytes(pixels[4..8].try_into().unwrap());
     let h = u32::from_le_bytes(pixels[8..12].try_into().unwrap());
-    if &pixels[..4] != b"KHP1" || w.min(h) == 0 || w.max(h) > packet.edge.min(1600) {
+    let limit = if status == 3 { 800 } else { 1600 };
+    if &pixels[..4] != b"KHP1" || w.min(h) == 0 || w.max(h) > packet.edge.min(limit) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let size = (12 + 3 * w * h) as usize;
@@ -297,11 +354,118 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_one_requested_camera_frame_can_precede_the_matching_final_reply() {
+        let (tx, rx) = mpsc::channel();
+        let packet = Packet {
+            id: 7,
+            edge: 1600,
+            camera: true,
+            bytes: vec![],
+            spare: Spare::default(),
+            reply: tx,
+        };
+        let frame = |id: u64, status, pixel| {
+            let mut data = id.to_le_bytes().to_vec();
+            data.push(status);
+            data.extend_from_slice(b"KHP1");
+            data.extend_from_slice(&1u32.to_le_bytes());
+            data.extend_from_slice(&1u32.to_le_bytes());
+            data.extend_from_slice(&[pixel; 3]);
+            data
+        };
+        let read = |tail: Vec<u8>| {
+            let mut data = frame(7, 3, 42);
+            data.extend(tail);
+            let result = exchange(&packet, &mut vec![], &mut data.as_slice());
+            assert_eq!(rx.try_recv().unwrap(), (3, frame(7, 3, 42)[9..].to_vec()));
+            result
+        };
+        assert_eq!(
+            read(frame(7, 1, 86)).unwrap(),
+            (1, frame(7, 1, 86)[9..].to_vec())
+        );
+        assert!(read(frame(7, 3, 96)).is_err());
+        assert!(read(frame(9, 1, 86)).is_err());
+        assert!(read(vec![]).is_err());
+        assert_eq!(
+            read([7u64.to_le_bytes().as_slice(), &[0]].concat()).unwrap(),
+            (0, vec![])
+        );
+        let mut too_wide = frame(7, 3, 42);
+        too_wide[13..17].copy_from_slice(&801u32.to_le_bytes());
+        assert_eq!(
+            exchange(&packet, &mut vec![], &mut too_wide.as_slice())
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn provisional_photo_is_only_visible_in_the_waiting_loupe_and_has_no_readings() {
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        let mut ticket = cache.worker.ticket();
+        ticket.allow_camera(&ctx);
+        ticket.show_camera(b"KHP1\x01\0\0\0\x01\0\0\0abc");
+        let texture = ticket.camera_preview().unwrap().id();
+        let row = json!({"path":"photo.dng","settings":{"linear":{}}});
+        let key = (0, Direct(1600), row["settings"].to_string(), None);
+        let (tx, rx) = mpsc::channel();
+        cache.live.push(Render {
+            thumbnail_path: None,
+            measuring: None,
+            superseded: false,
+            key: key.clone(),
+            ticket: Some(ticket.clone()),
+            rx,
+        });
+        let draw = |cache: &mut Cache, placement| {
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let rect = Rect::from_min_size(ui.min_rect().min, vec2(360., 240.));
+                    assert!(cache
+                        .image(ui, "", 0, &row, rect, placement, false, None)
+                        .is_none());
+                });
+            });
+            ctx.tessellate(output.shapes,output.pixels_per_point).iter().any(|p|
+                matches!(&p.primitive, egui::epaint::Primitive::Mesh(m) if m.texture_id == texture))
+        };
+        let loupe = Placement::Loupe {
+            developing: true,
+            clipping: false,
+        };
+        assert!(draw(&mut cache, loupe));
+        assert!(!draw(
+            &mut cache,
+            Placement::Loupe {
+                developing: true,
+                clipping: true
+            }
+        ));
+        assert!(!draw(&mut cache, Placement::Variation));
+        assert!(cache.ready.is_empty() && cache.order.is_empty());
+        assert!(cache
+            .camera_preview(&(1, Direct(1600), key.2.clone(), None))
+            .is_none());
+        assert!(cache
+            .camera_preview(&(0, Direct(1600), "{}".into(), None))
+            .is_none());
+        cache.worker.switch_copy();
+        assert!(!draw(&mut cache, loupe));
+        assert!(ticket.camera_preview().is_none());
+        drop(tx);
+    }
+
+    #[test]
     fn reject_stale_truncated_and_oversized_responses_before_upload() {
         let (tx, _) = mpsc::channel();
         let packet = Packet {
             id: 7,
             edge: 1600,
+            camera: false,
             bytes: b"{}".to_vec(),
             spare: Spare::default(),
             reply: tx,
@@ -332,6 +496,7 @@ mod tests {
         let packet = Packet {
             id: ticket.id,
             edge: 1600,
+            camera: false,
             bytes: b"{}".to_vec(),
             spare: session.spare.clone(),
             reply: tx,

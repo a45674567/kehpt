@@ -145,7 +145,7 @@ fn raw_library() -> Result<libloading::Library> {
 }
 
 mod raw_frame;
-pub(crate) use raw_frame::raw_frame;
+pub(crate) use raw_frame::{camera_preview, raw_frame};
 
 fn decoder_library() -> Result<&'static libloading::Library> {
     // System builds can start OpenMP workers that outlive a decode. Unloading
@@ -185,19 +185,20 @@ fn raw_errors_distinguish_unsupported_formats_from_read_failures() {
     assert!(!other.contains("X3F"));
 }
 
+#[repr(C)]
+struct Bitmap {
+    kind: std::ffi::c_int,
+    height: u16,
+    width: u16,
+    colors: u16,
+    bits: u16,
+    size: u32,
+    data: [u8; 0],
+}
+
 fn decode_raw(path: &Path, profile: Option<&CameraProfile>, linear: bool) -> Result<DynamicImage> {
     use std::ffi::{c_int, c_void};
     type Handle = *mut c_void;
-    #[repr(C)]
-    struct Bitmap {
-        kind: c_int,
-        height: u16,
-        width: u16,
-        colors: u16,
-        bits: u16,
-        size: u32,
-        data: [u8; 0],
-    }
     let lib = decoder_library()?;
     ensure!(
         path.metadata()?.len() <= 1024 * 1024 * 1024,

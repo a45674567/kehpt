@@ -76,7 +76,9 @@ impl Linear {
     }
 
     pub(super) fn load(&self, path: &Path, edge: Option<u32>) -> Result<Rgb32FImage> {
-        Ok(self.load_timed(path, edge, &mut Stages::default())?.pixels)
+        Ok(self
+            .load_timed(path, edge, &mut Stages::default(), || Ok(()))?
+            .pixels)
     }
 
     pub(super) fn load_timed(
@@ -84,9 +86,10 @@ impl Linear {
         path: &Path,
         edge: Option<u32>,
         stages: &mut Stages,
+        on_miss: impl FnOnce() -> Result<()>,
     ) -> Result<Base> {
         match edge {
-            Some(edge) => preview(path, edge, self.negative.as_ref(), stages),
+            Some(edge) => preview(path, edge, self.negative.as_ref(), stages, on_miss),
             None => {
                 let pixels = input_image(path, self.negative.as_ref())?;
                 Ok(Base {
@@ -350,14 +353,21 @@ fn preview(
     edge: u32,
     negative: Option<&Negative>,
     stages: &mut Stages,
+    on_miss: impl FnOnce() -> Result<()>,
 ) -> Result<Base> {
     let cache = (edge <= 1600)
         .then(|| slot(path, edge, negative).ok())
         .flatten();
+    let mut hit = cache
+        .as_ref()
+        .and_then(|(dest, key)| cached(dest, key, edge));
     let mut job = None;
-    if let Some(slot_info @ (dest, key)) = &cache {
-        let mut hit = cached(dest, key, edge);
-        if hit.is_none() {
+    if hit.is_none() {
+        // Show the camera JPEG before waiting for a filmstrip decode.
+        if negative.is_none() {
+            on_miss()?;
+        }
+        if let Some(slot_info @ (dest, key)) = &cache {
             // Coordination is optional, including on filesystems without locks.
             job = join_decode(path, edge, negative, slot_info);
             if job.is_some() {
@@ -369,13 +379,12 @@ fn preview(
                 }
             }
         }
-        if let Some(rgb) = hit {
-            stages.lookup_us += stages.lap();
-            stages.disk_hit = true;
-            return Ok(rgb);
-        }
     }
     stages.lookup_us += stages.lap();
+    if let Some(rgb) = hit {
+        stages.disk_hit = true;
+        return Ok(rgb);
+    }
     let source = input_image(path, negative)?;
     stages.decoded = true;
     stages.decode_us = stages.lap();

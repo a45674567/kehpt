@@ -287,15 +287,35 @@ impl Cache {
         if self.can_start(i, size, path) {
             let (tx, rx) = mpsc::channel();
             let wake = ctx.clone();
-            // Neutral previews already exist as cached JPEGs. Only adjusted
-            // loupe renders need the RGB stream to avoid another JPEG pass.
+            // Keep the direct JPEG route for grid cells and neutral display
+            // files. A RAW Fit request can also deliver a camera preview.
+            let camera = size == Direct(1600)
+                && !before
+                && overlay.is_none()
+                && std::path::Path::new(path)
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|ext| {
+                        !matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "jpg" | "jpeg" | "tif" | "tiff"
+                        )
+                    });
             let stream_rgb = edge > 400
-                && (overlay.is_some() || settings.as_object().is_some_and(|s| !s.is_empty()));
+                && (camera
+                    || overlay.is_some()
+                    || settings.as_object().is_some_and(|s| !s.is_empty()));
             let ticket = (stream_rgb
                 && size.fit()
                 && overlay.is_none()
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
-            .then(|| self.worker.ticket());
+            .then(|| {
+                let mut ticket = self.worker.ticket();
+                if camera {
+                    ticket.allow_camera(ctx);
+                }
+                ticket
+            });
             let request = (trace::enabled() && edge > 400)
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
             // Keep each render in the bounded live queue until both messages
@@ -463,6 +483,15 @@ impl Cache {
                     .map(|(texture, _)| texture.clone())
             })
     }
+    fn camera_preview(&self, key: &ImageKey) -> Option<TextureHandle> {
+        self.live
+            .iter()
+            .find(|r| &r.key == key && r.measuring.is_none() && !r.superseded)?
+            .ticket
+            .as_ref()?
+            .camera_preview()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn image(
         &mut self,
@@ -541,7 +570,22 @@ Reconnect the drive and reload the project."
             }
             None => None,
         };
-        let image = image.or_else(|| self.placeholder(&key, placement));
+        let mut image = image.or_else(|| self.placeholder(&key, placement));
+        let mut camera = false;
+        if image.is_none()
+            && !original
+            && overlay.is_none()
+            && matches!(
+                placement,
+                Placement::Loupe {
+                    clipping: false,
+                    ..
+                }
+            )
+        {
+            image = self.camera_preview(&key);
+            camera = image.is_some();
+        }
         if let Some(texture) = image {
             let mut size = texture.size_vec2();
             if let Placement::Crop(rotation, _) = placement {
@@ -574,7 +618,8 @@ Reconnect the drive and reload the project."
                     loading |= hist.has_clipping();
                 }
             }
-            if trace::enabled()
+            if !camera
+                && trace::enabled()
                 && matches!(
                     placement,
                     Placement::Loupe {
@@ -600,7 +645,22 @@ Reconnect the drive and reload the project."
                 .as_secs_f32();
             let center = if detail && displayed.is_some() {
                 let corner = paint.clip_rect().left_top() + vec2(16., 16.);
-                paint.circle_filled(corner, 12., Color32::from_black_alpha(188));
+                if camera {
+                    let label = paint.layout_no_wrap(
+                        "Camera preview".into(),
+                        egui::FontId::proportional(12.),
+                        Color32::WHITE,
+                    );
+                    let badge = Rect::from_min_size(
+                        corner - vec2(12., 12.),
+                        vec2(label.size().x + 38., 24.),
+                    );
+                    paint.rect_filled(badge, 12., Color32::from_black_alpha(205));
+                    let pos = corner + vec2(16., -label.size().y * 0.5);
+                    paint.galley(pos, label, Color32::WHITE);
+                } else {
+                    paint.circle_filled(corner, 12., Color32::from_black_alpha(188));
+                }
                 corner
             } else {
                 rect.center()

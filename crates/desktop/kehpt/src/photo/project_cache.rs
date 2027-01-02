@@ -76,11 +76,16 @@ pub(crate) fn project_preview(path: &Path, edge: u32) -> Result<Vec<u8>> {
 }
 
 pub(super) fn render(path: &Path, edge: u32, cache_home: Option<&Path>) -> Result<Vec<u8>> {
-    timed(path, edge, cache_home, &mut Stages::default())
+    timed(path, edge, cache_home, &mut Stages::default(), || Ok(()))
 }
 
-pub(crate) fn timed_preview(path: &Path, edge: u32, stages: &mut Stages) -> Result<Vec<u8>> {
-    timed(path, edge, home().ok().as_deref(), stages)
+pub(crate) fn timed_preview(
+    path: &Path,
+    edge: u32,
+    stages: &mut Stages,
+    on_miss: impl FnOnce() -> Result<()>,
+) -> Result<Vec<u8>> {
+    timed(path, edge, home().ok().as_deref(), stages, on_miss)
 }
 
 fn timed(
@@ -88,6 +93,7 @@ fn timed(
     edge: u32,
     cache_home: Option<&Path>,
     stages: &mut Stages,
+    on_miss: impl FnOnce() -> Result<()>,
 ) -> Result<Vec<u8>> {
     ensure!((64..=4096).contains(&edge), "Invalid preview size");
     let before = stamp(path)?;
@@ -101,6 +107,7 @@ fn timed(
     }
 
     stages.lookup_us += stages.lap();
+    on_miss()?;
     let source = decode(path)?;
     stages.decoded = true;
     stages.decode_us = stages.lap();

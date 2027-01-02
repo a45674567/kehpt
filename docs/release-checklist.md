@@ -265,6 +265,19 @@ sha256sum "$trial/photos/ramp.dng"
 
 Expect `1d9968bd8519bcffdcfd5a672dad079f4d2419eac351056625cf513b056732fe`. Open the folder in a build with LibRaw. Use Linear colour and create a virtual copy at −1.5 EV. Return to the original at zero exposure, reopen the folder and run the 100-step Fit trial above. Measure first open separately. This generated 8,000 × 8,000 image exercises demosaicing and version switching. Also repeat on camera files with embedded previews.
 
+**Sensor reduction experiment.** Only use the generated 64 MP file with the checksum above. The [standalone benchmark](../test_data/image/sensor_preview.rs) assumes the fixture’s exact strip layout and fixed colour response. It does not run in the application.
+
+```sh
+rustc --edition 2021 -O test_data/image/sensor_preview.rs -o "$trial/sensor-preview"
+"$trial/sensor-preview" "$trial/photos/ramp.dng"
+```
+
+Compare the centre RGGB samples from each 10 × 10 block with a full average per colour across the same block. Both produce 800 × 800 RGB pixels without allocating a full-resolution RGB image. Record the first pass separately, then the median and p95 of 20 repeats. Timing includes reads and conversion. It excludes file verification, camera calibration, adjustments, transfer and display. The largest channel difference compares the two approximations. Neither serves as the reference for colour accuracy.
+
+On the two-CPU Linux test host, with the fixture on tmpfs and compilation idle, the centre method took 216 ms on its first pass and a median 17 ms across 20 repeats (p95 21 ms). Averaging took 505 ms on its first pass and a median 92 ms across 20 repeats (p95 124 ms). These are first passes per algorithm in the same process, with centre sampling first. The two outputs differed by up to 61 levels out of 255 on the synthetic steps. Prefer averaging for the next quality trial. Compare storage and full input-to-display times separately.
+
+Before using a reduced sensor preview in the app, measure a real camera file against the full LibRaw development, including edges, fine patterns, highlight clipping, white balance, orientation and active area. Keep unsupported layouts on the existing decoder. Preserve source verification and limit any provisional result to display. Use the full development for detail, masks, final measurements and export.
+
 With cold caches, inspect concurrent `project preview` processes for the two versions. In `f4ead8f` both requested the same 300 px size at the same time as the 1,600 px worker loaded. The desktop test `virtual_copies_wait_for_a_shared_thumbnail_base_only_while_it_is_loading` now requires the second same-size request to wait for the first, including a failure. Other photos and Fit can still start. Verify each version gets its own rendered thumbnail. Cache reuse depends on compatible base settings.
 
 **R13-01 synthetic DNG result.** On the same Linux virtual display, the [`f4ead8f` package](https://github.com/a45674567/kehpt/actions/runs/53234425557/job/164854908325) took 75.79 s for the first worker response with an uncached Fit base and 1.51 s on reopening. These are command times. An earlier attempt with a 36 s warm-up window timed out. The thumbnail cache had already been populated, so this is not a clean first-open measurement.
@@ -325,6 +338,10 @@ Each session used one worker launch, with 74, 69 and 67 resident replies respect
 ### Time the release of the Exposure slider
 
 In Develop Fit with clipping off, drag Exposure, pause and release. With `KEHPT_PREVIEW_TRACE=1`, join `release` and `settled` by revision. The `release_to_paint_us` interval starts when the app processes pointer-up and ends at submission of the exact 1,600 px frame. An exact full frame already drawn while held reports `already_drawn=true` and zero. A superseded or closed revision that never settled reports `unsettled`. The original `input_to_paint_us` starts at the edit and includes any pause. Measure presentation separately with the [screen marker](#match-a-fit-frame-to-a-screen-capture).
+
+**R13-02 camera preview.** Open an uncached RAW with an embedded JPEG in Develop Fit. For an eligible file, look for the “Camera preview” badge and spinner before the processed photo arrives. The provisional frame must never populate scopes, accept local edits, count as a settled frame or appear in a comparison. Change versions during loading and check that the badge and old photo disappear. Repeat with a cached base, an active crop, rotated edit, mask, retouch, negative conversion and a file with no suitable JPEG. Each should skip the camera view. The installed [synthetic portrait DNG test](../crates/desktop/kehpt/tests/installed/camera_preview.rs) checks the provisional and final messages, orientation, cache reuse, crop exclusion and unchanged original on each packaging platform.
+
+On a Linux virtual display with software rendering, the debug desktop and packaged LibRaw 0.22 showed the blue embedded JPEG 2.84 s after pressing Develop, followed by the exact Fit frame at 15.30 s. The synthetic 1,800 × 1,640 DNG used a deliberately different grey sensor image so accidental reuse would be visible. This single functional check does not establish release performance. The 64 MP fixture below has no embedded JPEG and still needs a separate fast path.
 
 **R13-02 cold RAW check.** In a fresh test home, start two traced preview workers on the same original with linear settings, changing exposure and warmth between versions. Request 300 and 1,600 px concurrently. Repeat in reverse order and with two Fit requests. Expect one decode and one disk hit per overlapping pair. Waiting counts toward `lookup_us`. Compare each reply byte for byte with `project detail` in a separate fresh home. A lone thumbnail should create only a grid entry. Kill the decoder while its peer waits and confirm the survivor finishes with the correct image. Check that only the test home gains cache files. Repeat the mixed sizes with the real `project preview` thumbnail command and compare JPEG bytes separately.
 

@@ -1,4 +1,6 @@
 //! Exercise the installed executable with no interpreter or helper on PATH.
+#[path = "installed/camera_preview.rs"]
+mod camera_preview;
 mod common;
 #[path = "../../../../test_data/image/dng.rs"]
 mod dng;
