@@ -180,6 +180,17 @@ Keep R13-01 and R13-02 open. Repeat using the [benchmark protocol](../ROADMAP.md
 
 The four comparisons matched every histogram bin, endpoint count, clipping map and plot density byte. The measurements exclude rendering, transfer, texture creation and visible presentation. Repeat the full display test before drawing conclusions about slider latency.
 
+**R13-02 linear preview encoding.** Compare the [sRGB encoder](../crates/desktop/kehpt/src/project/linear/encoding.rs) with [the previous version](https://github.com/a45674567/kehpt/blob/8a3c1a1/crates/desktop/kehpt/src/project/linear/encoding.rs). On Linux with a Xeon Platinum 8573C and a two-CPU quota, use a single thread, `rustc -O` and square linear RGB buffers in RAM. Apply the same gains before encoding each channel. Warm both tables once, then alternate order for 32 pairs. The following medians include multiplication and conversion only.
+
+| Input | 800 px previous | 800 px new | 1,600 px previous | 1,600 px new |
+| --- | ---: | ---: | ---: | ---: |
+| Repeating ramp | 11.37 ms | 6.72 ms | 47.05 ms | 30.87 ms |
+| Squared uniform noise | 13.09 ms | 7.58 ms | 59.35 ms | 32.28 ms |
+| Bright noise with clipping | 27.23 ms | 7.85 ms | 104.06 ms | 30.62 ms |
+| Near black | 12.71 ms | 8.30 ms | 48.86 ms | 32.84 ms |
+
+All 256 timed pairs matched byte for byte. The shared CPU produced outliers. At 1,600 px, bright noise p95 rose from 214.13 to 248.24 ms even as its median fell. Run `cargo test --locked -p kehpt --bin kehpt project::linear::encoding` to check every rounding transition, both ends of every interval and all 65,536 normalised 16-bit samples. Measure overall latency and frame rate separately on the display.
+
 **R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
 
 **R13-03 in-flight version switch.** With `KEHPT_TEST_PREVIEW_ENGINE` set to the matching engine and `KEHPT_PREVIEW_TRACE=1`, run `cargo test --locked -p kehpt-desktop -- pictures::worker::tests:: --include-ignored --test-threads=1 --nocapture`. Switch to another edited copy during launch, move the linear disk cache away and require two different exposure results without a restart or disk cache rebuild. A different path, changed stamp, different source digest, change of rendering pipeline or different film negative must interrupt the old request. Selection changes always invalidate the old reply.
@@ -347,6 +358,15 @@ For the separate drags, begin at the current thumb. Alternate right and left of 
 All 100 held edits matched. The sweep sent the final motion at 996 ms, superseded 12 of 13 revisions and showed ten interim changes in the first second. The exact draft appeared at 1,176 ms. Release after a pause took 445 ms. The alternate version appeared at 194 ms and matched at 649 ms. The held session recorded one launch and 78 resident replies.
 
 The separate drags matched all 100 revision pairs and all five sampled values on every draft and full frame across builds. One launch supplied 200 resident replies without a new decode. The held p95 improved by 25%, while the separate drag p95 increased by 2%. Release p95 fell by 10%, but only six releases met 300 ms. Keep the 100 ms, 30 fps and 300 ms checks open.
+
+**R13-01 wider sweep baseline.** The earlier 240 motions spanned only 62 screen pixels. To send distinct positions on the Linux software display, open the 1,220 × 800 window and set the Develop inspector to 410 points. With the synthetic 64 MP DNG and warm disk cache, hold Exposure at x = 849, y = 445 until the 800 px draft is exact. Move to x = 1,089 in 240 one-pixel steps over one second. Release at 1.2 s. Repeat in a fresh session with 24 ten-pixel steps. Count changes in the five sampled photo pixels separately from the marker. Include both ends of the first second in the longest gap.
+
+| Linux package at `a908fa0` | Last motion | Accepted edits | Superseded | Visible changes in 1 s | Longest gap | Release to exact Fit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 240 positions | 996 ms | 10 | 9 | 7 | 254 ms | 602 ms |
+| 24 positions | 967 ms | 13 | 12 | 10 | 148 ms | 1,159 ms |
+
+Each session used one worker, switched to the alternate version without decoding again and showed the same final samples. Both runs missed the initial throughput and settlement goals. These are single sweeps, not p95 estimates.
 
 ### Match a Fit frame to a screen capture
 
