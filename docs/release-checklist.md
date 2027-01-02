@@ -80,6 +80,18 @@ Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact
 
 ## Persistent preview checks
 
+**R13-01 preliminary display check.** On Debian 13 x86-64, a Xeon Platinum 8573C with a two-CPU quota, 8 GiB memory limit, tmpfs and software OpenGL drove a 1400 × 940 Xvfb display. Each Linux release build opened the same synthetic 8,000 × 8,000 greyscale TIFF in Linear Fit at edge 1,600. After the initial image appeared, XTest moved the held exposure slider 19 pixels right and back twice at three-second intervals. A monotonic clock measured the time from sending each move to the first changed sample across four interior photo pixels. The version test clicked a −1.5 EV alternate after a separate drag. Times include polling delay.
+
+| One trial, ms | Out | Back | Repeat out | Repeat back | First change on version switch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RC 12 | 1798 | 2176 | 60 | 70 | 123 |
+| 80f0a71 | 847 | 562 | 74 | 44 | 180 |
+| 80f0a71 with worker disabled | 1165 | 969 | 121 | 107 | 143 |
+
+The candidate logged one worker launch and six resident replies. Across the six warm Fit traces, median queue time was 0.26 ms, rendering 152 ms, histogram stage 321 ms and texture submission 12 ms. Measure the histogram stage separately next. The repeated positions can reuse textures. First change on a version switch can be a temporary preview.
+
+The input loop missed the one-second deadline for 240 motions. Discard the sweep for frame-rate purposes. Run input and capture independently on the same monotonic clock on the next run, correlate revisions and count dropped requests. Four steps on a virtual display cannot establish p95, hardware presentation latency or 64 MP RAW performance. Keep R13-01 open.
+
 **R13-03 recovery.** The desktop test `late_worker_reply_cannot_restore_a_cancelled_texture_or_histogram` delivers the old frame last after switching versions. Check that the old texture and histogram never enter the cache. In the real process test, a source mismatch must stop without fallback. Kill the process and require exactly one CLI retry with the same unsaved adjustments. Compare both that result and the next worker frame byte for byte with the last correct frame. No project sidecar should appear.
 
 **R13-02 engine comparison.** The [Ubuntu 24.04 release run at 80f0a71](https://github.com/a45674567/kehpt/actions/runs/53222916697/job/164817639195) used runner image 20261129.29.1. All 100 warm 1,600 × 1,600 previews of the 64 MP synthetic TIFF matched byte for byte. Each response contained 7,680,012 bytes including the frame header.
@@ -89,7 +101,7 @@ Repeat the [workspace checks](../ROADMAP.md#rc-13-resizable-sidebars-and-compact
 | New CLI process per edit | 62.304 ms | 63.896 ms | 67.631 ms |
 | Worker with resident image | 14.091 ms | 14.777 ms | 18.123 ms |
 
-The run did not record the CPU model, RAM or storage type. Repeat on named hardware. This comparison ends at receipt of the frame. R13-01 display latency, continuous drag rate and the 64 MP RAW target remain untested.
+The run did not record the CPU model, RAM or storage type. Repeat on named hardware. This comparison ends at receipt of the frame. Use the separate R13-01 display check above for preliminary timing. Continuous drag rate and the 64 MP RAW target remain open.
 
 Build both Rust executables into the same release directory. Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::` for source replacement, invalid input, negative conversion, virtual copies and 100 exposure changes after removing the disk cache. Run `cargo test --locked --release -p kehpt-desktop -- pictures::worker` for request cancellation and truncated responses. For the ignored process recovery test, point `KEHPT_TEST_PREVIEW_ENGINE` at the absolute path to the matching engine and add `--include-ignored`.
 
