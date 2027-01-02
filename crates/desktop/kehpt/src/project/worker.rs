@@ -74,6 +74,7 @@ pub(super) struct Resident {
     stages: Stages,
     hit: bool,
     camera_request: Option<u64>,
+    uploaded: Option<u64>,
     verified: Option<Verified>,
     linked: references::Preview,
 }
@@ -86,6 +87,12 @@ struct Verified {
     digest: String,
 }
 
+enum Reply {
+    Frame(RgbImage),
+    Upload(image::Rgb32FImage),
+    Reuse,
+}
+
 impl Resident {
     pub(super) fn render(
         &mut self,
@@ -93,6 +100,13 @@ impl Resident {
         path: &Path,
         edge: u32,
     ) -> Result<RgbImage> {
+        Ok(match self.prepare(recipe, path, edge)? {
+            Base::Linear(source) => recipe.apply_linear(&source.pixels),
+            Base::Display(source) => source.clone(),
+        })
+    }
+
+    fn prepare(&mut self, recipe: &Recipe, path: &Path, edge: u32) -> Result<&Base> {
         let key = Key {
             path: path.to_owned(),
             stamp: stamp(path)?,
@@ -110,6 +124,7 @@ impl Resident {
             .is_some_and(|(previous, _)| previous == &key);
         self.stages.lookup_us = self.stages.lap();
         if !self.hit {
+            self.uploaded = None;
             self.entry = None;
             self.reduced = None;
             // Do not reveal cropped or retouched content in an unedited
@@ -150,13 +165,10 @@ impl Resident {
                 base = reduced;
             }
         }
-        Ok(match base {
-            Base::Linear(source) => recipe.apply_linear(&source.pixels),
-            Base::Display(source) => source.clone(),
-        })
+        Ok(base)
     }
 
-    fn request(&mut self, folder: &Path, id: u64, data: &[u8]) -> Result<RgbImage> {
+    fn request(&mut self, folder: &Path, id: u64, data: &[u8]) -> Result<Reply> {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Request {
@@ -166,12 +178,14 @@ impl Resident {
             interactive: bool,
             #[serde(default)]
             camera_preview: bool,
+            gpu_base: Option<u64>,
         }
         let Request {
             edge,
             row,
             interactive,
             camera_preview,
+            gpu_base,
         } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
         ensure!(
@@ -206,13 +220,51 @@ impl Resident {
             }
         }
         self.stages.verify_us = self.stages.lap();
-        let (image, _) = render_pixels(folder, &row, Some(edge), None, None, Some((self, &path)))?;
+        let reply = if let Some(upload) = gpu_base {
+            // Acknowledgements authorize exactly one unmodified linear base,
+            // never a cached display image. Recheck path, hash and stamp on
+            // every request, including drags that transfer no pixel data.
+            let values = &row["settings"];
+            ensure!(
+                interactive
+                    && edge == 800
+                    && id != 0
+                    && row["stamp"].is_array()
+                    && cfg!(target_endian = "little")
+                    && values["linear"] == json!({})
+                    && values.as_object().is_some_and(|map| map
+                        .keys()
+                        .all(|k| matches!(k.as_str(), "linear" | "exposure"))),
+                "Unsupported GPU preview"
+            );
+            let recipe = settings(values)?;
+            self.prepare(&recipe, &path, edge)?;
+            if self.uploaded == Some(upload) {
+                Reply::Reuse
+            } else {
+                let base = match &self.reduced {
+                    Some((800, Some(base))) => base,
+                    _ => &self.entry.as_ref().unwrap().1,
+                };
+                let Base::Linear(linear) = base else {
+                    anyhow::bail!("Expected linear base")
+                };
+                let (w, h) = linear.pixels.dimensions();
+                ensure!(w.max(h) <= 800 && w.min(h) > 0, "Invalid GPU preview size");
+                self.uploaded = Some(id);
+                Reply::Upload(linear.pixels.clone())
+            }
+        } else {
+            Reply::Frame(
+                render_pixels(folder, &row, Some(edge), None, None, Some((self, &path)))?.0,
+            )
+        };
         ensure!(
             stamp(&path)? == before && preview_identity(&path)? == identity,
             "Original changed during render"
         );
         self.stages.adjust_us = self.stages.lap();
-        Ok(image)
+        Ok(reply)
     }
 }
 
@@ -253,8 +305,25 @@ pub(super) fn run(folder: &Path) -> Result<Value> {
         let frame = cache.request(folder, id, &data);
         let mut output = std::io::stdout().lock();
         match frame {
-            Ok(frame) => {
-                write_frame(&mut output, id, if cache.hit { 2 } else { 1 }, &frame)?;
+            Ok(reply) => {
+                match reply {
+                    Reply::Frame(frame) => {
+                        write_frame(&mut output, id, if cache.hit { 2 } else { 1 }, &frame)?
+                    }
+                    Reply::Upload(pixels) => {
+                        output.write_all(&header[..8])?;
+                        output.write_all(b"\x04KHL1")?;
+                        output.write_all(&pixels.width().to_le_bytes())?;
+                        output.write_all(&pixels.height().to_le_bytes())?;
+                        output.write_all(bytemuck::cast_slice(pixels.as_raw()))?;
+                        output.flush()?;
+                    }
+                    Reply::Reuse => {
+                        output.write_all(&header[..8])?;
+                        output.write_all(&[5])?;
+                        output.flush()?;
+                    }
+                }
                 cache.stages.report();
             }
             Err(_) => {

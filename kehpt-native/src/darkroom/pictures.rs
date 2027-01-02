@@ -1,4 +1,5 @@
 mod drag;
+pub(crate) mod gpu;
 mod grid;
 mod trace;
 mod worker;
@@ -57,6 +58,7 @@ pub(super) struct Cache {
     live: Vec<Render>,
     worker: worker::Session,
     drag: Option<drag::Drag>,
+    gpu: gpu::Draft,
     trace: trace::Trace,
     tick: Option<Instant>,
     aspects: Aspects,
@@ -127,6 +129,7 @@ impl Cache {
         });
         if compatible {
             self.drag = None;
+            self.gpu = Default::default();
             self.worker.switch_copy();
         } else {
             self.cancel_loupe();
@@ -135,11 +138,13 @@ impl Cache {
 
     pub(super) fn cancel_loupe(&mut self) {
         self.drag = None;
+        self.gpu = Default::default();
         self.worker.cancel();
     }
 
     pub(super) fn clear_previews(&mut self) {
         self.drag = None;
+        self.gpu = Default::default();
         self.worker = worker::Session::default();
         self.trace = Default::default();
         self.live.clear();
@@ -224,6 +229,9 @@ impl Cache {
             Ok(_) if r.superseded && r.key != key => false,
             Ok(_) if r.ticket.as_ref().is_some_and(|t| !t.current()) => false,
             Ok(image) => {
+                if image.is_err() && r.key.1.fit() {
+                    self.gpu = Default::default();
+                }
                 // Keep geometry after the bounded texture cache evicts a thumbnail.
                 if let Ok((texture, reading)) = &image {
                     let [w, h] = texture.size();
@@ -247,7 +255,14 @@ impl Cache {
                 r.measuring.is_some()
             }
             Err(mpsc::TryRecvError::Empty) => true,
-            Err(_) => false,
+            Err(_) => {
+                if !r.superseded {
+                    if let Some(ticket) = r.ticket.as_ref().filter(|t| t.current()) {
+                        self.gpu.complete(ticket, &r.key);
+                    }
+                }
+                false
+            }
         });
         if grew {
             self.trim_cache(preview::Preferences::get(ctx).budget);
@@ -268,6 +283,9 @@ impl Cache {
                         && pending.key.1.same_slot(size)
                         && pending.key.3.is_none()
                         && pending.key.2 != "{}"
+                        // An idle GPU upload belongs to the very Fit frame
+                        // being shown. Redrawing it must not cancel that work.
+                        && (pending.key.2 != key.2 || !pending.ticket.as_ref().is_some_and(|t|t.gpu.is_some()))
                     {
                         pending.superseded = true;
                     }
@@ -282,6 +300,9 @@ impl Cache {
             }
             let tile = self.ready.get(&key);
             return (key, tile);
+        }
+        if self.gpu.matches(ctx, &key, row) {
+            return (key, None);
         }
         let path = string(row, "path");
         if self.can_start(i, size, path) {
@@ -311,6 +332,7 @@ impl Cache {
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
             .then(|| {
                 let mut ticket = self.worker.ticket();
+                ticket.gpu = self.gpu.request(ctx, &key, row);
                 if camera {
                     ticket.allow_camera(ctx);
                 }
@@ -364,6 +386,20 @@ impl Cache {
                     wake.request_repaint();
                     return;
                 };
+                if let (Some(gpu), Ok(bytes)) =
+                    (ticket.as_ref().and_then(|t| t.gpu.as_ref()), &response)
+                {
+                    // A transport failure may have retried through the CLI.
+                    // Its regular RGB frame still goes through the CPU path.
+                    if bytes.is_empty() || bytes.starts_with(b"KHL1") {
+                        if current() {
+                            gpu.publish(response.unwrap());
+                        }
+                        drop(tx);
+                        wake.request_repaint();
+                        return;
+                    }
+                }
                 let mut published = false;
                 let result = response.and_then(|bytes| {
                     if !current() {
@@ -541,6 +577,7 @@ Reconnect the drive and reload the project."
         }
         let (key, tile) = self.fetch(ui.ctx(), dir, i, v, size, original, overlay);
         let tile_ready = tile.is_some();
+        let measured = matches!(tile, Some(Ok((_, Some(_)))));
         let mut loading = !tile_ready;
         let mut warnings = None;
         let image = match tile {
@@ -570,6 +607,40 @@ Reconnect the drive and reload the project."
             }
             None => None,
         };
+        if measured
+            && size == Direct(1600)
+            && !original
+            && overlay.is_none()
+            && matches!(
+                placement,
+                Placement::Loupe {
+                    developing: true,
+                    clipping: false
+                }
+            )
+            && self.live.is_empty()
+            && !ui.input(|i| i.pointer.primary_down())
+            && self.gpu.needs_base(&paint, rect, v)
+        {
+            self.fetch(ui.ctx(), dir, i, v, Size::Draft(800), false, None);
+        }
+        if !tile_ready
+            && !original
+            && overlay.is_none()
+            && matches!(
+                placement,
+                Placement::Loupe {
+                    developing: true,
+                    clipping: false
+                } | Placement::ActiveStrip
+            )
+            && self
+                .gpu
+                .paint(&paint, rect, &key, v, placement, &mut self.trace)
+        {
+            // As for the CPU draft, local tools must wait for settled pixels.
+            return None;
+        }
         let mut image = image.or_else(|| self.placeholder(&key, placement));
         let mut camera = false;
         if image.is_none()

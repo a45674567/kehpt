@@ -24,6 +24,7 @@ mod ordering;
 mod panels;
 mod pick_check;
 mod pictures;
+pub(crate) use pictures::gpu::Device;
 mod pins;
 mod preset_review;
 mod preview;

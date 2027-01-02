@@ -25,6 +25,7 @@ enum Motion {
 }
 
 pub(super) struct Workspace {
+    gpu: darkroom::Device,
     navigation: theme::Navigation,
     assistant: assistant::Assistant,
     import_format: usize,
@@ -106,6 +107,7 @@ impl Workspace {
     pub(super) fn new(ctx: &egui::Context, smoke: bool) -> Self {
         theme::install(ctx);
         Self {
+            gpu: darkroom::Device::install(ctx),
             navigation: Default::default(),
             assistant: assistant::Assistant::new(ctx),
             import_format: 0,
@@ -184,6 +186,9 @@ impl Workspace {
     }
 }
 impl eframe::App for Workspace {
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.gpu.shutdown(gl);
+    }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         if self.smoke {
             self.frames += 1;

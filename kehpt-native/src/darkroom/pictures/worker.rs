@@ -53,6 +53,7 @@ impl Session {
             source: self.generation.source.load(Ordering::Acquire),
             id: self.next,
             camera: None,
+            gpu: None,
         }
     }
 }
@@ -71,6 +72,7 @@ pub(super) struct Ticket {
     selection: u64,
     source: u64,
     pub(super) id: u64,
+    pub(super) gpu: Option<gpu::Request>,
     // Owned by this single outstanding request. Never insert a provisional
     // camera image into the texture or histogram cache.
     camera: Option<(Context, Arc<std::sync::OnceLock<TextureHandle>>)>,
@@ -146,6 +148,10 @@ impl Ticket {
         if camera {
             request["camera_preview"] = json!(true);
         }
+        let upload = self.gpu.as_ref().map(|g| g.base);
+        if let Some(token) = upload {
+            request["gpu_base"] = json!(token);
+        }
         let bytes = serde_json::to_vec(&request).ok()?;
         if bytes.len() > 16 << 20 {
             return None;
@@ -155,6 +161,7 @@ impl Ticket {
             id: self.id,
             edge,
             camera,
+            upload,
             bytes,
             spare: self.spare.clone(),
             reply: tx,
@@ -174,7 +181,7 @@ impl Ticket {
                             eprintln!(
                                 "preview id={} launched={launch} resident={} bytes={} worker_us={}",
                                 self.id,
-                                status == 2,
+                                matches!(status, 2 | 5),
                                 pixels.len(),
                                 start.elapsed().as_micros()
                             );
@@ -219,6 +226,7 @@ struct Packet {
     id: u64,
     edge: u32,
     camera: bool,
+    upload: Option<u64>,
     bytes: Vec<u8>,
     spare: Spare,
     reply: mpsc::Sender<(u8, Vec<u8>)>,
@@ -309,7 +317,18 @@ fn receive(
     let mut header = [0; 9];
     output.read_exact(&mut header)?;
     let status = header[8];
-    if header[..8] != packet.id.to_le_bytes() || (status > 2 && !(allow_camera && status == 3)) {
+    if header[..8] != packet.id.to_le_bytes() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    if let Some(token) = packet.upload {
+        match status {
+            0 => return Ok((0, vec![])),
+            5 if token != 0 => return Ok((5, vec![])),
+            4 if packet.edge == 800 => return gpu::read_base(output).map(|bytes| (4, bytes)),
+            _ => return Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
+    if status > 2 && !(allow_camera && status == 3) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     if status == 0 {
@@ -354,12 +373,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn acknowledgements_require_an_uploaded_texture_and_matching_ticket() {
+        let (tx, _) = mpsc::channel();
+        let mut packet = Packet {
+            id: 16,
+            edge: 800,
+            camera: false,
+            upload: None,
+            bytes: vec![],
+            spare: Spare::default(),
+            reply: tx,
+        };
+        let read = |packet: &Packet, id: u64, status: u8| {
+            let mut response = id.to_le_bytes().to_vec();
+            response.push(status);
+            receive(packet, &mut response.as_slice(), false)
+        };
+        assert!(read(&packet, 16, 5).is_err());
+        packet.upload = Some(0);
+        assert!(read(&packet, 16, 5).is_err());
+        packet.upload = Some(15);
+        assert!(read(&packet, 15, 5).is_err());
+        assert!(read(&packet, 16, 1).is_err());
+        assert_eq!(read(&packet, 16, 5).unwrap(), (5, vec![]));
+        assert_eq!(read(&packet, 16, 0).unwrap(), (0, vec![]));
+    }
+
+    #[test]
     fn only_one_requested_camera_frame_can_precede_the_matching_final_reply() {
         let (tx, rx) = mpsc::channel();
         let packet = Packet {
             id: 7,
             edge: 1600,
             camera: true,
+            upload: None,
             bytes: vec![],
             spare: Spare::default(),
             reply: tx,
@@ -466,6 +513,7 @@ mod tests {
             id: 7,
             edge: 1600,
             camera: false,
+            upload: None,
             bytes: b"{}".to_vec(),
             spare: Spare::default(),
             reply: tx,
@@ -497,6 +545,7 @@ mod tests {
             id: ticket.id,
             edge: 1600,
             camera: false,
+            upload: None,
             bytes: b"{}".to_vec(),
             spare: session.spare.clone(),
             reply: tx,

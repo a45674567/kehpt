@@ -76,7 +76,7 @@ impl Cache {
         index: usize,
         settings: &Value,
     ) {
-        let enabled = preview::Preferences::get(ctx).reduced_exposure;
+        let enabled = preview::Preferences::get(ctx).reduced_exposure || gpu::available(ctx);
         self.drag =
             exposure_edge(enabled, std::env::var("KEHPT_DRAG_EDGE").ok().as_deref()).map(|edge| {
                 Drag {

@@ -406,6 +406,24 @@ The separate drags matched all 100 revision pairs and all five sampled values on
 
 Each session used one worker, switched to the alternate version without decoding again and showed the same final samples. Both runs missed the initial throughput and settlement goals. These are single sweeps, not p95 estimates.
 
+### Experimental exposure shader
+
+To compare the two routes on the same installed desktop, enable `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1`, set `KEHPT_DRAG_EDGE=800` and launch a fresh process for each trial. Set `KEHPT_GPU_EXPOSURE=0` for the CPU control, then `KEHPT_GPU_EXPOSURE=1` for direct drawing with the existing OpenGL renderer. This opt-in trial requires desktop OpenGL 3.2 or later on a little-endian host. The default renderer and preference file stay unchanged.
+
+1. Open the generated DNG above in Develop Fit with Linear enabled, Histogram selected and clipping off. Keep the linear controls at their defaults and clear all other adjustments except Exposure. Wait for the exact 1,600 px image and its readings. Leave the pointer up. On the shader route expect one 800 px linear transfer and one `gpu upload` before the first edit. Redrawing the same photo must not transfer the image again.
+2. Drag Exposure through a unique set of values in one second, pause and release. After upload, the preview worker rechecks the original and replies with the request ID and status only. Expect `bytes=0` for these confirmations, one resident texture across the active strip and loupe, and no full-frame readbacks. Measure actual screen changes separately from confirmations. The shader applies gain and the sRGB curve before bilinear interpolation. It does not supply a histogram. Check that readings wait for a matching CPU result.
+3. Compare the exact frame after release and the next virtual copy against the CPU control. Check a crop, white balance, overlay, clipping and waveform separately. Unsupported recipes and views keep using the CPU. Repeat with the worker stopped during a drag and verify that the CLI can finish the edit. With a missing or changed original, require explicit rejection. A shader setup or draw failure disables the trial for the session. Verify recovery on physical devices separately.
+4. Run `cargo test --locked -p kehpt --test portable -- preview_worker::verified_gpu_drafts` to check the upload, subsequent confirmations, invalid token, changed source, colour math and final CPU pixels. Run `cargo test --locked -p kehpt-desktop -- darkroom::pictures::` for desktop protocol and selection checks. These tests do not exercise a graphics driver.
+
+**Linux debug trial.** With a two-CPU quota and software OpenGL on Xvfb, warm the disk cache for the 64 MP DNG. Use a 1,220 × 800 window and 410-point inspector. Wait eight seconds after the first exact Fit, then hold the initial drag value for 1.5 s after its draft arrives. Send 240 distinct pointer positions over one second and release at 1.2 s. Count changed photo samples, ignoring marker-only changes. One session per route gave the following results.
+
+| Route | Distinct changes in one second | Release to exact Fit | Extra RAW decodes |
+| --- | ---: | ---: | ---: |
+| CPU draft | 0 | 4.72 s | 0 |
+| OpenGL draft | 4 | 3.40 s | 0 |
+
+The OpenGL session uploaded 7,680,000 bytes once at idle and confirmed nine drafts without returning pixels. Both routes launched one worker and matched all five screen samples after release and after switching to the alternate. The held initial drafts differed by up to one level at those samples. An earlier exploratory shader run overlapped scope generation and showed zero changes during the sweep. Record that workload separately. Repeat with release builds and hardware graphics. This trial missed the interaction targets and covers neither CPU/GPU parity over the full image nor device loss.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.

@@ -508,3 +508,77 @@ fn concurrent_grid_and_fit_publish_the_same_bases_as_independent_decodes() {
     }
     assert_eq!(fs::read_dir(dir.join("photos")).unwrap().count(), 1);
 }
+#[test]
+#[cfg(target_endian = "little")]
+fn verified_gpu_drafts_send_one_linear_image_and_preserve_cpu_release() {
+    fn gpu(
+        child: &mut std::process::Child,
+        id: u64,
+        token: u64,
+        row: &Value,
+        status: u8,
+    ) -> Vec<u8> {
+        let data =
+            serde_json::to_vec(&json!({"row":row,"edge":800,"interactive":true,"gpu_base":token}))
+                .unwrap();
+        let stdin = child.stdin.as_mut().unwrap();
+        stdin.write_all(&id.to_le_bytes()).unwrap();
+        stdin.write_all(&(data.len() as u32).to_le_bytes()).unwrap();
+        stdin.write_all(&data).unwrap();
+        let stdout = child.stdout.as_mut().unwrap();
+        let mut header = [0; 9];
+        stdout.read_exact(&mut header).unwrap();
+        assert_eq!(header[..8], id.to_le_bytes());
+        assert_eq!(header[8], status, "request {id}");
+        if status != 4 {
+            return vec![];
+        }
+        let mut dims = [0; 12];
+        stdout.read_exact(&mut dims).unwrap();
+        assert_eq!(&dims[..4], b"KHL1");
+        let w = u32::from_le_bytes(dims[4..8].try_into().unwrap());
+        let h = u32::from_le_bytes(dims[8..].try_into().unwrap());
+        assert_eq!((w, h), (800, 80));
+        let mut base = vec![0; 12 * (w * h) as usize];
+        stdout.read_exact(&mut base).unwrap();
+        base
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    let path = dir.join("photos/test.tif");
+    image::RgbImage::from_fn(1000, 100, |x, y| image::Rgb([x as u8, y as u8, 200]))
+        .save(&path)
+        .unwrap();
+    let mut row = invoke(dir, &["open", "photos"], None, true)["photos"][0].clone();
+    row["settings"] = json!({"linear":{},"exposure":-0.5});
+    let mut child = spawn(dir);
+    let base = gpu(&mut child, 1, 0, &row, 4);
+    for (i, ev) in [-2.5_f32, 0., 1.5].into_iter().enumerate() {
+        row["settings"]["exposure"] = json!(ev);
+        gpu(&mut child, 2 + i as u64 * 2, 1, &row, 5);
+        let cpu = send_frame(&mut child, 3 + i as u64 * 2, &row, 800, 2, true);
+        for (channel, &expected) in base.as_chunks::<4>().0.iter().zip(&cpu[12..]) {
+            let v = (f32::from_le_bytes(*channel) * ev.exp2()).clamp(0., 1.);
+            let srgb = if v <= 0.0031308 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1. / 2.4) - 0.055
+            };
+            assert!(((srgb * 255.).round() as u8).abs_diff(expected) <= 1);
+        }
+    }
+    assert!(gpu(&mut child, 8, 999, &row, 4) == base);
+    let mut invalid = row.clone();
+    invalid["settings"]["crop"] = json!([0.1, 0.1, 0.9, 0.9]);
+    gpu(&mut child, 9, 8, &invalid, 0);
+    invalid = row.clone();
+    invalid["source"] = json!("0".repeat(64));
+    gpu(&mut child, 10, 8, &invalid, 0);
+    assert!(
+        request(&mut child, 11, &row, 1600, 2) == pixels(dir, &row, "detail", &["--edge", "1600"])
+    );
+    fs::write(&path, b"changed").unwrap();
+    gpu(&mut child, 12, 8, &row, 0);
+    assert!(child.wait().unwrap().success());
+}
