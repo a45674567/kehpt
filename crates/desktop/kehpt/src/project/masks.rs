@@ -83,7 +83,7 @@ pub(super) fn sample(dir: &Path, row: &Value, x: f64, y: f64) -> Result<Value> {
         "Reopen this photo before sampling a colour."
     );
     transfer::progress("Sampling colour", 0, 1, 0);
-    let image = settings(&row["settings"])?.repaired(&path, None)?;
+    let image = settings(&row["settings"])?.repaired(&path, None, None)?;
     ensure!(image.width() > 0 && image.height() > 0, "Empty photograph");
     let rgb = swatch(&image, x, y);
     ensure!(
@@ -131,7 +131,10 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
     );
     checkpoint("Reading photograph", 1)?;
     let original = if let Some(linear) = &recipe.linear {
-        linear.render(&path, number(&recipe.global["exposure"]) as f32, None)?
+        linear.render(
+            &linear.load(&path, None)?,
+            number(&recipe.global["exposure"]) as f32,
+        )
     } else {
         photo::decode(&path)?
     };

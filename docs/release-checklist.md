@@ -44,6 +44,18 @@ For [phase 8](../ROADMAP.md#phase-8-persistent-engine-and-profiling), use the RC
 
 On a two-vCPU Linux workspace with temporary memory storage, the warm series took 500 ms at the median and 1,119 ms at the 95th percentile. The 1,600 × 1,067 linear cache file occupied 20,486,472 bytes and its modification time stayed fixed. The 100 processes returned 512,161,200 bytes through stdout. All 100 renders were distinct and the repeated 0 EV render matched the warm-up. This measures the command path under a specific workload. The desktop can skip intermediate updates. Measure queue delay, histogram, texture upload and presentation separately before setting a frame-time target.
 
+## Persistent preview checks
+
+Build both Rust executables into the same release directory. Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::` for source replacement, invalid input, negative conversion, virtual copies and 100 exposure changes after removing the disk cache. Run `cargo test --locked --release -p kehpt-desktop -- pictures::worker` for request cancellation and truncated responses. For the ignored process recovery test, point `KEHPT_TEST_PREVIEW_ENGINE` at the absolute path to the matching engine and add `--include-ignored`.
+
+Run `cargo test --locked --release -p kehpt --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture` for the Linux CI trial. After warm-up it alternates the order of the worker and CLI for each of 100 exposure adjustments on a synthetic 8,000 × 8,000 TIFF, checks every output byte and reports median, p95 and maximum command time. The debug build uses a smaller smoke fixture.
+
+A separate Linux check used the [public CR2 from the RC 12 baseline](#cached-preview-baseline). After one warm-up, the test moved the linear disk cache out of reach and changed version IDs halfway through the 100 requests. All 100 responses came from a resident base in one process and matched the published RC 12 frame hashes. This was a correctness check with a debug build. Real 64 MP RAW and screen presentation measurements remain open.
+
+For a desktop comparison, set `KEHPT_PREVIEW_TRACE=1` when launching the app from a terminal. Open a backed-up folder, select a photo, enable Linear colour and adjust exposure in Fit. The local standard error stream reports process starts, resident hits, frame bytes, queue time, render round trip, histogram time and texture submission in microseconds. These measurements exclude display presentation. Repeat with `KEHPT_DISABLE_PREVIEW_WORKER=1` to exercise the single-command path. Unset both variables after testing.
+
+Use a second version with visibly different framing. Switch versions during a render, then change photos and return to the first version. Check the histogram and preview together. Clear workspace previews and watch for a fresh process on the next adjusted Fit request. Original views, 1:1, thumbnails and mask overlays use separate paths.
+
 ## Desktop and browser checks on main
 
 Compare the [peregrine icon](../kehpt-native/assets/app-icon/kehpt-256.png) with the installed app in Finder, the Windows Start menu and the Linux launcher. Check small and large icon sizes and the Mac Dock.

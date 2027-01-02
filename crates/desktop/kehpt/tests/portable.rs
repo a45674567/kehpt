@@ -37,6 +37,8 @@ mod presence;
 mod preset_review;
 #[path = "portable/preview_cache.rs"]
 mod preview_cache;
+#[path = "portable/preview_worker.rs"]
+mod preview_worker;
 #[path = "portable/proof_moves.rs"]
 mod proof_moves;
 #[path = "portable/refresh.rs"]

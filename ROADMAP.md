@@ -169,7 +169,7 @@ Use one preview and compatibility report across sources. Distinguish verified co
 
 ## Performance roadmap
 
-**Phases 8–12 are planned.** The goal is to keep the next photo, brush stroke or slider adjustment responsive during imports, AI analysis and exports. The [feature count](#feature-coverage) tracks functionality separately.
+**Phase 8 is in progress on main. Phases 9–12 are planned.** The goal is to keep the next photo, brush stroke or slider adjustment responsive during imports, AI analysis and exports. The [feature count](#feature-coverage) tracks functionality separately.
 
 | Phase | First deliverable | Evidence to collect |
 | --- | --- | --- |
@@ -181,12 +181,14 @@ Use one preview and compatibility report across sources. Distinguish verified co
 
 ### Phase 8. Persistent engine and profiling
 
-The [desktop preview queue](kehpt-native/src/darkroom/pictures.rs) already limits concurrent requests and skips intermediate slider settings. Cache misses use the [engine command path](kehpt-native/src/darkroom.rs). The [linear preview cache](crates/desktop/kehpt/src/project/linear.rs) already reuses some work on disk.
+The [desktop preview queue](kehpt-native/src/darkroom/pictures.rs) limits concurrent requests and skips intermediate slider settings. On main, adjusted Fit previews reuse one image in a [project worker](crates/desktop/kehpt/src/project/worker.rs). The [ordinary command](kehpt-native/src/darkroom.rs) remains available if the worker exits. See the [comparison procedure](docs/release-checklist.md#persistent-preview-checks).
 
 - [ ] Trace one request from input through queueing, process startup, cache lookup, decode, resize, adjustments, histogram, upload and presentation. Record local timings without image paths or photo contents.
 - [ ] Compare the current preview queue with a worker that cancels superseded work. Measure the cost of refreshing the histogram asynchronously and discard statistics from older edits. Compare 768 px and 1,536 px previews during movement, then refine to the viewport size. Use original detail for focus inspection.
-- [ ] Introduce a long-lived, read-only Rust preview worker. Keep the existing CLI as a fallback. Tag each request with the project, source identity, edit version, resolution and revision. Cancel superseded work between stages and discard late results.
-- [ ] Keep the active linear image in memory. Reuse bounded buffers and compare shared memory with the current pipe transport. Measure copies before adopting a more complex transport.
+- [x] Keep a read-only preview worker for adjusted Fit views with CLI fallback. Associate requests with a folder, source, version, resolution and revision. Discard cancelled replies on selection changes.
+- [ ] Compare cancellation during slider movement with the current behaviour of finishing one frame before rendering the latest settings.
+- [x] Retain one reduced linear or display image across compatible edits.
+- [ ] Reuse bounded buffers and compare shared memory with the current pipe transport. Measure copies before adopting a more complex transport.
 - [ ] Benchmark SIMD resize and colour operations on ARM and x86. Coordinate Rayon, decoder and inference thread counts so they share one CPU budget.
 
 **Proposed target.** Show the first exposure change within 100 ms on a warm 64 MP source. Every one-second drag must show intermediate photo changes before release. Show no stale frames after switching photos or versions.

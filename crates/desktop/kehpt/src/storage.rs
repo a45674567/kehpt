@@ -95,6 +95,35 @@ pub fn stamp(p: &Path) -> Result<(u64, i64)> {
             .try_into()?,
     ))
 }
+// Disposable preview identity only. A replacement can have the same size
+// and modification time. Keep portable stamps and delivery hashes unchanged.
+pub fn preview_identity(path: &Path) -> Result<[u64; 4]> {
+    let info = path.metadata()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok([
+            info.dev(),
+            info.ino(),
+            info.ctime() as u64,
+            info.ctime_nsec() as u64,
+        ])
+    }
+    #[cfg(not(unix))]
+    {
+        let created = info
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        Ok([
+            created.map_or(0, |t| t.as_secs()),
+            created.map_or(0, |t| u64::from(t.subsec_nanos())),
+            0,
+            0,
+        ])
+    }
+}
+
 pub fn digest(p: &Path) -> Result<String> {
     digest_reader(File::open(p)?)
 }

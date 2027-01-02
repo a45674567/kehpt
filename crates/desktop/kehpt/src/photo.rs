@@ -447,7 +447,11 @@ fn preview_name(
         "{:x}",
         Sha256::digest(match hash {
             Some(h) => format!("rust3:{}:{h}:{edge}", utf(path)?),
-            None => format!("rust2:{}:{mtime}:{len}:{edge}", utf(path)?),
+            None => format!(
+                "rust4:{}:{mtime}:{len}:{edge}:{:?}",
+                utf(path)?,
+                crate::storage::preview_identity(path)?
+            ),
         })
     ))
 }

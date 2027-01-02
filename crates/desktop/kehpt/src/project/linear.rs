@@ -1,5 +1,6 @@
 //! Scene-referred adjustments for portable versions. Keep the default path
 //! unchanged so a proof made before this pipeline still refers to the same edit.
+mod encoding;
 mod negative;
 use super::*;
 use image::{Rgb32FImage, RgbImage};
@@ -60,17 +61,37 @@ impl Linear {
         std::array::from_fn(|i| self.gains[i] * trim[i] * scale)
     }
 
-    pub(super) fn render(&self, path: &Path, stops: f32, edge: Option<u32>) -> Result<RgbImage> {
-        let source = match edge {
-            Some(edge) => preview(path, edge, self.negative.as_ref())?,
-            None => input_image(path, self.negative.as_ref())?,
-        };
+    pub(super) fn base_key(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.negative)?)
+    }
+
+    pub(super) fn load(&self, path: &Path, edge: Option<u32>) -> Result<Rgb32FImage> {
+        match edge {
+            Some(edge) => preview(path, edge, self.negative.as_ref()),
+            None => input_image(path, self.negative.as_ref()),
+        }
+    }
+
+    pub(super) fn render(&self, source: &Rgb32FImage, stops: f32) -> RgbImage {
+        use rayon::prelude::*;
         let adjust = self.transform(stops);
-        Ok(RgbImage::from_fn(
-            source.width(),
-            source.height(),
-            |x, y| image::Rgb(adjust(source[(x, y)].0).map(|v| edit::srgb(f64::from(v)))),
-        ))
+        let encoder = &*encoding::SRGB;
+        let mut output = RgbImage::new(source.width(), source.height());
+        output
+            .as_mut()
+            .par_chunks_mut(3 * 4096)
+            .zip(source.as_raw().par_chunks(3 * 4096))
+            .for_each(|(dest, src)| {
+                for (out, pixel) in dest
+                    .as_chunks_mut::<3>()
+                    .0
+                    .iter_mut()
+                    .zip(src.as_chunks::<3>().0)
+                {
+                    *out = adjust(*pixel).map(|v| encoder.encode(v));
+                }
+            });
+        output
     }
 
     fn transform(&self, stops: f32) -> impl Fn([f32; 3]) -> [f32; 3] + '_ {
@@ -162,7 +183,8 @@ fn slot(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<(PathBuf,
     ensure!(!dir.is_symlink(), "Unsafe preview cache");
     fs::create_dir_all(&dir)?;
     let key: [u8; 32] = Sha256::digest(serde_json::to_vec(&(
-        "linear-v2",
+        "linear-v3",
+        preview_identity(path)?,
         negative,
         utf(path)?,
         stamp(path)?,

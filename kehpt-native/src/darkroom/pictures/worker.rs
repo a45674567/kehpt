@@ -1,0 +1,294 @@
+//! One project-scoped preview process. All pipe I/O, waiting and fallback
+//! happen off the UI thread. An interrupted exchange retires both pipes.
+use super::*;
+use std::{
+    io::{self, Read},
+    process::{Child, Command},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+};
+
+#[derive(Default)]
+pub(super) struct Session {
+    pipe: Arc<Mutex<Option<Pipe>>>,
+    generation: Arc<AtomicU64>,
+    next: u64,
+}
+
+impl Session {
+    pub(super) fn cancel(&self) {
+        self.generation.fetch_add(1, Ordering::Release);
+    }
+
+    pub(super) fn ticket(&mut self) -> Ticket {
+        self.next = self.next.wrapping_add(1);
+        Ticket {
+            pipe: self.pipe.clone(),
+            generation: self.generation.clone(),
+            selection: self.generation.load(Ordering::Acquire),
+            id: self.next,
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+pub(super) struct Ticket {
+    pipe: Arc<Mutex<Option<Pipe>>>,
+    generation: Arc<AtomicU64>,
+    selection: u64,
+    id: u64,
+}
+
+impl Ticket {
+    pub(super) fn current(&self) -> bool {
+        self.generation.load(Ordering::Acquire) == self.selection
+    }
+
+    // None asks the caller to retry through the original CLI. An explicit
+    // rejection is final, especially when the source changed since opening.
+    pub(super) fn preview(
+        &self,
+        root: &str,
+        edge: u32,
+        row: &Value,
+    ) -> Option<Result<Vec<u8>, String>> {
+        self.request(root, edge, row, engine)
+    }
+
+    fn request(
+        &self,
+        root: &str,
+        edge: u32,
+        row: &Value,
+        command: impl FnOnce() -> io::Result<Command>,
+    ) -> Option<Result<Vec<u8>, String>> {
+        let mut session = self.pipe.lock().ok()?;
+        if !self.current() {
+            return None;
+        }
+        let start = Instant::now();
+        let launch = session.as_ref().is_none_or(|p| p.root != root);
+        if launch {
+            *session = None;
+            *session = Some(Pipe::spawn(command().ok()?, root).ok()?);
+        }
+        let bytes = serde_json::to_vec(&json!({"row":row,"edge":edge})).ok()?;
+        if bytes.len() > 16 << 20 {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel();
+        let packet = Packet {
+            id: self.id,
+            edge,
+            bytes,
+            reply: tx,
+        };
+        if session.as_ref()?.requests.send(packet).is_ok() {
+            while self.current() && start.elapsed() < Duration::from_secs(90) {
+                match rx.recv_timeout(Duration::from_millis(40)) {
+                    Ok((status, pixels)) => {
+                        if std::env::var_os("KEHPT_PREVIEW_TRACE").is_some() {
+                            eprintln!(
+                                "preview id={} launched={launch} resident={} bytes={} worker_us={}",
+                                self.id,
+                                status == 2,
+                                pixels.len(),
+                                start.elapsed().as_micros()
+                            );
+                        }
+                        return Some(if status == 0 {
+                            Err(
+                                "Preview unavailable. Check the original and reopen the folder."
+                                    .into(),
+                            )
+                        } else {
+                            Ok(pixels)
+                        });
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(_) => break,
+                }
+            }
+        }
+        *session = None;
+        None
+    }
+}
+
+struct Packet {
+    id: u64,
+    edge: u32,
+    bytes: Vec<u8>,
+    reply: mpsc::Sender<(u8, Vec<u8>)>,
+}
+
+struct Pipe {
+    root: String,
+    child: Child,
+    requests: mpsc::Sender<Packet>,
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Pipe {
+    fn spawn(mut command: Command, root: &str) -> io::Result<Self> {
+        let mut child = command
+            .args(["project", "preview-worker", root])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut input = child.stdin.take().unwrap();
+        let mut output = child.stdout.take().unwrap();
+        let (requests, rx) = mpsc::channel::<Packet>();
+        let pipe = Self {
+            root: root.to_owned(),
+            child,
+            requests,
+        };
+        std::thread::Builder::new()
+            .name("preview pipe".into())
+            .spawn(move || {
+                while let Ok(packet) = rx.recv() {
+                    let Ok(result) = exchange(&packet, &mut input, &mut output) else {
+                        break;
+                    };
+                    if packet.reply.send(result).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(pipe)
+    }
+}
+
+fn exchange(
+    packet: &Packet,
+    input: &mut impl Write,
+    output: &mut impl Read,
+) -> io::Result<(u8, Vec<u8>)> {
+    input.write_all(&packet.id.to_le_bytes())?;
+    input.write_all(&(packet.bytes.len() as u32).to_le_bytes())?;
+    input.write_all(&packet.bytes)?;
+    input.flush()?;
+    let mut header = [0; 9];
+    output.read_exact(&mut header)?;
+    let status = header[8];
+    if header[..8] != packet.id.to_le_bytes() || status > 2 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    if status == 0 {
+        return Ok((0, vec![]));
+    }
+    let mut pixels = vec![0; 12];
+    output.read_exact(&mut pixels)?;
+    let w = u32::from_le_bytes(pixels[4..8].try_into().unwrap());
+    let h = u32::from_le_bytes(pixels[8..12].try_into().unwrap());
+    if &pixels[..4] != b"KHP1" || w.min(h) == 0 || w.max(h) > packet.edge.min(1600) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    pixels.resize((12 + 3 * w * h) as usize, 0);
+    output.read_exact(&mut pixels[12..])?;
+    Ok((status, pixels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reject_stale_truncated_and_oversized_responses_before_upload() {
+        let (tx, _) = mpsc::channel();
+        let packet = Packet {
+            id: 7,
+            edge: 1600,
+            bytes: b"{}".to_vec(),
+            reply: tx,
+        };
+        let mut response = 7u64.to_le_bytes().to_vec();
+        response.push(2);
+        response.extend_from_slice(b"KHP1");
+        response.extend_from_slice(&1u32.to_le_bytes());
+        response.extend_from_slice(&1u32.to_le_bytes());
+        response.extend_from_slice(&[10, 20, 30]);
+        let read = |mut data: &[u8]| exchange(&packet, &mut vec![], &mut data);
+        assert_eq!(read(&response).unwrap(), (2, response[9..].to_vec()));
+        for len in 0..response.len() {
+            assert!(read(&response[..len]).is_err());
+        }
+        for (index, value) in [(0, 8), (8, 3), (9, 0), (13, 0), (16, 1)] {
+            let mut data = response.clone();
+            data[index] = value;
+            assert!(read(&data).is_err());
+        }
+    }
+
+    #[test]
+    fn selections_and_closed_projects_invalidate_pending_requests() {
+        let mut session = Session::default();
+        let pending = session.ticket();
+        session.cancel();
+        assert!(!pending.current());
+        assert!(pending
+            .request("unused", 1600, &Value::Null, || panic!("late launch"))
+            .is_none());
+        let next = session.ticket();
+        assert!(next.current());
+        drop(session);
+        assert!(!next.current());
+    }
+
+    #[test]
+    #[ignore = "set KEHPT_TEST_PREVIEW_ENGINE to an absolute path to the built kehpt executable"]
+    fn real_session_recovers_from_worker_exit_and_keeps_unsaved_edits() {
+        let engine = std::env::var_os("KEHPT_TEST_PREVIEW_ENGINE").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Project");
+        std::fs::create_dir(&root).unwrap();
+        image::RgbImage::from_pixel(128, 96, image::Rgb([80, 64, 72]))
+            .save(root.join("a.jpg"))
+            .unwrap();
+        let mut session = Session::default();
+        let base = json!({"path":"a.jpg","settings":{"linear":{},"exposure":0.3}});
+        let mut updated = base.clone();
+        updated["settings"]["exposure"] = json!(1.);
+        let request = |session: &mut Session, row: &Value| {
+            session
+                .ticket()
+                .request(root.to_str().unwrap(), 1600, row, || {
+                    let mut command = Command::new(&engine);
+                    command
+                        .env("HOME", dir.path())
+                        .env("USERPROFILE", dir.path());
+                    Ok(command)
+                })
+        };
+        let first = request(&mut session, &base).unwrap().unwrap();
+        let second = request(&mut session, &updated).unwrap().unwrap();
+        assert_ne!(first, second);
+        session
+            .pipe
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .child
+            .kill()
+            .unwrap();
+        assert!(request(&mut session, &updated).is_none());
+        assert_eq!(request(&mut session, &updated).unwrap().unwrap(), second);
+        assert!(!root.join("a.jpg.kehpt.json").exists());
+    }
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse a [reduced image in Develop](docs/LIGHTROOM.md#choose-preview-settings) when adjusting the same photo in Fit. Switching photos cancels pending worker requests. The desktop retains unsaved settings if the worker exits.
+
 ## [Desktop 0.5.0-rc.12](https://github.com/a45674567/kehpt/releases/tag/desktop-v0.5.0-rc.12)
 
 - Bring [manual lens distortion](docs/LIGHTROOM.md#correct-lens-distortion) into folder projects from Classic catalogs, photo XMP and Lightroom presets. Develop shows when a preset changes or resets the correction. Crops, rotations and flips stay in place.

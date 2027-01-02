@@ -652,6 +652,7 @@ impl Room {
     }
     fn select(&mut self, i: usize) {
         if i != self.active {
+            self.pictures.cancel_loupe();
             self.pins = Default::default();
             self.local.reset();
         }

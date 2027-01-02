@@ -19,6 +19,7 @@ mod restore;
 mod retouched;
 mod save;
 mod suggest;
+mod worker;
 mod working_tiff;
 use crate::{
     edit, photo,
@@ -109,6 +110,9 @@ enum Action {
     RetouchSource { folder: PathBuf },
     /// Write a high-precision TIFF after Linear colour, exposure and framing.
     WorkingTiff(working_tiff::Options),
+    /// Private, project-scoped fit preview stream. Never accepts write commands.
+    #[command(hide = true)]
+    PreviewWorker { folder: PathBuf },
     /// Stream uncompressed display pixels to the desktop's private scratch file.
     #[command(hide = true)]
     Detail {
@@ -157,6 +161,7 @@ pub fn run(options: Options) -> Result<Value> {
         Action::Colour { folder, x, y } => masks::sample(&root(&folder)?, &input()?, x, y),
         Action::Mask(opts) => masks::run(opts, input()?),
         Action::Save(options) => save::run(options, input()?),
+        Action::PreviewWorker { folder } => worker::run(&root(&folder)?),
         Action::Detail {
             folder,
             edge,
@@ -169,6 +174,7 @@ pub fn run(options: Options) -> Result<Value> {
                 edge,
                 inspection.view(),
                 scope_mask,
+                None,
             )?;
             let mut stream = std::io::stdout().lock();
             stream.write_all(if coverage.is_some() { b"KHS1" } else { b"KHP1" })?;
@@ -254,22 +260,30 @@ struct Recipe {
 impl Recipe {
     // All local masks and the colour picker see the same source. Scene
     // exposure is consumed here once when linear development is active.
-    fn repaired(&mut self, path: &Path, edge: Option<u32>) -> Result<image::RgbImage> {
-        let mut image = if let Some(linear) = &self.linear {
-            let ev = number(&self.global["exposure"]) as f32;
-            self.global["exposure"] = json!(0.);
-            linear.render(path, ev, edge)?
-        } else if let Some(n) = edge {
-            image::load_from_memory_with_format(
-                &photo::project_preview(path, n)?,
-                image::ImageFormat::Jpeg,
-            )?
-            .into_rgb8()
-        } else {
-            photo::decode(path)?
+    fn repaired(
+        &mut self,
+        path: &Path,
+        edge: Option<u32>,
+        resident: Option<&mut worker::Resident>,
+    ) -> Result<image::RgbImage> {
+        let mut image = match (resident, edge) {
+            (Some(cache), Some(n)) => cache.render(self, path, n)?,
+            _ => {
+                let base = worker::Base::load(self, path, edge)?;
+                match base {
+                    worker::Base::Display(rgb) => rgb,
+                    worker::Base::Linear(source) => self.apply_linear(&source),
+                }
+            }
         };
         retouch::apply(&mut image, &self.spots);
         Ok(image)
+    }
+
+    fn apply_linear(&mut self, source: &image::Rgb32FImage) -> image::RgbImage {
+        let ev = number(&self.global["exposure"]) as f32;
+        self.global["exposure"] = json!(0.);
+        self.linear.as_ref().unwrap().render(source, ev)
     }
 
     // Keep the existing fingerprint for previously issued galleries. Mask
@@ -330,7 +344,7 @@ fn render_version(
             return photo::project_preview(&original(dir, row)?, n);
         }
     }
-    let (image, _) = render_pixels(dir, row, edge, overlay, None)?;
+    let (image, _) = render_pixels(dir, row, edge, overlay, None, None)?;
     if edge.is_some() {
         return photo::jpeg(&image, 90);
     }
@@ -349,6 +363,7 @@ fn render_pixels(
     edge: Option<u32>,
     overlay: Option<inspection::View>,
     scope_mask: Option<usize>,
+    resident: Option<&mut worker::Resident>,
 ) -> Result<(image::RgbImage, Option<Vec<u8>>)> {
     let path = original(dir, row)?;
     let before = stamp(&path)?;
@@ -376,7 +391,7 @@ fn render_pixels(
         overlay.is_none_or(|view| view.index < recipe.masks.len()),
         "Choose a mask to preview"
     );
-    let mut image = recipe.repaired(&path, edge)?;
+    let mut image = recipe.repaired(&path, edge, resident)?;
     let mut coverage = None;
     if let Some(view) = overlay {
         view.render(&mut image, &recipe.masks, &recipe.global)?;
@@ -391,7 +406,11 @@ fn render_pixels(
         } else {
             gradient::apply(&mut image, &recipe.masks, None)?;
         }
-        edit::render(&mut image, &recipe.global, None)?;
+        // Linear exposure has already been consumed. With no remaining
+        // adjustments the global pass would only compute an unused mean.
+        if recipe.global != edit::defaults() {
+            edit::render(&mut image, &recipe.global, None)?;
+        }
     }
     ensure!(stamp(&path)? == before, "Original changed during render");
     if edge.is_none() {

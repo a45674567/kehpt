@@ -1,4 +1,5 @@
 mod grid;
+mod worker;
 use super::*;
 use egui::{pos2, vec2, Rect, Sense, Stroke, StrokeKind, TextureHandle};
 use grid::{Aspects, GridLayout};
@@ -49,6 +50,7 @@ pub(super) struct Cache {
     retained: usize,
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
+    worker: worker::Session,
     tick: Option<Instant>,
     aspects: Aspects,
     grid: GridLayout,
@@ -75,7 +77,13 @@ impl Cache {
         )
     }
 
+    pub(super) fn cancel_loupe(&mut self) {
+        self.worker.cancel();
+    }
+
     pub(super) fn clear_previews(&mut self) {
+        self.worker = worker::Session::default();
+        self.live.clear();
         self.ready.clear();
         self.order.clear();
         self.warnings = Default::default();
@@ -179,7 +187,14 @@ impl Cache {
             // loupe renders need the RGB stream to avoid another JPEG pass.
             let stream_rgb = edge > 400
                 && (overlay.is_some() || settings.as_object().is_some_and(|s| !s.is_empty()));
-            let payload = json!({"path":row["path"],"source":row["source"],"settings":settings});
+            let ticket = (stream_rgb
+                && edge == 1600
+                && overlay.is_none()
+                && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
+            .then(|| self.worker.ticket());
+            let queued = Instant::now();
+            let payload = json!({"path":row["path"],"source":row["source"],"stamp":row["stamp"],
+                "id":row["id"],"revision":row["revision"],"settings":settings});
             let mut args = vec![
                 "project".into(),
                 if stream_rgb { "detail" } else { "preview" }.into(),
@@ -191,8 +206,18 @@ impl Cache {
                 view.arguments(&mut args);
             }
             std::thread::spawn(move || {
-                let result = call(&args, Some(&payload), &progress::Progress::new(&args), None)
+                let current = || ticket.as_ref().is_none_or(worker::Ticket::current);
+                let started = Instant::now();
+                let response = ticket
+                    .as_ref()
+                    .and_then(|t| t.preview(&args[2], edge, &payload));
+                if !current() {
+                    return;
+                }
+                let result = response.unwrap_or_else(|| call(&args, Some(&payload), &progress::Progress::new(&args), None))
                     .and_then(|bytes| {
+                        if !current() {return Err("Preview cancelled".into());}
+                        let received = Instant::now();
                         let decoded;
                         let (size, pixels) = if stream_rgb {
                             fit_frame(&bytes, edge)?
@@ -209,17 +234,20 @@ impl Cache {
                             pixels,
                             (edge > 400 && overlay.is_none()).then_some(size[0]),
                         );
+                        let measured = Instant::now();
+                        if !current() {return Err("Preview cancelled".into());}
                         let data = egui::ColorImage::from_rgb(size, pixels);
-                        Ok((
-                            wake.load_texture(
-                                "Kehpt photograph",
-                                data,
-                                egui::TextureOptions::LINEAR,
-                            ),
-                            std::sync::Arc::new(histogram),
-                        ))
+                        let texture = wake.load_texture("Kehpt photograph", data, egui::TextureOptions::LINEAR);
+                        if stream_rgb && std::env::var_os("KEHPT_PREVIEW_TRACE").is_some() {
+                            eprintln!("fit edge={edge} queue_us={} render_us={} histogram_us={} texture_submit_us={}",
+                                (started-queued).as_micros(),(received-started).as_micros(),
+                                (measured-received).as_micros(),measured.elapsed().as_micros());
+                        }
+                        Ok((texture, std::sync::Arc::new(histogram)))
                     });
-                let _ = tx.send(result);
+                if current() {
+                    let _ = tx.send(result);
+                }
                 wake.request_repaint();
             });
         }
