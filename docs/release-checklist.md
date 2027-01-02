@@ -428,6 +428,10 @@ The OpenGL session uploaded 7,680,000 bytes once at idle and confirmed nine draf
 
 On software OpenGL, all three adjustments shared one 5,760,000-byte upload and received three confirmations with no pixel payload. With fractional coordinates and linear interpolation on sRGB textures, the 99th percentile absolute channel difference was 1/255 and the maximum was 2/255 for each pair. Before correcting both, the maximum at a colour boundary was 81/255. Repeat on hardware with scaled displays, including the non-sRGB fallback. This chart does not cover detail loss from reducing a larger RAW.
 
+**Hold the worker during a drag.** After the idle upload, pause only the test worker before moving each of the three sliders. Keep the pointer down and capture the provisional draft while verification is pending. Require `exact=false`. Resume the worker, capture the confirmed draft and then release. At `025cf43` the pending frame still showed the prior grade. With immediate drawing, the 706 × 528 interior matched the later confirmed draft byte for byte on all three sliders, including sharp edges. Change the source identity, switch versions and inject an invalid edit separately. Never count a provisional frame as verified or use it for local tools, proofing or export.
+
+A single repeat of the 64 MP debug sweep on software OpenGL showed six changes in the first second, a longest gap of 255 ms and 3.51 s from release to Fit. It used one upload, one worker and zero repeat decodes. All five settled and alternate-version samples matched the earlier trial. This run includes the colour shader changes. It misses the interaction targets and does not establish hardware throughput.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.

@@ -114,6 +114,35 @@ struct Frame {
     source: Value,
     grade: Grade,
     data: Arc<Vec<u8>>,
+    // A displayed draft never advances the worker's confirmed key.
+    pending: Option<String>,
+}
+
+impl Frame {
+    fn preview(&mut self, key: &ImageKey, row: &Value) -> Option<(Grade, bool)> {
+        if key.0 != self.key.0 || key.3.is_some() || source(row) != self.source {
+            return None;
+        }
+        let held = key.1 == Size::HistogramDraft(800);
+        let confirmed = key.2 == self.key.2;
+        // Keep an immediate release from jumping back to a previous edit.
+        // A regular Fit request for a different recipe cannot borrow a draft.
+        let settling =
+            key.1 == Direct(1600) && (confirmed || self.pending.as_ref() == Some(&key.2));
+        if !held && !settling {
+            return None;
+        }
+        let grade = grade_for(row)?;
+        if held {
+            self.pending = (!confirmed).then(|| key.2.clone());
+        }
+        // Render from the already verified texture now, while the worker
+        // checks the source again. Only complete() can confirm the new edit.
+        Some((
+            if confirmed { self.grade } else { grade },
+            held && confirmed,
+        ))
+    }
 }
 
 #[derive(Default)]
@@ -176,6 +205,7 @@ impl Draft {
                 source: req.source.clone(),
                 grade: req.grade,
                 data: Arc::new(bytes),
+                pending: None,
             });
         }
     }
@@ -188,7 +218,7 @@ impl Draft {
     }
 
     pub(super) fn paint(
-        &self,
+        &mut self,
         painter: &egui::Painter,
         rect: Rect,
         key: &ImageKey,
@@ -196,17 +226,12 @@ impl Draft {
         placement: Placement,
         trace: &mut trace::Trace,
     ) -> bool {
-        let Some(frame) = &self.0 else { return false };
-        let held = key.1 == Size::HistogramDraft(800);
-        let same = key.2 == frame.key.2;
-        // Keep the last confirmed draft visible as the Fit result settles.
-        if !(held || key.1 == Direct(1600) && same)
-            || key.0 != frame.key.0
-            || grade_for(row).is_none()
-            || source(row) != frame.source
-        {
+        let Some(frame) = &mut self.0 else {
             return false;
-        }
+        };
+        let Some((grade, exact)) = frame.preview(key, row) else {
+            return false;
+        };
         let Some(device) = Device::get(painter.ctx()) else {
             return false;
         };
@@ -217,14 +242,9 @@ impl Draft {
         if !target.intersects(painter.clip_rect()) {
             return false;
         }
-        device.paint(painter, target, frame.data.clone(), Some(frame.grade));
+        device.paint(painter, target, frame.data.clone(), Some(grade));
         if trace::enabled() && matches!(placement, Placement::Loupe { .. }) {
-            trace.paint(
-                painter,
-                key,
-                egui::TextureId::User(frame.base),
-                held && same,
-            );
+            trace.paint(painter, key, egui::TextureId::User(frame.base), exact);
         }
         true
     }
@@ -328,6 +348,51 @@ mod tests {
         }
         row["stamp"] = Value::Null;
         assert_eq!(grade_for(&row), None);
+    }
+
+    #[test]
+    fn pending_drag_draws_the_new_grade_without_confirming_or_changing_the_base() {
+        let mut row = json!({"id":"master","path":"chart.tif","stamp":[123,45],
+            "source":"first","settings":{"linear":{}}});
+        let mut key = (
+            0,
+            Size::HistogramDraft(800),
+            row["settings"].to_string(),
+            None,
+        );
+        let initial = grade_for(&row).unwrap();
+        let mut frame = Frame {
+            key: key.clone(),
+            source: source(&row),
+            grade: initial,
+            base: 3,
+            data: Arc::new(vec![]),
+            pending: None,
+        };
+        assert_eq!(frame.preview(&key, &row), Some((initial, true)));
+        row["settings"]["linear"]["warmth"] = json!(45);
+        key.2 = row["settings"].to_string();
+        let next = grade_for(&row).unwrap();
+        assert_ne!(initial, next);
+        assert_eq!(frame.preview(&key, &row), Some((next, false)));
+        assert_ne!(frame.key, key);
+        assert_eq!(frame.grade, initial);
+        for field in ["stamp", "source", "path", "id"] {
+            let mut other = row.clone();
+            other[field] = json!("changed");
+            assert_eq!(frame.preview(&key, &other), None);
+        }
+        key.1 = Size::Draft(800);
+        assert_eq!(frame.preview(&key, &row), None);
+        key.1 = Direct(1600);
+        assert_eq!(frame.preview(&key, &row), Some((next, false)));
+        row["settings"]["exposure"] = json!(1);
+        key.2 = row["settings"].to_string();
+        assert_eq!(frame.preview(&key, &row), None);
+        key.1 = Size::HistogramDraft(800);
+        row["settings"]["crop"] = json!([0.1, 0.1, 0.8, 0.8]);
+        key.2 = row["settings"].to_string();
+        assert_eq!(frame.preview(&key, &row), None);
     }
 
     #[test]
