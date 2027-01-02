@@ -14,6 +14,37 @@ fn side(ctx: &Context) -> Frame {
         .inner_margin(Margin::symmetric(12, 8))
 }
 impl Room {
+    fn filmstrip_panel(&mut self, ctx: &Context) -> egui::Rect {
+        use egui::containers::panel::PanelState;
+        let id = egui::Id::new("film");
+        let limit = (ctx.available_rect().height() * 0.27).clamp(70., 180.);
+        let preferred = PanelState::load(ctx, id).filter(|p| p.size().y > limit);
+        let panel = TopBottomPanel::bottom(id)
+            .default_height(if ctx.screen_rect().height() < 720. {
+                96.
+            } else {
+                136.
+            })
+            .height_range(70.0..=limit)
+            .resizable(true)
+            .frame(
+                Frame::new()
+                    .fill(surfaces(ctx))
+                    .inner_margin(Margin::symmetric(6, 4)),
+            )
+            .show(ctx, |ui| {
+                ui.set_min_height(ui.available_height());
+                self.filmstrip(ui);
+            });
+        let rect = panel.response.rect;
+        // egui saves the visible height even when the window forced it down.
+        // Keep the taller choice unless the user dragged below the new limit.
+        if let Some(previous) = preferred.filter(|_| rect.height() >= limit - 1.) {
+            ctx.data_mut(|d| d.insert_persisted(id, previous));
+        }
+        rect
+    }
+
     pub(crate) fn show(&mut self, ctx: &Context, card: bool) -> Option<usize> {
         self.poll(ctx);
         if self.conflict.is_some() {
@@ -220,21 +251,7 @@ impl Room {
                     .frame(side(ctx).inner_margin(Margin::symmetric(10, 7)))
                     .show(ctx, |ui| self.toolbar(ui));
                 if !self.hide_strip && self.view != View::Grid {
-                    let max_strip = (ctx.available_rect().height() * 0.27).clamp(70., 180.);
-                    TopBottomPanel::bottom("film")
-                        .default_height(if ctx.screen_rect().height() < 720. {
-                            96.
-                        } else {
-                            136.
-                        })
-                        .height_range(70.0..=max_strip)
-                        .resizable(true)
-                        .frame(
-                            Frame::new()
-                                .fill(surfaces(ctx))
-                                .inner_margin(Margin::symmetric(6, 4)),
-                        )
-                        .show(ctx, |ui| self.filmstrip(ui));
+                    self.filmstrip_panel(ctx);
                 }
             }
             egui::CentralPanel::default()
@@ -261,6 +278,61 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_windows_borrow_filmstrip_height_without_erasing_pointer_resizes() {
+        use egui::{pos2, vec2, Event, PointerButton, Rect};
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_pixels_per_point(scale);
+            let _ = ctx.run(Default::default(), |_| {});
+            let mut room = Room::default();
+            let mut frame = |height, events| {
+                let mut strip = Rect::NOTHING;
+                let _ = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(640., height))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| strip = room.filmstrip_panel(ctx),
+                );
+                strip
+            };
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                pressed,
+                button: PointerButton::Primary,
+                modifiers: Default::default(),
+            };
+            let original = frame(800., vec![]);
+            assert!((original.height() - 136.).abs() <= 1.);
+            let start = original.center_top();
+            let end = start - vec2(0., 24.);
+            frame(800., vec![Event::PointerMoved(start), button(start, true)]);
+            frame(800., vec![Event::PointerMoved(end)]);
+            let chosen = frame(800., vec![button(end, false)]).height();
+            assert!((chosen - 160.).abs() <= 2., "{chosen}");
+            for _ in 0..20 {
+                for h in [480., 340., 440., 800.] {
+                    let actual = frame(h, vec![]).height();
+                    assert!(
+                        (actual - chosen.min(h * 0.27)).abs() <= 2.,
+                        "{scale} {h} {actual}"
+                    );
+                }
+            }
+            // An intentional resize while compact replaces the wide choice.
+            let start = frame(400., vec![]).center_top();
+            let end = start + vec2(0., 20.);
+            frame(400., vec![Event::PointerMoved(start), button(start, true)]);
+            frame(400., vec![Event::PointerMoved(end)]);
+            frame(400., vec![button(end, false)]);
+            let chosen = frame(800., vec![]).height();
+            assert!((chosen - 88.).abs() <= 2., "{chosen}");
+            assert!(room.pending.is_empty());
+        }
+    }
+
     #[test]
     fn switching_modules_restores_the_expected_panels() {
         let mut room = Room::default();

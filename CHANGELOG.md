@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restore the filmstrip height when the window grows again. Drag its top edge to choose a different height.
 - Keep the inspector scrollbar clear of histogram labels and adjustment values. Smaller Exposure previews skip hidden plots while Histogram is selected. Switch to Waveform, RGB Parade or Vectorscope with **Shift+H** to see the other measurements.
 - Turn on **Use a smaller preview while dragging Exposure** in [Preview settings](docs/LIGHTROOM.md#choose-preview-settings). Develop can use a lighter 800 px preview during a drag and returns to standard Fit quality on release. The setting stays on this computer.
 - Switching between compatible virtual copies during a Develop render keeps the original in memory. Kehpt discards the previous version’s pending image and shows the selected edits.
