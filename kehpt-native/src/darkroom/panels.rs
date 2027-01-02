@@ -46,6 +46,7 @@ impl Room {
     }
 
     pub(crate) fn show(&mut self, ctx: &Context, card: bool) -> Option<usize> {
+        self.pictures.trace_release(ctx);
         self.poll(ctx);
         if self.conflict.is_some() {
             self.conflict_panel(ctx);

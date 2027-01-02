@@ -370,17 +370,20 @@ impl Room {
                 ui.add_space(6.);
             });
         }
-        if self.module == Module::Develop
+        let dragging_exposure = self.module == Module::Develop
             && self.view == View::Loupe
             && !self.detail.enabled
             && !self.clipping
             && settings["exposure"] != self.photos[self.active]["settings"]["exposure"]
-            && ui.input(|input| input.pointer.primary_down())
-        {
+            && ui.input(|input| input.pointer.primary_down());
+        if dragging_exposure {
             self.pictures
                 .exposure_drag(ui.ctx(), self.active, &settings);
         }
         self.adjust(settings);
+        if dragging_exposure && self.photos[self.active]["legacy"] != true {
+            self.pictures.trace_exposure(self.active);
+        }
     }
     pub(super) fn adjustment(
         &self,

@@ -298,6 +298,22 @@ Each sweep sent 240 pointer motions by 997 ms. Count only changed photo samples,
 
 Each session used one worker launch, with 74, 69 and 67 resident replies respectively. In these single runs, only 768 px improved the 100-step p95 over the default. No setting met either drag target. Retest on a hardware display with detailed camera files before changing the default.
 
+### Time the release of the Exposure slider
+
+In Develop Fit with clipping off, drag Exposure, pause and release. With `KEHPT_PREVIEW_TRACE=1`, join `release` and `settled` by revision. The `release_to_paint_us` interval starts when the app processes pointer-up and ends at submission of the exact 1,600 px frame. An exact full frame already drawn while held reports `already_drawn=true` and zero. A superseded or closed revision that never settled reports `unsettled`. The original `input_to_paint_us` starts at the edit and includes any pause. Measure presentation separately with the [screen marker](#match-a-fit-frame-to-a-screen-capture).
+
+**[Packaged Linux trial at `8534d9b`](https://github.com/a45674567/kehpt/actions/runs/53241810593/job/164878610541).** Before the release timer was added, an external XTest driver timed pointer input through to captured pixels on the Debian software display above. Use the 64 MP generated DNG, a warm disk cache, a fresh worker per run and an 800 px drag preview. The cold worker took 54.34 s for the first reply, including 52.14 s decoding, with a 300 px thumbnail job for the same file running concurrently. The warm worker's first reply took 837 ms.
+
+| 100 events per row | Median | p95 | Worst |
+| --- | ---: | ---: | ---: |
+| First visible change while held | 179 ms | 471 ms | 599 ms |
+| First visible change in separate drags | 241 ms | 366 ms | 406 ms |
+| Release to exact Fit in separate drags | 417 ms | 754 ms | 869 ms |
+
+The held sequence matched all 100 edits. The 38 texture hits still took 124 ms median to appear, despite a median 0.1 ms from accepted edit to paint submission. The 62 new requests took 217 ms median to appear. During the sweep all 240 motions went out by 996 ms. Eleven of twelve accepted revisions were superseded. The first second showed seven interim photo changes. The final draft appeared at 1,185 ms. After a pause, release to Fit took 569 ms and switching versions took 164 ms to the thumbnail and 562 ms to the exact result.
+
+For the separate drags, begin at the current thumb. Alternate right and left of centre. For each pair numbered 0 to 49, move by `2 + (17 × pair mod 50)` pixels from centre. This spacing avoids repeating a cached snapped value. Release immediately after observing the exact draft. All 100 pairs matched the same edit and version, with one process launch, a warm base from disk and 200 resident replies. In 55 pairs the five sampled pixels did not change on release, so the marker was essential. Only 12 releases met 300 ms. Repeat on a physical display with camera RAWs. These virtual display timings miss the first milestone.
+
 ### Match a Fit frame to a screen capture
 
 For diagnostic runs only, set both `KEHPT_PREVIEW_TRACE=1` and `KEHPT_PREVIEW_MARKER=1` before launching the desktop. In Develop Fit, disable clipping, pins, overlays and comparisons. Use a public or generated fixture. Keep the input driver and external screen sampler independent and timestamp both with the same monotonic clock. The marker is a temporary overlay on the canvas. It never enters a recipe, thumbnail, saved photo or export.

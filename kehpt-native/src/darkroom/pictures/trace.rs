@@ -41,7 +41,14 @@ struct Target {
     settings: String,
     revision: u64,
     start: Instant,
-    drawn: Option<(egui::TextureId, bool, u64)>,
+    drawn: Option<(egui::TextureId, bool, u32, u64)>,
+    exposure: Exposure,
+}
+
+enum Exposure {
+    Idle,
+    Held,
+    Released(Instant),
 }
 
 impl Target {
@@ -50,7 +57,14 @@ impl Target {
     }
 
     fn finish(&self, reason: &str) {
-        if !matches!(self.drawn, Some((_, true, _))) {
+        if matches!(self.exposure, Exposure::Released(_)) {
+            eprintln!(
+                "unsettled revision={} reason={reason} t_us={}",
+                self.revision,
+                clock_us()
+            );
+        }
+        if !matches!(self.drawn, Some((_, true, _, _))) {
             eprintln!(
                 "unmatched revision={} reason={reason} t_us={}",
                 self.revision,
@@ -59,16 +73,49 @@ impl Target {
         }
     }
 
+    fn release(&mut self) {
+        if matches!(self.exposure, Exposure::Held) {
+            self.exposure = Exposure::Released(Instant::now());
+            eprintln!(
+                "release revision={} version={} t_us={}",
+                self.revision,
+                self.version,
+                clock_us()
+            );
+            self.settle(true);
+        }
+    }
+
+    fn settle(&mut self, already_drawn: bool) {
+        // A full Fit cache hit may have appeared before pointer-up. A
+        // matching draft is never a settled frame, even on a small source.
+        if let (Exposure::Released(start), Some((_, true, 1600, frame))) =
+            (&self.exposure, self.drawn)
+        {
+            let elapsed = if already_drawn {
+                0
+            } else {
+                start.elapsed().as_micros()
+            };
+            eprintln!(
+                "settled revision={} frame={frame} already_drawn={already_drawn} release_to_paint_us={elapsed} t_us={}",
+                self.revision, clock_us()
+            );
+            self.exposure = Exposure::Idle;
+        }
+    }
+
     fn record(&mut self, texture: egui::TextureId, exact: bool, edge: u32) -> u64 {
-        if let Some((id, matched, frame)) = self.drawn {
-            if (texture, exact) == (id, matched) {
+        if let Some((id, matched, size, frame)) = self.drawn {
+            if (texture, exact, edge) == (id, matched, size) {
                 return frame;
             }
         }
         let frame = sequence();
-        self.drawn = Some((texture, exact, frame));
+        self.drawn = Some((texture, exact, edge, frame));
         eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={exact} edge={edge} input_to_paint_us={} t_us={}",
             self.revision, self.version, self.start.elapsed().as_micros(), clock_us());
+        self.settle(false);
         frame
     }
 }
@@ -98,6 +145,7 @@ impl Trace {
             revision,
             start,
             drawn: None,
+            exposure: Exposure::Idle,
         });
     }
 
@@ -144,6 +192,20 @@ impl Trace {
 }
 
 impl Cache {
+    pub(in crate::darkroom) fn trace_exposure(&mut self, version: usize) {
+        if let Some(target) = self.trace.target.as_mut().filter(|t| t.version == version) {
+            target.exposure = Exposure::Held;
+        }
+    }
+
+    pub(in crate::darkroom) fn trace_release(&mut self, ctx: &Context) {
+        if enabled() && ctx.input(|i| i.pointer.primary_released()) {
+            if let Some(target) = self.trace.target.as_mut() {
+                target.release();
+            }
+        }
+    }
+
     pub(in crate::darkroom) fn trace_input(
         &mut self,
         version: usize,
@@ -212,6 +274,43 @@ mod tests {
             trace.target.as_mut().unwrap().record(texture, false, 1600),
             held
         );
+    }
+
+    #[test]
+    fn only_the_released_edit_can_settle_and_only_at_full_size() {
+        let mut cache = Cache::default();
+        let texture = egui::TextureId::Managed(17);
+        cache.trace.begin(2, "one".into(), "edit");
+        cache.trace_exposure(2);
+        let target = cache.trace.target.as_mut().unwrap();
+        let draft = target.record(texture, true, 800);
+        target.release();
+        let Exposure::Released(start) = target.exposure else {
+            panic!()
+        };
+        target.release();
+        assert!(matches!(target.exposure, Exposure::Released(t) if t == start));
+        let waiting = target.record(texture, false, 1600);
+        assert_ne!(draft, waiting);
+        assert!(matches!(target.exposure, Exposure::Released(_)));
+        let exact = target.record(texture, true, 1600);
+        assert_ne!(waiting, exact);
+        assert!(matches!(target.exposure, Exposure::Idle));
+        assert_eq!(exact, target.record(texture, true, 1600));
+
+        cache.trace.begin(2, "two".into(), "edit");
+        cache.trace_exposure(2);
+        let target = cache.trace.target.as_mut().unwrap();
+        target.record(texture, true, 1600);
+        target.release();
+        assert!(matches!(target.exposure, Exposure::Idle));
+
+        cache.trace.begin(2, "three".into(), "edit");
+        cache.trace_exposure(2);
+        cache.trace.target.as_mut().unwrap().release();
+        cache.trace.begin(3, "four".into(), "select");
+        let target = cache.trace.target.as_mut().unwrap();
+        assert!(matches!(target.exposure, Exposure::Idle));
     }
 
     #[test]
