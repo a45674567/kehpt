@@ -34,7 +34,8 @@ jobs:
         timeout-minutes: 3
         env:
           KEHPT_TEST_PREVIEW_ENGINE: ${{ github.workspace }}/target/release/kehpt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests:: --ignored
+        run: |
+          cargo test --release --locked --offline --workspace --bin kehpt-desktop -- darkroom::pictures::worker::tests:: --ignored --test-threads=1
       - name: Record Linux benchmark hardware and storage
         if: runner.os == 'Linux'
         run: |
