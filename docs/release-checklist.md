@@ -136,6 +136,9 @@ For the separate 62-pixel sweep, send 240 motions at 1/240 s intervals. RC 12 re
 | `b72ae4e` | 100 / 100 | 565 ms | 850 ms | 1,127 ms |
 | `b72ae4e` with worker disabled | 100 / 100 | 821 ms | 1,092 ms | 1,260 ms |
 | `115c93e` with scope optimisation | 100 / 100 | 485 ms | 682 ms | 844 ms |
+| [`36adac4`](https://github.com/a45674567/kehpt/actions/runs/53233856165/job/164853042764) with the ordering fix | 100 / 100 | 512 ms | 765 ms | 1,105 ms |
+| [`f4ead8f`](https://github.com/a45674567/kehpt/actions/runs/53234425557/job/164854908325) with `KEHPT_SYNC_SCOPES=1` | 100 / 100 | 468 ms | 678 ms | 994 ms |
+| `f4ead8f` showing Fit before the scopes finish | 100 / 100 | 332 ms | 559 ms | 1,026 ms |
 
 On RC 12 the sampler measured changed pixels only. In the drag, two changes appeared in the first second, followed by a reversal in brightness and a final change at 3,243 ms. Version switching showed changes at 169 and 1,428 ms. RC 12 has no frame IDs to attribute these changes to edits.
 
@@ -149,9 +152,18 @@ With the worker disabled on `b72ae4e`, all 100 first changes matched the request
 
 The 240 motions finished at 996 ms. Eight of ten revisions were superseded. The two visible changes in the first second included one exact match at 902 ms. At 1,016 ms the preview went backwards. Request 343 for an earlier revision finished after the cached hit at frame 350. Frame 353 displayed its darker texture 68 as a placeholder. Frame 358 matched the final edit at 1,687 ms.
 
-**Regression check for `69dcd7d`.** Run `cached_adjustment_cannot_be_replaced_by_an_older_slider_reply`. The test holds an older response until a newer cache hit, then delivers it during a filmstrip repaint. With both transports, require the newer placeholder and histogram to survive. Repeat the sweep on a build with the fix before claiming the visible reversal is resolved.
+**Regression check for `69dcd7d`.** Run `cached_adjustment_cannot_be_replaced_by_an_older_slider_reply`. The test holds an older response until a newer cache hit, then delivers it during a filmstrip repaint. With both transports, require the newer placeholder and histogram to survive.
+**Ordering retest.** The last three runs each matched all 100 edits and versions, with 62 new renders, 38 texture hits, one worker launch and 68 resident replies across the session. No sampled photo pixel went backwards during any of the three increasing exposure sweeps, including the wait after the last motion. The pointer remained down for four seconds in total. The 240 motions cover 62 pixels, so they include repeated positions.
 
-Keep R13-01 and R13-02 open. Repeat with the ordering fix and follow the [benchmark protocol](../ROADMAP.md#benchmark-protocol). These single synthetic sequences fall short of the 100 ms and 30 fps goals and cannot establish physical display latency or 64 MP RAW performance.
+| Build | Last motion | Revisions superseded / received | Photo changes in first second | Exact final drag image | Version switch first / exact |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `36adac4` | 996 ms | 10 / 12 | 2 | 1,675 ms | 200 / 662 ms |
+| `f4ead8f` with synchronous scopes | 1,007 ms | 10 / 12 | Excluded, late input | 1,539 ms | 217 / 592 ms |
+| `f4ead8f` default | 996 ms | 8 / 10 | 2 | 1,740 ms | 215 / 540 ms |
+
+With the default in `f4ead8f`, 65 requests published a texture early. The two changes at 495 and 906 ms were an interim texture and a current match respectively. The same build with synchronous scopes published none early. Early publication improved the 100-step median and p95 in this pair, but the worst step still exceeded one second.
+
+Keep R13-01 and R13-02 open. Repeat using the [benchmark protocol](../ROADMAP.md#benchmark-protocol). These single synthetic sequences fall short of the 100 ms and 30 fps goals and cannot establish physical display latency or 64 MP camera RAW performance.
 
 **R13-02 isolated scope measurement.** Compare the [Fit scope code](../kehpt-native/src/darkroom/scopes.rs) with `e8867b5` on the Debian workspace described above. Compile both measurement functions together with Rust 1.100.1 at optimisation level 3. Time 12 calls per implementation, alternating which runs first. Pass each input and result through `std::hint::black_box`. The candidate folds byte counts after the pixel loop and calculates waveform columns once per image. It still measures every pixel.
 
