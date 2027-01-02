@@ -188,7 +188,7 @@ pub(super) fn publish(stage: tempfile::TempDir, out: &Path) -> Result<()> {
 pub(super) fn run(opt: Options) -> Result<Value> {
     let dir = root(&opt.folder)?;
     let out = destination(&opt.output)?;
-    references::check_output(&dir, &out)?;
+    let (project, sources) = references::Batch::start(&dir, &out)?;
     ensure!(
         !out.starts_with(&dir) && !out.try_exists()?,
         "Choose an unused folder outside this project"
@@ -254,7 +254,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     for &i in indices {
         ensure!(chosen.insert(i), "Duplicate proof choice");
     }
-    let folder = open(&dir)?;
+    sources.recheck(&dir)?;
+    let folder = scan_project(&dir, project, sources.map.as_ref())?;
     let photos = folder["photos"].as_array().context("Missing photo list")?;
     let by_key: BTreeMap<_, _> = photos.iter().map(|r| (key(r), r)).collect();
     let moved = if let (Some(_), Some(rows)) = (&gallery, &mut selected) {
@@ -315,7 +316,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             "A selected version is rejected. Review the flags first."
         );
         let name = text(&row["path"]);
-        let path = path_for_verification(&dir, row)?;
+        let path = sources.path_for_verification(&dir, row)?;
         let source = digest(&path)?;
         ensure!(
             row["stamp"] == json!(stamp(&path)?)
@@ -354,6 +355,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         records.push(entry);
         versions.push((row, render));
     }
+    sources.recheck(&dir)?;
     ensure!(chosen.is_empty(), "Select only changed client favourites");
     let review_id = hash(&serde_json::to_vec(&(
         &dir, &out, &client, &proof, edge, &records, &moved,
@@ -435,6 +437,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         None
     };
     let mut reused = 0usize;
+    sources.before_write(&dir, &out)?;
     let stage = tempfile::Builder::new()
         .prefix(".kehpt-delivery-")
         .tempdir_in(parent)?;
@@ -453,7 +456,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         };
         let (data, stage_name) = if let Some(data) = cached {
             // Recheck just before reuse, as the renderer does for fresh frames.
-            let path = path_for_verification(&dir, v)?;
+            let path = sources.path_for_verification(&dir, v)?;
             ensure!(
                 v["stamp"] == json!(stamp(&path)?) && record["source"] == digest(&path)?,
                 "Original changed before resume"
@@ -465,7 +468,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             let version = json!({
                 "path":v["path"],"stamp":record["stamp"],"settings":render,"source":record["source"]
             });
-            let data = render_version(&dir, &version, None, edge, None)
+            let data = render_delivery(&dir, &version, edge, RenderSource::Batch(&sources))
                 .with_context(|| format!("Could not render {}", text(&v["path"])))?;
             if let Some(batch) = &cache {
                 batch.save(id, &data)?;
@@ -509,6 +512,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     }
     write_json(&stage.path().join("manifest.json"), &manifest, false)?;
     checkpoint(&stop)?;
+    sources.before_write(&dir, &out)?;
     if let Some((path, data)) = &private {
         fs::create_dir_all(path.parent().unwrap())?;
         atomic(path, data, false)?;

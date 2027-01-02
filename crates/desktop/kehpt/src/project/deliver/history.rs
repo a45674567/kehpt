@@ -147,7 +147,7 @@ pub(in crate::project) fn single(dir: &Path, output: &Path, mut row: Value) -> R
     let details = json!({"source":source,"recipe":recipe});
     let mut item = entry(&row, &details, file_name(&target)?, "", false);
     row["source"] = json!(source);
-    let bytes = render_version(dir, &row, None, None, None)?;
+    let bytes = render_delivery(dir, &row, None, RenderSource::Project)?;
     item.sha256 = hash(&bytes);
     atomic(&target, &bytes, false)?;
     let mut report = json!({"output":output,"bytes":bytes.len()});

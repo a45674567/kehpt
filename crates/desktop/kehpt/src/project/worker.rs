@@ -258,7 +258,15 @@ impl Resident {
             }
         } else {
             Reply::Frame(
-                render_pixels(folder, &row, Some(edge), None, None, Some((self, &path)))?.0,
+                render_pixels(
+                    folder,
+                    &row,
+                    Some(edge),
+                    None,
+                    None,
+                    RenderSource::Worker(self, &path),
+                )?
+                .0,
             )
         };
         ensure!(

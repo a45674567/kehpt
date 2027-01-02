@@ -92,7 +92,7 @@ pub(super) fn run(
     }
     checkpoint(&stop)?;
     transfer::progress("Comparing delivered JPEG", 0, 1, 0);
-    let bytes = render_version(dir, &row, None, receipt.edge, None)?;
+    let bytes = render_delivery(dir, &row, receipt.edge, RenderSource::Project)?;
     checkpoint(&stop)?;
     ensure!(
         hash(&bytes) == entry.sha256,

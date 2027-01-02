@@ -93,6 +93,23 @@ For the read comparison, create a 64 × 64 JPEG padded to 8 MiB, migrate it as a
 
 The four output JPEGs were byte-identical. These counts measure application reads. Physical disk traffic and elapsed time depend on caching, the source format and the drive.
 
+### Linked batch delivery
+
+Use the [linked project tests](../crates/desktop/kehpt/tests/portable/references.rs). Hold a reviewed selection on stdin after Kehpt opens the write lock. Change the approved location to a drive containing the same original with the same timestamp, so the proposed output is now inside a source folder. Check that the command stops without publishing. Restore approval and compare the ordered batch with individual JPEG exports, including a virtual copy.
+
+For the timing check, create a linked catalog of 1,000 synthetic 32 × 24 JPEGs on two roots with the same 500 basenames and different colours. Select the first 30 pairs in alternating root order. Run `kehpt project deliver PROJECT OUTPUT --selection` with the ordered rows on stdin, then repeat with `--write --expect PLAN`. Use three fresh destinations. Repeat with `--resumable` on both commands. Measure each process separately through exit. The write command includes its own checks.
+
+| Median time in ms, three runs | `5413e3f` | Shared map |
+| --- | ---: | ---: |
+| Check | 2,294 | 476 |
+| Write | 4,686 | 694 |
+| Check with resume enabled | 5,437 | 3,781 |
+| Write with resume enabled | 7,669 | 3,617 |
+
+These Linux debug runs used two vCPUs and tmpfs. The 211,011-byte index was parsed once per command with the shared map. Each original lookup still rechecked the index bytes and drive approvals. All 12 ordered sets of JPEGs matched byte for byte. The small files highlight catalog costs. Repeat with full-size RAWs and physical drives to estimate delivery times for a shoot.
+
+With progress enabled, append one space to the temporary index after JPEG 15 in a resumable batch. The command stopped, removed the staging directory and published no delivery. Restoring the original index and checking the saved batch recovered 15 verified JPEGs. The resumed set of 60 matched the uninterrupted output.
+
 ### Linked preview requests
 
 Run the [linked reopen check](#reopen-a-large-edited-folder) with the preview engine set. After the five warm reopens it measures the first worker request, 30 exposure changes and 30 photo switches. The desktop alternates between roots with matching filenames and distinct colours. The test checks the returned pixels, fails on a second launch or fallback, and reports worker timings separately from Library reopen, decoding full-size RAWs and displaying a frame.

@@ -177,7 +177,7 @@ pub fn run(options: Options) -> Result<Value> {
                 edge,
                 inspection.view(),
                 scope_mask,
-                None,
+                RenderSource::Project,
             )?;
             let mut stream = std::io::stdout().lock();
             stream.write_all(if coverage.is_some() { b"KHS1" } else { b"KHP1" })?;
@@ -196,13 +196,7 @@ pub fn run(options: Options) -> Result<Value> {
             inspection,
         } => {
             ensure!((64..=4096).contains(&edge), "Invalid preview size");
-            let bytes = render_version(
-                &root(&folder)?,
-                &input()?,
-                Some(edge),
-                None,
-                inspection.view(),
-            )?;
+            let bytes = render_preview(&root(&folder)?, &input()?, edge, inspection.view())?;
             std::io::stdout().write_all(&bytes)?;
             Ok(Value::Null)
         }
@@ -353,23 +347,34 @@ fn settings(v: &Value) -> Result<Recipe> {
         masks: gradient::portable(v)?,
     })
 }
-fn render_version(
+
+enum RenderSource<'a> {
+    Project,
+    Worker(&'a mut worker::Resident, &'a Path),
+    Batch(&'a references::Batch),
+}
+
+fn render_preview(
     dir: &Path,
     row: &Value,
-    edge: Option<u32>,
-    delivery_edge: Option<u32>,
+    edge: u32,
     overlay: Option<inspection::View>,
 ) -> Result<Vec<u8>> {
-    if let Some(n) = edge {
-        // Neutral grid cells can use the cached JPEG directly.
-        if overlay.is_none() && row["settings"].as_object().is_some_and(|s| s.is_empty()) {
-            return photo::project_preview(&original(dir, row)?, n);
-        }
+    // Neutral grid cells can use the cached JPEG directly.
+    if overlay.is_none() && row["settings"].as_object().is_some_and(|s| s.is_empty()) {
+        return photo::project_preview(&original(dir, row)?, edge);
     }
-    let (image, _) = render_pixels(dir, row, edge, overlay, None, None)?;
-    if edge.is_some() {
-        return photo::jpeg(&image, 90);
-    }
+    let (image, _) = render_pixels(dir, row, Some(edge), overlay, None, RenderSource::Project)?;
+    photo::jpeg(&image, 90)
+}
+
+fn render_delivery(
+    dir: &Path,
+    row: &Value,
+    delivery_edge: Option<u32>,
+    source: RenderSource,
+) -> Result<Vec<u8>> {
+    let (image, _) = render_pixels(dir, row, None, None, None, source)?;
     let image = match delivery_edge {
         Some(max) => photo::resize(image, max),
         None => image,
@@ -385,12 +390,19 @@ fn render_pixels(
     edge: Option<u32>,
     overlay: Option<inspection::View>,
     scope_mask: Option<usize>,
-    verified: Option<(&mut worker::Resident, &Path)>,
+    source: RenderSource,
 ) -> Result<(image::RgbImage, Option<Vec<u8>>)> {
-    let (resident, path) = match verified {
-        Some((cache, path)) => (Some(cache), path.to_owned()),
-        None if edge.is_none() => (None, path_for_verification(dir, row)?),
-        None => (None, original(dir, row)?),
+    let (resident, path) = match source {
+        RenderSource::Worker(cache, path) => (Some(cache), path.to_owned()),
+        RenderSource::Batch(batch) => {
+            ensure!(
+                edge.is_none(),
+                "Batch delivery requires full source verification"
+            );
+            (None, batch.path_for_verification(dir, row)?)
+        }
+        RenderSource::Project if edge.is_none() => (None, path_for_verification(dir, row)?),
+        RenderSource::Project => (None, original(dir, row)?),
     };
     let before = stamp(&path)?;
     if edge.is_none() {
@@ -489,15 +501,19 @@ impl Scan {
 }
 
 fn open(dir: &Path) -> Result<Value> {
+    let (project, references) = references::Map::open(dir)?;
+    scan_project(dir, project, references.as_ref())
+}
+
+fn scan_project(dir: &Path, project: Value, references: Option<&references::Map>) -> Result<Value> {
     let mut warnings = vec![];
     let mut folders = std::collections::BTreeSet::new();
     let mut groups = std::collections::BTreeSet::new();
-    let (project, references) = references::Map::open(dir)?;
     let files = walk(dir)?;
     let mut used = std::collections::HashSet::new();
     let old = legacy(dir)?;
     let linked;
-    let photos: Vec<_> = if let Some(index) = &references {
+    let photos: Vec<_> = if let Some(index) = references {
         linked = index
             .names()
             .map(|name| within(dir, &dir.join(name)))
@@ -554,7 +570,7 @@ fn open(dir: &Path) -> Result<Value> {
         }
         let source = doc["source"].clone();
         let database_only = !used.contains(&side) && old.contains_key(&name);
-        let revision = if let Some(index) = &references {
+        let revision = if let Some(index) = references {
             let current = index.inspect(&name, &source)?;
             if current.is_none() {
                 offline += 1;

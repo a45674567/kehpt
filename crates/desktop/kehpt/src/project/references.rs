@@ -278,15 +278,20 @@ impl Map {
         Ok(map)
     }
 
-    pub(super) fn open(dir: &Path) -> Result<(Value, Option<Self>)> {
+    fn read(dir: &Path) -> Result<(Value, Option<Self>, Vec<u8>)> {
         let meta = checkpoint(dir)?;
         let Some(index) = Index::open(dir, &meta)? else {
-            return Ok((meta, None));
+            return Ok((meta, None, Vec::new()));
         };
         let key = index.key;
         let bytes = index.verified_bytes()?;
         let map = Self::decode(&bytes, Self::approved_roots(dir, key)?, |_, _| {})?;
-        Ok((meta, Some(map)))
+        Ok((meta, Some(map), bytes))
+    }
+
+    pub(super) fn open(dir: &Path) -> Result<(Value, Option<Self>)> {
+        let (meta, map, _) = Self::read(dir)?;
+        Ok((meta, map))
     }
 
     pub(super) fn load(dir: &Path) -> Result<Option<Self>> {
@@ -367,10 +372,16 @@ impl Map {
     }
 }
 
-// Keep 40 bytes per original instead of retaining every path and digest
-// string. Larger indexes use the streaming hash check on subsequent reads.
-const PREVIEW_BYTES: usize = 4 << 20;
+// Larger indexes use the streaming hash check on subsequent reads.
+fn retained_bytes(bytes: Vec<u8>) -> Box<[u8]> {
+    if bytes.len() <= 4 << 20 {
+        bytes.into_boxed_slice()
+    } else {
+        Box::default()
+    }
+}
 
+// Keep 40 bytes per original instead of retaining every path and digest string.
 #[derive(Default)]
 pub(super) struct Preview {
     fingerprint: String,
@@ -401,11 +412,7 @@ impl Preview {
             entries.sort_unstable();
             *self = Self {
                 fingerprint: key.to_owned(),
-                verified: if bytes.len() <= PREVIEW_BYTES {
-                    bytes.into_boxed_slice()
-                } else {
-                    Box::default()
-                },
+                verified: retained_bytes(bytes),
                 roots: map.roots,
                 entries: entries.into_boxed_slice(),
             };
@@ -433,8 +440,8 @@ impl Preview {
     }
 }
 
-pub(super) fn check_output(dir: &Path, output: &Path) -> Result<()> {
-    if let Some(map) = Map::load(dir)? {
+fn validate_output(dir: &Path, output: &Path, links: Option<&Map>) -> Result<()> {
+    if let Some(map) = links {
         let target = destination(output)?;
         ensure!(
             !map.roots.is_empty()
@@ -444,6 +451,67 @@ pub(super) fn check_output(dir: &Path, output: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+pub(super) fn check_output(dir: &Path, output: &Path) -> Result<()> {
+    validate_output(dir, output, Map::load(dir)?.as_ref())
+}
+
+// A batch must finish against the same index and approved drives it started
+// with. A reviewed remap can be picked up by a new delivery, never mid-batch.
+pub(super) struct Batch {
+    pub(super) map: Option<Map>,
+    fingerprint: String,
+    verified: Box<[u8]>,
+}
+
+impl Batch {
+    pub(super) fn start(dir: &Path, output: &Path) -> Result<(Value, Self)> {
+        let (meta, map, bytes) = Map::read(dir)?;
+        validate_output(dir, output, map.as_ref())?;
+        let fingerprint = text(&meta["references"]).to_owned();
+        Ok((
+            meta,
+            Self {
+                map,
+                fingerprint,
+                verified: retained_bytes(bytes),
+            },
+        ))
+    }
+
+    pub(super) fn recheck(&self, dir: &Path) -> Result<()> {
+        let meta = checkpoint(dir)?;
+        match (&self.map, Index::open(dir, &meta)?) {
+            (None, None) => Ok(()),
+            (Some(map), Some(index)) if self.fingerprint == index.key => {
+                ensure!(
+                    Map::approved_roots(dir, index.key)?.as_ref() == Some(&map.roots),
+                    "Approved source folders changed. Check the delivery again."
+                );
+                index.verify_again(&self.verified)
+            }
+            _ => anyhow::bail!("Project storage changed. Check the delivery again."),
+        }
+    }
+
+    pub(super) fn before_write(&self, dir: &Path, output: &Path) -> Result<()> {
+        self.recheck(dir)?;
+        ensure!(
+            destination(output)? == output && !output.try_exists()?,
+            "Output location changed. Check the delivery again."
+        );
+        Ok(())
+    }
+
+    // The caller must still verify the source digest before using the path.
+    pub(super) fn path_for_verification(&self, dir: &Path, row: &Value) -> Result<PathBuf> {
+        self.recheck(dir)?;
+        match &self.map {
+            Some(map) => map.checked_path(row),
+            None => local_original(dir, row),
+        }
+    }
 }
 
 pub(super) fn require_copy(dir: &Path) -> Result<()> {

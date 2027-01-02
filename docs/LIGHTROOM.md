@@ -957,6 +957,8 @@ kehpt project deliveries PROJECT --id ID --file=photo-000001.jpg --write --expec
 3. Open **Deliver → Batch → Saved batches…** and choose **Check batch**. Review the saved order, versions, size and destination. The folder you chose must still be unused. A change to an original, edit or rendering software can require a new batch.
 4. Choose **Resume export**. Kehpt verifies each saved JPEG before reuse and renders any missing or damaged frames again. The delivery folder appears only when the whole set is ready. Kehpt then removes its saved batch.
 
+For [linked originals](#keep-originals-on-existing-drives), keep the source drives in place during delivery. If Kehpt reports that the approved folders or index changed, check the drive locations and reload the project. Choose **Check batch** again. If the output folder is now inside a source folder, start a new batch with a different destination.
+
 To free space without finishing, choose **Discard… → Discard batch**. This removes only the local batch. Originals, edits and delivered folders stay in place. A forced quit can also leave a temporary `.kehpt-delivery-*` folder beside the destination. Resume always starts in a fresh temporary folder.
 
 ### Resume a proof gallery

@@ -268,6 +268,75 @@ fn linked_exports_reject_a_decodable_replacement_with_the_same_stamp() {
 }
 
 #[test]
+fn linked_delivery_cannot_change_approved_roots_while_waiting_for_the_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    create(d);
+    let rows = invoke(d, &["open", "Linked"], None, true)["photos"].clone();
+    let selected = json!([rows[2], rows[1], rows[0]]);
+    let args = ["deliver", "Linked", "Exports/Selects", "--selection"];
+    fs::create_dir_all(d.join("Exports/Day 1")).unwrap();
+    // Preserve the digest and stamp. Only the approval changes, bringing
+    // the proposed output inside the new source tree.
+    fs::hard_link(d.join("photos/Day 1/a.JPG"), d.join("Exports/Day 1/a.JPG")).unwrap();
+    let before = inventory(d);
+    let plan = invoke(d, &args, Some(&selected), true);
+    let approval = fs::read_dir(d.join(".kehpt/reference-roots"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let saved = fs::read(&approval).unwrap();
+    let mut roots: Value = serde_json::from_slice(&saved).unwrap();
+    let base = Path::new(roots["10"].as_str().unwrap()).with_file_name("Exports");
+    roots["10"] = json!(base);
+
+    // Delivery opens the write lock after checking the output, then reads
+    // the selection from stdin. Hold the pipe open to avoid racing a render.
+    let lock = d.join("Linked/.kehpt/write.lock");
+    fs::remove_file(&lock).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kehpt"))
+        .current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .arg("project")
+        .args(args)
+        .args(["--write", "--expect", plan["plan"].as_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while !lock.exists() && start.elapsed().as_secs() < 20 {
+        assert!(child.try_wait().unwrap().is_none());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(lock.exists());
+    fs::write(&approval, roots.to_string()).unwrap();
+    serde_json::to_writer(child.stdin.take().unwrap(), &selected).unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Approved source folders changed"));
+    assert!(!d.join("Exports/Selects").exists());
+
+    fs::write(approval, saved).unwrap();
+    let done = write_batch(d, &args, Some(&selected), &plan, true);
+    assert_eq!(done["count"], 3);
+    for (i, row) in selected.as_array().unwrap().iter().enumerate() {
+        let file = format!("individual-{i}.jpg");
+        invoke(d, &["export", "Linked", &file], Some(row), true);
+        assert_eq!(
+            fs::read(d.join(file)).unwrap(),
+            fs::read(d.join(format!("Exports/Selects/photo-{:06}.jpg", i + 1))).unwrap()
+        );
+    }
+    assert_eq!(inventory(d), before);
+}
+
+#[test]
 fn offline_or_substituted_sources_cannot_export_or_impersonate_another_photo() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
