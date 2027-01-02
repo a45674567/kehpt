@@ -288,7 +288,7 @@ impl Recipe {
                     worker::Base::load(self, path, edge, &mut Default::default(), || Ok(()))?;
                 match base {
                     worker::Base::Display(rgb) => rgb,
-                    worker::Base::Linear(source) => self.apply_linear(&source.pixels),
+                    worker::Base::Linear(source) => self.apply_linear(&source.pixels).0,
                 }
             }
         };
@@ -296,7 +296,7 @@ impl Recipe {
         Ok(image)
     }
 
-    fn apply_linear(&mut self, source: &image::Rgb32FImage) -> image::RgbImage {
+    fn apply_linear(&mut self, source: &image::Rgb32FImage) -> (image::RgbImage, usize) {
         let ev = number(&self.global["exposure"]) as f32;
         self.global["exposure"] = json!(0.);
         self.linear.as_ref().unwrap().render(source, ev)

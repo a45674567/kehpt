@@ -103,7 +103,11 @@ impl Resident {
         edge: u32,
     ) -> Result<RgbImage> {
         Ok(match self.prepare(recipe, path, edge)? {
-            Base::Linear(source) => recipe.apply_linear(&source.pixels),
+            Base::Linear(source) => {
+                let (image, count) = recipe.apply_linear(&source.pixels);
+                self.stages.vector_pixels = count;
+                image
+            }
             Base::Display(source) => source.clone(),
         })
     }

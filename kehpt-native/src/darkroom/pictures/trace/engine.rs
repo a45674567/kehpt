@@ -16,6 +16,7 @@ struct Stages {
     store_us: u64,
     prepare_us: u64,
     draft_us: u64,
+    vector_pixels: Option<usize>,
     adjust_us: u64,
     send_us: u64,
 }
@@ -29,8 +30,13 @@ pub(in crate::darkroom::pictures) fn drain(input: impl Read, started: Instant, f
             );
         } else if let Some(data) = record.strip_prefix(b"kehpt-preview-v1 ") {
             if let Ok(s) = serde_json::from_slice::<Stages>(data) {
+                // An older worker cannot certify that the frame was scalar.
+                let vector = s
+                    .vector_pixels
+                    .map(|n| format!(" vector_pixels={n}"))
+                    .unwrap_or_default();
                 eprintln!(
-                    "stages id={} verify_us={} lookup_us={} disk_hit={} decoded={} decode_us={} resize_us={} store_us={} prepare_us={} draft_us={} adjust_us={} send_us={}",
+                    "stages id={} verify_us={} lookup_us={} disk_hit={} decoded={} decode_us={} resize_us={} store_us={} prepare_us={} draft_us={} adjust_us={} send_us={}{vector}",
                     s.id, s.verify_us, s.lookup_us, s.disk_hit, s.decoded, s.decode_us, s.resize_us,
                     s.store_us, s.prepare_us, s.draft_us, s.adjust_us, s.send_us
                 );
@@ -76,7 +82,11 @@ mod tests {
             "decode_us":0,"resize_us":0,"store_us":0,"prepare_us":4,"draft_us":5,
             "adjust_us":6,"send_us":7
         });
-        assert!(serde_json::from_value::<Stages>(counters.clone()).is_ok());
+        let previous = serde_json::from_value::<Stages>(counters.clone()).unwrap();
+        assert_eq!(previous.vector_pixels, None);
+        counters["vector_pixels"] = serde_json::json!(0);
+        let scalar = serde_json::from_value::<Stages>(counters.clone()).unwrap();
+        assert_eq!(scalar.vector_pixels, Some(0));
         counters["path"] = serde_json::json!("private");
         assert!(serde_json::from_value::<Stages>(counters.clone()).is_err());
         counters.as_object_mut().unwrap().remove("path");

@@ -427,6 +427,23 @@ def worker_stats(log):
     }
 
 
+def check_encoder(log, expected):
+    # For this CPU-only fixture each reply is a 12-byte header and RGB8.
+    # A whole number of 8-pixel blocks fits in each 4,096-pixel chunk.
+    workers = records(log, "preview")
+    stages = records(log, "stages")
+    counts = {s["id"]: s.get("vector_pixels") for s in stages}
+    require(workers and len(counts) == len(stages), "missing or ambiguous worker trace")
+    for worker in workers:
+        size = int(worker["bytes"]) - 12
+        require(size >= 24 and size % 3 == 0, "invalid CPU preview size")
+        target = size // 24 * 8 if expected == "vector" else 0
+        require(
+            counts.get(worker["id"]) == str(target),
+            f"expected {expected} encoder on preview {worker['id']}, check vector_pixels",
+        )
+
+
 def check_routes(report):
     # The first sweep event is the confirmed held frame from warm-up,
     # even for a sweep-only run. Release and version changes use CPU Fit.
@@ -452,11 +469,14 @@ def run():
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--motions", type=int, choices=(24, 240), default=240)
     parser.add_argument("--edge", type=int, choices=(800, 1600), default=1600)
+    parser.add_argument("--expect-encoder", choices=("scalar", "vector"))
     args = parser.parse_args()
     if not 0 <= args.steps <= 100:
         parser.error("choose 0 to 100 steps")
     if os.environ.get("KEHPT_GPU_EXPOSURE") == "1" and args.edge != 800:
         parser.error("the GPU trial requires --edge 800")
+    if os.environ.get("KEHPT_GPU_EXPOSURE") == "1" and args.expect_encoder:
+        parser.error("--expect-encoder requires CPU previews")
     binary = args.desktop.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="kehpt-display-") as directory:
         home = Path(directory)
@@ -489,7 +509,8 @@ def run():
                 # A missing stage must never count as proof of a cache hit.
                 deadline = now() + 2
                 while True:
-                    stats = worker_stats(trace.read_bytes()[offset:].decode())
+                    measured = trace.read_bytes()[offset:].decode()
+                    stats = worker_stats(measured)
                     if not stats["missing_stages"] or now() >= deadline:
                         break
                     time.sleep(0.01)
@@ -499,6 +520,7 @@ def run():
                     "engine_sha256": sha256(binary.with_name("kehpt")),
                     "gpu_requested": env.get("KEHPT_GPU_EXPOSURE") == "1",
                     "shared_requested": env.get("KEHPT_SHARED_PREVIEW") == "1",
+                    "expected_encoder": args.expect_encoder,
                     "edge": args.edge,
                     "steps": steps,
                     "sweep": sweep,
@@ -533,6 +555,8 @@ def run():
                     )
                 print(json.dumps(report), flush=True)
                 check_routes(report)
+                if args.expect_encoder:
+                    check_encoder(measured, args.expect_encoder)
                 require(
                     report["resident"] > 0
                     and not report["repeat_launches"]

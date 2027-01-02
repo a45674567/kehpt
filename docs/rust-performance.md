@@ -43,14 +43,19 @@ cargo test --locked --release -p kehpt --bin kehpt photo::preview::tests::previe
 
 ### Linear preview colour
 
-**R13-02.** Exposure and white balance multiply each linear channel by a gain. The [AVX2 encoder](../crates/desktop/kehpt/src/project/linear/encoding/avx2.rs) handles eight interleaved pixels at a time on supported x86-64 hosts. Each group uses the same sRGB rounding table as the scalar renderer. The last partial group, highlight roll-off and other architectures use scalar Rust. Set `KEHPT_DISABLE_AVX2_PREVIEW=1` before starting Kehpt to force scalar conversion. Unset it and restart to restore automatic detection.
+**R13-02.** Exposure and white balance multiply each linear channel by a gain. Both vector encoders handle eight interleaved pixels at a time. They share the scalar renderer's sRGB rounding table. The last partial group, highlight roll-off and unsupported CPUs use scalar Rust.
+
+- On x86-64, Kehpt automatically selects [AVX2](../crates/desktop/kehpt/src/project/linear/encoding/avx2.rs) when available. Set `KEHPT_DISABLE_AVX2_PREVIEW=1` before starting Kehpt to force scalar conversion.
+- On Apple Silicon and other ARM64 computers, set `KEHPT_NEON_PREVIEW=1` before starting Kehpt to try [NEON](../crates/desktop/kehpt/src/project/linear/encoding/neon.rs). The trial keeps the table lookups bounds-checked and uses four-channel vectors for the gain and rounding operations. Unset the variable and restart to return to scalar conversion.
 
 ```sh
 cargo test --locked --release -p kehpt --bin kehpt -- project::linear::encoding::
 cargo test --locked --release -p kehpt --test portable -- preview_worker::compare_linear_workers --ignored --exact --nocapture
 ```
 
-The second test starts two workers for each odd-sized RGB TIFF (797 × 799 and 1,599 × 1,597). One worker forces scalar conversion. After warming both, alternate request order for 100 exposure and warmth changes. Require a resident hit and byte-identical results for each request. Report median, p95 and maximum round trip in microseconds. On a machine with `avx2_available=false`, both workers use scalar code.
+The first test checks all single-precision inputs from 2⁻¹³ through 1 at unity gain in release builds. It compares both the scalar encoder and the selected renderer to the reference rounding transitions. Repeat with `KEHPT_NEON_PREVIEW=1` on ARM64. The second test starts two workers for each odd-sized RGB TIFF (797 × 799 and 1,599 × 1,597). It sets the flags separately for each worker. After warming both, alternate request order for 100 exposure and warmth changes. Require a resident hit and byte-identical results for each warm request. Each worker also records the number of pixels processed by vector instructions in the linear encoder. The test checks `vector_pixels` on every frame, including warm-up, so silent scalar fallback fails the comparison on supported CPUs. Report median, p95 and maximum round trip in microseconds. A `scalar-fallback` row means the machine lacks a supported vector path and both workers used scalar code.
+
+**ARM64 correctness.** Cross-compile the optimized Rust encoder and shared grade for aarch64 Linux with Rust 1.100.1. Under QEMU 10.0.13, verify that the NEON path was selected, then compare the rounding range, exceptional inputs and all partial group lengths. A separate row-by-row check used four grades on 799 × 797, 1,599 × 1,597 and 6,001 × 4,001 synthetic RGB images and repeated each with width and height exchanged. All 54,400,814 pixels matched scalar conversion. Emulation establishes no speed result. Use the native macOS worker measurements and a hardware display comparison before changing the default.
 
 **Isolated conversion check.** On Linux x86-64 with a Xeon Platinum 8573C and a two-CPU quota, compare the scalar loop from eb5af41 with automatic selection. Use one thread, `rustc -O`, 4,096-pixel chunks and preallocated square RGB buffers. Use the same 32 alternating pairs per pattern as the [linear encoding check](release-checklist.md#persistent-preview-checks). Each cell gives median milliseconds for converting a whole buffer.
 
@@ -63,7 +68,7 @@ The second test starts two workers for each odd-sized RGB TIFF (797 × 799 and 1
 
 All 256 timed pairs matched byte for byte. A separate optimized test compared every single-precision input from 2⁻¹³ through 1 at unity gain. A row-by-row check used synthetic linear RGB at 6,001 × 4,001, 8,003 × 6,001, 9,505 × 6,313 and 10,007 × 6,401 and repeated each case with width and height exchanged. All 392,191,752 pixels matched the scalar reference across four grades. This check covered conversion only and streamed the rows to limit memory.
 
-Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. Repeat the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) with acceleration disabled and enabled on the same package before drawing conclusions about interactive latency. ARM acceleration and hardware display qualification remain open.
+Tail timings varied on the shared host. At 1,600 px the p95 rose from 22.50 to 41.68 ms on bright noise and from 29.18 to 83.07 ms near black. Repeat the [64 MP display benchmark](release-checklist.md#replay-the-linux-display-benchmark) with acceleration disabled and enabled on the same package before drawing conclusions about interactive latency. Native ARM performance and hardware display qualification remain open.
 
 ## 15. Bayer DNG decoding
 

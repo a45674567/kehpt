@@ -5,6 +5,7 @@ import pytest
 from script.rust.benchmark_display import (
     PaintLog,
     changes,
+    check_encoder,
     check_routes,
     first_change_timing,
     marker,
@@ -138,6 +139,20 @@ preview id=9 resident=true launched=false
     assert stats["missing_stages"] == 0
     assert stats["repeat_decodes"] == 1
     assert stats["resident"] == 2
+
+
+def test_encoder_check_requires_actual_counts_by_request_including_odd_sizes():
+    workers = "preview id=1 bytes=63\npreview id=2 bytes=57\n"
+    stages = "stages id=2 vector_pixels=8\nstages id=1 vector_pixels=16\n"
+    check_encoder(workers + stages, "vector")
+    scalar = "stages id=1 vector_pixels=0\nstages id=2 vector_pixels=0\n"
+    check_encoder(workers + scalar, "scalar")
+    for invalid in [scalar, stages.replace("16", "0"), stages + stages, ""]:
+        with pytest.raises(RuntimeError):
+            check_encoder(workers + invalid, "vector")
+    for invalid in [stages, "stages id=1\nstages id=2\n", ""]:
+        with pytest.raises(RuntimeError):
+            check_encoder(workers + invalid, "scalar")
 
 
 def test_requested_preview_routes_cannot_silently_fall_back():

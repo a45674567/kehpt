@@ -131,10 +131,12 @@ pub(super) fn run(opt: Options, row: Value) -> Result<Value> {
     );
     checkpoint("Reading photograph", 1)?;
     let original = if let Some(linear) = &recipe.linear {
-        linear.render(
-            &linear.load(&path, None)?,
-            number(&recipe.global["exposure"]) as f32,
-        )
+        linear
+            .render(
+                &linear.load(&path, None)?,
+                number(&recipe.global["exposure"]) as f32,
+            )
+            .0
     } else {
         photo::decode(&path)?
     };

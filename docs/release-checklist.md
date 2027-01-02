@@ -669,6 +669,8 @@ app="$PWD/build/unpacked/usr/lib/kehpt/kehpt-desktop"
 out="$(mktemp -d)"
 export RAYON_NUM_THREADS=2 LP_NUM_THREADS=2
 python3 script/rust/benchmark_display.py "$app" > "$out/fit.json"
+KEHPT_DISABLE_AVX2_PREVIEW=1 KEHPT_NEON_PREVIEW=0 python3 script/rust/benchmark_display.py "$app" --expect-encoder scalar > "$out/scalar.json"
+KEHPT_NEON_PREVIEW=1 python3 script/rust/benchmark_display.py "$app" --expect-encoder vector > "$out/vector.json"
 python3 script/rust/benchmark_display.py "$app" --steps 0 --motions 24 > "$out/historical.json"
 KEHPT_SHARED_PREVIEW=1 python3 script/rust/benchmark_display.py "$app" > "$out/shared.json"
 KEHPT_GPU_EXPOSURE=1 python3 script/rust/benchmark_display.py "$app" --edge 800 > "$out/shader.json"
@@ -676,6 +678,7 @@ KEHPT_GPU_EXPOSURE=1 python3 script/rust/benchmark_display.py "$app" --edge 800 
 
 The 1,220 × 800 window uses a 410-point inspector. The sampler warms the first held edit, sends 100 distinct Exposure changes, then replays 240 positions over one second and holds the button another 200 ms. The last action switches to a −1.5 EV version. Compare the same input sequence on each build. Run the 24-position comparison separately. The fixed coordinates depend on the current layout.
 
+- Run the encoder pair on AVX2 or NEON hosts with a build that reports `vector_pixels`. Unset any inherited AVX2 override first. The sampler checks the actual count on every measured CPU reply against the RGB frame size. Scalar runs require zero. Vector runs require all complete eight-pixel groups. Missing counters fail either check.
 - Inspect `steps` for first change and exact frame times. Each accepted step must match one edit revision. Calculate p95 on at least 100 steps. The first change can be an unconfirmed shader draw.
 - Linux builds with `mono_us` use the same monotonic clock as the sampler. For the first changed photo in each step, `timing` splits `first_ms` at the edit handler and at the photo paint request. `first_intervals` reports the median and p95 for each interval. Older builds leave both fields null. Reject incomplete or out-of-order timestamps. Add intervals within a single step only. Percentiles across steps need not add up.
 - Inspect `sweep.summary` for accepted edits, superseded revisions, missing exact paints, missed exact captures, visible changes in the first second, longest gap including the two boundaries, and time from pointer release to the matching 1,600 px Fit. A held frame already confirmed at release contributes zero settlement time.

@@ -6,10 +6,23 @@ use std::sync::LazyLock;
 
 #[cfg(target_arch = "x86_64")]
 mod avx2;
+#[cfg(target_arch = "x86_64")]
+use avx2 as simd;
 
 #[cfg(target_arch = "x86_64")]
-static USE_AVX2: LazyLock<bool> = LazyLock::new(|| {
+static USE_SIMD: LazyLock<bool> = LazyLock::new(|| {
     is_x86_feature_detected!("avx2") && std::env::var_os("KEHPT_DISABLE_AVX2_PREVIEW").is_none()
+});
+
+#[cfg(target_arch = "aarch64")]
+mod neon;
+#[cfg(target_arch = "aarch64")]
+use neon as simd;
+
+#[cfg(target_arch = "aarch64")]
+static USE_SIMD: LazyLock<bool> = LazyLock::new(|| {
+    std::arch::is_aarch64_feature_detected!("neon")
+        && std::env::var("KEHPT_NEON_PREVIEW").as_deref() == Ok("1")
 });
 
 // The upper 16 bits of a nonnegative f32 keep its exponent and seven
@@ -60,19 +73,22 @@ fn transitions() -> [f32; 256] {
 }
 
 impl Encoder {
-    pub(super) fn render(&self, grade: Grade, src: &[[f32; 3]], dst: &mut [[u8; 3]]) {
+    // Count only complete pixels that actually passed through a vector kernel.
+    pub(super) fn render(&self, grade: Grade, src: &[[f32; 3]], dst: &mut [[u8; 3]]) -> usize {
         debug_assert_eq!(src.len(), dst.len());
         // Highlight compression depends on the peak across all three channels.
         // Only independent channel gains can use the interleaved vector path.
-        #[cfg(target_arch = "x86_64")]
-        if grade.knee == 1. && src.len() >= 8 && *USE_AVX2 {
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+        if grade.knee == 1. && src.len() >= 8 && *USE_SIMD {
             let (blocks, tail) = src.as_chunks::<8>();
             let (output, rest) = dst.as_chunks_mut::<8>();
-            // SAFETY: this host supports AVX2 and both slices contain whole blocks.
-            unsafe { avx2::render(&self.bins, grade.gain, blocks, output) };
-            return self.scalar(grade, tail, rest);
+            // SAFETY: USE_SIMD checks the compiled backend's CPU feature.
+            unsafe { simd::render(&self.bins, grade.gain, blocks, output) };
+            self.scalar(grade, tail, rest);
+            return blocks.len() * 8;
         }
         self.scalar(grade, src, dst);
+        0
     }
 
     fn scalar(&self, grade: Grade, src: &[[f32; 3]], dst: &mut [[u8; 3]]) {
@@ -116,7 +132,12 @@ fn interleaved_grades_match_the_scalar_reference_for_every_tail() {
         SRGB.scalar(grade, &src, &mut expected);
         for len in (0..=16).chain(src.len() - 7..=src.len()) {
             let mut actual = vec![[42; 3]; len + 2];
-            SRGB.render(grade, &src[..len], &mut actual[1..=len]);
+            let vector_pixels = SRGB.render(grade, &src[..len], &mut actual[1..=len]);
+            #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+            let vector = grade.knee == 1. && *USE_SIMD;
+            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+            let vector = false;
+            assert_eq!(vector_pixels, if vector { len / 8 * 8 } else { 0 });
             assert_eq!(actual[0], [42; 3]);
             assert_eq!(actual[len + 1], [42; 3]);
             assert_eq!(&actual[1..=len], &expected[..len], "{grade:?} {len}");
@@ -161,16 +182,27 @@ fn preview_encoding_matches_reference_on_both_sides_of_every_transition() {
 fn packed_bias_carries_only_at_reference_rounding_edges() {
     // Check the full positive working range in release mode. The reference
     // advances a code at each transition independently of the table layout.
+    // An odd batch size exercises both vector groups and the scalar tail.
+    const PIXELS: usize = 257;
     let cuts = transitions();
     let encoder = &*SRGB;
+    let grade = Grade::new(0., [1.; 3], 0, 0, 0);
+    let mut input = [[0.; 3]; PIXELS];
+    let mut output = [[0; 3]; PIXELS];
     let mut expected = 0_u8;
     let stride = if cfg!(debug_assertions) { 997 } else { 1 };
-    for bits in ((BLACK << 16)..=(WHITE << 16)).step_by(stride) {
-        let value = f32::from_bits(bits);
-        while value >= cuts[usize::from(expected)] {
-            expected += 1;
+    for first in ((BLACK << 16)..=(WHITE << 16)).step_by(3 * PIXELS * stride) {
+        for (i, sample) in input.as_flattened_mut().iter_mut().enumerate() {
+            *sample = f32::from_bits(first + (i * stride) as u32);
         }
-        assert_eq!(encoder.encode(value), expected, "{value:?}");
+        encoder.render(grade, &input, &mut output);
+        for (&value, &actual) in input.as_flattened().iter().zip(output.as_flattened()) {
+            while value >= cuts[usize::from(expected)] {
+                expected += 1;
+            }
+            assert_eq!(encoder.encode(value), expected, "{value:?}");
+            assert_eq!(actual, expected, "{value:?}");
+        }
     }
     assert_eq!(expected, 255);
 }

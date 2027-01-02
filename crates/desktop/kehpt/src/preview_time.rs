@@ -17,6 +17,7 @@ pub(crate) struct Stages {
     pub store_us: u64,
     pub prepare_us: u64,
     pub draft_us: u64,
+    pub vector_pixels: usize,
     pub adjust_us: u64,
     pub send_us: u64,
 }

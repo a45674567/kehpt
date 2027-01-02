@@ -95,19 +95,20 @@ impl Linear {
         }
     }
 
-    pub(super) fn render(&self, source: &Rgb32FImage, stops: f32) -> RgbImage {
+    pub(super) fn render(&self, source: &Rgb32FImage, stops: f32) -> (RgbImage, usize) {
         use rayon::prelude::*;
         let grade = self.grade(stops);
         let encoder = &*encoding::SRGB;
         let mut output = RgbImage::new(source.width(), source.height());
-        output
+        let vector_pixels = output
             .as_mut()
             .par_chunks_mut(3 * 4096)
             .zip(source.as_raw().par_chunks(3 * 4096))
-            .for_each(|(dest, src)| {
-                encoder.render(grade, src.as_chunks::<3>().0, dest.as_chunks_mut::<3>().0);
-            });
-        output
+            .map(|(dest, src)| {
+                encoder.render(grade, src.as_chunks::<3>().0, dest.as_chunks_mut::<3>().0)
+            })
+            .sum();
+        (output, vector_pixels)
     }
 
     pub(super) fn full_precision(&self, path: &Path, stops: f32) -> Result<Rgb32FImage> {

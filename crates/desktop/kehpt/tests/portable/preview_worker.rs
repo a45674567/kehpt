@@ -74,9 +74,12 @@ fn compare_linear_workers() {
     use std::time::Instant;
 
     #[cfg(target_arch = "x86_64")]
-    let accelerated = is_x86_feature_detected!("avx2");
-    #[cfg(not(target_arch = "x86_64"))]
-    let accelerated = false;
+    let backend = is_x86_feature_detected!("avx2").then_some("avx2");
+    #[cfg(target_arch = "aarch64")]
+    let backend = std::arch::is_aarch64_feature_detected!("neon").then_some("neon");
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let backend: Option<&str> = None;
+    let backend = backend.unwrap_or("scalar-fallback");
     let samples = if cfg!(debug_assertions) { 4 } else { 100 };
     for edge in [800, 1600] {
         let temp = tempfile::tempdir().unwrap();
@@ -98,14 +101,21 @@ fn compare_linear_workers() {
         })
         .save(dir.join("photos/colour.tif"))
         .unwrap();
-        let flag = "KEHPT_DISABLE_AVX2_PREVIEW";
+        // Write diagnostics to files so a full stderr pipe cannot stall a worker.
+        let traces = ["scalar.log", "candidate.log"].map(|name| dir.join(name));
         let mut workers = [
             worker_command(dir, "photos")
-                .env(flag, "1")
+                .env("KEHPT_PREVIEW_TRACE", "1")
+                .stderr(fs::File::create(&traces[0]).unwrap())
+                .env("KEHPT_DISABLE_AVX2_PREVIEW", "1")
+                .env_remove("KEHPT_NEON_PREVIEW")
                 .spawn()
                 .unwrap(),
             worker_command(dir, "photos")
-                .env_remove(flag)
+                .env("KEHPT_PREVIEW_TRACE", "1")
+                .stderr(fs::File::create(&traces[1]).unwrap())
+                .env_remove("KEHPT_DISABLE_AVX2_PREVIEW")
+                .env("KEHPT_NEON_PREVIEW", "1")
                 .spawn()
                 .unwrap(),
         ];
@@ -127,14 +137,32 @@ fn compare_linear_workers() {
             assert_eq!(frames[0].len(), 12 + (3 * w * h) as usize);
             assert!(frames[0] == frames[1], "linear mismatch {w}x{h} step {i}");
         }
-        for mut child in workers {
+        for (slot, mut child) in workers.into_iter().enumerate() {
             assert!(child.wait().unwrap().success());
+            let expected = if slot == 1 && backend != "scalar-fallback" {
+                w * h / 8 * 8
+            } else {
+                0
+            };
+            let log = fs::read_to_string(&traces[slot]).unwrap();
+            let mut records = log
+                .lines()
+                .filter_map(|l| l.strip_prefix("kehpt-preview-v1 "));
+            for id in 1..=samples + 1 {
+                let record: Value = serde_json::from_str(records.next().unwrap()).unwrap();
+                assert_eq!(record["id"], id);
+                assert_eq!(
+                    record["vector_pixels"], expected,
+                    "worker {slot} frame {id}"
+                );
+            }
+            assert!(records.next().is_none());
         }
-        for (path, mut us) in ["scalar", "auto"].into_iter().zip(times) {
+        for (path, mut us) in ["scalar", backend].into_iter().zip(times) {
             us.sort_unstable();
             let n = us.len();
             println!(
-                "{w}x{h} avx2_available={accelerated} {path} n={n} median_us={} p95_us={} max_us={}",
+                "{w}x{h} {path} n={n} median_us={} p95_us={} max_us={}",
                 (us[n / 2 - 1] + us[n / 2]) / 2,
                 us[(n * 95).div_ceil(100) - 1],
                 us[n - 1]
