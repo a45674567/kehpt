@@ -171,35 +171,24 @@ impl Mode {
     }
 }
 
-// One GPU texture per inspector, replaced on photo, recipe or mode change.
+// A slot holds one texture. Moving or resizing it never rebuilds the image.
 #[derive(Default)]
 pub(in crate::darkroom) struct Monitor {
     texture: Option<(std::sync::Weak<Spatial>, Mode, TextureHandle)>,
 }
 
 impl Monitor {
-    pub(in crate::darkroom) fn draw(&mut self, ui: &mut Ui, mode: Mode, tile: Option<&Histogram>) {
-        let height = mode.height(ui);
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+    pub(super) fn draw(&mut self, ui: &mut Ui, mode: Mode, tile: Option<&Histogram>, plot: Plot) {
+        let spatial = tile.and_then(|h| h.spatial.as_ref());
+        let (rect, response) = plot.surface(ui, spatial.is_some());
+        let Some(spatial) = spatial else {
+            self.texture = None;
+            return;
+        };
         if !ui.is_rect_visible(rect) {
             return;
         }
         let p = ui.painter_at(rect);
-        // The fixed dark plotting surface keeps trace contrast independent
-        // of the current desktop appearance.
-        p.rect_filled(rect, 4., Color32::from_gray(21));
-        let Some(spatial) = tile.and_then(|h| h.spatial.as_ref()) else {
-            self.texture = None;
-            p.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "Waiting for Fit preview",
-                theme::bold(11.),
-                Color32::LIGHT_GRAY,
-            );
-            return;
-        };
         let id = Arc::downgrade(spatial);
         if !matches!(&self.texture, Some((src,m,_)) if src.ptr_eq(&id) && *m==mode) {
             let texture = ui.ctx().load_texture(
@@ -219,7 +208,7 @@ impl Monitor {
             texture,
             area,
             egui::Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-            Color32::WHITE,
+            Color32::WHITE.gamma_multiply(plot.intensity),
         );
         response.on_hover_text(format!(
             "{}\nBrighter traces mean more pixels. Fit measurements exclude overlays.",
@@ -413,6 +402,11 @@ mod tests {
                                         ui,
                                         mode,
                                         id.map(|n| if n == 21 { &data } else { &other }),
+                                        Plot {
+                                            height: mode.height(ui),
+                                            intensity: 1.,
+                                            opacity: 1.,
+                                        },
                                     );
                                 })
                                 .response

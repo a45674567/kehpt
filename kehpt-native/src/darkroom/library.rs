@@ -605,21 +605,7 @@ impl Room {
             if self.detail.enabled && matches!(self.view, View::Loupe | View::Compare) {
                 self.detail_navigator(ui);
             } else {
-                let mask = if mode == Module::Develop && self.view == View::Loupe && !self.before {
-                    self.local
-                        .scope_mask(i, &self.photos[i]["settings"])
-                        .map(|index| (self.root.as_str(), index))
-                } else {
-                    None
-                };
-                self.pictures.scope(
-                    ui,
-                    i,
-                    self.colour.preview_row(i, &self.photos[i]),
-                    self.original_view(i),
-                    self.view == View::Grid,
-                    mask,
-                );
+                self.show_scopes(ui, None);
             }
             if mode == Module::Develop {
                 self.clipping_control(ui);

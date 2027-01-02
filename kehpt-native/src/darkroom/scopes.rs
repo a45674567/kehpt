@@ -1,11 +1,47 @@
 //! Display-referred checks. These are never included in the photo recipe.
+mod board;
+mod float;
 mod selection;
 mod signal;
 use super::*;
+pub(super) use board::{Board, Input};
 use egui::{pos2, vec2, ColorImage, TextureHandle, TextureId};
-pub(super) use selection::Reader;
+use selection::Reader;
 pub(super) use signal::{Mode, Monitor};
 use std::sync::Arc;
+
+#[derive(Clone, Copy)]
+struct Plot {
+    height: f32,
+    intensity: f32,
+    opacity: f32,
+}
+impl Plot {
+    fn surface(self, ui: &mut Ui, ready: bool) -> (egui::Rect, egui::Response) {
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), self.height),
+            egui::Sense::hover(),
+        );
+        if ui.is_rect_visible(rect) {
+            let p = ui.painter_at(rect);
+            p.rect_filled(
+                rect,
+                4.,
+                Color32::from_gray(23).gamma_multiply(self.opacity),
+            );
+            if !ready {
+                p.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Waiting for preview",
+                    theme::bold(11.),
+                    Color32::LIGHT_GRAY,
+                );
+            }
+        }
+        (rect, response)
+    }
+}
 
 const CHANNELS: [Color32; 3] = [
     Color32::from_rgb(255, 100, 105),
@@ -153,25 +189,26 @@ impl Histogram {
                     + s.mask.as_ref().map_or(0, Vec::capacity)
             })
     }
-    pub(super) fn draw(ui: &mut Ui, histogram: Option<&Self>, channel: Channel) {
-        let (bounds, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), Mode::Histogram.height(ui)),
-            egui::Sense::hover(),
-        );
-        let r = bounds.expand2(vec2(21., 0.));
-        let mut p = ui.painter().clone();
-        p.set_clip_rect(
-            egui::Rect::from_x_y_ranges(r.x_range(), ui.clip_rect().y_range()).intersect(r),
-        );
-        p.rect_filled(r, 0., theme::raised(ui));
+    fn draw(ui: &mut Ui, histogram: Option<&Self>, channel: Channel, plot: Plot) {
+        let (r, response) = plot.surface(ui, histogram.is_some());
+        let p = ui.painter_at(r);
+        let bounds = r.shrink2(vec2(6., 0.));
         p.text(
             bounds.left_top() + vec2(0., 3.),
             egui::Align2::LEFT_TOP,
             channel.name(),
             theme::bold(11.),
-            accent(ui),
+            Color32::WHITE,
         );
         let Some(hist) = histogram else { return };
+        for n in 1..4 {
+            let x = egui::lerp(bounds.x_range(), n as f32 / 4.);
+            p.vline(
+                x,
+                r.top() + 20. ..=r.bottom() - 5.,
+                (1., Color32::from_gray(53)),
+            );
+        }
         let percent = |n| 100. * n as f64 / f64::from(hist.count.max(1));
         let index = channel as usize;
         let low = percent(hist.low[index]);
@@ -179,9 +216,13 @@ impl Histogram {
         p.text(
             bounds.right_top() + vec2(0., 3.),
             egui::Align2::RIGHT_TOP,
-            format!("0   {low:.1}%     255   {high:.1}%"),
+            if bounds.width() < 194. {
+                format!("{low:.1}%   {high:.1}%")
+            } else {
+                format!("0   {low:.1}%     255   {high:.1}%")
+            },
             egui::FontId::proportional(11.),
-            theme::sub(ui),
+            Color32::LIGHT_GRAY,
         );
         let label = if channel == Channel::Rgb {
             "RGB · any channel"
@@ -206,7 +247,7 @@ impl Histogram {
         let peak = curves.iter().flatten().copied().fold(1., f32::max);
         for (samples, c) in curves.into_iter().zip(channel.traces()) {
             let colour = if channel == Channel::Luma {
-                accent(ui)
+                Color32::WHITE
             } else {
                 CHANNELS[c]
             };
@@ -214,10 +255,10 @@ impl Histogram {
             let mut line = Vec::with_capacity(128);
             let bottom = r.bottom() - 10.;
             for (j, n) in samples.into_iter().enumerate() {
-                let x = egui::lerp(r.x_range(), j as f32 / 127.);
+                let x = egui::lerp(bounds.x_range(), j as f32 / 127.);
                 let pt = pos2(x, bottom - n / peak * (r.height() - 30.));
                 line.push(pt);
-                let fill = colour.gamma_multiply(0.21);
+                let fill = colour.gamma_multiply(0.21 * plot.intensity);
                 mesh.colored_vertex(pt, fill);
                 mesh.colored_vertex(pos2(x, bottom), fill);
                 if j > 0 {
@@ -227,7 +268,10 @@ impl Histogram {
                 }
             }
             p.add(egui::Shape::mesh(mesh));
-            p.add(egui::Shape::line(line, (1.1, colour.gamma_multiply(0.86))));
+            p.add(egui::Shape::line(
+                line,
+                (1.1, colour.gamma_multiply(0.95 * plot.intensity)),
+            ));
         }
     }
 }

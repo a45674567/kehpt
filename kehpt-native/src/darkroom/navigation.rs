@@ -153,6 +153,13 @@ impl Room {
         if self.divider_shortcut(ctx) || ctx.wants_keyboard_input() {
             return;
         }
+        if self.develop_scopes() && self.pictures.board.shortcut(ctx) {
+            self.hidden = false;
+            if !self.pictures.board.floating() {
+                self.set_sidebar(sidebars::Side::Inspector, true);
+            }
+            return;
+        }
         // Respect the order of ratings, navigation and undo within a slow
         // frame. Undo can also repopulate an empty filtered review.
         ctx.input_mut(|input| input.events.retain(|event| !self.review_key(event)));
@@ -197,6 +204,7 @@ impl Room {
             && !self.detail.enabled
             && preview::Preferences::cycle(ctx, self.view == View::Grid)
         {
+            self.pictures.board.reveal();
             self.hidden = false;
             self.set_sidebar(sidebars::Side::Inspector, true);
         }

@@ -198,7 +198,11 @@ For scripts, `kehpt project save "My Shoot"` still rejects a stale revision by d
 | Actual pixels, return to Fit | Z, Esc |
 | [Preview settings](#choose-preview-settings) | Ctrl/Cmd + comma |
 | Show the [histogram](#check-colour-and-clipping) and cycle channels | H |
-| Cycle [scopes in Fit](#read-the-waveform-parade-and-vectorscope) | Shift+H |
+| Cycle the first [scope in Fit](#read-the-waveform-parade-and-vectorscope) | Shift+H |
+| Float or dock scopes in Develop | F7 |
+| Move the floating scopes | Alt / Option + arrow keys |
+| Resize the floating scopes | Alt / Option + Shift + arrow keys |
+| Reset the floating panel’s position and size | Alt / Option + Home |
 | Move between photos | Left and right arrows |
 | [Browse Lightroom stacks](#browse-lightroom-stacks) in Library or Cull | Shift+S |
 | Open the selected photo’s stack or return to the queue | S |
@@ -492,9 +496,19 @@ In Fit, open the menu above the graph in the right inspector or press **Shift+H*
 
 Brighter traces indicate more pixels on a logarithmic scale. The three parade lanes share one scale. The scopes measure the active photo’s displayed RGB preview before overlays, including any crop and colour edits. Grid keeps the histogram. At 1:1 the navigator takes the graph’s place. Save the starting scope in [Preview settings](#choose-preview-settings).
 
+### Float scopes over the photo
+
+In **Develop → Fit**, choose **1**, **2** or **4** above the graph. Each plot has its own menu. For instance, put **Luma waveform** beside **RGB parade** to see how bright a white shirt is and check it for a colour cast. **Shift+H** cycles the first plot. Histograms share the channel selected with **H**.
+
+Choose **Float** or press **F7**. Drag the title to move the panel, release near a corner to snap it into place, or drag any edge to resize. On a narrow canvas the plots stack vertically. Scroll inside the panel to reach the lower plots.
+
+- Choose **…** to dim the traces or change the background opacity independently. **Reset position and size** restores the default panel for the chosen layout.
+- Choose **Dock** or press **F7** to return to the inspector. Choose **… → Hide scopes** to put the panel away, then **Show scopes** to bring it back.
+- The layout stays with the open workspace. It leaves the photo, undo history, proofs and exports unchanged.
+
 ### Measure a mask
 
-Open **Develop → Masking** in Fit, select a mask and turn on **Measure selected mask** above the graph. The inspector shows the percentage of the cropped preview covered by the mask and the mean red, green and blue values of those pixels. The histogram and other scopes now describe that area. Press **O** to check the boundary without changing the readings.
+Open **Develop → Masking** in Fit, select a mask and turn on **Measure selected mask** above the graph. The scope panel shows the percentage of the cropped preview covered by the mask and the mean red, green and blue values of those pixels. The histogram and other scopes now describe that area. Press **O** to check the boundary without changing the readings.
 
 Kehpt measures pixels with at least 50% coverage, even at zero adjustment opacity. The readings include the effects of all edits. Inverting the mask changes the area measured. A mask outside the crop can leave no pixels to measure. Switch off the checkbox to see the whole photo again. Measurements run locally and stay out of edits and exports. Use [RGB pins](#compare-rgb-readings) for exact full-resolution samples.
 

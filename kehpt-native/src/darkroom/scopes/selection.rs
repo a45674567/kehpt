@@ -15,14 +15,14 @@ impl Request {
     fn new(root: &str, row: &Value, index: usize) -> Self {
         Self {
             root: root.into(),
-            photo: json!({"path":row["path"],"source":row["source"],"stamp":row["stamp"],"settings":row["settings"]}),
+            photo: json!({"path":row["path"],"source":row["source"],"stamp":row["stamp"],"revision":row["revision"],"id":row["id"],"settings":row["settings"]}),
             index,
         }
     }
     fn matches(&self, root: &str, row: &Value, index: usize) -> bool {
         self.index == index
             && self.root == root
-            && ["path", "stamp", "source", "settings"]
+            && ["path", "stamp", "source", "id", "revision", "settings"]
                 .iter()
                 .all(|&key| self.photo[key] == row[key])
     }
@@ -47,7 +47,7 @@ impl Request {
 }
 
 struct Reading {
-    hist: Box<Histogram>,
+    hist: Arc<Histogram>,
     total: usize,
     means: [f64; 3],
 }
@@ -73,7 +73,7 @@ fn read(bytes: &[u8]) -> Result<Reading, String> {
     }
     let means = sums.map(|s| s as f64 / f64::from(hist.count.max(1)));
     Ok(Reading {
-        hist: Box::new(hist),
+        hist: Arc::new(hist),
         total: w * h,
         means,
     })
@@ -81,7 +81,7 @@ fn read(bytes: &[u8]) -> Result<Reading, String> {
 
 #[derive(Default)]
 pub(in crate::darkroom) struct Reader {
-    enabled: bool,
+    pub(super) enabled: bool,
     pending: Option<(Request, Receiver<Result<Reading, String>>)>,
     ready: Option<(Request, Result<Reading, String>)>,
 }
@@ -129,7 +129,7 @@ impl Reader {
         root: &str,
         row: &Value,
         index: usize,
-    ) -> Option<&Histogram> {
+    ) -> Option<Arc<Histogram>> {
         self.update(ui.ctx(), root, row, index);
         if self.pending.is_some() {
             ui.horizontal(|ui| {
@@ -155,7 +155,7 @@ impl Reader {
         let [r, g, b] = data.means;
         ui.label(format!("Mask {}  ·  {percent:.1}% of preview", index + 1));
         ui.weak(format!("Mean   R {r:.1}   G {g:.1}   B {b:.1}"));
-        Some(&data.hist)
+        Some(data.hist.clone())
     }
 }
 
@@ -231,6 +231,11 @@ mod tests {
         assert!(key.matches("root", &row, 0));
         assert!(!key.matches("root", &row, 1));
         assert!(!key.matches("other", &row, 0));
+        for field in ["revision", "id"] {
+            let mut other = row.clone();
+            other[field] = json!("other");
+            assert!(!key.matches("root", &other, 0));
+        }
         row["settings"]["exposure"] = json!(0.9);
         assert!(!key.matches("root", &row, 0));
         let (tx, rx) = mpsc::channel();

@@ -194,6 +194,7 @@ impl Room {
                     }
                 });
         } else {
+            self.pictures.board.active = self.develop_scopes();
             if !self.hidden {
                 SidePanel::right("tool-rail")
                     .resizable(false)
@@ -252,7 +253,13 @@ impl Room {
             self.pictures.trace_release(ctx);
             egui::CentralPanel::default()
                 .frame(Frame::new().inner_margin(if self.view == View::Grid { 8 } else { 18 }))
-                .show(ctx, |ui| self.canvas(ui));
+                .show(ctx, |ui| {
+                    let area = ui.available_rect_before_wrap();
+                    self.canvas(ui);
+                    if self.develop_scopes() && !self.hidden {
+                        self.show_scopes(ui, Some(area));
+                    }
+                });
         }
         self.save_sidebars(ctx);
         if aligning {

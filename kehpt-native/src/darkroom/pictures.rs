@@ -70,8 +70,7 @@ pub(super) struct Cache {
     aspects: Aspects,
     grid: GridLayout,
     warnings: scopes::Layer,
-    monitor: scopes::Monitor,
-    reader: scopes::Reader,
+    pub(super) board: scopes::Board,
 }
 struct Render {
     thumbnail_path: Option<String>,
@@ -157,8 +156,7 @@ impl Cache {
         self.ready.clear();
         self.order.clear();
         self.warnings = Default::default();
-        self.monitor = Default::default();
-        self.reader = Default::default();
+        self.board.clear();
         self.retained = 0;
     }
 
@@ -208,7 +206,7 @@ impl Cache {
         let mut key = (i, size, settings.to_string(), overlay);
         self.fit_measurements(&mut key);
         if size.draft() {
-            key.1 = self.scope_size(&key, preview::Preferences::get(ctx).scope);
+            key.1 = self.scope_size(&key, self.board.mode(ctx));
         }
         let size = key.1;
         let mut grew = false;
@@ -595,7 +593,7 @@ Reconnect the drive and reload the project."
         let size = if size.full_fit()
             && overlay.is_none()
             && !placement.needs_clipping()
-            && preview::Preferences::get(ui.ctx()).scope == scopes::Mode::Histogram
+            && self.board.mode(ui.ctx()) == scopes::Mode::Histogram
         {
             Size::HistogramFit
         } else {
@@ -630,6 +628,16 @@ Reconnect the drive and reload the project."
             }
             None => None,
         };
+        // With the strip hidden, a mask overlay may be the only image
+        // requested. Keep the scopes on clean pixels in this case too.
+        if tile_ready && overlay.is_some() && self.board.needs_clean_photo() {
+            let clean = if self.board.mode(ui.ctx()) == scopes::Mode::Histogram {
+                Size::HistogramFit
+            } else {
+                Direct(1600)
+            };
+            self.fetch(ui.ctx(), dir, i, v, clean, original, None);
+        }
         if measured
             && size.full_fit()
             && !original
@@ -643,6 +651,7 @@ Reconnect the drive and reload the project."
             )
             && self.live.is_empty()
             && !ui.input(|i| i.pointer.primary_down())
+            && self.board.mode(ui.ctx()) == scopes::Mode::Histogram
             && self.gpu.needs_base(&paint, rect, v)
         {
             self.fetch(ui.ctx(), dir, i, v, Size::Draft(800), false, None);
@@ -859,57 +868,80 @@ Reconnect the drive and reload the project."
             );
         }
     }
-    pub(super) fn scope(
-        &mut self,
-        ui: &mut Ui,
+    // Read only the measurement paired with the current clean preview.
+    // A thumbnail or a previous draft cannot stand in for a pending Fit frame.
+    fn scope_reading(
+        &self,
         i: usize,
         row: &Value,
         before: bool,
-        grid: bool,
-        mask: Option<(&str, usize)>,
-    ) {
-        let settings = &row["settings"];
-        let current = if before {
+    ) -> Option<std::sync::Arc<scopes::Histogram>> {
+        let settings = if before {
             "{}".to_owned()
         } else {
-            settings.to_string()
+            row["settings"].to_string()
         };
-        let prefs = preview::Preferences::get(ui.ctx());
-        let mode = if grid {
-            scopes::Mode::Histogram
-        } else {
-            prefs.selector(ui)
-        };
-        let tile = self
-            .matching_preview(i, &current, None, !grid && self.dragging(i, &current))
-            .and_then(|(_, hist)| hist.clone());
-        let tile = if let Some((root, index)) = mask.filter(|_| self.reader.control(ui)) {
-            // Keep the controls below the scope still during a slider drag.
-            let reading = ui
-                .scope(|ui| {
-                    ui.set_min_height(
-                        2. * ui.text_style_height(&egui::TextStyle::Body)
-                            + ui.spacing().item_spacing.y,
-                    );
-                    self.reader.show(ui, root, row, index)
-                })
-                .inner;
-            let Some(reading) = reading else {
-                ui.allocate_space(vec2(ui.available_width(), mode.height(ui)));
-                return;
-            };
-            Some(reading)
-        } else {
-            tile.as_deref()
-        };
-        if mode == scopes::Mode::Histogram {
-            scopes::Histogram::draw(ui, tile, prefs.channel);
-        } else {
-            self.monitor.draw(ui, mode, tile);
+        if !self.board.active {
+            return self
+                .matching_preview(i, &settings, None, self.dragging(i, &settings))?
+                .1
+                .clone();
         }
+        let dragging = !before && self.dragging(i, &settings);
+        let (_, (_, reading)) = self
+            .order
+            .iter()
+            .filter(|k| {
+                k.0 == i
+                    && k.2 == settings
+                    && k.3.is_none()
+                    && k.1.fit()
+                    && (dragging || !k.1.draft())
+            })
+            .filter_map(|k| Some((k.1, self.ready.get(k)?.as_ref().ok()?)))
+            .max_by_key(|(size, _)| (size.edge(), size.spatial()))?;
+        reading.clone()
     }
 }
 impl Room {
+    pub(super) fn develop_scopes(&self) -> bool {
+        self.module == Module::Develop
+            && self.view == View::Loupe
+            && !self.detail.enabled
+            && !self.info_open
+            && !self.visible.is_empty()
+    }
+    pub(super) fn show_scopes(&mut self, ui: &mut Ui, area: Option<Rect>) {
+        let i = self.active;
+        if area.is_some() && !self.pictures.board.floating() {
+            return;
+        }
+        let before = self.original_view(i);
+        let row = self.colour.preview_row(i, &self.photos[i]);
+        let mask = if self.develop_scopes() && !before {
+            self.local
+                .scope_mask(i, &row["settings"])
+                .map(|index| (self.root.as_str(), index))
+        } else {
+            None
+        };
+        let input = scopes::Input {
+            tile: self.pictures.scope_reading(i, row, before),
+            row,
+            mask,
+            before,
+            grid: self.view == View::Grid,
+        };
+        if let Some(area) = area {
+            self.pictures.board.overlay(ui.ctx(), area, input);
+            if !self.pictures.board.floating() {
+                self.hidden = false;
+                self.set_sidebar(sidebars::Side::Inspector, true);
+            }
+        } else {
+            self.pictures.board.dock(ui, input);
+        }
+    }
     fn tile(&mut self, ui: &mut Ui, i: usize, size: egui::Vec2, grid_edge: Option<u32>) {
         let compact = grid_edge.is_none();
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -1739,6 +1771,51 @@ mod tests {
         assert!(cache
             .placeholder(&(0, Direct(1600), new.2, Some(overlay)), edit)
             .is_none());
+    }
+
+    #[test]
+    fn develop_scopes_reject_thumbnails_stale_versions_and_pending_measurements() {
+        use std::sync::Arc;
+        let ctx = Context::default();
+        let mut cache = Cache::default();
+        cache.board.active = true;
+        let row = json!({"settings":{"exposure":0.75}});
+        let texture = ctx.load_texture(
+            "chart",
+            egui::ColorImage::new([1, 1], Color32::WHITE),
+            Default::default(),
+        );
+        let measurements = Arc::new(scopes::Histogram::measure(&[22, 80, 91], Some(1)));
+        let current = row["settings"].to_string();
+        for (i, size, edit) in [
+            (0, Direct(300), current.clone()),
+            (1, Direct(1600), current.clone()),
+            (0, Direct(1600), "{}".to_owned()),
+            (0, Size::Draft(800), current.clone()),
+        ] {
+            let k = (i, size, edit, None);
+            cache.order.push_back(k.clone());
+            cache
+                .ready
+                .insert(k, Ok((texture.clone(), Some(measurements.clone()))));
+        }
+        assert!(cache.scope_reading(0, &row, false).is_none());
+        assert!(Arc::ptr_eq(
+            &measurements,
+            &cache.scope_reading(0, &row, true).unwrap()
+        ));
+        let k = (0, Direct(1600), current, None);
+        cache.order.push_back(k.clone());
+        cache.ready.insert(k.clone(), Ok((texture.clone(), None)));
+        assert!(cache.scope_reading(0, &row, false).is_none());
+        cache
+            .ready
+            .insert(k, Ok((texture, Some(measurements.clone()))));
+        assert!(Arc::ptr_eq(
+            &measurements,
+            &cache.scope_reading(0, &row, false).unwrap()
+        ));
+        assert!(cache.live.is_empty());
     }
 
     #[test]

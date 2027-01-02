@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Float scopes over the photo](docs/LIGHTROOM.md#float-scopes-over-the-photo) in Develop with **F7**. Compare one, two or four plots of the whole image or a selected mask. Drag or resize the panel and adjust trace intensity and background opacity separately.
+
 - Use [Point Colour](docs/LIGHTROOM.md#point-colour) in Develop to sample and exclude shades, soften the selection and shift hue, saturation or luminance. Combine it with a local mask to separate objects of the same colour.
 - Adjust hue, saturation or luminance by dragging directly on a colour in Develop. Choose **On photo** in the Colour mixer. Release for one undo step or press **Esc** to cancel.
 - Compare all eight colours in the [Colour mixer](docs/LIGHTROOM.md#refine-a-preset-in-develop) by hue, saturation or luminance. View all 24 sliders together, Shift-drag for fine control or reset a single colour.
