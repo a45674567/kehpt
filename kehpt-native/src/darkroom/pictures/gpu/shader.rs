@@ -25,6 +25,8 @@ vec3 srgb(vec3 v) {
                12.92 * v, lessThanEqual(v, vec3(0.0031308)));
 }
 
+// MIXER_FUNCTIONS
+
 vec3 graded(ivec2 p, ivec2 size) {
     vec3 v = texelFetch(photo, clamp(p, ivec2(0), size-1), 0).rgb * grade.rgb;
     float knee = grade.a;
@@ -34,8 +36,13 @@ vec3 graded(ivec2 p, ivec2 size) {
         v *= (knee + room * (peak - knee) / (room + peak - knee)) / peak;
     }
     v = clamp(v, 0.0, 1.0);
+#ifdef COLOUR_MIXER
+    vec3 encoded = mixColour(floor(srgb(v) * 255.0 + 0.5) / 255.0);
+    return linearFilter ? decodeSrgb(encoded) : encoded;
+#else
     if (linearFilter) return v;
     return floor(srgb(v) * 255.0 + 0.5) / 255.0;
+#endif
 }
 
 void main() {
@@ -105,7 +112,7 @@ impl Device {
         painter: &egui::Painter,
         target: Rect,
         data: Arc<Vec<u8>>,
-        grade: Option<Grade>,
+        grade: Option<PreviewGrade>,
     ) {
         // A warm-up callback uploads once without touching the framebuffer.
         if grade.is_none()
@@ -163,25 +170,25 @@ impl Device {
     }
 }
 
-struct Renderer {
-    program: gl::Program,
-    array: gl::VertexArray,
-    texture: gl::Texture,
+struct Program {
+    handle: gl::Program,
     grade: gl::UniformLocation,
     bounds: gl::UniformLocation,
-    resident: Weak<Vec<u8>>,
+    mixer: Option<(gl::UniformLocation, gl::UniformLocation)>,
 }
 
-impl Renderer {
-    unsafe fn new(gl: &gl::Context) -> Option<Self> {
-        let version = gl.version();
-        if version.is_embedded || (version.major, version.minor) < (3, 2) {
-            return None;
-        }
+impl Program {
+    unsafe fn new(gl: &gl::Context, mixer: bool) -> Option<Self> {
         let program = gl.create_program().ok()?;
         // Mirror the desktop sRGB texture selection in egui_glow 0.31.
         let srgb = gl.supported_extensions().iter().any(|e| e.contains("sRGB"));
-        let fragment = FRAG.replace("LINEAR_FILTER", if srgb { "true" } else { "false" });
+        let mut fragment = FRAG.replace("LINEAR_FILTER", if srgb { "true" } else { "false" });
+        if mixer {
+            fragment = fragment.replace(
+                "// MIXER_FUNCTIONS",
+                concat!("#define COLOUR_MIXER\n", include_str!("mixer.glsl")),
+            );
+        }
         for (kind, source) in [
             (gl::VERTEX_SHADER, VERT),
             (gl::FRAGMENT_SHADER, fragment.as_str()),
@@ -207,21 +214,56 @@ impl Renderer {
             gl.delete_program(program);
             return None;
         };
+        let mixer = if mixer {
+            let (Some(bands), Some(vibrance)) = (
+                gl.get_uniform_location(program, "bands[0]"),
+                gl.get_uniform_location(program, "vibranceSkin"),
+            ) else {
+                gl.delete_program(program);
+                return None;
+            };
+            Some((bands, vibrance))
+        } else {
+            None
+        };
+        Some(Self {
+            handle: program,
+            grade,
+            bounds,
+            mixer,
+        })
+    }
+}
+
+struct Renderer {
+    basic: Program,
+    mixer: Option<Program>,
+    array: gl::VertexArray,
+    texture: gl::Texture,
+    resident: Weak<Vec<u8>>,
+}
+
+impl Renderer {
+    unsafe fn new(gl: &gl::Context) -> Option<Self> {
+        let version = gl.version();
+        if version.is_embedded || (version.major, version.minor) < (3, 2) {
+            return None;
+        }
+        let basic = Program::new(gl, false)?;
         let Ok(array) = gl.create_vertex_array() else {
-            gl.delete_program(program);
+            gl.delete_program(basic.handle);
             return None;
         };
         let Ok(texture) = gl.create_texture() else {
             gl.delete_vertex_array(array);
-            gl.delete_program(program);
+            gl.delete_program(basic.handle);
             return None;
         };
         Some(Self {
-            program,
+            basic,
+            mixer: None,
             array,
             texture,
-            grade,
-            bounds,
             resident: Weak::new(),
         })
     }
@@ -230,10 +272,9 @@ impl Renderer {
         &mut self,
         gl: &gl::Context,
         data: &Arc<Vec<u8>>,
-        grade: Option<Grade>,
+        grade: Option<PreviewGrade>,
         bounds: [f32; 4],
     ) -> bool {
-        gl.use_program(Some(self.program));
         gl.bind_vertex_array(Some(self.array));
         gl.active_texture(gl::TEXTURE0);
         gl.bind_texture(gl::TEXTURE_2D, Some(self.texture));
@@ -270,9 +311,29 @@ impl Renderer {
             }
         }
         if let Some(grade) = grade {
-            let [r, g, b] = grade.gain;
-            gl.uniform_4_f32_slice(Some(&self.bounds), &bounds);
-            gl.uniform_4_f32(Some(&self.grade), r, g, b, grade.knee);
+            // Keep ordinary exposure draws on the small program. Both paths
+            // sample the same texture, including when a band returns to zero.
+            let program = if let Some(params) = grade.mixer {
+                if self.mixer.is_none() {
+                    self.mixer = Program::new(gl, true);
+                }
+                let Some(program) = &self.mixer else {
+                    return false;
+                };
+                let Some((bands, vibrance)) = &program.mixer else {
+                    return false;
+                };
+                gl.use_program(Some(program.handle));
+                gl.uniform_4_f32_slice(Some(bands), params.bands.as_flattened());
+                gl.uniform_2_f32(Some(vibrance), params.vibrance, params.skin);
+                program
+            } else {
+                gl.use_program(Some(self.basic.handle));
+                &self.basic
+            };
+            let [r, g, b] = grade.linear.gain;
+            gl.uniform_4_f32_slice(Some(&program.bounds), &bounds);
+            gl.uniform_4_f32(Some(&program.grade), r, g, b, grade.linear.knee);
             gl.draw_arrays(gl::TRIANGLES, 0, 3);
         }
         gl.get_error() == gl::NO_ERROR
@@ -281,7 +342,10 @@ impl Renderer {
     unsafe fn destroy(self, gl: &gl::Context) {
         gl.delete_texture(self.texture);
         gl.delete_vertex_array(self.array);
-        gl.delete_program(self.program);
+        gl.delete_program(self.basic.handle);
+        if let Some(mixer) = self.mixer {
+            gl.delete_program(mixer.handle);
+        }
     }
 }
 
@@ -297,14 +361,52 @@ mod tests {
         ctx.data_mut(|data| data.insert_temp(id(), device.clone()));
         for control in ["warmth", "tint", "rolloff"] {
             let mut next = row["settings"].clone();
-            assert!(!balance_drag(&ctx, &row, &next));
+            assert!(!colour_drag(&ctx, &row, &next));
             next["linear"][control] = json!(41);
-            assert!(balance_drag(&ctx, &row, &next));
+            assert!(colour_drag(&ctx, &row, &next));
             next["crop"] = json!([0.1, 0.1, 0.8, 0.9]);
-            assert!(!balance_drag(&ctx, &row, &next));
+            assert!(!colour_drag(&ctx, &row, &next));
         }
         device.0.lock().unwrap().disabled = true;
-        assert!(!balance_drag(&ctx, &row, &json!({"linear":{"warmth":20}})));
+        assert!(!colour_drag(&ctx, &row, &json!({"linear":{"warmth":20}})));
+    }
+
+    #[test]
+    fn mixer_drags_use_the_same_bands_and_respect_bypass() {
+        let ctx = Context::default();
+        let row = json!({"stamp":[21,12],"settings":{"linear":{}}});
+        ctx.data_mut(|data| data.insert_temp(id(), Device::default()));
+        let mut bands = [[0.; 3]; 8];
+        let mut next = row["settings"].clone();
+        for (i, name) in [
+            "red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta",
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (j, component) in ["hue", "saturation", "luminance"].iter().enumerate() {
+                let field = format!("{component}_{name}");
+                let n = 3 * i + j + 1;
+                next[&field] = json!(n);
+                bands[i][j] = n as f32;
+                assert!(colour_drag(&ctx, &row, &next));
+                assert_eq!(
+                    parameters(&next).unwrap().mixer,
+                    MixerParams::new(0., bands)
+                );
+            }
+        }
+        next["enable_mixer"] = json!(false);
+        assert!(!colour_drag(&ctx, &row, &next));
+        assert_eq!(parameters(&next).unwrap().mixer, None);
+        next["vibrance"] = json!(-45);
+        assert!(colour_drag(&ctx, &row, &next));
+        assert_eq!(
+            parameters(&next).unwrap().mixer,
+            MixerParams::new(-45., [[0.; 3]; 8])
+        );
+        next["gradients"] = json!([]);
+        assert!(!colour_drag(&ctx, &row, &next));
     }
 
     #[test]
@@ -326,3 +428,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, target_os = "linux", target_endian = "little"))]
+mod offscreen;

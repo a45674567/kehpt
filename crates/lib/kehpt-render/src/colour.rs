@@ -111,6 +111,47 @@ impl Monochrome {
     }
 }
 
+/// Match the stored adjustment names without accepting arbitrary suffixes.
+pub fn mixer_slot(field: &str) -> Option<(usize, usize)> {
+    let (component, colour) = field.split_once('_')?;
+    let band = [
+        "red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta",
+    ]
+    .iter()
+    .position(|&k| k == colour)?;
+    let channel = ["hue", "saturation", "luminance"]
+        .iter()
+        .position(|&k| k == component)?;
+    Some((band, channel))
+}
+
+/// Small enough to send to the GPU on each edit. The fourth component of
+/// each band is its centre in Oklab radians, including the wrap to red.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MixerParams {
+    pub bands: [[f32; 4]; 8],
+    pub vibrance: f32,
+    pub skin: f32,
+}
+
+impl MixerParams {
+    pub fn new(vibrance: f32, bands: [[f32; 3]; 8]) -> Option<Self> {
+        if vibrance == 0. && bands.iter().flatten().all(|&v| v == 0.) {
+            return None;
+        }
+        static CENTRES: std::sync::LazyLock<[f32; 8]> = std::sync::LazyLock::new(|| HUES.map(hue));
+        static SKIN: std::sync::LazyLock<f32> = std::sync::LazyLock::new(|| hue(25.));
+        Some(Self {
+            bands: std::array::from_fn(|i| {
+                let [h, s, l] = bands[i];
+                [h * 0.005, s * 0.01, l * 0.0018, CENTRES[i]]
+            }),
+            vibrance: vibrance / 100.,
+            skin: *SKIN,
+        })
+    }
+}
+
 pub struct Mixer {
     vibrance: f32,
     bands: [[f32; 3]; 8],
@@ -125,14 +166,12 @@ impl Mixer {
     /// Band order is red, orange, yellow, green, aqua, blue, purple, magenta.
     pub fn new(vibrance: f32, bands: [[f32; 3]; 8]) -> Option<Self> {
         let mixing = bands.iter().flatten().any(|&v| v != 0.);
-        if !mixing && vibrance == 0. {
-            return None;
-        }
+        let params = MixerParams::new(vibrance, bands)?;
         Some(Self {
-            vibrance: vibrance / 100.,
-            bands: bands.map(|[h, s, l]| [h * 0.005, s * 0.01, l * 0.0018]),
-            centres: HUES.map(hue),
-            skin: hue(25.),
+            vibrance: params.vibrance,
+            bands: params.bands.map(|[h, s, l, _]| [h, s, l]),
+            centres: params.bands.map(|v| v[3]),
+            skin: params.skin,
             decode: std::array::from_fn(|i| linear(i as f32 / 255.)),
             mixing,
         })

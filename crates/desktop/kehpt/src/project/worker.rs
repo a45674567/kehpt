@@ -240,9 +240,12 @@ impl Resident {
                     && values["linear"].as_object().is_some_and(|map| map
                         .keys()
                         .all(|k| matches!(k.as_str(), "warmth" | "tint" | "gains" | "rolloff")))
-                    && values.as_object().is_some_and(|map| map
-                        .keys()
-                        .all(|k| matches!(k.as_str(), "linear" | "exposure"))),
+                    && values.as_object().is_some_and(|map| map.keys().all(|k| {
+                        matches!(
+                            k.as_str(),
+                            "linear" | "exposure" | "enable_mixer" | "vibrance"
+                        ) || kehpt_render::colour::mixer_slot(k).is_some()
+                    })),
                 "Unsupported GPU preview"
             );
             let recipe = settings(values)?;

@@ -376,7 +376,7 @@ impl Room {
             && !self.clipping
             && ui.input(|input| input.pointer.primary_down())
             && (settings["exposure"] != self.photos[self.active]["settings"]["exposure"]
-                || pictures::gpu::balance_drag(ui.ctx(), &self.photos[self.active], &settings));
+                || pictures::gpu::colour_drag(ui.ctx(), &self.photos[self.active], &settings));
         if dragging_grade {
             self.pictures.grade_drag(ui.ctx(), self.active, &settings);
         }

@@ -2,7 +2,10 @@
 //! one selection. The worker verifies each change, including texture hits.
 mod shader;
 use super::*;
-use kehpt_render::linear::Grade;
+use kehpt_render::{
+    colour::{mixer_slot, MixerParams},
+    linear::Grade,
+};
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 
@@ -32,7 +35,7 @@ fn dimensions(header: &[u8]) -> [usize; 2] {
 pub(super) struct Request {
     pub(super) base: u64,
     source: Value,
-    grade: Grade,
+    grade: PreviewGrade,
     result: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
@@ -67,13 +70,35 @@ fn unity() -> [f32; 3] {
     [1.; 3]
 }
 
-fn parameters(settings: &Value) -> Option<Grade> {
-    if !settings
-        .as_object()?
-        .keys()
-        .all(|k| matches!(k.as_str(), "linear" | "exposure"))
-        || !settings["linear"].is_object()
-    {
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PreviewGrade {
+    linear: Grade,
+    mixer: Option<MixerParams>,
+}
+
+fn parameters(settings: &Value) -> Option<PreviewGrade> {
+    let mut bands = [[0.; 3]; 8];
+    let mut vibrance = 0.;
+    let mut enabled = true;
+    for (key, value) in settings.as_object()? {
+        match key.as_str() {
+            "linear" | "exposure" => continue,
+            "enable_mixer" => enabled = value.as_bool()?,
+            field => {
+                let n = value.as_f64()?;
+                if n.fract() != 0. || !(-100.0..=100.).contains(&n) {
+                    return None;
+                }
+                if field == "vibrance" {
+                    vibrance = n as f32;
+                } else {
+                    let (band, component) = mixer_slot(field)?;
+                    bands[band][component] = n as f32;
+                }
+            }
+        }
+    }
+    if !settings["linear"].is_object() {
         return None;
     }
     let ev = match settings.get("exposure") {
@@ -89,37 +114,44 @@ fn parameters(settings: &Value) -> Option<Grade> {
     {
         return None;
     }
-    Some(Grade::new(ev as f32, v.gains, v.warmth, v.tint, v.rolloff))
+    Some(PreviewGrade {
+        linear: Grade::new(ev as f32, v.gains, v.warmth, v.tint, v.rolloff),
+        mixer: MixerParams::new(vibrance, if enabled { bands } else { [[0.; 3]; 8] }),
+    })
 }
 
-fn grade_for(row: &Value) -> Option<Grade> {
+fn grade_for(row: &Value) -> Option<PreviewGrade> {
     row["stamp"].as_array()?;
     parameters(&row["settings"])
 }
 
-pub(in crate::darkroom) fn balance_drag(ctx: &Context, row: &Value, next: &Value) -> bool {
-    let prior = &row["settings"]["linear"];
-    prior.is_object()
-        && row["stamp"].is_array()
-        && ["warmth", "tint", "rolloff"]
-            .iter()
-            .any(|&k| prior[k] != next["linear"][k])
-        && available(ctx)
-        && parameters(next).is_some()
+pub(in crate::darkroom) fn colour_drag(ctx: &Context, row: &Value, next: &Value) -> bool {
+    let prior = &row["settings"];
+    if !prior["linear"].is_object() || !row["stamp"].is_array() || prior == next || !available(ctx)
+    {
+        return false;
+    }
+    let Some(grade) = parameters(next) else {
+        return false;
+    };
+    let balance = ["warmth", "tint", "rolloff"]
+        .iter()
+        .any(|&k| prior["linear"][k] != next["linear"][k]);
+    balance || parameters(prior).is_some_and(|old| old.mixer != grade.mixer)
 }
 
 struct Frame {
     base: u64,
     key: ImageKey,
     source: Value,
-    grade: Grade,
+    grade: PreviewGrade,
     data: Arc<Vec<u8>>,
     // A displayed draft never advances the worker's confirmed key.
     pending: Option<String>,
 }
 
 impl Frame {
-    fn preview(&mut self, key: &ImageKey, row: &Value) -> Option<(Grade, bool)> {
+    fn preview(&mut self, key: &ImageKey, row: &Value) -> Option<(PreviewGrade, bool)> {
         if key.0 != self.key.0 || key.3.is_some() || source(row) != self.source {
             return None;
         }
@@ -276,7 +308,7 @@ mod tests {
         let req = Request {
             base: 0,
             source: source(&row),
-            grade: Grade::new(0., [1.; 3], 0, 0, 0),
+            grade: grade_for(&row).unwrap(),
             result: Default::default(),
         };
         ticket.gpu = Some(req.clone());
@@ -324,17 +356,27 @@ mod tests {
     #[test]
     fn grade_requires_valid_supported_controls_and_a_stamped_image() {
         let mut row = json!({"stamp":[20,123],"settings":{"linear":{}}});
-        assert_eq!(grade_for(&row).unwrap().gain, [1.; 3]);
+        assert_eq!(grade_for(&row).unwrap().linear.gain, [1.; 3]);
         row["settings"]["exposure"] = json!(-2.);
-        assert_eq!(grade_for(&row).unwrap().gain, [0.25; 3]);
+        assert_eq!(grade_for(&row).unwrap().linear.gain, [0.25; 3]);
         row["settings"]["linear"] =
             json!({"gains":[1.25,0.75,1.],"tint":-22,"warmth":16,"rolloff":88});
         assert_eq!(
             grade_for(&row),
-            Some(Grade::new(-2., [1.25, 0.75, 1.], 16, -22, 88))
+            Some(PreviewGrade {
+                linear: Grade::new(-2., [1.25, 0.75, 1.], 16, -22, 88),
+                mixer: None
+            })
         );
         for (key, value) in [
             ("contrast", json!(1.2)),
+            ("hue_red", json!(-101)),
+            ("hue_blue", json!(0.5)),
+            ("hue_unknown", json!(0)),
+            ("hue_blue_extra", json!(1)),
+            ("saturation", json!(1)),
+            ("enable_mixer", json!(0)),
+            ("vibrance", json!("12")),
             ("linear", json!({"tint":101})),
             ("linear", json!({"warmth":-101})),
             ("linear", json!({"rolloff":101})),
@@ -410,7 +452,10 @@ mod tests {
             let r = Request {
                 base,
                 source,
-                grade: Grade::new(0., [gain; 3], 0, 0, 0),
+                grade: PreviewGrade {
+                    linear: Grade::new(0., [gain; 3], 0, 0, 0),
+                    mixer: None,
+                },
                 result: Default::default(),
             };
             r.publish(bytes);
@@ -427,11 +472,11 @@ mod tests {
         draft.complete(&wrong, &next);
         let other = make(&mut session, seed.id, json!("copy"), 2., vec![]);
         draft.complete(&other, &next);
-        assert_eq!(draft.0.as_ref().unwrap().grade.gain, [1.; 3]);
+        assert_eq!(draft.0.as_ref().unwrap().grade.linear.gain, [1.; 3]);
         let ok = make(&mut session, seed.id, json!("master"), 2., vec![]);
         draft.complete(&ok, &next);
         assert_eq!(draft.0.as_ref().unwrap().key, next);
-        assert_eq!(draft.0.as_ref().unwrap().grade.gain, [2.; 3]);
+        assert_eq!(draft.0.as_ref().unwrap().grade.linear.gain, [2.; 3]);
         assert!(Arc::ptr_eq(&original, &draft.0.as_ref().unwrap().data));
     }
 }

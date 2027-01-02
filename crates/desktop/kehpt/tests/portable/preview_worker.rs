@@ -714,7 +714,44 @@ fn verified_gpu_drafts_send_one_linear_image_and_preserve_cpu_release() {
     assert!(
         request(&mut child, 11, &row, 1600, 2) == pixels(dir, &row, "detail", &["--edge", "1600"])
     );
+    let mut id = 12;
+    let plain = request(&mut child, id, &row, 1600, 2);
+    for (band_index, band) in [
+        "red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta",
+    ]
+    .iter()
+    .enumerate()
+    {
+        for component in ["hue", "saturation", "luminance"] {
+            id += 1;
+            row["settings"][format!("{component}_{band}")] =
+                json!(if band_index % 2 == 0 { 40 } else { -60 });
+            gpu(&mut child, id, 8, &row, 5);
+        }
+    }
+    row["settings"]["enable_mixer"] = json!(false);
+    gpu(&mut child, id + 1, 8, &row, 5);
+    assert!(plain == request(&mut child, id + 2, &row, 1600, 2));
+    row["settings"]["enable_mixer"] = json!(true);
+    row["settings"]["vibrance"] = json!(33);
+    gpu(&mut child, id + 3, 8, &row, 5);
+    let mixed = request(&mut child, id + 4, &row, 1600, 2);
+    assert!(mixed != plain);
+    assert!(mixed == pixels(dir, &row, "detail", &["--edge", "1600"]));
+    id += 5;
+    for (key, bad) in [
+        ("hue_blue", json!(-101)),
+        ("saturation_red", json!(2.5)),
+        ("hue_taupe", json!(1)),
+        ("enable_mixer", json!(1)),
+        ("vibrance", json!(101)),
+    ] {
+        let mut invalid = row.clone();
+        invalid["settings"][key] = bad;
+        gpu(&mut child, id, 8, &invalid, 0);
+        id += 1;
+    }
     fs::write(&path, b"changed").unwrap();
-    gpu(&mut child, 12, 8, &row, 0);
+    gpu(&mut child, id, 8, &row, 0);
     assert!(child.wait().unwrap().success());
 }

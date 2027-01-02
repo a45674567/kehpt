@@ -2327,6 +2327,7 @@ dependencies = [
  "eframe",
  "image",
  "kehpt-render",
+ "khronos-egl",
  "objc2 0.6.5",
  "rfd",
  "rusqlite",

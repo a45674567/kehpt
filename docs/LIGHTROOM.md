@@ -628,6 +628,8 @@ Kehpt reads Lightroom’s saved `GrayMixer` values from Classic catalogs, XMP an
 
 Open **Colour → Colour mixer** to choose one of eight bands. Drag Hue, Saturation or Luminance, or enter a number beside the slider. **Reset band** clears only that colour. Double-click a slider to return it to its default.
 
+**Experimental GPU previews.** On a desktop with OpenGL 3.2 or later, launch Kehpt with `KEHPT_GPU_EXPOSURE=1`. In Develop, choose Fit, Linear colour and Histogram. Turn off clipping warnings. With just exposure, white balance, highlight roll-off, Vibrance and the mixer in use, Kehpt can keep one 800 px preview on the GPU while you drag. Other adjustments can switch the preview back to the CPU. Release the slider and wait for the full Fit image and histogram before judging colour. To end the trial, unset the variable and restart. The setting leaves exports and sidecars unchanged.
+
 Open **Light → Curve** to adjust the overall RGB curve or a single channel. Click the graph to add or select a point, then drag it. Use **Point**, **In** and **Out** for precise edits. The input and output range is 0–255. **Remove** leaves at least two points. **Reset channel** returns one channel to a straight line.
 
 A preset that specifies only a red curve keeps your RGB, green and blue curves. Kehpt draws each curve with the same interpolation it uses for the exported JPEG. Imported Adobe settings can still look different from Lightroom. Use **Show original** to compare with the original or save a snapshot before trying a different preset.
