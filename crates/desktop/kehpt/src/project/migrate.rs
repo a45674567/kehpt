@@ -28,6 +28,9 @@ pub struct Options {
     presets: Vec<PathBuf>,
     #[arg(long)]
     no_installed: bool,
+    /// Leave originals on their existing drives. Review the plan before writing.
+    #[arg(long)]
+    reference: bool,
     /// Resume an interrupted copy made from the same catalog.
     #[arg(long, conflicts_with = "refresh")]
     resume: bool,
@@ -219,12 +222,21 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let meta = within(&out, &out.join(".kehpt"))?;
     let info = within(&out, &meta.join("project.json"))?;
     let continuing = opt.refresh || opt.resume;
+    let format = if opt.reference {
+        references::FORMAT
+    } else {
+        "kehpt.project/1"
+    };
+    ensure!(
+        !opt.reference || !opt.write || opt.expect.is_some(),
+        "Check referenced locations first and use --expect with the reviewed plan"
+    );
     let destination_anchor = transfer::Anchor::existing(&out)?;
     let existing = if continuing {
         let previous = record::read(&info)?;
         ensure!(
-            previous["format"] == "kehpt.project/1" && previous["catalog"] == json!(path),
-            "Choose the same catalog and project. If the catalog moved, open the project and choose Locate catalog first."
+            previous["format"] == format && previous["catalog"] == json!(path),
+            "Choose the same catalog, project and storage mode. If the catalog moved, open the project and choose Locate catalog first."
         );
         ensure!(
             opt.refresh || previous["complete"] == false,
@@ -319,7 +331,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut names = BTreeSet::new();
     let mut version_count = 0;
     let mut stars = 0;
-    let imported = if continuing {
+    let mut references = references::Map::default();
+    let imported = if continuing && !opt.reference {
         Imported::read(&out, &check_stop)?
     } else {
         Imported::default()
@@ -349,6 +362,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         let revision = stamp(&photo.path)?;
         photo.develop(&catalog.adjustments);
         let fingerprint = digest(&photo.path)?;
+        if opt.reference {
+            references.add(&out, photo, &catalog.roots, &fingerprint)?;
+        }
         let location = imported.target(&out, photo, &fingerprint)?;
         let name = relative(&location)?;
         ensure!(
@@ -362,7 +378,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         let mut available = false;
         if continuing {
             let target = within(&out, &out.join(&location))?;
-            if target.try_exists()? {
+            if opt.reference {
+                ensure!(!target.try_exists()?, "A local file shadows a reference");
+                available = within(&out, &sidecar(&target)?)?.try_exists()?;
+                verified += usize::from(available);
+            } else if target.try_exists()? {
                 ensure!(
                     target.is_file() && digest(&target)? == fingerprint,
                     "The copied original differs from the source. Check {name} before continuing."
@@ -371,7 +391,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                 available = true;
             }
         }
-        bytes += revision.0;
+        if !opt.reference {
+            bytes += revision.0;
+        }
         checked_bytes += revision.0;
         version_count += photo.versions.len();
         for v in &photo.versions {
@@ -394,7 +416,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
                 stacks.insert(id);
             }
         }
-        let companion = companions(&photo.path)?;
+        let companion = if opt.reference {
+            Vec::new()
+        } else {
+            companions(&photo.path)?
+        };
         for (c, _) in &companion {
             bytes += c.metadata()?.len();
         }
@@ -415,12 +441,25 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     check_stop()?;
     drop(catalog.adjustments);
     checking.update(checking.total, checked_bytes);
-    let inventory = checkpoint::inventory(&planned, &extra, &meta)?;
-    let issues = if opt.resume {
+    let mut inventory = checkpoint::inventory(&planned, &extra, &meta)?;
+    let index = opt.reference.then(|| references.encode()).transpose()?;
+    if let Some(data) = &index {
+        inventory["references"] = json!(hash(data));
+        bytes += data.len() as u64;
+    }
+    let mut issues = if opt.resume {
         checkpoint::issues(&existing, &catalog.signature, &inventory)
     } else {
         vec![]
     };
+    if opt.reference && continuing {
+        let old = references::Map::load(&out)?.context("Missing referenced project index")?;
+        if !references.preserves(&old)
+            || (opt.resume && existing["references"] != inventory["references"])
+        {
+            issues.push("Reconnect all previously linked photos. A refresh cannot remove or replace existing originals.");
+        }
+    }
     ensure!(
         !opt.write || issues.is_empty(),
         "Cannot resume. {}",
@@ -451,10 +490,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         }
     }
     let mut details = json!({
-        "format": "kehpt.project/1", "catalog": path, "redirects": redirects,
+        "format": format, "catalog": path, "redirects": redirects,
         "complete": false, "signature": catalog.signature,
         "inventory": inventory, "noInstalled": opt.no_installed
     });
+    if opt.reference {
+        details["storage"] = json!("referenced");
+        details["references"] = inventory["references"].clone();
+    }
     if !custom.is_empty() {
         details["customPresetFolders"] = json!(custom);
     }
@@ -463,6 +506,8 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     // Paths can overlap or two roots may refer to the same drive.
     // Preserve the catalog's actual root IDs instead of inferring by prefix.
     report["missingRootIds"] = json!(missing_roots);
+    report["storage"] = json!(if opt.reference { "referenced" } else { "copy" });
+    report["referencedBytes"] = json!(if opt.reference { checked_bytes } else { 0 });
     report["presetReview"] = preset_review.finish().1;
     report["resumeIssues"] = json!(issues);
     report["alreadyVerified"] = json!(verified);
@@ -490,7 +535,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             record::read(&info)? == existing,
             "Project changed. Check again."
         );
-        let live = Imported::read(&out, &check_stop)?;
+        let live = if opt.reference {
+            Imported::default()
+        } else {
+            Imported::read(&out, &check_stop)?
+        };
         for item in &planned {
             ensure!(
                 live.target(&out, item.photo, &item.digest)? == item.location,
@@ -502,6 +551,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         destination_anchor.current(),
         "The destination changed before copying. Check the drive again."
     );
+    if let Some(index) = &index {
+        references.install(&out, index)?;
+    }
     write_json(&info, &record, continuing)?;
     let active = checkpoint::Active::saved(&out, &info)?;
     let archive = within(&out, &meta.join("migration").join(&catalog.signature))?;
@@ -542,7 +594,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         );
         active.check()?;
         let target = within(&out, &out.join(location))?;
-        if continuing {
+        if continuing && !opt.reference {
             ensure!(
                 target.try_exists()? == item.verified,
                 "Original location changed. Check the migration again."
@@ -550,7 +602,14 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         }
         let moved = location != &photo.target;
         let h = item.digest.as_str();
-        if moved {
+        if opt.reference {
+            ensure!(
+                !target.try_exists()? && digest(&photo.path)? == h,
+                "Referenced source changed during migration"
+            );
+            fs::create_dir_all(target.parent().context("Missing edit folder")?)?;
+            within(&out, &target)?;
+        } else if moved {
             // Never recreate a vanished file at a relocated path.
             let current = document(&within(&out, &sidecar(&target)?)?)?;
             ensure!(
@@ -599,7 +658,9 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             commit(&out, &sc, &doc, existed.then_some(&before))?;
         }
         done += 1;
-        copied += item.revision.0;
+        if !opt.reference {
+            copied += item.revision.0;
+        }
         transfer::progress("Verifying photographs", done, total, copied);
     }
     ensure!(

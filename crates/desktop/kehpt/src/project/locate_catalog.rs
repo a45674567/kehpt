@@ -20,7 +20,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let anchor = transfer::Anchor::open(info.parent().context("Missing project folder")?)?;
     let project = record::read(&info)?;
     ensure!(
-        project["format"] == "kehpt.project/1"
+        (project["format"] == "kehpt.project/1" || project["format"] == references::FORMAT)
             && project["complete"].is_boolean()
             && project["catalog"].is_string()
             && project["signature"].is_string(),

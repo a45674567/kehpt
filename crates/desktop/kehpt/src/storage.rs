@@ -43,7 +43,23 @@ pub fn within(dir: &Path, p: &Path) -> Result<PathBuf> {
             "Invalid path component"
         );
         out.push(cmp);
+        #[cfg(not(windows))]
         ensure!(!out.is_symlink(), "Refusing symlink {}", out.display());
+        #[cfg(windows)]
+        {
+            // Directory junctions redirect project writes even though they
+            // are not classified as symbolic links by std::fs.
+            use std::os::windows::fs::MetadataExt;
+            match out.symlink_metadata() {
+                Ok(m) => ensure!(
+                    m.file_attributes() & 0x400 == 0,
+                    "Refusing a redirected project path {}",
+                    out.display()
+                ),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.into()),
+            }
+        }
     }
     Ok(out)
 }

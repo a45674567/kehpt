@@ -188,6 +188,7 @@ pub(super) fn publish(stage: tempfile::TempDir, out: &Path) -> Result<()> {
 pub(super) fn run(opt: Options) -> Result<Value> {
     let dir = root(&opt.folder)?;
     let out = destination(&opt.output)?;
+    references::check_output(&dir, &out)?;
     ensure!(
         !out.starts_with(&dir) && !out.try_exists()?,
         "Choose an unused folder outside this project"

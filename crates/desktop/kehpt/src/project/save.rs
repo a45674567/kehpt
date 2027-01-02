@@ -18,11 +18,21 @@ pub(super) struct Options {
 // Restore the same transient fields as project open, without rescanning a
 // potentially large folder or replacing other queued edits in the desktop.
 pub(super) fn view(version: &Value, path: &Path, dir: &Path, source: &Value) -> Result<Value> {
+    edit_view(version, path, dir, source, Some(stamp(path)?))
+}
+
+fn edit_view(
+    version: &Value,
+    path: &Path,
+    dir: &Path,
+    source: &Value,
+    revision: Option<(u64, i64)>,
+) -> Result<Value> {
     let mut row = version.clone();
     row["revision"] = json!(hash(&serde_json::to_vec(version)?));
     row["path"] = json!(relative(path.strip_prefix(dir)?)?);
     row["source"] = source.clone();
-    row["stamp"] = json!(stamp(path)?);
+    row["stamp"] = json!(revision);
     Ok(row)
 }
 
@@ -85,22 +95,40 @@ pub(super) fn starting(
 
 pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
     let dir = &root(&options.folder)?;
-    let path = original(dir, &row)?;
+    let index = references::Map::load(dir)?;
+    let path = match &index {
+        Some(map) => map.for_edit(&row)?,
+        None => Some(original(dir, &row)?),
+    };
     let _lock = lock(dir)?;
     ensure!(row["legacy"]!=true,"This photo has an existing database edit. Use the classic editor to preserve all local adjustments.");
-    let before = stamp(&path)?;
+    let current_stamp = || path.as_deref().map(stamp).transpose();
+    let before = current_stamp()?;
     ensure!(
-        row["stamp"] == json!(before),
+        before.is_none() || row["stamp"] == json!(before),
         "Photo changed. Reopen the folder."
     );
-    let h = digest(&path)?;
+    let h = match &path {
+        Some(file) => digest(file)?,
+        None => row["source"]
+            .as_str()
+            .context("Missing referenced fingerprint")?
+            .to_owned(),
+    };
     ensure!(
         row["source"].is_null() || row["source"] == h,
         "Photo has changed"
     );
     validate_version(&row)?;
     masks::load(dir, &mut gradient::portable(&row["settings"])?)?;
-    let sc = within(dir, &sidecar(&path)?)?;
+    // Only the logical path owns edits. The resolved read path can be on
+    // a different drive and must never determine a write destination.
+    let logical = within(dir, &dir.join(text(&row["path"])))?;
+    let sc = within(dir, &sidecar(&logical)?)?;
+    ensure!(
+        index.is_none() || (!logical.try_exists()? && sc.is_file()),
+        "Missing or ambiguous referenced edits"
+    );
     let existed = sc.try_exists()?;
     let mut doc = if existed {
         document(&sc)?
@@ -108,7 +136,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         ensure!(row["new"] != true, "Save the original version first");
         let original = starting(
             dir,
-            &path,
+            &logical,
             &h,
             row["source"].is_null(),
             row["from_classic"] == true,
@@ -139,7 +167,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         let current = hash(&serde_json::to_vec(saved)?);
         if !fresh && rev != current && (options.review_conflicts || decision.is_some()) {
             ensure!(rev.is_string(), "Missing base version");
-            let mut disk = view(saved, &path, dir, &json!(h))?;
+            let mut disk = edit_view(saved, &logical, dir, &json!(h), before)?;
             if !existed {
                 if row_from_classic {
                     disk["from_classic"] = json!(true);
@@ -150,13 +178,16 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
             let token = hash(&serde_json::to_vec(&(
                 "conflict/1",
                 dir,
-                &path,
+                &logical,
                 &h,
                 &current,
                 &rev,
                 &row,
             ))?);
-            ensure!(stamp(&path)? == before, "Photo changed during comparison");
+            ensure!(
+                current_stamp()? == before,
+                "Photo changed during comparison"
+            );
             if decision != Some(&token) {
                 return Ok(json!({"conflict":token,"disk":disk,"written":false}));
             }
@@ -168,7 +199,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
             if written {
                 commit(dir, &sc, &doc, previous.as_ref())?;
             }
-            let local = view(&local, &path, dir, &json!(h))?;
+            let local = edit_view(&local, &logical, dir, &json!(h), before)?;
             disk.as_object_mut().unwrap().remove("from_classic");
             disk["source"] = json!(h);
             return Ok(json!({"resolved":"both","disk":disk,"local":local,"written":written}));
@@ -221,7 +252,7 @@ pub(super) fn run(options: Options, mut row: Value) -> Result<Value> {
         ensure!(fresh || versions.is_empty(), "Version changed on disk");
         versions.push(row.clone());
     }
-    ensure!(stamp(&path)? == before, "Photo changed");
+    ensure!(current_stamp()? == before, "Photo changed");
     commit(dir, &sc, &doc, previous.as_ref())?;
     Ok(json!({"revision":hash(&serde_json::to_vec(&row)?),"source":h,"history":row["history"]}))
 }

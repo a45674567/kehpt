@@ -10,6 +10,7 @@ pub(super) fn handoff(
     program: Option<&Path>,
     render: impl FnOnce() -> Result<Value>,
 ) -> Result<Value> {
+    references::check_output(dir, output)?;
     let Some(program) = program else {
         return render();
     };
@@ -88,6 +89,7 @@ fn check_image(file: &Path, tiff: bool) -> Result<()> {
 }
 
 pub(super) fn run(dir: &Path, file: &Path, row: Value) -> Result<Value> {
+    references::require_copy(dir)?;
     ensure!(
         file.is_file() && !file.is_symlink(),
         "Choose a regular JPEG or TIFF file"

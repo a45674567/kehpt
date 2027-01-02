@@ -215,9 +215,9 @@ impl Room {
                     });
                     ui.add_space(6.);
                     ui.label(if review.saved {
-                        "Last completed Lightroom copy. Source drives have not been checked again."
+                        "Last completed Lightroom migration. Source drives have not been checked again."
                     } else {
-                        "Last migration check. Locating a folder requires a new check before copying."
+                        "Last migration check. Locating a folder requires a new migration check."
                     });
                     ui.add_space(6.);
                     locate = review.controls(ui);

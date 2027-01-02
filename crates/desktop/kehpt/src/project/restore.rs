@@ -424,6 +424,7 @@ fn restore(dir: &Path, recovery: &Path, choice: &Choice) -> Result<Value> {
 
 pub(super) fn run(opts: Options) -> Result<Value> {
     let dir = root(&opts.folder)?;
+    references::require_copy(&dir)?;
     let _guard = opts.write.then(|| lock(&dir)).transpose()?;
     let meta = within(&dir, &dir.join(".kehpt/project.json"))?;
     if meta.try_exists()? {

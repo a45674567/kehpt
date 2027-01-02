@@ -27,7 +27,7 @@ pub(super) fn normalized(raw: &str) -> Option<String> {
 }
 
 type Stamp = (u64, i64);
-type Request = (String, Stamp, Option<String>);
+type Request = (String, Option<Stamp>, Option<String>);
 
 #[derive(Default)]
 struct Header {
@@ -35,8 +35,16 @@ struct Header {
     time: Option<String>,
 }
 
-fn camera(dir: &Path, name: &str, expected: Stamp) -> Option<Header> {
-    let path = within(dir, &dir.join(name)).ok()?;
+fn camera(
+    dir: &Path,
+    sources: Option<&references::Map>,
+    name: &str,
+    expected: Stamp,
+) -> Option<Header> {
+    let path = match sources {
+        Some(map) => map.by_name(name).ok()?,
+        None => within(dir, &dir.join(name)).ok()?,
+    };
     if !photo::photo(&path) || !path.is_file() || stamp(&path).ok()? != expected {
         return None;
     }
@@ -81,6 +89,7 @@ pub(super) fn run(dir: &Path, cameras: bool) -> Result<Value> {
         "Reading capture times"
     };
     let mut scan = Scan::new(stage, requests.len());
+    let sources = references::Map::load(dir)?;
     let mut originals = HashMap::new();
     let mut times = Vec::with_capacity(requests.len());
     let mut models = Vec::new();
@@ -97,7 +106,11 @@ pub(super) fn run(dir: &Path, cameras: bool) -> Result<Value> {
         if cameras || time.is_none() {
             let header = originals
                 .entry((path, stamp))
-                .or_insert_with_key(|(name, stamp)| camera(dir, name, *stamp).unwrap_or_default());
+                .or_insert_with_key(|(name, stamp)| {
+                    stamp
+                        .and_then(|stamp| camera(dir, sources.as_ref(), name, stamp))
+                        .unwrap_or_default()
+                });
             if cameras {
                 models.push(header.model.clone());
             }

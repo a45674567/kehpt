@@ -8,13 +8,30 @@
 
 **Moving from Lightroom Classic?**
 
-1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files to copy.
+1. Close Lightroom. Choose **From Lightroom** or drop the original `.lrcat` file onto the app. Choose a new folder outside the source folders. Only use catalogs you trust. They decide which local files Kehpt reads. The default is a verified copy. The development build also lets you [keep originals on existing drives](#keep-originals-on-existing-drives).
 2. Keep installed presets selected to take them with you. Choose **Add preset folder…** once for each extra folder. Untick any folder you want to skip. **Check migration** reads a private catalog snapshot and checks the contents of each available original. The preview lists file counts, size, missing originals, unsupported files and edits to check. Choose [Review presets](#review-preset-compatibility) to look for missing controls before copying. On a large external drive this can take time. Choose **Stop** during the check to leave the destination unchanged. Allow extra disk space for metadata, future changes and previews.
 3. Choose [Review missing originals…](#review-missing-originals) to find an offline folder. Use **Locate** next to its root and check again. Kehpt skips files that are still offline.
 4. **Copy and verify** copies the available originals into folders named by their Lightroom root ID. Each copy is checked against the source. Kehpt leaves Lightroom's catalog, photos, presets and companion files alone. If you need to stop, [resume the copy](#resume-a-lightroom-copy) later.
 5. In Library, open **Check imported edits**. Compare a few representative pictures with your Lightroom exports before committing to a switch. Check virtual copies in **Develop → Versions**.
 
-Use **Open Folder** on the new project from now on. Kehpt can reopen it after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
+Use **Open Folder** on the new project from now on. A verified copy can reopen after a move with the old drive disconnected. Back up the whole folder including hidden files. Keep private projects separate from client deliveries. The hidden `.kehpt` folder can include a complete copy of the catalog and its write-ahead log, original paths, personal metadata, migration reports, profiles, presets and recovery copies.
+
+### Keep originals on existing drives
+
+**Available on main after RC 12.** Use this option if your original photographs already live on a drive you plan to keep using. The project holds your adjustments, ratings, versions, recovery copies, a catalog snapshot and selected presets. **Back up the source drives separately.** A project archive cannot restore linked originals.
+
+1. Close Lightroom. Choose **From Lightroom** and a trusted catalog. Under **Original photos**, select **Keep originals on their current drives**. Choose a new project folder outside every source folder.
+2. Choose **Check migration**. Check each folder under **Photo locations**. Use **Locate…** to correct a drive location and repeat the check. The report separates the bytes staying on the original drives from the catalog, presets and index. Leave extra room for edits, recovery and previews.
+3. Choose **Link originals and create project**. The project stores its own edit files under each Lightroom root number. The photos, XMP and Greycard files stay on their drives. Check linked originals in Library and compare your imported settings with Lightroom. Photos missing at migration remain in the missing report until a later refresh.
+4. If you stop, reopen the project and choose **Resume migration…**. Keep the storage choice and preset selection unchanged. Check the locations again and choose **Resume linking originals**. A resume cannot switch to copying.
+
+**When a drive is offline**, previously linked photos keep their versions and ratings. You can change ratings locally on this computer. Reconnect the drive and reopen the project to view the photos and export. A changed original blocks rendering and delivery. Choose an export folder outside the project and every linked source folder.
+
+**After moving a project or drive**, choose **Refresh from Lightroom…**. Use **Locate…** beside each moved root, check again and choose **Approve locations and refresh**. A project moved to another folder or computer needs fresh approval before it can read the originals. Keep the closed catalog available for that check. Refresh can add photos and keeps conflicting edits as separate versions. It stops if any previously linked original is missing or has changed. Moving individual files between roots requires further work.
+
+Linked projects currently exclude retouch returns, classic decision import, orphan relinking and individual edit-file restore. Keep backups. For those workflows, use a verified copy. Older builds cannot resolve linked originals.
+
+For the CLI, run `kehpt project migrate CATALOG.lrcat PROJECT --reference`. Review the reported roots and missing files. Repeat with `--write --expect PLAN` using the returned plan. Include `--reference` on both the check and write for `--resume` or `--refresh`. Add `--root ID=FOLDER` on both calls when remapping a drive.
 
 ### Open a folder with Lightroom XMP files
 
@@ -46,8 +63,8 @@ Kehpt imports independent adjustments from a readable catalog, XMP file or legac
 
 These steps apply to both a first copy and a refresh. If you stop during copying, Kehpt switches to **Resume Lightroom copy** once it has saved a checkpoint. The selected drives and presets stay in the form. Stopping during the initial check leaves the original form in place.
 
-1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume copy…** in Library. If the catalog moved, [locate it](#locate-a-moved-lightroom-catalog) first. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
-2. Use the same preset choices. In projects created with this build, **Resume copy…** lists previously selected custom folders on this computer. Tick each folder to include it again. Use **Add preset folder…** for a new location or a folder missing from the list. Choose **Check migration**. If a photo drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
+1. Reconnect your source drives and close Lightroom. Open the partially copied folder and choose **Resume migration…** in Library. If the catalog moved, [locate it](#locate-a-moved-lightroom-catalog) first. You can also choose **From Lightroom**, select the same catalog, tick **Resume an interrupted migration** and choose the existing destination.
+2. Use the same preset choices. In projects created with this build, **Resume migration…** lists previously selected custom folders on this computer. Tick each folder to include it again. Use **Add preset folder…** for a new location or a folder missing from the list. Choose **Check migration**. If a photo drive moved, use **Locate** beside the old root and check again. Kehpt lists how many originals it has verified in the destination.
 3. Review [What will change](#changes-after-the-move). You can see which originals still need copying, which versions need updating and where Kehpt will keep both edits. If you changed a rating or adjustment after checking, repeat **Check migration**.
 4. Choose **Resume verified copy**. Kehpt rechecks the source files and reuses matching copies. It never replaces a different original at the destination.
 
@@ -59,7 +76,7 @@ If the catalog, originals, XMP or Greycard files, presets or profiles changed, K
 
 Use this when you have moved or renamed an unchanged Lightroom Classic catalog. You can reconnect the catalog while your photo drives are offline. To move the Kehpt project itself, just open its new folder.
 
-1. Close Lightroom. Open the Kehpt project and choose **☰ → Refresh from Lightroom…**. For a paused copy, choose **Resume copy…** instead.
+1. Close Lightroom. Open the Kehpt project and choose **☰ → Refresh from Lightroom…**. For a paused copy, choose **Resume migration…** instead.
 2. Choose **Locate catalog…** and select the moved `.lrcat` file outside the project. If it has a companion `.lrcat-wal` file, keep the pair together. Kehpt checks both against the last migration without opening the database or searching for photos.
 3. Review the previous and verified locations. **Cancel** or **Esc** keeps the old one. **Save location** verifies the match again and updates the project link. The catalog, migration report, photos and edits stay untouched.
 4. When the drives are available, choose **Check migration**. Review any new preset locations before resuming or refreshing. Saving the location never starts a copy.

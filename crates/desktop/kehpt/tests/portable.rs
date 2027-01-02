@@ -41,6 +41,8 @@ mod preview_cache;
 mod preview_worker;
 #[path = "portable/proof_moves.rs"]
 mod proof_moves;
+#[path = "portable/references.rs"]
+mod references;
 #[path = "portable/refresh.rs"]
 mod refresh;
 #[path = "portable/retouched.rs"]

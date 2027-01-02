@@ -64,6 +64,15 @@ For [phase 8](../ROADMAP.md#phase-8-persistent-engine-and-profiling), use the RC
 
 On a two-vCPU Linux workspace with temporary memory storage, the warm series took 500 ms at the median and 1,119 ms at the 95th percentile. The 1,600 × 1,067 linear cache file occupied 20,486,472 bytes and its modification time stayed fixed. The 100 processes returned 512,161,200 bytes through stdout. All 100 renders were distinct and the repeated 0 EV render matched the warm-up. This measures the command path under a specific workload. The desktop can skip intermediate updates. Measure queue delay, histogram, texture upload and presentation separately before setting a frame-time target.
 
+## R13-04 and R13-05 linked originals
+
+Run `cargo test --locked -p kehpt --test portable -- references::` and `cargo test --locked -p kehpt-desktop -- darkroom::welcome::`. The [linked migration fixtures](../crates/desktop/kehpt/tests/portable/references.rs) use synthetic SQLite catalogs and JPEGs. Check both storage modes. A plan for a verified copy must never authorise a link. A linked checkpoint must never resume as a copy.
+
+- Compare the original and companion bytes, filenames and modification times before and after opening, rating, previewing, culling and exporting. Verify that the linked project contains neither full original. Check the imported presets, missing list, virtual copy, same-named photos and an unsaved conflict.
+- Disconnect one root. Confirm that an offline rating persists and that output fails without creating a JPEG. Substitute another photo with the same name, redirect a directory through a link, tamper with the index and try a nested destination. Each unsafe operation must stop.
+- Move the project to a different folder. It should show offline entries until a reviewed refresh approves the locations on this computer. Move a drive, add a file to the catalog, change a rating and refresh twice. Compare the local and incoming versions. Repeat with an incomplete checkpoint.
+- Run the [desktop workflow](LIGHTROOM.md#keep-originals-on-existing-drives) on a physical read-only drive and an SSD. Monitor filesystem writes, simulate disconnection during installation of the checkpoint, and repeat after moving to a second machine. Include a Windows junction and a case-insensitive macOS volume. Directory inventories on a temporary filesystem cannot detect every transient write or qualify physical disconnection behaviour.
+
 ## Reopen a large edited folder
 
 Build the desktop and engine in release mode. Set `KEHPT_TEST_PREVIEW_ENGINE` to the absolute path of the engine binary. Run `cargo test --locked --release -p kehpt-desktop -- darkroom::reopen::reopen_ten_thousand_with_saved_edits --ignored --exact --nocapture`. Linux CI runs this test with temporary preferences. The fixture writes 10,000 copies of a tiny synthetic JPEG with individual ratings, keywords, saved adjustments, history and 1,000 virtual copies.

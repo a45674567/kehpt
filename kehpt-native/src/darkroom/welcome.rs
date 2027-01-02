@@ -14,6 +14,7 @@ impl Migration {
             open: true,
             resume,
             refresh: !resume,
+            reference: project["storage"] == "referenced",
             path: string(project, "catalog").to_owned(),
             destination: destination.to_owned(),
             no_installed: project["noInstalled"] == true,
@@ -56,6 +57,9 @@ impl Migration {
         if self.no_installed {
             args.push("--no-installed".into())
         }
+        if self.reference {
+            args.push("--reference".into());
+        }
         if self.resume {
             args.push("--resume".into())
         }
@@ -77,7 +81,7 @@ impl Room {
         self.info["project"]["complete"] == false && self.info["project"]["catalog"].is_string()
     }
     pub(super) fn resume_button(&mut self, ui: &mut Ui) {
-        if theme::action(ui, "Resume copy…", self.ready(), true) {
+        if theme::action(ui, "Resume migration…", self.ready(), true) {
             self.migration = Migration::existing(&self.info["project"], &self.root, true);
         }
     }
@@ -279,7 +283,7 @@ impl Room {
                         ui.heading(if self.migration.refresh {
                             "Refresh from Lightroom"
                         } else if self.migration.resume {
-                            "Resume Lightroom copy"
+                            "Resume Lightroom migration"
                         } else {
                             "Continue from Lightroom Classic"
                         });
@@ -311,6 +315,24 @@ impl Migration {
             }
         }
         if !self.refresh {
+            section(ui, "Original photos");
+            ui.radio_value(
+                &mut self.reference,
+                false,
+                "Copy and verify in the new project",
+            );
+            ui.radio_value(
+                &mut self.reference,
+                true,
+                "Keep originals on their current drives",
+            );
+            if self.reference {
+                ui.label("Kehpt stores edits in the project. Connect the source drives to view or export photos.");
+                ui.strong("Back up the originals separately.");
+            } else {
+                ui.weak("The project includes a verified copy of each available original and its companion files.");
+            }
+            ui.add_space(6.);
             if ui
                 .checkbox(&mut self.resume, "Resume an interrupted migration")
                 .changed()
@@ -341,7 +363,7 @@ impl Migration {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.destination)
                         .hint_text(if self.resume {
-                            "Folder containing the interrupted copy"
+                            "Folder containing the interrupted migration"
                         } else {
                             "Full path to a new project"
                         })
@@ -352,7 +374,7 @@ impl Migration {
             ui.label(format!("Update  ·  {}", self.destination));
         }
         if self.resume {
-            ui.label("Choose Check migration to review remaining changes. Use the same presets and companion files. If a drive moved, choose Locate beside its old path.");
+            ui.label("Choose Check migration to review remaining changes. Use the same storage choice and presets. If a drive moved, choose Locate beside its old path.");
         }
         section(ui, "Presets");
         let mut installed = !self.no_installed;
@@ -411,6 +433,7 @@ impl Migration {
     }
     fn can_copy(&self) -> bool {
         self.plan["plan"].is_string()
+            && (self.plan["storage"] == "referenced") == self.reference
             && val(&self.plan, "files") > 0
             && self.plan["resumeIssues"]
                 .as_array()
@@ -426,15 +449,30 @@ impl Migration {
         if p["plan"].is_string() {
             ui.separator();
             let size = refresh::size(val(p, "bytes"));
-            ui.heading(format!(
-                "{} originals   ·   {} virtual copies   ·   {size}",
-                p["files"], p["virtualCopies"]
-            ));
+            if self.reference {
+                let linked = refresh::size(val(p, "referencedBytes"));
+                ui.heading(format!(
+                    "{} linked originals   ·   {} virtual copies",
+                    p["files"], p["virtualCopies"]
+                ));
+                ui.label(format!("{linked} stays on the source drives. The catalog, presets and index need {size}, plus space for edits and previews."));
+                ui.strong("Check the photo locations above before authorising access.");
+            } else {
+                ui.heading(format!(
+                    "{} originals   ·   {} virtual copies   ·   {size}",
+                    p["files"], p["virtualCopies"]
+                ));
+            }
             ui.label(format!("{} collections    {} stacks    {} rated    {} presets and profiles    {} companion files",p["collections"],p["stacks"],p["rated"],p["presets"],p["companions"]));
             preset_review::button(ui, &p["presetReview"], review);
             if self.resume || self.refresh {
+                let status = if self.reference {
+                    "photos already linked"
+                } else {
+                    "originals already verified in this project"
+                };
                 ui.label(format!(
-                    "{} of {} originals already verified in this project",
+                    "{} of {} {status}",
                     val(p, "alreadyVerified"),
                     val(p, "files")
                 ));
@@ -444,7 +482,7 @@ impl Migration {
             }
             if let Some(issues) = p["resumeIssues"].as_array().filter(|list| !list.is_empty()) {
                 ui.add_space(8.);
-                ui.strong("Resolve these changes before resuming");
+                ui.strong("Resolve these changes before continuing");
                 for issue in issues.iter().filter_map(Value::as_str) {
                     ui.label(issue);
                 }
@@ -489,8 +527,14 @@ impl Migration {
             }
             if theme::action(
                 ui,
-                if self.refresh {
+                if self.refresh && self.reference {
+                    "Approve locations and refresh"
+                } else if self.refresh {
                     "Refresh project"
+                } else if self.reference && self.resume {
+                    "Resume linking originals"
+                } else if self.reference {
+                    "Link originals and create project"
                 } else if self.resume {
                     "Resume verified copy"
                 } else {
@@ -615,6 +659,35 @@ mod tests {
                     "--resume"
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn references_require_matching_review_and_survive_refresh_or_pause() {
+        let mut migration = Migration::default();
+        migration.begin("Test.lrcat".into());
+        assert!(!migration.args(false).iter().any(|arg| arg == "--reference"));
+        migration.plan = json!({"plan":"p","storage":"copy","files":1,"resumeIssues":[]});
+        assert!(migration.can_copy());
+        migration.reference = true;
+        assert!(!migration.can_copy());
+        migration.plan["storage"] = json!("referenced");
+        assert!(migration.can_copy());
+        migration.interrupted(true);
+        assert!(!migration.can_copy());
+        for resume in [false, true] {
+            let existing = Migration::existing(
+                &json!({"catalog":"Test.lrcat", "storage":"referenced"}),
+                "Trip",
+                resume,
+            );
+            for write in [false, true] {
+                let args = existing.args(write);
+                assert!(args.iter().any(|a| a == "--reference"));
+                assert!(args
+                    .iter()
+                    .any(|a| a == if resume { "--resume" } else { "--refresh" }));
+            }
         }
     }
 

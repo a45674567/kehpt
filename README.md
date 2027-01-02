@@ -55,6 +55,8 @@ Already culled a shoot in an earlier Kehpt build? [Review your classic picks](do
 
 Close Lightroom, choose **From Lightroom** and select a trusted `.lrcat` file. Before copying, [review your presets](docs/LIGHTROOM.md#review-preset-compatibility) to see which settings will carry over. Kehpt verifies the available originals in a new folder and brings along supported edits, versions, ratings and presets. Your Lightroom library stays intact.
 
+**On main after RC 12**, you can also [keep originals on their current drives](docs/LIGHTROOM.md#keep-originals-on-existing-drives) and save edits in a separate project. Back up the originals separately.
+
 A manual refresh keeps conflicting edits as separate versions. Rendering is approximate, and offline originals are skipped. Test a backed-up shoot and [check what carries over](docs/LIGHTROOM.md#what-carries-over) before switching.
 
 ## Downloads

@@ -22,7 +22,8 @@ pub(super) fn list(dir: &Path) -> Result<Value> {
     let info = within(dir, &dir.join(".kehpt/project.json"))?;
     let project = record::read(&info)?;
     ensure!(
-        project["format"] == "kehpt.project/1" && project["complete"] == true,
+        (project["format"] == "kehpt.project/1" || project["format"] == references::FORMAT)
+            && project["complete"] == true,
         "Open a completed Lightroom copy"
     );
     let count = project["missingCount"]

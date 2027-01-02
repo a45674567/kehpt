@@ -98,7 +98,10 @@ impl Resident {
         }
         let Request { edge, row } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
-        let path = original(folder, &row)?;
+        let path = match references::Map::load(folder)? {
+            Some(map) => map.checked_path(&row)?,
+            None => original(folder, &row)?,
+        };
         let before = stamp(&path)?;
         let identity = preview_identity(&path)?;
         ensure!(
@@ -120,7 +123,7 @@ impl Resident {
                 self.verified = Some(source);
             }
         }
-        let (image, _) = render_pixels(folder, &row, Some(edge), None, None, Some(self))?;
+        let (image, _) = render_pixels(folder, &row, Some(edge), None, None, Some((self, &path)))?;
         ensure!(
             stamp(&path)? == before && preview_identity(&path)? == identity,
             "Original changed during render"

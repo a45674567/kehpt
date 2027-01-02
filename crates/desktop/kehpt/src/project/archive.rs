@@ -254,6 +254,7 @@ pub(super) fn run(opts: Options) -> Result<Value> {
         (dest.clone(), store, Some(path))
     } else {
         let dir = root(&opts.source)?;
+        references::check_output(&dir, &dest)?;
         let store = within(
             &dest,
             &dest.join(format!("{}.kehpt-archive", file_name(&dir)?)),

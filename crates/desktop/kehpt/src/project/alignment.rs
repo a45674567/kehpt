@@ -126,6 +126,11 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     let mut entries = Vec::new();
     let mut matches = Vec::new();
     let mut seen = HashSet::new();
+    let sources = references::Map::load(&dir)?;
+    let path_for = |name: &str| match &sources {
+        Some(map) => map.by_name(name),
+        None => within(&dir, &dir.join(name)),
+    };
     let mut hashes = HashMap::new();
     let mut scan = Scan::new("Checking clock alignment", requests.len());
     let mut bytes = 0;
@@ -147,7 +152,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
         } else if prior.is_some_and(|e| e.time != time) {
             continue;
         }
-        let p = within(&dir, &dir.join(name))?;
+        let p = path_for(name)?;
         if !p.is_file() || stamp(&p)? != *expected {
             ensure!(
                 !opt.save,
@@ -209,7 +214,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
     for (name, expected) in hashes.keys() {
         check_stop()?;
         ensure!(
-            stamp(&within(&dir, &dir.join(name))?)? == **expected,
+            stamp(&path_for(name)?)? == **expected,
             "An original changed while checking clocks"
         );
     }

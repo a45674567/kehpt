@@ -197,6 +197,7 @@ fn apply(dir: &Path, db: &Connection) -> Result<Value> {
 
 pub(super) fn run(opts: Options) -> Result<Value> {
     let dir = root(&opts.folder)?;
+    references::require_copy(&dir)?;
     let _guard = opts.write.then(|| lock(&dir)).transpose()?;
     let project = within(&dir, &dir.join(".kehpt/project.json"))?;
     if project.try_exists()? {

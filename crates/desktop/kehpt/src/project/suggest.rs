@@ -20,14 +20,23 @@ pub(super) struct Options {
 pub(super) fn run(opt: Options) -> Result<Value> {
     let dir = root(&opt.folder)?;
     let data = open(&dir)?;
+    let sources = references::Map::load(&dir)?;
     let mut prior = HashMap::new();
     for row in data["photos"].as_array().context("Missing version list")? {
-        let path = original(&dir, row)?;
+        let path = match &sources {
+            Some(map) => map.checked_path(row)?,
+            None => original(&dir, row)?,
+        };
         let entry = prior.entry(path).or_insert_with(|| cull::Prior {
+            logical: text(&row["path"]).to_owned(),
             stamp: row["stamp"].clone(),
             source: row["source"].clone(),
             keep: None,
         });
+        ensure!(
+            entry.logical == row["path"],
+            "Multiple project paths refer to the same original"
+        );
         // An explicit pick or rated copy protects its exposure. A rejection
         // can never be promoted automatically, even by bracket protection.
         if priority(row) >= 2 {
@@ -70,7 +79,7 @@ pub(super) fn run(opt: Options) -> Result<Value> {
             }
         }
     }
-    let result = cull::suggest(&dir, &config, &prior, &mut trials)?;
+    let result = cull::suggest(&dir, &config, &prior, &mut trials, sources.is_some())?;
     if opt.check_picks {
         compare(
             &data,

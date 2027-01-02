@@ -145,6 +145,7 @@ struct Migration {
     catalog_review: Value,
     resume: bool,
     refresh: bool,
+    reference: bool,
     no_installed: bool,
     open: bool,
 }
@@ -481,7 +482,7 @@ impl Room {
                         && job.progress.stopped()
                     {
                         self.message =
-                            "Copy paused. Check the remaining changes before resuming.".into();
+                            "Migration paused. Check the remaining changes before resuming.".into();
                     } else if matches!(job.kind, Task::Deliver)
                         && job.progress.stopped()
                         && self.delivery.can_resume()

@@ -15,6 +15,7 @@ mod missing;
 mod presets;
 mod reconnect;
 mod record;
+mod references;
 mod restore;
 mod retouched;
 mod save;
@@ -243,6 +244,9 @@ pub(crate) fn relative(p: &Path) -> Result<String> {
         .join("/"))
 }
 fn original(folder: &Path, row: &Value) -> Result<PathBuf> {
+    if let Some(index) = references::Map::load(folder)? {
+        return index.original(row);
+    }
     let path = within(folder, &folder.join(text(&row["path"])))?;
     ensure!(
         photo::photo(&path) && path.is_file(),
@@ -365,9 +369,12 @@ fn render_pixels(
     edge: Option<u32>,
     overlay: Option<inspection::View>,
     scope_mask: Option<usize>,
-    resident: Option<&mut worker::Resident>,
+    verified: Option<(&mut worker::Resident, &Path)>,
 ) -> Result<(image::RgbImage, Option<Vec<u8>>)> {
-    let path = original(dir, row)?;
+    let (resident, path) = match verified {
+        Some((cache, path)) => (Some(cache), path.to_owned()),
+        None => (None, original(dir, row)?),
+    };
     let before = stamp(&path)?;
     if edge.is_none() {
         ensure!(
@@ -468,11 +475,36 @@ fn open(dir: &Path) -> Result<Value> {
     let mut warnings = vec![];
     let mut folders = std::collections::BTreeSet::new();
     let mut groups = std::collections::BTreeSet::new();
+    let metadata = within(dir, &dir.join(".kehpt/project.json"))?;
+    let project = if metadata.is_file() {
+        record::read(&metadata)?
+    } else {
+        Value::Null
+    };
+    let references = references::Map::load(dir)?;
+    ensure!(
+        project["format"] != references::FORMAT || references.is_some(),
+        "Missing referenced project index"
+    );
     let files = walk(dir)?;
     let mut used = std::collections::HashSet::new();
     let old = legacy(dir)?;
-    let photos: Vec<_> = files.iter().filter(|p| photo::photo(p)).collect();
+    let linked;
+    let photos: Vec<_> = if let Some(index) = &references {
+        linked = index
+            .names()
+            .map(|name| within(dir, &dir.join(name)))
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(
+            !files.iter().any(|p| photo::photo(p)),
+            "Local photo found in a referenced project. Move it out before opening."
+        );
+        linked.iter().filter(|p| photo::photo(p)).collect()
+    } else {
+        files.iter().filter(|p| photo::photo(p)).collect()
+    };
     let mut checks = validation::ScanChecks::default();
+    let mut offline = 0usize;
     let mut rows = Vec::with_capacity(photos.len());
     let mut opening = Scan::new("Opening photographs", photos.len());
     for (index, p) in photos.into_iter().enumerate() {
@@ -488,6 +520,9 @@ fn open(dir: &Path) -> Result<Value> {
                     continue;
                 }
             }
+        } else if references.is_some() {
+            warnings.push(format!("Missing project edits for {name}"));
+            continue;
         } else if let Some(classic) = old.get(&name) {
             classic.clone()
         } else {
@@ -509,7 +544,18 @@ fn open(dir: &Path) -> Result<Value> {
         }
         let source = doc["source"].clone();
         let database_only = !used.contains(&side) && old.contains_key(&name);
-        let revision = stamp(p)?;
+        let revision = if let Some(index) = &references {
+            let current = index.inspect(&name, &source)?;
+            if current.is_none() {
+                offline += 1;
+                warnings.push(format!(
+                    "Referenced original offline or not approved: {name}"
+                ));
+            }
+            current
+        } else {
+            Some(stamp(p)?)
+        };
         for v in doc["versions"].as_array_mut().unwrap() {
             if let Some(names) = v["collections"].as_array() {
                 groups.extend(names.iter().filter_map(Value::as_str).map(str::to_owned))
@@ -540,12 +586,6 @@ fn open(dir: &Path) -> Result<Value> {
             ));
         }
     }
-    let metadata = within(dir, &dir.join(".kehpt/project.json"))?;
-    let project = if metadata.is_file() {
-        record::read(&metadata)?
-    } else {
-        Value::Null
-    };
     if project["complete"] == false {
         warnings
             .push("Migration incomplete. Resume the copy before relying on this folder.".into());
@@ -560,6 +600,9 @@ fn open(dir: &Path) -> Result<Value> {
     });
     // Move the rows into the report. Serializing them through json! would
     // duplicate all versions, histories and masks before writing to stdout.
+    if references.is_some() {
+        report["offlineReferences"] = json!(offline);
+    }
     report["photos"] = Value::Array(rows);
     Ok(report)
 }

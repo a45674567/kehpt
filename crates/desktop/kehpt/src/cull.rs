@@ -228,18 +228,20 @@ struct Frame {
     quality: Quality,
 }
 pub(crate) struct Prior {
+    pub logical: String,
     pub keep: Option<bool>,
     pub stamp: Value,
     pub source: Value,
 }
 pub fn run(path: &Path, opt: &Options) -> Result<Value> {
-    analyze(path, opt, None, &mut [])
+    analyze(path, opt, None, &mut [], None)
 }
 pub(crate) fn suggest(
     dir: &Path,
     opt: &Options,
     prior: &HashMap<PathBuf, Prior>,
     trials: &mut [Trial],
+    referenced: bool,
 ) -> Result<Value> {
     ensure!(
         opt.no_export && opt.stages.is_empty(),
@@ -249,13 +251,21 @@ pub(crate) fn suggest(
         trials.is_empty() || prior.values().all(|v| v.keep.is_none()),
         "Hide saved decisions before comparing targets"
     );
-    analyze(dir, opt, Some(prior), trials)
+    // Only the explicitly linked originals belong in a referenced shoot.
+    // Preserve project order regardless of how the drives are mounted.
+    let linked = referenced.then(|| {
+        let mut paths: Vec<_> = prior.keys().cloned().collect();
+        paths.sort_by_key(|p| &prior[p].logical);
+        paths
+    });
+    analyze(dir, opt, Some(prior), trials, linked)
 }
 fn analyze(
     path: &Path,
     opt: &Options,
     portable: Option<&HashMap<PathBuf, Prior>>,
     trials: &mut [Trial],
+    linked: Option<Vec<PathBuf>>,
 ) -> Result<Value> {
     let dir = root(path)?;
     ensure!(
@@ -266,10 +276,14 @@ fn analyze(
             && (0.0..=1.0).contains(&opt.maybe_margin),
         "Invalid cull thresholds"
     );
-    let photos: Vec<PathBuf> = walk(&dir)?
-        .into_iter()
-        .filter(|p| photo(p) && (!opt.no_recursive || p.parent() == Some(&dir)))
-        .collect();
+    let photos = if let Some(files) = linked {
+        files
+    } else {
+        walk(&dir)?
+            .into_iter()
+            .filter(|p| photo(p) && (!opt.no_recursive || p.parent() == Some(&dir)))
+            .collect()
+    };
     let pairs = if opt.pair_raw_jpeg {
         pairs::plan(&photos)?
     } else {
@@ -879,14 +893,13 @@ fn analyze(
         let mut analysis = Vec::with_capacity(entries.len());
         for row in entries {
             let p = Path::new(text(&row["path"]));
-            let relative = crate::project::relative(p.strip_prefix(&dir)?)?;
             let prior = input.get(p).context("Missing original after analysis")?;
             ensure!(
                 prior.stamp == json!(stamp(p)?),
                 "Photo changed while comparing bursts"
             );
             let mut analyzed = json!({
-                "path":relative,"stamp":prior.stamp,"protected":prior.keep.is_some(),
+                "path":prior.logical,"stamp":prior.stamp,"protected":prior.keep.is_some(),
                 "suggested":prior.keep.is_none()&&int(&row["selected"])==1,
                 "rating":row["star"],"reason":row["reason"],"group":row["group_id"],
                 "score":row["composite"],"sharpness":row["sharpness"],"exposure":row["exposure"],
@@ -897,8 +910,12 @@ fn analyze(
                     .get(reference)
                     .context("Missing variation reference")?;
                 let mut evidence = serde_json::to_value(difference)?;
-                evidence["reference"] =
-                    json!(crate::project::relative(anchor.strip_prefix(&dir)?)?);
+                evidence["reference"] = json!(
+                    input
+                        .get(*anchor)
+                        .context("Missing linked variation")?
+                        .logical
+                );
                 analyzed["variation"] = evidence;
             }
             if let Some(set) = copy_sets.get(p) {

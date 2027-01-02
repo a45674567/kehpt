@@ -238,8 +238,18 @@ impl Room {
         ui.spacing_mut().interact_size.y = 28.;
         let project = &self.info["project"];
         let missing = unavailable(project);
+        if project["storage"] == "referenced" {
+            ui.strong("Linked originals");
+            let offline = val(&self.info, "offlineReferences");
+            if offline > 0 {
+                ui.label(format!("{offline} offline. Reconnect the drive and reopen this project, or refresh from Lightroom to locate it."));
+            } else {
+                ui.weak("Back up source drives separately.");
+            }
+            ui.add_space(6.);
+        }
         if self.copy_incomplete() && !self.photos.is_empty() {
-            ui.strong("Lightroom copy incomplete");
+            ui.strong("Lightroom migration incomplete");
             self.resume_button(ui);
             ui.add_space(8.);
         } else if missing > 0 && !self.copy_incomplete() && project["catalog"].is_string() {
