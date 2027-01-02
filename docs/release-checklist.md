@@ -275,6 +275,17 @@ Linear Fit cache entries now store the source dimensions with the reduced pixels
 
 Both settled frames matched the normal renderer byte for byte. The full-size worker matched all 100 CLI outputs. A smaller base reduced warm response time, but the largest differences from direct reductions were substantial on this stepped pattern. Keep both sizes opt-in pending visual checks on detailed photos.
 
+**[Ubuntu 24.04 weighted reduction at `8534d9b`](https://github.com/a45674567/kehpt/actions/runs/53241810593/job/164878610541).** Same generated TIFF and 100 warm replies per size. Compare within this run because runner speed varies. The 800 px trial used about one quarter of the full Fit frame bytes and had the lowest maximum pixel error of the three reduced previews.
+
+| Edge | Prepare | Median | p95 | Worst | Settle | Mean / worst byte difference at 0 EV |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 768 px | 15.754 ms | 2.605 ms | 2.797 ms | 3.606 ms | 14.173 ms | 0.130 / 112 |
+| 800 px | 10.191 ms | 2.835 ms | 2.963 ms | 3.025 ms | 13.617 ms | <0.001 / 1 |
+| 1,536 px | 42.850 ms | 10.500 ms | 10.821 ms | 11.376 ms | 11.634 ms | 0.277 / 174 |
+| 1,600 px | — | 11.431 ms | 12.064 ms | 14.650 ms | — | 0 / 0 |
+
+All three settled Fit frames matched the ordinary command exactly. The comparison test now requires at most one byte level of error for the aligned 800 px reduction of this pattern at zero exposure. That limit does not apply to arbitrary dimensions or photos. The times exclude desktop processing and display. Keep the option off by default pending camera RAW and on-screen checks.
+
 **R13-02 packaged display comparison.** Run the DNG trial above in `f9c1638` on the Debian virtual display. Use a warm disk cache and a fresh session per row. The sampler saw all 100 requested edits and versions at the selected size in each run. These are times to a changed image, including presentation and sampling delay.
 
 | Held exposure setting | Median | p95 | Worst | Changes in first second | Superseded / received | Alternate first / exact |

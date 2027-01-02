@@ -353,6 +353,7 @@ fn compare_drag_exposure_sizes() {
         row["settings"]["exposure"] = json!(0.);
         let (prepare, reduced) = run(&row, edge, true);
         let direct = cli(&row, edge);
+        assert_eq!(direct.len(), reduced.len());
         assert_eq!(&direct[..12], &reduced[..12]);
         let mut diff = [0usize; 256];
         for (a, b) in direct[12..].iter().zip(&reduced[12..]) {
@@ -361,6 +362,11 @@ fn compare_drag_exposure_sizes() {
         let mae = diff.iter().enumerate().map(|(v, n)| v * n).sum::<usize>() as f64
             / (direct.len() - 12) as f64;
         let worst = diff.iter().rposition(|&n| n > 0).unwrap();
+        // Both fixture shapes have aligned Fit and half-size boundaries.
+        // The extra rounding from the cached linear base may change one level.
+        if edge == 800 {
+            assert!(worst <= 1, "half-size drag error of {worst} on {w}x{h}");
+        }
         let mut times = Vec::with_capacity(100);
         for i in 0..100 {
             row["settings"]["exposure"] = json!((i as f64 - 50.) / 25.);
