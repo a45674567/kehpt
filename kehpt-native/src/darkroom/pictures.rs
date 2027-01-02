@@ -374,6 +374,9 @@ impl Cache {
                             texture.id(),(started-queued).as_micros(),(received-started).as_micros(),
                             submitted.elapsed().as_micros(),(submitted-received).as_micros());
                     }
+                    if let Some(ticket) = &ticket {
+                        ticket.recycle(bytes);
+                    }
                     Ok((texture, Some(std::sync::Arc::new(histogram))))
                 });
                 if let Some(id) = request {

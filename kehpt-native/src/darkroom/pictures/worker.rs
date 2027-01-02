@@ -18,10 +18,16 @@ struct Generation {
     source: AtomicU64,
 }
 
+// Only completed measurement jobs give a buffer back. Keep at most one
+// idle allocation per session, bounded by the largest accepted RGB reply.
+type Spare = Arc<Mutex<Vec<u8>>>;
+const MAX_FRAME_BYTES: usize = 12 + 3 * 1600 * 1600;
+
 #[derive(Default)]
 pub(super) struct Session {
     pipe: Arc<Mutex<Option<Pipe>>>,
     generation: Arc<Generation>,
+    spare: Spare,
     next: u64,
 }
 
@@ -42,6 +48,7 @@ impl Session {
         Ticket {
             pipe: self.pipe.clone(),
             generation: self.generation.clone(),
+            spare: self.spare.clone(),
             selection: self.generation.selection.load(Ordering::Acquire),
             source: self.generation.source.load(Ordering::Acquire),
             id: self.next,
@@ -59,6 +66,7 @@ impl Drop for Session {
 pub(super) struct Ticket {
     pipe: Arc<Mutex<Option<Pipe>>>,
     generation: Arc<Generation>,
+    spare: Spare,
     selection: u64,
     source: u64,
     pub(super) id: u64,
@@ -67,6 +75,16 @@ pub(super) struct Ticket {
 impl Ticket {
     pub(super) fn current(&self) -> bool {
         self.generation.selection.load(Ordering::Acquire) == self.selection
+    }
+
+    pub(super) fn recycle(&self, pixels: Vec<u8>) {
+        if pixels.capacity() <= MAX_FRAME_BYTES && self.same_source() {
+            if let Ok(mut slot) = self.spare.try_lock() {
+                if slot.capacity() < pixels.capacity() {
+                    *slot = pixels;
+                }
+            }
+        }
     }
 
     fn same_source(&self) -> bool {
@@ -104,6 +122,7 @@ impl Ticket {
             id: self.id,
             edge,
             bytes,
+            spare: self.spare.clone(),
             reply: tx,
         };
         if session.as_ref()?.requests.send(packet).is_ok() {
@@ -162,6 +181,7 @@ struct Packet {
     id: u64,
     edge: u32,
     bytes: Vec<u8>,
+    spare: Spare,
     reply: mpsc::Sender<(u8, Vec<u8>)>,
 }
 
@@ -240,23 +260,36 @@ fn exchange(
         return Ok((0, vec![]));
     }
     let read = trace::enabled().then(Instant::now);
-    let mut pixels = vec![0; 12];
+    let mut pixels = [0; 12];
     output.read_exact(&mut pixels)?;
     let w = u32::from_le_bytes(pixels[4..8].try_into().unwrap());
     let h = u32::from_le_bytes(pixels[8..12].try_into().unwrap());
     if &pixels[..4] != b"KHP1" || w.min(h) == 0 || w.max(h) > packet.edge.min(1600) {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    pixels.resize((12 + 3 * w * h) as usize, 0);
-    output.read_exact(&mut pixels[12..])?;
+    let size = (12 + 3 * w * h) as usize;
+    let mut frame = packet
+        .spare
+        .try_lock()
+        .map(|mut slot| std::mem::take(&mut *slot))
+        .unwrap_or_default();
+    let reused = frame.capacity() >= size;
+    if reused {
+        frame.resize(size, 0);
+    } else {
+        frame = vec![0; size];
+    }
+    frame[..12].copy_from_slice(&pixels);
+    // A short read always drops the entire buffer, including its old contents.
+    output.read_exact(&mut frame[12..])?;
     if let Some(start) = read {
         eprintln!(
-            "transfer id={} read_us={}",
+            "transfer id={} read_us={} reused={reused}",
             packet.id,
             start.elapsed().as_micros()
         );
     }
-    Ok((status, pixels))
+    Ok((status, frame))
 }
 
 #[cfg(test)]
@@ -270,6 +303,7 @@ mod tests {
             id: 7,
             edge: 1600,
             bytes: b"{}".to_vec(),
+            spare: Spare::default(),
             reply: tx,
         };
         let mut response = 7u64.to_le_bytes().to_vec();
@@ -288,6 +322,51 @@ mod tests {
             data[index] = value;
             assert!(read(&data).is_err());
         }
+    }
+
+    #[test]
+    fn completed_frames_share_one_bounded_spare_without_replaying_old_pixels() {
+        let mut session = Session::default();
+        let ticket = session.ticket();
+        let (tx, _) = mpsc::channel();
+        let packet = Packet {
+            id: ticket.id,
+            edge: 1600,
+            bytes: b"{}".to_vec(),
+            spare: session.spare.clone(),
+            reply: tx,
+        };
+        let read = |width: u32, rgb: &[u8]| {
+            let mut reply = packet.id.to_le_bytes().to_vec();
+            reply.extend_from_slice(b"\x02KHP1");
+            reply.extend_from_slice(&width.to_le_bytes());
+            reply.extend_from_slice(&1u32.to_le_bytes());
+            reply.extend_from_slice(rgb);
+            exchange(&packet, &mut Vec::new(), &mut reply.as_slice()).map(|(_, frame)| frame)
+        };
+        let first = read(2, &[1; 6]).unwrap();
+        let addr = first.as_ptr();
+        ticket.recycle(first);
+        let second = read(1, &[2; 3]).unwrap();
+        assert_eq!(second.as_ptr(), addr);
+        assert_eq!(fit_frame(&second, 1600).unwrap(), ([1, 1], &[2; 3][..]));
+        // The second frame is still in use. An overlapping read needs its own storage.
+        let third = read(1, &[3; 3]).unwrap();
+        assert_ne!(third.as_ptr(), addr);
+        assert_eq!(&second[12..], &[2; 3]);
+        ticket.recycle(second);
+        ticket.recycle(third);
+        let fourth = read(2, &[4; 6]).unwrap();
+        assert_eq!(fourth.as_ptr(), addr);
+        assert_eq!(&fourth[12..], &[4; 6]);
+        ticket.recycle(fourth);
+        assert!(read(2, &[5; 5]).is_err());
+        assert_eq!(session.spare.lock().unwrap().capacity(), 0);
+        ticket.recycle(Vec::with_capacity(MAX_FRAME_BYTES + 1));
+        assert_eq!(session.spare.lock().unwrap().capacity(), 0);
+        session.cancel();
+        ticket.recycle(vec![6; 24]);
+        assert_eq!(session.spare.lock().unwrap().capacity(), 0);
     }
 
     #[test]
