@@ -4,7 +4,7 @@
 
 [Desktop RC 12](README.md#downloads) adds [manual lens correction](docs/LIGHTROOM.md#correct-lens-distortion) to Lightroom Classic migration and checks that folder edits survive a rollback to RC 11. The priority before a stable release is to check migration fidelity, edit recovery and delivery on backed-up shoots across all three desktop platforms.
 
-[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [RC 13–17](#proposed-release-sequence) · [Rust dependencies · 13–16](#rust-dependency-roadmap) · [Field checks](#field-checks-after-rc-12) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
+[Photography · 1–7](#seven-phase-photography-roadmap) · [Performance · 8–12](#performance-roadmap) · [External drives and migration](#external-drives-and-migration) · [RC 13–18](#proposed-release-sequence) · [Rust dependencies · 13–16](#rust-dependency-roadmap) · [Field checks](#field-checks-after-rc-12) · [Remaining milestones](#remaining-milestones) · [Published builds](https://github.com/a45674567/kehpt/releases)
 
 ## Feature coverage
 
@@ -30,7 +30,7 @@ All seven phases have working tools. The targets below are proposed checks for t
 
 | Phase | What you can do | Next field test | Performance and quality target |
 | --- | --- | --- | --- |
-| **1 · Import** | [Select frames](docs/studio.md#desktop-selection-in-rc-10) on a progressive contact sheet, watch background jobs and resume a verified copy. | Interrupt a [RAW + JPEG transfer](NATIVE.md#keep-raw-and-jpeg-together-during-import) on a slow card. Check both files after resuming. | Show a reviewable frame within 2 s. After a resumed 10,000-file import, verify every planned file on both destinations with zero checksum mismatches. |
+| **1 · Import** | [Select frames](docs/studio.md#desktop-selection-in-rc-10) on a progressive contact sheet, watch background jobs and resume a verified copy. | Interrupt a [RAW + JPEG transfer](NATIVE.md#keep-raw-and-jpeg-together-during-import) on a slow card. Check both files after resuming. Test [Lightroom references](#external-drives-and-migration) separately on a read-only drive. | Show a reviewable frame within 2 s. After a resumed 10,000-file import, verify every planned file on both destinations with zero checksum mismatches. |
 | **2 · Search** | [Combine a photo and text](docs/studio.md#search-by-example-and-description), check model availability and save queries against a compact FP16 index. | Measure first-query time, memory and relevance on large offline catalogues. | On 100,000 local assets with the model loaded, display the first 20 combined results within 500 ms including query encoding. Return zero results outside the active filter. |
 | **3 · Review** | [Compare similar photos](docs/studio.md#review-similar-photos-and-faces), confirm faces and review keyword suggestions. Exact matches stay visible when you dismiss similar pairs. | Measure false matches on consented portraits and [missed keepers](docs/LIGHTROOM.md#check-saved-picks) on independently rated shoots. | Display a rating change within 50 ms during rapid navigation. Reopen after 1,000 decisions with zero lost or misapplied ratings. |
 | **4 · RAW** | Sample a neutral point, inspect detail at 1:1 and [export 16-bit or floating-point TIFFs](docs/LIGHTROOM.md#save-a-working-tiff). | Compare [linear colour tests](docs/LIGHTROOM.md#linear-colour-checks-on-linux) with calibrated camera charts and measure full-resolution preview latency. | Show cached original detail at the pointer within 100 ms. On reference crops, place each test point within one output pixel of its expected position. |
@@ -39,6 +39,41 @@ All seven phases have working tools. The targets below are proposed checks for t
 | **7 · Panorama and GPU** | Stitch horizontal or vertical sweeps and apply white balance on the CPU or GPU. | Compare physical Metal, Vulkan and DirectX devices with CPU output. Check wide-angle seams and fallback when a GPU is unavailable. | Preview a six-frame sweep from 1,600 px proxies within 5 s. Keep median seam alignment error within two preview pixels on static scenes. Finish the same project on CPU after GPU loss. |
 
 [RC 6 introduced the first tools](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.6/docs/studio.md). [RC 7 expanded them](https://github.com/a45674567/kehpt/blob/desktop-v0.5.0-rc.7/docs/studio.md). See [workflow references and licence boundaries](LICENSES-THIRD-PARTY.md#photography-workflow-references).
+
+## External drives and migration
+
+**Planned for Lightroom Classic.** Today, [Open Folder](docs/LIGHTROOM.md#choose-how-to-start) leaves photos in place and saves Kehpt edits beside them. Importing a `.lrcat` currently makes a verified copy. The proposed **From Lightroom** workflow will let photographers carry over their catalog work while keeping originals on internal or external HDDs and SSDs.
+
+| Choice during migration | Where originals live | Where Kehpt saves work |
+| --- | --- | --- |
+| **Copy and verify** (existing default) | A verified copy in a new, self-contained project. | Portable edit files in the new project. |
+| **Keep originals where they are** (planned) | The existing folders, even across multiple drives. Read them without moving, renaming or copying originals. | A separate writable project folder, preferably on a local SSD. Store links, edits, masks, versions and presets there. Let the photographer choose a separate cache location and size limit. |
+
+### From a Lightroom catalog to a referenced project
+
+1. **Check the catalog.** Reuse the [migration preview](docs/LIGHTROOM.md#choose-how-to-start) on a private snapshot of the closed catalog. Show the storage choice before creating a project. List each root, drive, file count, offline items and unsupported edits. Estimate project and preview space separately from the original bytes that stay on disk. Explain that the project alone does not back up the originals.
+2. **Confirm the locations.** Let the photographer approve each source root. Map a stable photo ID to a root ID, relative path and verified content fingerprint. Record volume identity when available. A drive letter, mount path or filename alone cannot prove identity. Preserve missing entries and their catalog data for later reconnection. Never silently switch to copying.
+3. **Bring over the work.** Use the same supported settings, ratings, flags, keywords, stacks, virtual copies, collections and preset checks in both modes. Report unsupported fields. Keep the Lightroom catalog, originals, XMP, third-party sidecars and installed presets unchanged. Store each virtual copy as a distinct version linked to one source.
+4. **Edit and travel.** Read connected originals directly for development, 1:1 focus checks and final output. Offer optional, colour-managed smart previews for selected folders, albums or picks. Show which images are ready offline. Allow rating, culling, cropping, colour edits and sync with suitable previews. Label any proxy export with its actual dimensions. Queue full-resolution output until the original is available and verified.
+5. **Reconnect safely.** Save edits locally even if a drive disappears. On return, verify the volume and each linked source before using it. Let users remap a moved root once. Flag changed files, ambiguous matches and conflicting edits for review. Resume queued exports only for verified matches and the requested version. Keep [manual Lightroom refresh](docs/LIGHTROOM.md#changes-after-the-move) and retain conflicting edits as separate versions.
+6. **Move or back up.** Back up the project independently of the disposable cache. Offer an explicit **Collect and verify** action to build a new self-contained copy later. Require every selected original to be verified before marking that copy complete. Leave the referenced project usable after cancellation.
+
+### Storage implementation and acceptance tests
+
+- [ ] **RC 13 · Project storage.** Extend [migration](crates/desktop/kehpt/src/project/migrate.rs) and its [checkpoint](crates/desktop/kehpt/src/project/migrate/checkpoint.rs) with a versioned storage mode and root map. Keep old projects in their original mode. Separate [original lookup](crates/desktop/kehpt/src/project.rs) from [edit writes](crates/desktop/kehpt/src/project/save.rs). Reject paths escaping approved roots and keep all writes out of referenced source trees. Reopen a previously indexed 10,000-photo project within 2 s with the local index warm. Require zero full-original copies and zero writes to source drives in referenced mode.
+- [ ] **RC 14 · Smart previews.** Extend the [preview cache](crates/desktop/kehpt/src/photo/project_cache.rs) and [desktop settings](kehpt-native/src/darkroom/preview.rs). Pin previews selected for travel and report insufficient space before building them. Store edits independently of the cache. Target 50 ms from slider movement to a visible change on a warm proxy. Compare the settled preview with a downscaled original render using the same colour transform.
+- [ ] **RC 15 · Disconnected editing.** Extend [reconnection](crates/desktop/kehpt/src/project/reconnect.rs) and [navigation](kehpt-native/src/darkroom/navigation.rs). Prefer sequential reads on HDDs and limit speculative reads per drive. Target 50 ms for a cached switch, 250 ms for a first usable uncached SSD preview and 1 s on HDD. Show offline status within 2 s of an OS disconnect event. Restore browsing within 5 s of remounting a known drive. Report full verification time separately.
+- [ ] **RC 17 · Recovery.** Repeat the [10,000-photo workflow](#the-10000-photo-workflow) in both storage modes on macOS, Windows and Linux. Use a catalog spanning a read-only HDD and an SSD with duplicate filenames. Disconnect one during preview generation and again during export. Edit offline, restart, clear disposable caches and try a different drive at the same path. Require zero lost edits, wrong relinks, altered source files or proxy substitutions in final exports. Compare supported edits and version counts across both migrations.
+
+### Other migration sources
+
+Use one preview and compatibility report across sources. Distinguish verified conversions, approximations, rendered references and unsupported items. Where an application manages its own originals, use authorised access or an explicit user export. Never write inside another application's managed library.
+
+| Proposed milestone | Source | First acceptance test |
+| --- | --- | --- |
+| **RC 16** | Capture One Sessions and Catalogs | Reference accessible originals and preserve session folders. Compare ratings, labels, keywords and variants with supported metadata or exports. Account for every variant and flag unsupported adjustments. |
+| **RC 18** | Pixelmator Pro | Keep the editable document linked to its source and rendered TIFF or JPEG using [retouch returns](crates/desktop/kehpt/src/project/retouched.rs). Reopen the document externally and verify its bytes remain unchanged during import. |
+| **RC 18** | Photomator and Apple Photos | Preserve accessible originals, companion files and rendered edits. Use PhotoKit with permission on macOS or user exports. Handle denied access and cloud-only items explicitly. Report every missing asset and never treat a rendered edit as the original. |
 
 ## Performance roadmap
 
@@ -58,11 +93,12 @@ All seven phases have working tools. The targets below are proposed checks for t
 
 | Milestone | Work to deliver | Evidence for review |
 | --- | --- | --- |
-| **RC 13** | Phase 8 and the phase 12 regression tests. Measure native RC 12 first, then reuse a preview worker and keep the active image resident. | Show the photo changing during a drag. Reach the [first interactive targets](#interactive-milestones) with no repeat RAW decode on the warm path. |
-| **RC 14** | Phase 9 and targeted phase 14 experiments. Keep exposure and white balance interactive, then refine the image after release. | Sustain 60 fps on a 60 Hz reference device. Check colour against the CPU render and recover from GPU loss. |
-| **RC 15** | Phase 10 and targeted phase 13 experiments. Prepare nearby photos and budget cache memory. | Present the correct cached frame within 50 ms on a 10,000-photo shoot. Repeat with prefetch off and under memory pressure. |
-| **RC 16** | Phase 11. Test staged culling and indexed search with the same labels and query set as the reference. | Cut active review time by 30% while retaining at least 99% of labelled keepers. Meet the separate search quality target. |
-| **RC 17** | Phase 12 under load. Run the [10,000-photo workflow](#the-10000-photo-workflow) through interruption, recovery and proof return. | Meet the concurrent editing target, finish all background jobs and reconcile both copies and every delivery. |
+| **RC 13** | Phase 8 and the phase 12 regression tests. Measure native RC 12 first, then reuse a preview worker and keep the active image resident. Add the [referenced Lightroom project](#from-a-lightroom-catalog-to-a-referenced-project) option. | Show the photo changing during a drag. Reach the [first interactive targets](#interactive-milestones) with no repeat RAW decode on the warm path. |
+| **RC 14** | Phase 9 and targeted phase 14 experiments. Keep exposure and white balance interactive, then refine the image after release. Build smart previews for travel. | Sustain 60 fps on a 60 Hz reference device. Check colour against the CPU render and recover from GPU loss. |
+| **RC 15** | Phase 10 and targeted phase 13 experiments. Prepare nearby photos, budget cache memory and [reconnect offline drives](#storage-implementation-and-acceptance-tests). | Present the correct cached frame within 50 ms on a 10,000-photo shoot. Repeat with prefetch off and under memory pressure. |
+| **RC 16** | Phase 11. Test staged culling and indexed search with the same labels and query set as the reference. Test [Capture One migration](#other-migration-sources). | Cut active review time by 30% while retaining at least 99% of labelled keepers. Meet the separate search quality target. |
+| **RC 17** | Phase 12 under load. Run the [10,000-photo workflow](#the-10000-photo-workflow) through interruption, recovery and proof return in both storage modes. | Meet the concurrent editing target, finish all background jobs and verify every copy, reference and delivery. |
+| **RC 18** | Expand [migration workflows](#other-migration-sources) for Pixelmator Pro, Photomator and Apple Photos. | Reconcile source, rendered and offline counts. Preserve editable documents and report every unsupported item. |
 | **0.5.0 stable** | Complete the [release checks](#before-a-stable-release) for phases 1–12. | Publish measured results by platform, open limitations and the migration, recovery and distribution checks. |
 | **0.6.x** | Evaluate phases 13–16 where profiling shows a bottleneck. | Adopt a replacement only if its end-to-end gain and correctness checks hold on the supported devices. |
 
@@ -83,13 +119,15 @@ Use the [implementation guide](docs/rust-performance.md) to find the functions t
 | [15 · RAW](#phase-15-native-raw-decoding-and-gpu-demosaicing) | Decode one documented DNG layout and demosaic it on CPU and GPU. | Very large | Time to first edit, colour accuracy and full-resolution export time. |
 | [16 · AI](#phase-16-native-inference-and-hardware-kernels) | Compare one Rust inference path with the optimised phase 11 baseline. | Very large | Photos per second, missed keepers, search quality and peak device memory. |
 
+For [referenced projects](#external-drives-and-migration), measure phase 13 metadata reads and phase 14 preview generation separately on HDD and SSD. Record bytes read from each source and bytes written to local cache. Reject changes that write to a referenced source or treat an offline original as deleted.
+
 Start with the most expensive measured step. For example, if decoding accounts for 30% of elapsed time, a 10× faster decoder would speed up the whole job by about **1.37×** if everything else stayed the same. Report both numbers using the [benchmark protocol](#benchmark-protocol).
 
 ## Before a stable release
 
 - [ ] **Measure the full workflow.** Publish the [10,000-photo results](#the-10000-photo-workflow) and [native interaction timings](#interactive-milestones) for each reference platform. Investigate repeatable regressions before changing defaults.
 - [ ] **Protect originals.** Interrupt a transfer, move a project and restore a backup. Verify the original files, sidecars, ratings and edit versions at each step.
-- [ ] **Check the Lightroom handover.** Compare imported settings, framing and preset output with reference exports across catalog generations.
+- [ ] **Check the Lightroom handover.** Compare imported settings, framing and preset output with reference exports across catalog generations. Run the [external-drive recovery checks](#storage-implementation-and-acceptance-tests) for both copied and referenced catalogs.
 - [ ] **Review a complete shoot.** Measure missed picks, review time, RAW colour and detail. Match returned favourites to the right versions after a folder move.
 - [ ] **Check distribution.** Test clean installs, upgrades and rollback on macOS, Windows and Linux. Track Apple notarisation and Windows publisher signing in the [release checks](docs/release-checklist.md).
 
@@ -314,6 +352,7 @@ Run a quick file-count check with 10,000 small synthetic JPEGs in CI. Reserve th
 
 | Stage | Test | Proposed pass condition |
 | --- | --- | --- |
+| Reference existing originals | Migrate the same Lightroom catalog with originals on HDD and SSD. Disconnect one drive, save offline edits, then reconnect under a new mount path. | Copy zero originals. Verify every restored link and edit version before export. Report cache space and project space separately. |
 | Ingest and recover | Copy to two drives, begin reviewing during verification, disconnect one drive and resume. | First reviewable frame within 2 s on reference storage. Both manifests reconcile with the source and no existing file is overwritten. |
 | Browse and select | Navigate all 10,000 photos, reverse direction, inspect focus and record 500 scripted picks. | Cached switches within 50 ms. All 500 decisions survive reopening and moving the folder. |
 | Assess culling | Compare assisted and manual sessions on matched, independently rated shoots. Alternate the order between reviewers. | Meet phase 11 recall and time targets. Record false rejects, manual corrections and minutes of active review separately. |
