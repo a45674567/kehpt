@@ -556,9 +556,50 @@ pub(super) fn percent(
     .edit(ui, value, range)
 }
 
+pub(super) fn track_rail(r: egui::Rect) -> egui::Rangef {
+    r.x_range().shrink(r.height() / 2.5)
+}
+
+pub(super) fn track(
+    ui: &mut Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    step: f64,
+    default: f64,
+    width: f32,
+    label: egui::Id,
+) -> egui::Response {
+    let (low, high) = range.clone().into_inner();
+    let slider = track_input(ui, value, range, step, default, width, label);
+    let r = slider.rect;
+    let rail = track_rail(r);
+    let x = |n: f64| egui::lerp(rail, ((n - low) / (high - low)).clamp(0., 1.) as f32);
+    let center = egui::pos2(x(*value), r.center().y);
+    let active = slider.hovered() || slider.dragged();
+    let ink = if active || slider.has_focus() {
+        accent(ui)
+    } else {
+        theme::paper(ui)
+    };
+    let painter = ui.painter();
+    painter.hline(rail, center.y, (1.5, theme::sub(ui).gamma_multiply(0.62)));
+    if low < default && default < high {
+        painter.vline(
+            x(default),
+            center.y - 3.5..=center.y + 3.5,
+            (1., theme::sub(ui)),
+        );
+    }
+    painter.circle_filled(center, if active { 5.5 } else { 4.5 }, ink);
+    if slider.has_focus() {
+        painter.circle_stroke(center, 8., (1.5, ink));
+    }
+    slider
+}
+
 // Keep egui's native slider for input, focus and accessibility. Paint over
 // its full hit area, using the same circular handle inset as egui 0.31.
-pub(super) fn track(
+pub(super) fn track_input(
     ui: &mut Ui,
     value: &mut f64,
     range: std::ops::RangeInclusive<f64>,
@@ -610,29 +651,6 @@ pub(super) fn track(
                 slider.mark_changed();
             }
         }
-    }
-    let r = slider.rect;
-    let rail = r.x_range().shrink(r.height() / 2.5);
-    let x = |n: f64| egui::lerp(rail, ((n - low) / (high - low)).clamp(0., 1.) as f32);
-    let center = egui::pos2(x(*value), r.center().y);
-    let active = slider.hovered() || slider.dragged();
-    let ink = if active || slider.has_focus() {
-        accent(ui)
-    } else {
-        theme::paper(ui)
-    };
-    let painter = ui.painter();
-    painter.hline(rail, center.y, (1.5, theme::sub(ui).gamma_multiply(0.62)));
-    if low < default && default < high {
-        painter.vline(
-            x(default),
-            center.y - 3.5..=center.y + 3.5,
-            (1., theme::sub(ui)),
-        );
-    }
-    painter.circle_filled(center, if active { 5.5 } else { 4.5 }, ink);
-    if slider.has_focus() {
-        painter.circle_stroke(center, 8., (1.5, ink));
     }
     slider
 }

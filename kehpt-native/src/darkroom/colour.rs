@@ -1,6 +1,7 @@
 //! The graph and export share one curve interpolator. Only explicit changes
 //! enter a photo version, including when a preset has missing channels.
 mod grading;
+mod mixer;
 mod regions;
 use super::*;
 use egui::{pos2, vec2, Button, CollapsingHeader, Sense, Stroke};
@@ -22,6 +23,7 @@ const LINE: [[u8; 2]; 2] = [[0, 0], [255, 255]];
 #[derive(Default)]
 pub(super) struct Panel {
     band: usize,
+    mixer_view: mixer::View,
     wheel: usize,
     channel: usize,
     regions: bool,
@@ -146,48 +148,7 @@ impl Room {
         ui.separator();
         CollapsingHeader::new(RichText::new("Colour mixer").strong()).show(ui, |ui| {
             adjustments::panel_switch(ui, settings, "enable_mixer");
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.;
-                let width = ((ui.available_width() - 14.) / 8.).floor();
-                for (i, (name, [r, g, b])) in BANDS.iter().copied().enumerate() {
-                    let on = self.colour.band == i;
-                    let response = ui
-                        .add_sized([width, 24.], Button::new("").frame(false))
-                        .on_hover_text(name);
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
-                    });
-                    if response.clicked() {
-                        self.colour.band = i;
-                    }
-                    let center = response.rect.center();
-                    ui.painter()
-                        .circle_filled(center, 7.5, Color32::from_rgb(r, g, b));
-                    if on || response.has_focus() || response.hovered() {
-                        ui.painter().circle_stroke(
-                            center,
-                            10.,
-                            Stroke::new(if on { 2_f32 } else { 1_f32 }, ui.visuals().text_color()),
-                        );
-                    }
-                }
-            });
-            let band = BANDS[self.colour.band].0;
-            ui.horizontal(|ui| {
-                ui.strong(band);
-                if ui.small_button("Reset band").clicked() {
-                    for part in ["Hue", "Saturation", "Luminance"] {
-                        let key = format!("{part}_{band}").to_lowercase();
-                        if let Some(map) = settings.as_object_mut() {
-                            map.remove(&key);
-                        }
-                    }
-                }
-            });
-            for part in ["Hue", "Saturation", "Luminance"] {
-                let key = format!("{part}_{band}").to_lowercase();
-                self.adjustment(ui, settings, &key, part, -100., 100.);
-            }
+            self.colour.mixer(ui, settings);
         });
     }
 }

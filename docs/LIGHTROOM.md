@@ -626,7 +626,11 @@ Kehpt reads Lightroom’s saved `GrayMixer` values from Classic catalogs, XMP an
 
 ![The point curve open on the same NASA photograph](native-curves.jpg)
 
-Open **Colour → Colour mixer** to choose one of eight bands. Drag Hue, Saturation or Luminance, or enter a number beside the slider. **Reset band** clears only that colour. Double-click a slider to return it to its default.
+Open **Colour → Colour mixer**. Choose **Band** and click a swatch to adjust one colour. To compare all eight colours, choose **Hue**, **Sat** (saturation) or **Lum** (luminance). **All** stacks the three groups. Switching views keeps your edits and undo history.
+
+For example, to darken a blue sky, choose **Lum** and drag **Blue** to the left. Other blue objects in the photo will also darken. Hold **Shift** before dragging for finer control, or click the number to enter a value from −100 to +100.
+
+Double-click a slider or its label to return one value to zero. In **Band**, **Reset band** clears the three values for the selected colour. **Reset mixer** clears all eight colours and keeps Vibrance, Colour grading and the monochrome mix. To compare without losing any values, turn **Use Colour mixer** off and back on.
 
 **Experimental GPU previews.** On a desktop with OpenGL 3.2 or later, launch Kehpt with `KEHPT_GPU_EXPOSURE=1`. In Develop, choose Fit, Linear colour and Histogram. Turn off clipping warnings. With just exposure, white balance, highlight roll-off, Vibrance and the mixer in use, Kehpt can keep one 800 px preview on the GPU while you drag. Other adjustments can switch the preview back to the CPU. Release the slider and wait for the full Fit image and histogram before judging colour. To end the trial, unset the variable and restart. The setting leaves exports and sidecars unchanged.
 

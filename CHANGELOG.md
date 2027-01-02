@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Compare all eight colours in the [Colour mixer](docs/LIGHTROOM.md#refine-a-preset-in-develop) by hue, saturation or luminance. View all 24 sliders together, Shift-drag for fine control or reset a single colour.
 - Try [GPU previews](docs/LIGHTROOM.md#refine-a-preset-in-develop) for Vibrance and all eight Colour mixer bands with `KEHPT_GPU_EXPOSURE=1`. Supported sliders reuse the same image while you drag. Release returns to the full Fit preview.
 - Speed up the conversion from linear colour to display pixels in Develop previews. With highlight roll-off off, Kehpt can process eight pixels at once on x86-64 computers with AVX2. Apple Silicon and other ARM64 users can try the [NEON preview experiment](docs/rust-performance.md#linear-preview-colour) with `KEHPT_NEON_PREVIEW=1`. Full-precision exports are unchanged.
 - Try [shared-memory previews on Linux](docs/release-checklist.md#linux-desktop-trial) with `KEHPT_SHARED_PREVIEW=1`. The trial changes how finished Develop previews reach the window. It leaves RAW decoding and exports unchanged.
