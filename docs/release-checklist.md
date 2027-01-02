@@ -677,10 +677,11 @@ KEHPT_GPU_EXPOSURE=1 python3 script/rust/benchmark_display.py "$app" --edge 800 
 The 1,220 × 800 window uses a 410-point inspector. The sampler warms the first held edit, sends 100 distinct Exposure changes, then replays 240 positions over one second and holds the button another 200 ms. The last action switches to a −1.5 EV version. Compare the same input sequence on each build. Run the 24-position comparison separately. The fixed coordinates depend on the current layout.
 
 - Inspect `steps` for first change and exact frame times. Each accepted step must match one edit revision. Calculate p95 on at least 100 steps. The first change can be an unconfirmed shader draw.
+- Linux builds with `mono_us` use the same monotonic clock as the sampler. For the first changed photo in each step, `timing` splits `first_ms` at the edit handler and at the photo paint request. `first_intervals` reports the median and p95 for each interval. Older builds leave both fields null. Reject incomplete or out-of-order timestamps. Add intervals within a single step only. Percentiles across steps need not add up.
 - Inspect `sweep.summary` for accepted edits, superseded revisions, missing exact paints, missed exact captures, visible changes in the first second, longest gap including the two boundaries, and time from pointer release to the matching 1,600 px Fit. A held frame already confirmed at release contributes zero settlement time.
 - Compare `changes_in_first_second` with `exact_changes_in_first_second`. The latter counts only new sample values in confirmed frames for edits received during the sweep. A draft can change the photo before confirmation. Confirming identical pixels adds no visible change.
 - For comparable runs the sampler requires the last motion within 1,000 ms and button release between 1,200 and 1,220 ms. It exits with an error for late input, no change before release, missing worker timings, another worker launch or a repeat decode. Keep failed reports for diagnosis. A successful run still needs comparison with the roadmap targets.
-- Use `trace` for queue, worker and paint timings. Compare `shared` and the actual frame sources with the requested options. Record CPU, resource limits, storage, build SHA and environment separately. Virtual screen capture measures sampled software presentation, including polling delay. Repeat on hardware with a physical display for qualification.
+- Use `trace` for queue, worker and paint timings. The GPU trial requires `--edge 800`. The sampler rejects a different renderer on a confirmed held step or an 800 px sweep confirmation. A shared-memory trial requires at least one RGB transfer and `shared` must equal `transfers`. Investigate fallback before comparing performance. Record CPU, resource limits, storage, build SHA and environment separately. Virtual screen capture measures sampled software presentation, including polling delay. Repeat on hardware with a physical display for qualification.
 
 **Baseline on [Linux release build 121ee4a](https://github.com/a45674567/kehpt/actions/runs/53267808871/job/164961214572).** Use the unpacked Debian package on Debian 13.7 x86-64 with a Xeon Platinum 8573C, two-CPU quota, 8 GiB memory limit, tmpfs and software OpenGL. This build predates the shared buffer and on-demand Fit scopes. The 1,400 × 940 Xvfb screen has no physical scanout. Each row is one warm 100-step run followed by one sweep. Times are milliseconds. Each run uses one worker with no repeated RAW decode.
 
@@ -705,6 +706,30 @@ All five samples agreed between runs for every settled edit, after release and o
 **R13-02 on-demand scopes on [Linux release build b487358](https://github.com/a45674567/kehpt/actions/runs/53270023132/job/164968214431).** Repeat the pipe run above with the same engine binary and the new desktop. Keep Histogram selected. This build predates the compact sRGB table. The median background histogram time fell from 253 to 60 ms. It overlaps editing, so the difference does not translate directly to a shorter wait. Across 100 edits, the first change took 329 ms at the median and 600 ms at p95. No step reached 100 ms. The median worker round trip took 121 ms.
 
 The last motion went out at 996 ms. The desktop superseded 11 of 13 edits. Six changes appeared in one second, one exact, with a longest gap of 247 ms. Release to Fit took 147 ms. The version switch took 218 ms to first change and 595 ms to confirmation. All five samples matched the previous pipe run on each settled step, release and version switch. The trace recorded 110 resident requests, no repeated decode or launch and no missing stages. This single virtual display run still misses both interaction targets.
+
+**R13-02 software OpenGL on b487358.** Repeat with `KEHPT_GPU_EXPOSURE=1` and `--edge 800`. An earlier run with the flag and a 1,600 px edge used CPU rendering throughout. Exclude it from shader results. All 100 held adjustments in the 800 px run showed a confirmed shader frame. The first change was provisional in 99 cases. All five first samples agreed with confirmation on all 100 edits. The final Fit and version switch also agreed with the CPU run.
+
+| Stage | Median | p95 |
+| --- | ---: | ---: |
+| App edit to first changed frame submission | 0.25 ms | 2.16 ms |
+| Worker confirmation round trip | 1.05 ms | 10.69 ms |
+| Pointer injection to first observed change | 65.70 ms | 190.58 ms |
+| Pointer injection to confirmed frame | 122.99 ms | 355.26 ms |
+
+The intervals overlap. The external times include input delivery, software rendering and screen polling. Eighty edits changed within 100 ms. During the sweep, 13 provisional changes reached the screen in one second with a 148 ms worst gap. Fourteen of 15 edits were superseded. The final release took 259 ms to reach Fit and the alternate version took 201 ms to first change and 685 ms to confirmation. There were no repeated decodes, worker restarts or missing timings. Both interaction targets remain open.
+
+**R13-01 synchronized timing check.** Run the same shader command on Debian with the instrumented debug desktop (SHA-256 prefix `53d0f657cd3f01ad`) and the b487358 release engine. Keep this development measurement separate from package qualification. The three intervals summed to the observed time within one microsecond on all 100 edits. Each first sample set agreed with the later confirmation.
+
+| First change interval | Median | p95 |
+| --- | ---: | ---: |
+| Pointer injection to edit handler | 29.32 ms | 91.14 ms |
+| Edit handler to photo paint request | 2.08 ms | 6.83 ms |
+| Paint request to observed pixels | 45.46 ms | 125.50 ms |
+| Whole step | 78.10 ms | 192.01 ms |
+
+The final interval was longest on 90 steps. It includes remaining UI work, drawing, presentation and polling. Repeat on an optimized desktop and hardware graphics before attributing that delay to any one stage. Seventy-one edits reached 100 ms. The sweep showed 16 changes, two exact, with no repeated launches, decodes or missing worker timings.
+
+**R13-02 discarded inspector trial.** In a separate debug build, compare a clipped OpenGL clear with the normal solid fill behind the inspector. The 40-edit pair used 13.07 CPU seconds for the normal fill and 10.75 for the clear. Reverse the order for 60 edits and the figures were 16.91 and 19.08 respectively. The normal fill showed 14 changes in both sweeps, the clear 12 and 13. All wide and compact screen captures matched outside the frame marker. Keep the normal fill.
 
 ### Match a Fit frame to a screen capture
 

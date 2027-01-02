@@ -17,6 +17,21 @@ fn clock_us() -> u128 {
     START.get_or_init(Instant::now).elapsed().as_micros()
 }
 
+// The Linux display sampler injects pointer events and samples X11 pixels
+// in another process. Share its monotonic time base without using wall time.
+fn display_stamp() -> String {
+    let relative = clock_us();
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::time::{clock_gettime, ClockId};
+        let time = clock_gettime(ClockId::Monotonic);
+        let micros = time.tv_sec as u128 * 1_000_000 + time.tv_nsec as u128 / 1000;
+        format!("t_us={relative} mono_us={micros}")
+    }
+    #[cfg(not(target_os = "linux"))]
+    format!("t_us={relative}")
+}
+
 pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var_os("KEHPT_PREVIEW_TRACE").is_some())
@@ -140,8 +155,8 @@ impl Target {
         }
         let frame = sequence();
         self.drawn = Some((texture, source, edge, frame));
-        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={} edge={edge} input_to_paint_us={} t_us={} source={}",
-            self.revision, self.version, source.exact(), self.start.elapsed().as_micros(), clock_us(), source.label());
+        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={} edge={edge} input_to_paint_us={} {} source={}",
+            self.revision, self.version, source.exact(), self.start.elapsed().as_micros(), display_stamp(), source.label());
         self.settle(false);
         frame
     }
@@ -163,8 +178,8 @@ impl Trace {
         let revision = sequence();
         let start = Instant::now();
         eprintln!(
-            "input revision={revision} version={version} kind={kind} t_us={}",
-            clock_us()
+            "input revision={revision} version={version} kind={kind} {}",
+            display_stamp()
         );
         self.target = Some(Target {
             version,

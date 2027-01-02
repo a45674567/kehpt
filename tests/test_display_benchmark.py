@@ -1,11 +1,16 @@
 """Check the external display sampler without an X server or physical input."""
 
+import pytest
+
 from script.rust.benchmark_display import (
     PaintLog,
     changes,
+    check_routes,
+    first_change_timing,
     marker,
     percentile95,
     sweep_stats,
+    timing_summary,
 )
 
 
@@ -91,6 +96,36 @@ def test_late_input_and_changes_only_after_release_cannot_pass():
     assert percentile95(list(range(100, 0, -1))) == 95
 
 
+def test_cross_process_clock_splits_the_observed_interval_and_checks_order():
+    edit = {"mono_us": "1010200", "revision": "5"}
+    frame = {"mono_us": "1022700", "revision": "5", "ms": 30.012}
+    timing = first_change_timing(1, edit, frame)
+    assert timing == {
+        "injected_mono_us": 1000000,
+        "injection_to_edit_ms": 10.2,
+        "edit_to_paint_ms": 12.5,
+        "paint_to_sample_ms": 7.312,
+    }
+    step = {"timing": timing}
+    assert timing_summary([step])["paint_to_sample_ms"] == {
+        "median": 7.312,
+        "p95": 7.312,
+    }
+    assert timing_summary([{"timing": None}]) is None
+    with pytest.raises(RuntimeError, match="missing"):
+        timing_summary([step, {"timing": None}])
+    assert first_change_timing(1, {}, {}) is None
+    with pytest.raises(RuntimeError, match="partial"):
+        first_change_timing(1, {}, frame)
+    with pytest.raises(RuntimeError, match="mismatched"):
+        first_change_timing(1, edit, dict(frame, revision="6"))
+    for stamp in ["1010199", "1030013"]:
+        with pytest.raises(RuntimeError, match="unordered"):
+            first_change_timing(1, edit, dict(frame, mono_us=stamp))
+    with pytest.raises(RuntimeError, match="unordered"):
+        first_change_timing(1.1, edit, frame)
+
+
 def test_incomplete_worker_trace_cannot_prove_zero_decodes():
     from script.rust.benchmark_display import worker_stats
 
@@ -103,3 +138,35 @@ preview id=9 resident=true launched=false
     assert stats["missing_stages"] == 0
     assert stats["repeat_decodes"] == 1
     assert stats["resident"] == 2
+
+
+def test_requested_preview_routes_cannot_silently_fall_back():
+    gpu = {"source": "gpu-confirmed", "edge": "800", "exact": "true"}
+    cpu = {"source": "cpu", "edge": "1600", "exact": "true"}
+    report = {
+        "steps": [],
+        "sweep": {"events": [gpu, cpu]},
+        "gpu_requested": True,
+        "shared_requested": False,
+        "transfers": 2,
+        "shared": 0,
+    }
+    check_routes(report)
+    report["sweep"]["events"] = [gpu, dict(cpu, edge="800"), cpu]
+    with pytest.raises(RuntimeError, match="gpu-confirmed"):
+        check_routes(report)
+    report["sweep"]["events"] = [gpu, cpu]
+    report["steps"] = [{"events": [gpu, cpu]}]
+    with pytest.raises(RuntimeError, match="gpu-confirmed"):
+        check_routes(report)
+    report["steps"] = []
+    report["sweep"]["events"] = [cpu, cpu]
+    with pytest.raises(RuntimeError, match="gpu-confirmed"):
+        check_routes(report)
+    report.update(gpu_requested=False, shared_requested=True)
+    for count in [0, 1]:
+        report["shared"] = count
+        with pytest.raises(RuntimeError, match="every RGB transfer"):
+            check_routes(report)
+    report["shared"] = 2
+    check_routes(report)

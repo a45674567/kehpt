@@ -187,6 +187,39 @@ def changes(events):
     return [e["ms"] for e in changed_frames(events)]
 
 
+def first_change_timing(start, edit, frame):
+    """Split one measured change at the desktop's input and paint markers."""
+    if "mono_us" not in edit and "mono_us" not in frame:
+        return None  # Packages predating the cross-process clock.
+    require("mono_us" in edit and "mono_us" in frame, "partial monotonic trace")
+    require(edit["revision"] == frame["revision"], "mismatched edit and frame")
+    injected = int(start * 1_000_000)
+    received, painted = int(edit["mono_us"]), int(frame["mono_us"])
+    observed = injected + round(frame["ms"] * 1000)
+    require(injected <= received <= painted <= observed, "unordered monotonic trace")
+    return {
+        "injected_mono_us": injected,
+        "injection_to_edit_ms": (received - injected) / 1000,
+        "edit_to_paint_ms": (painted - received) / 1000,
+        "paint_to_sample_ms": (observed - painted) / 1000,
+    }
+
+
+def timing_summary(steps):
+    timed = [s["timing"] for s in steps if s["timing"] is not None]
+    if not timed:
+        return None
+    require(len(timed) == len(steps), "missing first-change intervals")
+    summary = {}
+    for key in ("injection_to_edit_ms", "edit_to_paint_ms", "paint_to_sample_ms"):
+        values = [row[key] for row in timed]
+        summary[key] = {
+            "median": statistics.median(values),
+            "p95": percentile95(values),
+        }
+    return summary
+
+
 def sweep_stats(events, sent, up, log):
     frames = changed_frames(events)
     updates = [e["ms"] for e in frames]
@@ -292,20 +325,22 @@ class Trial:
             self.screen.move(x)
             self.wait(start, events, self.edge)
             edits = [
-                r["revision"]
+                r
                 for r in records(self.trace.read_bytes()[offset:].decode(), "input")
                 if r["kind"] == "edit"
             ]
+            changed = changed_frames(events)
             require(
-                edits == [self.last["revision"]]
-                and changes(events)
-                and all(e["revision"] == edits[0] for e in events[1:]),
+                len(edits) == 1
+                and changed
+                and all(e["revision"] == edits[0]["revision"] for e in events[1:]),
                 f"unmatched step {i + 1} at x={x}",
             )
             results.append(
                 {
                     "x": x,
-                    "first_ms": changes(events)[0],
+                    "first_ms": changed[0]["ms"],
+                    "timing": first_change_timing(start, edits[0], changed[0]),
                     "exact_ms": self.last["ms"],
                     "events": events,
                 }
@@ -380,14 +415,35 @@ class Trial:
 def worker_stats(log):
     workers = records(log, "preview")
     stages = records(log, "stages")
+    transfers = records(log, "transfer")
     measured = {r["id"] for r in stages if r.get("decoded") in ("true", "false")}
     return {
         "repeat_launches": sum(r["launched"] == "true" for r in workers),
         "repeat_decodes": sum(r.get("decoded") == "true" for r in stages),
         "missing_stages": sum(r["id"] not in measured for r in workers),
         "resident": sum(r["resident"] == "true" for r in workers),
-        "shared": sum(r.get("shared") == "true" for r in records(log, "transfer")),
+        "transfers": len(transfers),
+        "shared": sum(r.get("shared") == "true" for r in transfers),
     }
+
+
+def check_routes(report):
+    # The first sweep event is the confirmed held frame from warm-up,
+    # even for a sweep-only run. Release and version changes use CPU Fit.
+    expected = "gpu-confirmed" if report["gpu_requested"] else "cpu"
+    held = [step["events"][-1] for step in report["steps"]]
+    sweep = report["sweep"]["events"]
+    held.append(sweep[0])
+    held.extend(e for e in sweep[1:] if e["edge"] == "800" and e["exact"] == "true")
+    require(
+        all(event["source"] == expected for event in held),
+        f"expected {expected} for every confirmed held frame, check for fallback",
+    )
+    if report["shared_requested"]:
+        require(
+            report["shared"] == report["transfers"] > 0,
+            "expected shared memory for every RGB transfer, check for fallback",
+        )
 
 
 def run():
@@ -399,6 +455,8 @@ def run():
     args = parser.parse_args()
     if not 0 <= args.steps <= 100:
         parser.error("choose 0 to 100 steps")
+    if os.environ.get("KEHPT_GPU_EXPOSURE") == "1" and args.edge != 800:
+        parser.error("the GPU trial requires --edge 800")
     binary = args.desktop.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="kehpt-display-") as directory:
         home = Path(directory)
@@ -471,8 +529,10 @@ def run():
                     report.update(
                         first_median_ms=statistics.median(first),
                         first_p95_ms=percentile95(first),
+                        first_intervals=timing_summary(steps),
                     )
                 print(json.dumps(report), flush=True)
+                check_routes(report)
                 require(
                     report["resident"] > 0
                     and not report["repeat_launches"]
