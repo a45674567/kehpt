@@ -172,6 +172,8 @@ kehpt merge-recipe master.tif -o repeat.tif bright.dng mid.dng dark.dng
 
 Choose **Pick grey** and click a midtone grey surface or select **Use centre**. **As shot** clears the correction. Avoid deep shadows and blown highlights. Kehpt takes the median of usable samples in a 9 × 9 region of the oriented original before cropping or resizing. It balances the channels while preserving the sampled luminance. The correction is applied in linear RGB after any AI pass. Choosing another photo clears the sample. A coloured target can introduce a cast.
 
+**What the model sees.** Studio converts a RAW photo to RGB before inference. SwinIR reduces noise in rendered images. Real-ESRGAN can improve an image at the same size or enlarge it to twice the width and height. The default 4× model is reduced inside each tile. The [Develop Enhance roadmap](../ROADMAP.md#denoise-raw-details-and-super-resolution) covers future sensor-level denoising, Raw Details and larger originals. For existing Lightroom edits, see [Develop noise controls](LIGHTROOM.md#reduce-noise).
+
 For **Denoise**, **Enhance** or **2× size**, lower **AI strength** to blend the result with the original in linear light. The default is 100%. At 0% the engine skips the model. Enlargement uses a Lanczos3 resize as its starting point.
 
 Click a point on a single photo to inspect a 192-pixel source region with surrounding context. **Larger area** doubles the source region to 384 pixels. **Fill view** magnifies the detail. Hold the image to compare with the original and use **Fit photo** to choose a different region. AI previews run on the chosen area. Local model context can change the result slightly on full frames. Sequence previews use smaller images and can align differently from the final export.

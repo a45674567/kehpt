@@ -75,12 +75,13 @@ Check [GitHub Releases](https://github.com/a45674567/kehpt/releases) for the lat
 
 ## Project status
 
-**All seven photography phases have working tools.** Of the [46 capabilities tracked against Aftershoot and Diem](ROADMAP.md#feature-coverage), 9 have shipped and 26 are in release candidates. The next priority is testing a complete shoot on real cameras and external drives.
+**All seven photography phases have working tools.** Of the [46 capabilities tracked against Aftershoot and Diem](ROADMAP.md#feature-coverage), 9 have shipped and 26 are in release candidates. [RC 13](ROADMAP.md#rc-13-task-queue) focuses on preview response, Lightroom storage choices and the desktop workspace. Field tests continue across cameras and drives.
 
 | Workflow | Try it | What we’re checking next |
 | --- | --- | --- |
 | Import → Library | [Resume a card import](docs/studio.md#desktop-selection-in-rc-10) or [search by photo and text](docs/studio.md#search-by-example-and-description) | Interrupt a transfer and reconnect a large catalogue offline. |
 | Cull → Develop | [Compare keep rates](docs/LIGHTROOM.md#compare-keep-rates) and [inspect mask edges at 1:1](docs/LIGHTROOM.md#inspect-mask-edges) | Measure missed keepers, RAW colour accuracy and fine hair detail. |
+| Denoise and enlarge | [Compare Studio’s RGB models](docs/studio.md#colour-and-detail) at 1:1 | [Develop Enhance roadmap](ROADMAP.md#denoise-raw-details-and-super-resolution) from RC 14 onward. Test photographic 2× output, sensor-level denoising, Raw Details and large batches. |
 | Develop → Deliver | [Resume an export](docs/LIGHTROOM.md#resume-a-jpeg-batch) and [collect favourites](docs/LIGHTROOM.md#deliver-a-set-and-collect-favourites) | Reopen a moved shoot and match each returned favourite to the correct edit. |
 
 [Seven-phase roadmap](ROADMAP.md#seven-phase-photography-roadmap) · [Stable release checklist](ROADMAP.md#before-a-stable-release) · [Release history](CHANGELOG.md)

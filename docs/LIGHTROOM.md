@@ -549,6 +549,8 @@ Kehpt reads global `LuminanceSmoothing`, `LuminanceNoiseReductionDetail`, `Lumin
 
 Both amounts default to zero. Kehpt filters rendered RGB pixels before Presence and Sharpening. This runs locally without a model download. Lightroom uses a different algorithm, so compare at 1:1 before syncing a shoot. Lightroom AI Denoise results require a rendered source such as the enhanced DNG.
 
+For local AI noise reduction or 2× enlargement today, see [Studio’s RGB workflow](studio.md#colour-and-detail). The [Develop Enhance plan](../ROADMAP.md#denoise-raw-details-and-super-resolution) covers future sensor-level denoising and Raw Details. Keep any existing enhanced DNG alongside the original when migrating.
+
 ## Sharpen edges
 
 Open **Develop → Sharpening** and choose **Inspect at 1:1**. Drag to an edge you want crisp, such as an eyelash. Check a second area with little texture, such as sky. Wait for **Updating detail** to clear after each change.

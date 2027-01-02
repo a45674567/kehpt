@@ -29,4 +29,5 @@
 
 - [Source layout and test commands](../CONTRIBUTING.md) · [Release checklist](release-checklist.md) · [Changelog](../CHANGELOG.md)
 - [Roadmap](../ROADMAP.md) · [Feature coverage](feature-coverage.md) · [Greycard workflow comparison](GREYCARD.md)
+- [Denoise and enlarge in Studio](studio.md#colour-and-detail) · [Develop Enhance roadmap](../ROADMAP.md#denoise-raw-details-and-super-resolution) · [Enhancement release checks](release-checklist.md#enhancement-qualification)
 - [Python reference](python-reference.md) · [Open Media List and Studio interoperability](oml/README.md) · [Third-party notices](../LICENSES-THIRD-PARTY.md)

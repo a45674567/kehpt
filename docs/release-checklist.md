@@ -38,6 +38,26 @@ cargo test --release --locked --workspace --bin kehpt enhance::tests -- --includ
 
 Local Linux checks exercised the WGSL finishing pass on Mesa software Vulkan, including an odd-sized image across a stripe boundary. The AI models reduced error on a synthetic noisy flat field. The compiled CLI compacted a copy of the [public search trial](#offline-library-trials) catalogue. All 135 reference ranks matched the earlier run on 27 photos, with 102 first results and 135 in the top five. This measures compatibility on a small sample. Before a stable release, check physical GPU drivers, large libraries, moving subjects, tiled textures, fine detail and print output on representative photography.
 
+## Enhancement qualification
+
+Use the [Enhance task queue](../ROADMAP.md#tasks-after-rc-13) and [test plan](../ROADMAP.md#denoise-raw-details-and-super-resolution). The [existing engine tests](../crates/desktop/kehpt/src/enhance/tests.rs) exercise RGB inference, geometry, blending and preview alignment. Run the following first without model downloads. Run the separate model trial above only with trusted dependencies.
+
+```sh
+cargo test --release --locked --workspace --bin kehpt -- enhance::tests::
+```
+
+Record each result by task ID, build, camera mode, model checksum, preprocessing, provider and hardware. Use public or synthetic images with documented rights. Set numerical tolerances before comparing candidates. Mark a missing fixture, backend or measurement explicitly. Keep proposed checks below open until the corresponding feature is available.
+
+| Check | Procedure and evidence |
+| --- | --- |
+| R14-06 · Preview | Time 100 warm 512 × 512 crops per model from input to displayed pixels. Target p95 ≤1 s. Report cold start separately. Pan across joins and switch versions mid-render. Compare with the same export region. Zero strength must reproduce the unprocessed or Lanczos3 reference exactly. |
+| R14-07 and R14-08 · Fidelity | Use paired clean and noisy captures, controlled downsampling, text, faces and fabrics. Report residual noise, texture retention, PSNR and SSIM on aligned pairs. Inspect equal-size prints and crops blind. Reject new lettering, halos or visible seams. |
+| R15-04, R15-05 and R16-05 · RAW | Hold out exposures and camera modes. Check CFA alignment, black and white levels, highlights and colour. Compare denoise only, detail only, both and neither. A phone checkpoint passing its own fixture cannot qualify a different camera. Verify explicit fallback on unsupported inputs. |
+| R16-06 · Resources | First verify the current 48 MP enlargement limit. For the streaming candidate test 61 and 100 MP sources at 2×. Compare CPU and accelerated outputs at edge tiles. Record peak RAM, VRAM, disk usage and whole-file time. Force device loss, full disk and cancellation. Leave no incomplete result in the project. |
+| R17-05 and R18-03 · Recovery | Repeat the [100-photo interruption trial](../ROADMAP.md#rc-17-batch-enhancement-and-recovery) in both storage modes and on the installed build. Hash sources before and after. Check every stack, recipe, profile, metadata policy and conflict. Remove the model and reopen offline. Verify that completed masters open and ordinary edits remain usable. |
+
+Review the code, weights and dataset terms separately. Verify the download digest and notices on clean installs. Reject a changed graph before inference. Publish the tested camera and provider list, maximum dimensions and unresolved limitations. Keep unqualified optional models off by default.
+
 ## Cached preview baseline
 
 For [phase 8](../ROADMAP.md#phase-8-persistent-engine-and-profiling), use the RC 11 Linux x86-64 release engine with a fresh temporary home, a copy of the public CR2 from the [mixed camera trial](#mixed-camera-and-pairing-trials) and two threads each for Rayon and OpenMP. Set the linear settings to `{}` and warm the cache once at 0 EV. Send 100 consecutive requests to `kehpt project detail FOLDER --edge 1600`, each in a new process. Supply the relative path, a null source and exposure from −2.00 to +1.96 in 0.04 EV steps. Measure launch through receipt of the full result. Start the next request only after the previous result arrives.

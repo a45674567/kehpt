@@ -43,6 +43,8 @@ cargo test --locked --release -p kehpt --bin kehpt photo::preview::tests::previe
 
 ## 15. Bayer DNG decoding
 
+Keep a copy of the unpacked sensor samples for the [camera profile and denoising trials](../ROADMAP.md#rc-15-camera-profiles-and-raw-denoising). Check exact sample agreement and active-area offsets before enabling any learned processing. Compare decoder speed with enhancement disabled. Then isolate the effect of [Raw Details](../ROADMAP.md#rc-16-raw-details-and-large-images) using the same mosaic and downstream colour pipeline.
+
 **First patch — unpack a known sensor array in a test.** Use [`test_negative` and `framed_negative`](../test_data/image/dng.rs). The fixture stores a 160 × 120 Bayer mosaic in one little-endian, uncompressed strip with 16-bit samples and a white level of 4095. Compare every unpacked value with the generator’s expected pattern before trying to render colour.
 
 1. Introduce a decoder selection point at [`decode_raw`](../crates/desktop/kehpt/src/photo.rs). Initially allow only the tested layout. Validate strip length, dimensions, offsets and allocation limits with checked arithmetic. Return unsupported modes to LibRaw. Fail safely on truncated input and leave originals untouched.
