@@ -26,7 +26,22 @@ pub(super) fn request(
     edge: u32,
     status: u8,
 ) -> Vec<u8> {
-    let data = serde_json::to_vec(&json!({"row":row,"edge":edge})).unwrap();
+    send_frame(child, id, row, edge, status, false)
+}
+
+fn send_frame(
+    child: &mut std::process::Child,
+    id: u64,
+    row: &Value,
+    edge: u32,
+    status: u8,
+    interactive: bool,
+) -> Vec<u8> {
+    let mut packet = json!({"row":row,"edge":edge});
+    if interactive {
+        packet["interactive"] = json!(true);
+    }
+    let data = serde_json::to_vec(&packet).unwrap();
     let stdin = child.stdin.as_mut().unwrap();
     stdin.write_all(&id.to_le_bytes()).unwrap();
     stdin.write_all(&(data.len() as u32).to_le_bytes()).unwrap();
@@ -183,4 +198,120 @@ fn compare_cached_exposure_paths() {
             times[99]
         );
     }
+}
+
+#[test]
+fn drag_sizes_reuse_fit_and_settle_without_redecoding() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    let path = dir.join("photos/gradient.tif");
+    image::RgbImage::from_fn(1800, 90, |x, y| image::Rgb([(x / 9) as u8, y as u8, 88]))
+        .save(&path)
+        .unwrap();
+    let original = fs::read(&path).unwrap();
+    let mut child = spawn(dir);
+    let mut id = 0;
+    let mut send = |row: &Value, edge, status, draft| {
+        id += 1;
+        send_frame(&mut child, id, row, edge, status, draft)
+    };
+    for settings in [json!({"linear":{}}), json!({"exposure":0.25})] {
+        let mut row = json!({"path":"gradient.tif","settings":settings});
+        let fit = send(&row, 1600, 1, false);
+        assert!(fit == pixels(dir, &row, "detail", &["--edge", "1600"]));
+        if settings["linear"].is_object() {
+            fs::rename(dir.join(".kehpt/linear-previews"), dir.join("saved")).unwrap();
+        }
+        let mut expected = vec![];
+        for edge in [768, 1536, 768] {
+            let frame = send(&row, edge, 2, true);
+            assert_eq!(u32::from_le_bytes(frame[4..8].try_into().unwrap()), edge);
+            if edge == 768 {
+                if !expected.is_empty() {
+                    assert!(frame == expected);
+                }
+                expected = frame.clone();
+            }
+            let mut adjusted = row.clone();
+            adjusted["settings"]["exposure"] = json!(-1.0);
+            assert!(frame != send(&adjusted, edge, 2, true));
+        }
+        send(&row, 800, 0, true);
+        assert!(fit == send(&row, 1600, 2, false));
+        if settings["linear"].is_object() {
+            assert!(!dir.join(".kehpt/linear-previews").exists());
+        }
+        // A version change is compatible, a different source is not.
+        row["id"] = json!("other");
+        assert!(expected == send(&row, 768, 2, true));
+    }
+    let other = dir.join("photos/other.tif");
+    image::RgbImage::new(80, 120).save(other).unwrap();
+    let row = json!({"path":"other.tif","settings":{"exposure":1.0}});
+    let small = send(&row, 768, 1, true);
+    assert_eq!(u32::from_le_bytes(small[4..8].try_into().unwrap()), 80);
+    assert!(small == send(&row, 1600, 2, false));
+    assert!(child.wait().unwrap().success());
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+// Same exposure sequence at both proposed working sizes. Keep preparation,
+// resident response and the final full Fit frame separate. These timings end
+// on the pipe and make no claim about desktop presentation.
+#[test]
+#[ignore = "64 MP release fixture, thin smoke-test strip in debug"]
+fn compare_drag_exposure_sizes() {
+    use std::time::Instant;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("photos")).unwrap();
+    let (w, h) = if cfg!(debug_assertions) {
+        (1800, 90)
+    } else {
+        (8000, 8000)
+    };
+    image::GrayImage::from_fn(w, h, |x, y| image::Luma([((x / 9 + y / 11) % 256) as u8]))
+        .save(dir.join("photos/drag.tif"))
+        .unwrap();
+    let mut row = json!({"path":"drag.tif", "settings":{"linear":{}}});
+    let cli = |row: &Value, edge: u32| pixels(dir, row, "detail", &["--edge", &edge.to_string()]);
+    let mut child = spawn(dir);
+    let baseline = cli(&row, 1600);
+    assert!(request(&mut child, 1, &row, 1600, 1) == baseline);
+    let mut id = 1;
+    for edge in [768, 1536] {
+        let mut run = |row: &Value, edge, draft| {
+            id += 1;
+            let start = Instant::now();
+            let frame = send_frame(&mut child, id, row, edge, 2, draft);
+            (start.elapsed().as_micros(), frame)
+        };
+        row["settings"]["exposure"] = json!(0.);
+        let (prepare, reduced) = run(&row, edge, true);
+        let direct = cli(&row, edge);
+        assert_eq!(&direct[..12], &reduced[..12]);
+        let mut diff = [0usize; 256];
+        for (a, b) in direct[12..].iter().zip(&reduced[12..]) {
+            diff[a.abs_diff(*b) as usize] += 1;
+        }
+        let mae = diff.iter().enumerate().map(|(v, n)| v * n).sum::<usize>() as f64
+            / (direct.len() - 12) as f64;
+        let worst = diff.iter().rposition(|&n| n > 0).unwrap();
+        let mut times = Vec::with_capacity(100);
+        for i in 0..100 {
+            row["settings"]["exposure"] = json!((i as f64 - 50.) / 25.);
+            let (us, frame) = run(&row, edge, true);
+            assert_eq!(frame == reduced, i == 50);
+            times.push(us);
+        }
+        let (settled, full) = run(&row, 1600, false);
+        assert!(
+            full == cli(&row, 1600),
+            "settled exposure mismatch at {edge}"
+        );
+        times.sort_unstable();
+        println!("Drag {w}x{h} edge={edge} 100 frames, microseconds first={prepare} median={} p95={} max={} settle={settled} bytes={} zero_ev_mae={mae:.3} worst_byte_error={worst}",(times[49]+times[50])/2,times[94],times[99],reduced.len());
+    }
+    assert!(child.wait().unwrap().success());
 }

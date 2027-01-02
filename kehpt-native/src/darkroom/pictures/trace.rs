@@ -58,7 +58,7 @@ impl Target {
         }
     }
 
-    fn record(&mut self, texture: egui::TextureId, exact: bool) -> u64 {
+    fn record(&mut self, texture: egui::TextureId, exact: bool, edge: u32) -> u64 {
         if let Some((id, matched, frame)) = self.drawn {
             if (texture, exact) == (id, matched) {
                 return frame;
@@ -66,7 +66,7 @@ impl Target {
         }
         let frame = sequence();
         self.drawn = Some((texture, exact, frame));
-        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={exact} input_to_paint_us={} t_us={}",
+        eprintln!("paint frame={frame} revision={} version={} texture={texture:?} exact={exact} edge={edge} input_to_paint_us={} t_us={}",
             self.revision, self.version, self.start.elapsed().as_micros(), clock_us());
         frame
     }
@@ -105,7 +105,7 @@ impl Trace {
         let revision = self
             .target
             .as_ref()
-            .filter(|t| t.matches(key.0, &key.2) && key.3.is_none() && key.1 == 1600)
+            .filter(|t| t.matches(key.0, &key.2) && key.3.is_none() && drag::fit(key.1))
             .map_or(0, |t| t.revision);
         eprintln!(
             "queue request={request} revision={revision} version={} edge={} worker={} t_us={}",
@@ -131,7 +131,7 @@ impl Trace {
         {
             self.begin(key.0, key.2.clone(), "view");
         }
-        let frame = self.target.as_mut().unwrap().record(texture, exact);
+        let frame = self.target.as_mut().unwrap().record(texture, exact, key.1);
         if self.marker {
             marker(paint, frame);
         }
@@ -194,13 +194,19 @@ mod tests {
         assert!(target.matches(2, "a"));
         assert!(!target.matches(2, "b"));
         assert!(!target.matches(1, "a"));
-        let held = target.record(texture, false);
-        assert_eq!(target.record(texture, false), held);
-        let exact = target.record(egui::TextureId::Managed(22), true);
+        let held = target.record(texture, false, 1600);
+        assert_eq!(target.record(texture, false, 1600), held);
+        let exact = target.record(egui::TextureId::Managed(22), true, 1600);
         assert_ne!(held, exact);
-        assert_eq!(target.record(egui::TextureId::Managed(22), true), exact);
+        assert_eq!(
+            target.record(egui::TextureId::Managed(22), true, 1600),
+            exact
+        );
         trace.begin(3, "a".into(), "select");
-        assert_ne!(trace.target.as_mut().unwrap().record(texture, false), held);
+        assert_ne!(
+            trace.target.as_mut().unwrap().record(texture, false, 1600),
+            held
+        );
     }
 
     #[test]

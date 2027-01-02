@@ -69,7 +69,11 @@ impl Ticket {
             *session = None;
             *session = Some(Pipe::spawn(command().ok()?, root).ok()?);
         }
-        let bytes = serde_json::to_vec(&json!({"row":row,"edge":edge})).ok()?;
+        let mut request = json!({"row":row,"edge":edge});
+        if drag::reduced(edge) {
+            request["interactive"] = json!(true);
+        }
+        let bytes = serde_json::to_vec(&request).ok()?;
         if bytes.len() > 16 << 20 {
             return None;
         }

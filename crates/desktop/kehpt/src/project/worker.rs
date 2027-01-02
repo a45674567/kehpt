@@ -11,6 +11,25 @@ pub(super) enum Base {
 }
 
 impl Base {
+    fn reduced(&self, edge: u32) -> Option<Self> {
+        match self {
+            Self::Linear(rgb) => linear::reduced(rgb, edge).map(Self::Linear),
+            Self::Display(rgb) => {
+                let (w, h) = rgb.dimensions();
+                if w.max(h) <= edge {
+                    return None;
+                }
+                let scale = f64::from(edge) / f64::from(w.max(h));
+                let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
+                Some(Self::Display(image::imageops::thumbnail(
+                    rgb,
+                    dim(w),
+                    dim(h),
+                )))
+            }
+        }
+    }
+
     pub(super) fn load(recipe: &Recipe, path: &Path, edge: Option<u32>) -> Result<Self> {
         if let Some(linear) = &recipe.linear {
             return Ok(Self::Linear(linear.load(path, edge)?));
@@ -40,6 +59,9 @@ struct Key {
 #[derive(Default)]
 pub(super) struct Resident {
     entry: Option<(Key, Base)>,
+    // Retain at most one secondary size, derived before applying the recipe.
+    reduced: Option<(u32, Option<Base>)>,
+    interactive: bool,
     hit: bool,
     verified: Option<Verified>,
     linked: references::Preview,
@@ -64,7 +86,7 @@ impl Resident {
             path: path.to_owned(),
             stamp: stamp(path)?,
             identity: preview_identity(path)?,
-            edge,
+            edge: if self.interactive { 1600 } else { edge },
             linear: recipe
                 .linear
                 .as_ref()
@@ -77,14 +99,24 @@ impl Resident {
             .is_some_and(|(previous, _)| previous == &key);
         if !self.hit {
             self.entry = None;
-            let base = Base::load(recipe, path, Some(edge))?;
+            self.reduced = None;
+            let base = Base::load(recipe, path, Some(key.edge))?;
             ensure!(
                 stamp(path)? == key.stamp && preview_identity(path)? == key.identity,
                 "Original changed during decode"
             );
             self.entry = Some((key, base));
         }
-        Ok(match &self.entry.as_ref().unwrap().1 {
+        let mut base = &self.entry.as_ref().unwrap().1;
+        if self.interactive {
+            if self.reduced.as_ref().is_none_or(|(size, _)| *size != edge) {
+                self.reduced = Some((edge, base.reduced(edge)));
+            }
+            if let Some((_, Some(reduced))) = &self.reduced {
+                base = reduced;
+            }
+        }
+        Ok(match base {
             Base::Linear(source) => recipe.apply_linear(source),
             Base::Display(source) => source.clone(),
         })
@@ -96,9 +128,20 @@ impl Resident {
         struct Request {
             edge: u32,
             row: Value,
+            #[serde(default)]
+            interactive: bool,
         }
-        let Request { edge, row } = serde_json::from_slice(data)?;
+        let Request {
+            edge,
+            row,
+            interactive,
+        } = serde_json::from_slice(data)?;
         ensure!((64..=1600).contains(&edge), "Invalid preview size");
+        ensure!(
+            !interactive || matches!(edge, 768 | 1536),
+            "Invalid drag preview size"
+        );
+        self.interactive = interactive;
         let path = match self.linked.path(folder, &row)? {
             Some(path) => path,
             None => original(folder, &row)?,

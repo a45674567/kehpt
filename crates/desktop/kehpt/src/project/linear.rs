@@ -220,6 +220,39 @@ fn cached(path: &Path, key: &[u8; 32], edge: u32) -> Option<Rgb32FImage> {
         .finalize();
     (digest[..] == header[40..] && valid(&image)).then_some(image)
 }
+// A lower-resolution drag preview is derived from the resident Fit base.
+// Keep values above display white and never enlarge a small image.
+pub(super) fn reduced(source: &Rgb32FImage, edge: u32) -> Option<Rgb32FImage> {
+    let (w, h) = source.dimensions();
+    if w.max(h) <= edge {
+        return None;
+    }
+    let scale = f64::from(edge) / f64::from(w.max(h));
+    let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
+    // Average linear samples without clipping floating TIFF headroom.
+    let (dw, dh) = (dim(w), dim(h));
+    let boundary = |i: u32, size: u32, out: u32| {
+        ((u64::from(i) * u64::from(size) + u64::from(out) / 2) / u64::from(out)) as u32
+    };
+    Some(Rgb32FImage::from_fn(dw, dh, |x, y| {
+        let left = boundary(x, w, dw);
+        let right = boundary(x + 1, w, dw);
+        let top = boundary(y, h, dh);
+        let bottom = boundary(y + 1, h, dh);
+        let mut sum = [0.0_f64; 3];
+        for row in top..bottom {
+            for col in left..right {
+                let pixel = source[(col, row)];
+                for i in 0..3 {
+                    sum[i] += f64::from(pixel[i]);
+                }
+            }
+        }
+        let n = f64::from((right - left) * (bottom - top));
+        image::Rgb(sum.map(|v| (v / n) as f32))
+    }))
+}
+
 fn preview(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Rgb32FImage> {
     let cache = (edge <= 1600)
         .then(|| slot(path, edge, negative).ok())
@@ -230,35 +263,7 @@ fn preview(path: &Path, edge: u32, negative: Option<&Negative>) -> Result<Rgb32F
         }
     }
     let source = input_image(path, negative)?;
-    let (w, h) = source.dimensions();
-    let image = if w.max(h) <= edge {
-        source
-    } else {
-        let scale = f64::from(edge) / f64::from(w.max(h));
-        let dim = |v| (f64::from(v) * scale).round().max(1.) as u32;
-        // Average linear samples without clipping floating TIFF headroom.
-        let (dw, dh) = (dim(w), dim(h));
-        let boundary = |i: u32, size: u32, out: u32| {
-            ((u64::from(i) * u64::from(size) + u64::from(out) / 2) / u64::from(out)) as u32
-        };
-        Rgb32FImage::from_fn(dw, dh, |x, y| {
-            let left = boundary(x, w, dw);
-            let right = boundary(x + 1, w, dw);
-            let top = boundary(y, h, dh);
-            let bottom = boundary(y + 1, h, dh);
-            let mut sum = [0.0_f64; 3];
-            for row in top..bottom {
-                for col in left..right {
-                    let pixel = source[(col, row)];
-                    for i in 0..3 {
-                        sum[i] += f64::from(pixel[i]);
-                    }
-                }
-            }
-            let n = f64::from((right - left) * (bottom - top));
-            image::Rgb(sum.map(|v| (v / n) as f32))
-        })
-    };
+    let image = reduced(&source, edge).unwrap_or(source);
     if let Some((dest, key)) = cache {
         let mut bytes = key.to_vec();
         bytes.extend(image.width().to_le_bytes());

@@ -370,6 +370,15 @@ impl Room {
                 ui.add_space(6.);
             });
         }
+        if self.module == Module::Develop
+            && self.view == View::Loupe
+            && !self.detail.enabled
+            && !self.clipping
+            && settings["exposure"] != self.photos[self.active]["settings"]["exposure"]
+            && ui.input(|input| input.pointer.primary_down())
+        {
+            self.pictures.exposure_drag(self.active, &settings);
+        }
         self.adjust(settings);
     }
     pub(super) fn adjustment(

@@ -1,3 +1,4 @@
+mod drag;
 mod grid;
 mod trace;
 mod worker;
@@ -54,6 +55,7 @@ pub(super) struct Cache {
     order: VecDeque<ImageKey>,
     live: Vec<Render>,
     worker: worker::Session,
+    drag: Option<drag::Drag>,
     trace: trace::Trace,
     tick: Option<Instant>,
     aspects: Aspects,
@@ -87,10 +89,12 @@ impl Cache {
     }
 
     pub(super) fn cancel_loupe(&mut self) {
+        self.drag = None;
         self.worker.cancel();
     }
 
     pub(super) fn clear_previews(&mut self) {
+        self.drag = None;
         self.worker = worker::Session::default();
         self.trace = Default::default();
         self.live.clear();
@@ -202,7 +206,7 @@ impl Cache {
             // A cached Fit adjustment can overtake an in-flight render during
             // a drag. Keep the slot occupied, but never let its late reply
             // displace the newer texture as the next slider placeholder.
-            if edge == 1600
+            if drag::fit(edge)
                 && !before
                 && overlay.is_none()
                 && key.2 != "{}"
@@ -211,7 +215,7 @@ impl Cache {
                 for pending in &mut self.live {
                     if pending.measuring.is_none()
                         && pending.key.0 == i
-                        && pending.key.1 == edge
+                        && drag::same_slot(pending.key.1, edge)
                         && pending.key.3.is_none()
                         && pending.key.2 != "{}"
                     {
@@ -233,7 +237,7 @@ impl Cache {
             // A drag may change settings every frame. Let the in-flight
             // render finish, then request only the latest settings for this
             // version and size. Never queue a backlog of full RAW decodes.
-            && !self.live.iter().any(|r| r.measuring.is_none() && r.key.0 == i && r.key.1 == edge)
+            && !self.live.iter().any(|r| r.measuring.is_none() && r.key.0 == i && drag::same_slot(r.key.1, edge))
         {
             let (tx, rx) = mpsc::channel();
             let wake = ctx.clone();
@@ -242,7 +246,7 @@ impl Cache {
             let stream_rgb = edge > 400
                 && (overlay.is_some() || settings.as_object().is_some_and(|s| !s.is_empty()));
             let ticket = (stream_rgb
-                && edge == 1600
+                && drag::fit(edge)
                 && overlay.is_none()
                 && std::env::var_os("KEHPT_DISABLE_PREVIEW_WORKER").is_none())
             .then(|| self.worker.ticket());
@@ -250,7 +254,7 @@ impl Cache {
                 .then(|| self.trace.request(&key, ticket.as_ref().map(|t| t.id)));
             // Reuse the same thread, RGB buffer and decoder slot. While any
             // scope is pending, new jobs must deliver both parts together.
-            let early = edge == 1600
+            let early = drag::fit(edge)
                 && stream_rgb
                 && overlay.is_none()
                 && !self.live.iter().any(|r| r.measuring.is_some())
@@ -374,7 +378,7 @@ impl Cache {
         self.order
             .iter()
             .rev()
-            .filter(|k| k.0 == key.0 && k.1 == key.1 && k.2 != "{}" && k.3.is_none())
+            .filter(|k| k.0 == key.0 && drag::same_slot(k.1, key.1) && k.2 != "{}" && k.3.is_none())
             .find_map(|k| {
                 self.ready
                     .get(k)?
@@ -396,7 +400,16 @@ impl Cache {
         overlay: Option<local::Overlay>,
     ) -> Option<Rect> {
         let mut displayed = None;
-        let edge = placement.edge();
+        let edge = if self.drag.is_some() && !original && overlay.is_none() {
+            self.drag_edge(
+                i,
+                v,
+                placement,
+                ui.input(|input| input.pointer.primary_down()),
+            )
+        } else {
+            placement.edge()
+        };
         let detail = matches!(
             placement,
             Placement::Loupe { .. }

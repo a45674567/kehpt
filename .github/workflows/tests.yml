@@ -59,7 +59,9 @@ jobs:
       - name: Compare 100 warm CLI and worker renders of a 64 MP synthetic TIFF
         if: runner.os == 'Linux'
         timeout-minutes: 5
-        run: cargo test --release --locked --offline --workspace --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture
+        run: |
+          cargo test --release --locked --offline --workspace --test portable -- preview_worker::compare_cached_exposure_paths --ignored --exact --nocapture
+          cargo test --release --locked --offline --workspace --test portable -- preview_worker::compare_drag_exposure_sizes --ignored --exact --nocapture
       - name: Check repeatable search results at 100k and one million assets
         if: runner.os == 'Linux'
         timeout-minutes: 5
